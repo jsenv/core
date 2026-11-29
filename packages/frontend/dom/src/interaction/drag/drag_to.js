@@ -2376,6 +2376,9 @@ const whenAnimationDone = (animation) => {
 const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   let caught = false;
   let pressIsOver = Promise.resolve();
+  // From a press on the copy to its end, or to the carry it became, which refuses
+  // its own moves from then on.
+  let pressOnCopy = false;
   const onPointerDown = (pointerDownEvent) => {
     const { left, right, top, bottom } = cloneWrapper.getBoundingClientRect();
     const { clientX, clientY } = pointerDownEvent;
@@ -2395,8 +2398,10 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
     const onPointerEnd = () => {
       window.removeEventListener("pointerup", onPointerEnd, true);
       window.removeEventListener("pointercancel", onPointerEnd, true);
+      pressOnCopy = false;
       pressIsOverResolve();
     };
+    pressOnCopy = true;
     window.addEventListener("pointerup", onPointerEnd, true);
     window.addEventListener("pointercancel", onPointerEnd, true);
     carryAgain(pointerDownEvent, () => {
@@ -2411,17 +2416,30 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   document.addEventListener("pointerdown", onPointerDown, true);
   // The touch half of the same reach, on the root, because a finger pressing
   // through the transition's pictures lands there as far as the browser is
-  // concerned. The pan is ours while the copy can be caught (nothing should scroll
-  // while something is landing), zoom stays the reader's. Refused from a listener
-  // rather than said with a touch-action on the root: Chrome resolves that into the
-  // style of every element of the page, and set then taken off around a landing it
-  // restyled the whole page twice (38ms each on 11 000 elements, CPU at 6x). Put
-  // down before the copy sets off, since whether a touchmove can be refused is
-  // settled when the touch begins: put down later, the press is still read, the
-  // carry still starts, and the browser cancels the pointer one move afterwards —
-  // a copy that cannot be caught with a finger and can with a mouse.
+  // concerned. A finger on the copy must not pan the page while its press waits to
+  // become a carry: its moves are refused from the first, so the browser never
+  // takes the touch, and two fingers still zoom. A press anywhere else keeps its
+  // pan: this lasts as long as the answer, which may be a question asked in a
+  // dialog that scrolls. Refused from a listener rather than said with a
+  // touch-action on the root: Chrome resolves that into the style of every element
+  // of the page, and set then taken off around a landing it restyled the whole
+  // page twice (38ms each on 11 000 elements, CPU at 6x). Put down before the copy
+  // sets off, since whether a touchmove can be refused is settled when the touch
+  // begins: put down later, the press is still read, the carry still starts, and
+  // the browser cancels the pointer one move afterwards — a copy that cannot be
+  // caught with a finger and can with a mouse. In capture, so nothing below stops
+  // it on its way.
+  const refusePanOfCopyPress = (touchMoveEvent) => {
+    if (
+      pressOnCopy &&
+      touchMoveEvent.touches.length === 1 &&
+      touchMoveEvent.cancelable
+    ) {
+      touchMoveEvent.preventDefault();
+    }
+  };
   const root = document.documentElement;
-  root.addEventListener("touchmove", refuseOneFingerPan, {
+  root.addEventListener("touchmove", refusePanOfCopyPress, {
     passive: false,
     capture: true,
   });
@@ -2437,22 +2455,12 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
       }
       cloneWrapper.removeAttribute("data-catchable");
       document.removeEventListener("pointerdown", onPointerDown, true);
-      root.removeEventListener("touchmove", refuseOneFingerPan, {
+      root.removeEventListener("touchmove", refusePanOfCopyPress, {
         capture: true,
       });
       return caught;
     },
   };
-};
-
-// What `touch-action: pinch-zoom` says, from a listener: one finger does not pan
-// the page, two still zoom it. Every move from the first, so the browser never
-// takes the touch and the next one is still refusable. In capture, so nothing
-// below stops it on its way.
-const refuseOneFingerPan = (touchMoveEvent) => {
-  if (touchMoveEvent.touches.length === 1 && touchMoveEvent.cancelable) {
-    touchMoveEvent.preventDefault();
-  }
 };
 
 // What a copy is given when it is picked up: the point it lifts FROM, and the
