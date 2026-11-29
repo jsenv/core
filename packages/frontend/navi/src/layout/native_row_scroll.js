@@ -7,8 +7,9 @@
  * remains is reading where the row stands and when it has come to rest.
  *
  * Rows are measured off their pages rather than by rank and width: a row that
- * ends early because a page is held leaves what lies beyond out (`data-off-row`),
- * and ranks would then lie about where the others are. An `offsetLeft` is rounded,
+ * ends early (a page held, a SlideContainer's row ending at the neighbours of its
+ * current slide) leaves what lies beyond out (`data-off-row`), and ranks would
+ * then lie about where the others are. An `offsetLeft` is rounded,
  * but by half a pixel at most whatever the rank, which a rank multiplied by a
  * rounded width is not. It also ignores a transform: a row inside a popup still
  * growing into place measures as it will stand.

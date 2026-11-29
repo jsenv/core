@@ -67,10 +67,21 @@ done with the row between two pages (the browser says the scroll ended, or a fin
 lifted and the row went still: an iOS snap can stop a few pixels short) sends it to
 the nearest page, a travel like any other, so every movement ends on a page.
 
-**Past the next screen.** A finger carries the row past `scroll-snap-stop`, which
-only stops momentum, so what follows is painted between the two screens the row
-stands between, never clamped to one box off the current one (it froze, then
-teleported). What is built on demand is asked for on the way.
+**One stroke, one screen, in a `SlideContainer`.** `scroll-snap-stop` does not keep
+a stroke to one screen. A finger carries the row past it, and Chrome ignores it on
+a fling too: it snaps where the fling's natural course ends (Chrome 158, touch
+flings through CDP). So the row is the current slide and its neighbours. The others
+are taken off it at rest (`data-off-row`, below), and a fling stops at the end of
+the row whatever its speed. Two things that look like they would work do not.
+Taking only the far snap points away lets the fling run past the neighbour and then
+come back. Anything written at the touch arrives after the fling has started. The
+price: a second stroke made while the first is still snapping ends on that same
+neighbour, because the row only moves on when the first one lands.
+
+**Past the next screen, in a row of routes.** A stroke still carries the row past
+several pages. What follows is painted between the two pages the row stands
+between, never clamped to one box off the current one (it froze, then teleported),
+and what is built on demand is asked for on the way.
 
 **A travel asked for and a hand are two mechanisms.** In `SlideContainer`, one
 asked for plays over the track (`duration`, one box long), with the scroll position
@@ -141,9 +152,11 @@ itself, by the link's address, the way a `<Nav>` reads which tab is which.
 
 **Places are offsets, not transforms** (`left`/`top` on slides in one grid cell): the
 scroll range and the snap points are laid-out places in every engine, and the box
-still measures itself on its largest slide. A direction refused takes what lies
-beyond off the row (`data-off-row`, stacked under the current slide): a scroll range
-cannot be refused otherwise. The range starts at the first reachable slide.
+still measures itself on its largest slide. What one stroke must not reach, past the
+neighbours or past a direction refused, goes off the row (`data-off-row`, stacked
+under the current slide): a scroll range cannot be refused otherwise. The range
+starts at the first reachable slide, so a landing moves every slide by one box and
+writes the scroll position in the same go.
 
 **Never under `data-drag-travel`.** On Gecko and WebKit that sheet tells everything
 inside a box to contain its overscroll, and that is exactly what cuts the chain from
@@ -154,7 +167,8 @@ misleads on latching): measure a row with real input.
 **What the native row costs, and it is the web's own.** A stroke opening on a
 sideways crumb is latched on the row, and its vertical scroll is dead until the hand
 lifts. A sideways push within about 100ms of a scroll is ignored by WebKit and
-Firefox. A big swipe can cross several screens. A mouse does not drag.
+Firefox. A big swipe can cross several screens of a row of routes. A mouse does not
+drag.
 
 ### A row of routes
 

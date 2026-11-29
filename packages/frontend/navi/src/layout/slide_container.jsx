@@ -39,6 +39,14 @@
  * and the slide it rests on becomes the current one. A mouse does not drag: it
  * never scrolls anything on the web either.
  *
+ * One stroke moves one slide at most, so the row is the slide on screen and its
+ * neighbours. The others are taken off it at rest (writeRowAtRest), and a fling
+ * stops at its end whatever its speed. `scroll-snap-stop: always` cannot do it:
+ * Chrome snaps where a fling's natural course ends and runs through it. Far
+ * slides losing only their snap points cannot either: the fling runs past the
+ * neighbour and comes back. Taken off at the touch rather than at rest, they
+ * are still on the row when the fling starts.
+ *
  * So there are two movements and they do not share a mechanism. A hand scrolls.
  * A travel asked for (a tab, a key, a command, a state) plays over the track in
  * `duration` while the scroll position stands still, and the position is written
@@ -290,7 +298,9 @@ const css = /* css */ `
            is where the corners are. */
         outline: none;
         scroll-snap-align: start;
-        /* One stroke does not skip a slide it can stop on. */
+        /* One stroke does not skip a slide it can stop on, where an engine honours
+           it on a fling, which Chrome does not: the row ends at the neighbours of
+           the slide on screen for that (data-off-row). */
         scroll-snap-stop: always;
       }
       /* Off stage, while a travel asked for plays: everything but its two ends. It
@@ -302,9 +312,10 @@ const css = /* css */ `
       > [data-slide][data-slide-offstage] {
         visibility: hidden;
       }
-      /* Past a slide that holds on to the user: stacked under it, so the row ends
-         there and nothing can be scrolled to. That is what refusing a direction
-         is, on a scroller. */
+      /* Out of one stroke's reach: past the neighbours of the slide on screen, or
+         past one it holds the user from. Stacked under it, so the row ends there
+         and nothing can be scrolled to: a fling stops at that end whatever its
+         speed, and refusing a direction on a scroller is the same thing. */
       > [data-slide][data-off-row] {
         visibility: hidden;
       }
@@ -585,6 +596,24 @@ const parseAreas = (areas) => {
 const lineAreas = (slideElements, layout) => {
   const names = slideElements.map(readArea);
   return parseAreas(layout === "column" ? names : [names.join(" ")]);
+};
+
+// The area one step from `area` on the map, past its own cells, so a spanning area
+// leaves by its far edge. Nothing past an edge, nor on a hole: a step landing there
+// is not offered (see `layout`).
+const areaNextTo = (areaAt, placeOf, area, dx, dy) => {
+  let { x, y } = placeOf.get(area) || { x: 0, y: 0 };
+  while (true) {
+    x += dx;
+    y += dy;
+    if (x < 0 || y < 0) {
+      return undefined;
+    }
+    const nextArea = areaAt.get(`${x},${y}`);
+    if (nextArea !== area) {
+      return nextArea;
+    }
+  }
 };
 
 // What asked for a travel, read off the event that carried it: the hand said
@@ -1377,22 +1406,35 @@ export const SlideContainer = ({
     slideElement.style.setProperty("--slide-left", `${x * 100}%`);
     slideElement.style.setProperty("--slide-top", `${y * 100}%`);
   };
-  // Every slide where the map says it is, except what the slide on screen holds
-  // the user from: stacked under it, so the row ends there on that side. The same
-  // rule as the gate in goToArea. The row starts at its first reachable slide,
+  // Every slide where the map says it is, except what one stroke must not reach from
+  // the slide on screen: stacked under it, so the row ends there on that side. That
+  // is everything past its neighbours, and a neighbour it holds the user from (the
+  // same rule as the gate in goToArea). The row starts at its first reachable slide,
   // since a scroll range starts at 0 and what lies before cannot be scrolled to.
-  const writeRowAtRest = (slideElements, placeOf, currentElement) => {
-    const currentPlace = placeOf.get(readArea(currentElement)) || {
-      x: 0,
-      y: 0,
-    };
+  const writeRowAtRest = (
+    { slideElements, areaAt, placeOf },
+    currentElement,
+  ) => {
+    const currentArea = readArea(currentElement);
+    const currentPlace = placeOf.get(currentArea) || { x: 0, y: 0 };
     const holdsNext = currentElement.hasAttribute("data-prevent-nav-next");
     const holdsPrevious = currentElement.hasAttribute(
       "data-prevent-nav-previous",
     );
-    const isOutOfReach = ({ x, y }) => {
-      if (x === currentPlace.x && y === currentPlace.y) {
+    // Never round a loop's ends: the other end is at the far end of the row, and
+    // everything between would be empty boxes to scroll through.
+    const neighbours = [
+      areaNextTo(areaAt, placeOf, currentArea, -1, 0),
+      areaNextTo(areaAt, placeOf, currentArea, 1, 0),
+      areaNextTo(areaAt, placeOf, currentArea, 0, -1),
+      areaNextTo(areaAt, placeOf, currentArea, 0, 1),
+    ];
+    const isOutOfReach = (area, { x, y }) => {
+      if (area === currentArea) {
         return false;
+      }
+      if (!neighbours.includes(area)) {
+        return true;
       }
       const forward =
         y === currentPlace.y ? x > currentPlace.x : y > currentPlace.y;
@@ -1400,8 +1442,9 @@ export const SlideContainer = ({
     };
     const origin = { x: currentPlace.x, y: currentPlace.y };
     for (const slideElement of slideElements) {
-      const place = placeOf.get(readArea(slideElement)) || { x: 0, y: 0 };
-      if (isOutOfReach(place)) {
+      const area = readArea(slideElement);
+      const place = placeOf.get(area) || { x: 0, y: 0 };
+      if (isOutOfReach(area, place)) {
         continue;
       }
       if (place.x < origin.x) {
@@ -1416,8 +1459,9 @@ export const SlideContainer = ({
       y: currentPlace.y - origin.y,
     };
     for (const slideElement of slideElements) {
-      const place = placeOf.get(readArea(slideElement)) || { x: 0, y: 0 };
-      const outOfReach = isOutOfReach(place);
+      const area = readArea(slideElement);
+      const place = placeOf.get(area) || { x: 0, y: 0 };
+      const outOfReach = isOutOfReach(area, place);
       slideElement.toggleAttribute("data-off-row", outOfReach);
       writeSlidePlace(
         slideElement,
@@ -1447,7 +1491,8 @@ export const SlideContainer = ({
     if (!track) {
       return;
     }
-    const { slideElements, placeOf } = readMap();
+    const map = readMap();
+    const { slideElements } = map;
     const currentElement = slideElements.find((slideElement) =>
       slideElement.hasAttribute("data-current"),
     );
@@ -1459,7 +1504,7 @@ export const SlideContainer = ({
     // At rest the picture IS the current slide, whatever the last gesture wrote
     // there: an indicator has nothing left to lean towards.
     paintTravelProgress(0);
-    writeRowAtRest(slideElements, placeOf, currentElement);
+    writeRowAtRest(map, currentElement);
     for (const slideElement of slideElements) {
       slideElement.removeAttribute("data-slide-offstage");
     }
@@ -1504,7 +1549,8 @@ export const SlideContainer = ({
     // follows in the DOM, and the render that mounted one is the render this
     // runs after.
     followerElementsRef.current = readFollowerElements(containerRef.current);
-    const { slideElements, placeOf } = readMap();
+    const map = readMap();
+    const { slideElements, placeOf } = map;
     if (slideElements.length === 0) {
       return;
     }
@@ -1658,7 +1704,7 @@ export const SlideContainer = ({
       );
     // Read before the row is written: what the slide holds decides where it ends.
     if (!stage) {
-      writeRowAtRest(slideElements, placeOf, currentElement);
+      writeRowAtRest(map, currentElement);
     }
     const onRow = ({ x, y }) => ({
       x: x - originRef.current.x,
@@ -2289,36 +2335,33 @@ export const SlideContainer = ({
         slideElement.hasAttribute("data-current"),
       ) || slideElements[0];
     const currentArea = fromArea ?? readArea(currentElement);
+    if (!loop) {
+      return areaNextTo(areaAt, placeOf, currentArea, dx, dy);
+    }
     let { x, y } = placeOf.get(currentArea) || { x: 0, y: 0 };
-    // How far the line being walked goes, needed only by a window: stepping off
-    // one of its ends comes back on the other, since a window has no ends.
-    const line = loop
-      ? [...areaAt.keys()]
-          .map((key) => key.split(",").map(Number))
-          .filter(([cellX, cellY]) => (dx ? cellY === y : cellX === x))
-          .map(([cellX, cellY]) => (dx ? cellX : cellY))
-      : null;
-    const first = line ? Math.min(...line) : 0;
-    const last = line ? Math.max(...line) : 0;
+    // How far the line being walked goes: stepping off one of a window's ends
+    // comes back on the other, since a window has no ends.
+    const line = [...areaAt.keys()]
+      .map((key) => key.split(",").map(Number))
+      .filter(([cellX, cellY]) => (dx ? cellY === y : cellX === x))
+      .map(([cellX, cellY]) => (dx ? cellX : cellY));
+    const first = Math.min(...line);
+    const last = Math.max(...line);
     let steps = 0;
     while (true) {
       x += dx;
       y += dy;
-      if (loop) {
-        if (dx) {
-          x = x < first ? last : x > last ? first : x;
-        } else {
-          y = y < first ? last : y > last ? first : y;
-        }
-      } else if (x < 0 || y < 0) {
-        return undefined;
+      if (dx) {
+        x = x < first ? last : x > last ? first : x;
+      } else {
+        y = y < first ? last : y > last ? first : y;
       }
       const area = areaAt.get(`${x},${y}`);
-      if (area === currentArea || (loop && area === undefined)) {
+      if (area === currentArea || area === undefined) {
         // A hole, or a cell of the area one is already on: keep walking — and
         // give up once the whole line has been walked, which only happens when
         // there is nowhere else on it to go.
-        if (loop && (steps += 1) > line.length) {
+        if ((steps += 1) > line.length) {
           return undefined;
         }
         continue;
@@ -2461,9 +2504,6 @@ export const SlideContainer = ({
       writeHeading(fraction >= 0.5 && toward ? toward : base);
     }
     paintTravelToward(toward ? readArea(toward) : null);
-    // What the hand reaches ahead of the neighbours built at rest is asked for on
-    // the way: an empty slide goes by otherwise.
-    renderNear(baseArea, { alongside: true });
   };
 
   // A finger has lifted and the row moves: on past the slide it stands after, or

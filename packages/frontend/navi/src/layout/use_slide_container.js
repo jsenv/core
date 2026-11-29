@@ -41,8 +41,8 @@ import { SlideContainerContext } from "./slide_container_context.js";
 export const SLIDE_CURRENT_ATTRIBUTE = "data-slide-current";
 export const SLIDE_TOWARD_ATTRIBUTE = "data-slide-travel-toward";
 // The slide --slide-travel-progress counts from, when that is not the current
-// one: a hand on a row the browser scrolls can carry it past several slides, and
-// what follows it goes on between the two it is standing between.
+// one: a hand on a row the browser scrolls can carry it onto a neighbour before it
+// lands there, and what follows it counts from where the row stands.
 export const SLIDE_BASE_ATTRIBUTE = "data-slide-travel-base";
 // The slide the row is on its way to while the current one has not changed yet,
 // because that only happens at rest: nothing is rendered and no address is written
