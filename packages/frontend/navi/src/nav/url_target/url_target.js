@@ -69,7 +69,7 @@ import { computed, effect } from "@preact/signals";
 import {
   buildDeferredBoxesAbove,
   buildDeferredBoxesUntil,
-} from "../../box/mount_after_paint.jsx";
+} from "../../box/box_mount.jsx";
 import { observeBeforeRouting } from "../browser_integration/before_routing.js";
 import { documentIsBusySignal } from "../browser_integration/document_loading_signal.js";
 import { documentUrlSignal } from "../browser_integration/document_url_signal.js";

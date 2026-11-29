@@ -55,7 +55,7 @@
  * So it is written into what is there, as far as that goes, and written again
  * once the page is whole (see putBackMeanwhile). What navi knows a first render
  * left out, it waits for: a `<Box mount="after-paint">` is built before the
- * offset that shows it is written (see mount_after_paint.jsx), and a reload or
+ * offset that shows it is written (see box_mount.jsx), and a reload or
  * a return waits for the route actions the page has nothing to draw for — its
  * code among them — including one whose `when` lets it ask after the position
  * is written (see stayForLateAsks). Anything else only the page knows, and it
@@ -73,14 +73,14 @@
  * Net: tests/list_reload_held_on_an_item (a named scroller after a reload, a
  * tab discarded in the background). Nothing exercises the document's position
  * after a back, and this module does not load in node: it imports
- * box/mount_after_paint.jsx.
+ * box/box_mount.jsx.
  */
 
 import { effect, signal } from "@preact/signals";
 import { useLayoutEffect } from "preact/hooks";
 
 import { COMPLETED, IDLE, RUNNING } from "../../action/action_run_states.js";
-import { buildDeferredBoxesAbove } from "../../box/mount_after_paint.jsx";
+import { buildDeferredBoxesAbove } from "../../box/box_mount.jsx";
 import { afterPaint } from "../../utils/after_paint.js";
 import { decodeUrlPart } from "../decode_url_part.js";
 import { whenPageRendered } from "../rendering_hold.js";
@@ -866,7 +866,7 @@ export const forgetScrollersOnArrival = (url, { from } = {}) => {
 //
 // Called outside a Preact commit only, like scrollTo: a row of tabs measures
 // its window right after, so what the top shows is built first here rather
-// than in the frame (see mount_after_paint.jsx).
+// than in the frame (see box_mount.jsx).
 export const arriveAtScrollPosition = (url) => {
   if (restoreScrollPosition(url)) {
     return;
@@ -884,7 +884,7 @@ export const landingOffsetOf = (url) => {
 };
 
 // What the offset shows is built first: written into a document still missing
-// a deferred box, the offset is clamped (see mount_after_paint.jsx). That build
+// a deferred box, the offset is clamped (see box_mount.jsx). That build
 // is a render of its own, so this is never called from inside a commit — a
 // caller that learns the page is there from a layout effect (observeRouteRender)
 // writes once that commit has ended.

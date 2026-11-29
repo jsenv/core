@@ -48,7 +48,7 @@ import {
   stringifyStyleValue,
 } from "./box_style_util.js";
 import { getDefaultDisplay } from "./display_defaults.js";
-import { MountAfterPaint } from "./mount_after_paint.jsx";
+import { MountAfterPaint, MountNear } from "./box_mount.jsx";
 import {
   applyStyle,
   getPseudoKeyRequiredStates,
@@ -407,7 +407,7 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   footer?: boolean,
  *   body?: boolean,
  *   sticky?: boolean,
- *   mount?: "always" | "after-paint",
+ *   mount?: "always" | "after-paint" | "near",
  *   children?: import("preact").ComponentChildren,
  *   [key: string]: any,
  * }>}
@@ -459,16 +459,27 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   (see docs/interactions.md). A plain box has no wiring of its own: it does
  *   nothing with `action` (that is a control's prop), so a click on it is
  *   declared here like any other interaction: `interactions={{ click: fn }}`.
- * @param {"always"|"after-paint"} [mount="always"] When `children` are built.
- *   `"after-paint"` leaves the box empty in the render that first mounts it and
- *   builds them right after the first frame that shows the page, then keeps
- *   them: for the sections of a page that lie below its first screen. navi
+ * @param {"always"|"after-paint"|"near"} [mount="always"] When `children` are
+ *   built. The other two leave the box empty in the render that first mounts
+ *   it, build its children later, then keep them.
+ *   `"after-paint"` builds them right after the first frame that shows the
+ *   page: for the sections of a page that lie below its first screen. navi
  *   measures where the box stands before that frame, and one the frame would
  *   show (or where the document is put back, on a return) is built before the
- *   paint all the same. Until built, what is inside is not in the document:
- *   no id there is found, no named control there is there to hear its own
- *   `signal` (see docs/control_object.md). Only for content nothing reaches
- *   before the first frame (see docs/scroll.md).
+ *   paint all the same.
+ *   `"near"` builds them once the box that scrolls this one shows it, or has
+ *   it less than half its own size past an edge: for the columns of a grid that
+ *   scrolls sideways, where what is never scrolled to is never built. What the
+ *   first frame shows is built before it paints; a fling past that margin may
+ *   show the box empty for a frame. The box is laid out before its children:
+ *   it holds its room without them (a grid track, a size of its own), or what
+ *   follows it moves when they come. Its own attributes are there from the
+ *   start (`data-droppable`, say); what must be there unbuilt goes beside it.
+ *   Until built, what is inside is not in the document: no id there is found,
+ *   no named control there is there to hear its own `signal` (see
+ *   docs/control_object.md), the keyboard walks past it (Tab, the arrows of a
+ *   radio group) and a screen reader does not read it. Only for content
+ *   nothing reaches before the first frame (see docs/scroll.md).
  */
 export const Box = (props) => {
   const { ref, children, separator, interactions, mount, ...computeProps } =
@@ -582,6 +593,8 @@ export const Box = (props) => {
     innerChildren = (
       <MountAfterPaint boxRef={finalRef}>{innerChildren}</MountAfterPaint>
     );
+  } else if (mount === "near") {
+    innerChildren = <MountNear boxRef={finalRef}>{innerChildren}</MountNear>;
   }
 
   return (
