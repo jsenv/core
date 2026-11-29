@@ -67,21 +67,25 @@ done with the row between two pages (the browser says the scroll ended, or a fin
 lifted and the row went still: an iOS snap can stop a few pixels short) sends it to
 the nearest page, a travel like any other, so every movement ends on a page.
 
-**One stroke, one screen, in a `SlideContainer`.** `scroll-snap-stop` does not keep
-a stroke to one screen. A finger carries the row past it, and Chrome ignores it on
-a fling too: it snaps where the fling's natural course ends (Chrome 158, touch
-flings through CDP). So the row is the current slide and its neighbours. The others
-are taken off it at rest (`data-off-row`, below), and a fling stops at the end of
-the row whatever its speed. Two things that look like they would work do not.
-Taking only the far snap points away lets the fling run past the neighbour and then
-come back. Anything written at the touch arrives after the fling has started. The
-price: a second stroke made while the first is still snapping ends on that same
-neighbour, because the row only moves on when the first one lands.
+**One stroke, one screen.** `scroll-snap-stop` does not keep a stroke to one
+screen. A finger carries the row past it, and Chrome ignores it on a fling too: it
+snaps where the fling's natural course ends (Chrome 158, touch flings through CDP).
+So the row is the screen at rest and its neighbours: a `SlideContainer`'s current
+slide, a `RouteTravel`'s page of the address. The others are taken off it at rest
+(`data-off-row`, stacked under the screen at rest and hidden), and a fling stops at
+the end of the row whatever its speed. Two things that look like they would work do
+not. Taking only the far snap points away lets the fling run past the neighbour and
+then come back. Anything written at the touch arrives after the fling has started.
+The price: a second stroke made while the first is still snapping ends on that same
+neighbour, because the row only moves on when the first one lands. A row of routes
+starts at the first neighbour (a scroll range starts at 0), so a landing gives every
+pane another column and writes the scroll position in the same go; a travel asked
+for to a page off the row brings its pane back next to the frame for the trip.
 
-**Past the next screen, in a row of routes.** A stroke still carries the row past
-several pages. What follows is painted between the two pages the row stands
-between, never clamped to one box off the current one (it froze, then teleported),
-and what is built on demand is asked for on the way.
+**What follows the hand, in a row of routes.** It is painted between the two pages
+the row stands between, never clamped to one box off the current one (it froze,
+then teleported): the address runs ahead of the hand, which can turn back past the
+page it set off from.
 
 **A travel asked for and a hand are two mechanisms.** In `SlideContainer`, one
 asked for plays over the track (`duration`, one box long), with the scroll position
@@ -167,8 +171,7 @@ misleads on latching): measure a row with real input.
 **What the native row costs, and it is the web's own.** A stroke opening on a
 sideways crumb is latched on the row, and its vertical scroll is dead until the hand
 lifts. A sideways push within about 100ms of a scroll is ignored by WebKit and
-Firefox. A big swipe can cross several screens of a row of routes. A mouse does not
-drag.
+Firefox. A mouse does not drag.
 
 ### A row of routes
 

@@ -4,7 +4,7 @@
  *
  * Reported twice from an application: a press on › then ‹ inside one glide
  * left the live page one column off the pane its address names, and the frame
- * was blank. The column is the render's (`--navi-route-row-column`) and a
+ * was blank. The column is the row's at rest (`--navi-route-row-column`) and a
  * movement only overrides it while it travels (`--navi-route-row-travel-column`):
  * at rest nothing of the movement is left — no override, no pictures, no
  * attribute saying the row travels or holds a pane — and the live page stands
@@ -58,7 +58,10 @@ const readRow = () => {
   const liveColumn = Number(getComputedStyle(live).gridColumnStart);
   // The window is the five pages around the address, clamped at the first:
   // the address's pane is the third, or the first or second near the start.
-  const addressPaneColumn = Math.min(Number(addressId), 2) + 1;
+  const addressPane = panes[Math.min(Number(addressId), 2)];
+  const addressPaneColumn = Number(
+    getComputedStyle(addressPane).gridColumnStart,
+  );
   const rowRect = row.getBoundingClientRect();
   const liveRect = live.getBoundingClientRect();
   const overridden = [

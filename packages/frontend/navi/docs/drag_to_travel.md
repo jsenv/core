@@ -37,13 +37,10 @@ web does, and these are its rules, not ours:
   momentum, it goes; let go short of that with the hand at rest, it comes back.
 - **One notch of a wheel is one screen**, however small the notch. Only the
   browser can tell a notch from a trackpad: the page cannot.
-- **One stroke moves a `SlideContainer` by one screen at most**, however hard the
-  swipe. Its row is the current slide and its neighbours, so a fling stops at the
-  next screen. A second swipe made while the first is still snapping ends on that
-  same screen. `scroll-snap-stop` alone does not do this: Chrome ignores it on a
-  fling.
-- **A big swipe can cross more than one screen of a `RouteTravel`.** A page reached
-  ahead of its neighbours is built on the way, so it can show empty for a moment.
+- **One stroke moves a row by one screen at most**, however hard the swipe. Its
+  row is the screen at rest and its neighbours, so a fling stops at the next
+  screen. A second swipe made while the first is still snapping ends on that same
+  screen. `scroll-snap-stop` alone does not do this: Chrome ignores it on a fling.
 - **A stroke stays on what it started on.** A vertical scroll cannot change
   screen, whatever it leans towards on the way. The price is the mirror case: a
   stroke that opens on a sideways crumb is the row's, and the vertical scroll it
@@ -256,7 +253,7 @@ A row of screens is a scroll container, and contains itself.
 | what a screen not on it shows | itself, built or `mount="near"`   | itself once visited; before that, see below |
 | what says the order           | the layout map                    | the `<Route>` children, or `routes`         |
 | a travel asked for            | plays in `duration`, one box long | plays in `duration`, one box long           |
-| one stroke                    | one screen at most                | as far as the hand carries it               |
+| one stroke                    | one screen at most                | one screen at most                          |
 
 A `RouteTravel` page not visited yet can only be built by the address moving, since
 a route's actions ask only while it matches. So the address moves once the hand has

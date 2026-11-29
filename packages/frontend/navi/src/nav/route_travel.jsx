@@ -49,6 +49,11 @@
  * hand has left running (takeRowFromHand). Whatever else follows, the trait under a
  * tab bar first, follows the row through route_row_follow.js.
  *
+ * One stroke moves one page at most, so the row is the page of the address and its
+ * neighbours. The others are stacked under it at rest (writeRowAtRest), and a fling
+ * stops at the row's end whatever its speed: Chrome runs a fling through
+ * `scroll-snap-stop: always` (see SlideContainer).
+ *
  * Net: tests/route_travel (presses inside a glide, the row at rest: the live
  * page's column, nothing of the movement left). Nothing exercises a hand on
  * the row (a touch landing between two pages, the pin of a touch), an
@@ -108,10 +113,10 @@ const css = /* css */ `
     syntax: "*";
     inherits: false;
   }
-  /* The column a page stands in, written by two hands on two properties: the
-     render says where a page belongs, a travel where it stands while it plays
-     (travelRowTo). The movement over, the travel's goes, and the render's shows
-     through, whatever it became meanwhile. */
+  /* The column a page stands in, written by two hands on two properties: the row
+     at rest says where a page belongs (writeRowAtRest), a travel where it stands
+     while it plays (travelRowTo). The movement over, the travel's goes, and the
+     row is set out again around the page it rests on. */
   @property --navi-route-row-column {
     syntax: "*";
     inherits: false;
@@ -193,8 +198,16 @@ const css = /* css */ `
       flex-direction: column;
       grid-row: 1;
       scroll-snap-align: start;
-      /* One stroke does not skip a page it can stop on. */
+      /* One stroke does not skip a page it can stop on, where an engine honours
+         it on a fling, which Chrome does not: the row ends at the neighbours of
+         the page at rest for that (data-off-row). */
       scroll-snap-stop: always;
+    }
+    /* Out of one stroke's reach: past the neighbours of the page at rest. Stacked
+       under it, so the row ends there and a fling stops at that end whatever its
+       speed. */
+    > [data-route-row-pane][data-off-row] {
+      visibility: hidden;
     }
     /* A pane brought in stands where its page lands once the row rests, when the
        document is what scrolls (pinPanes), and is cut a screen past that offset:
@@ -495,8 +508,9 @@ export const RouteTravel = ({
     picture.removeAttribute("data-route-row-live");
     picture.setAttribute("inert", "");
     picture.setAttribute("aria-hidden", "true");
-    picture.style.setProperty("--navi-route-row-column", String(index + 1));
-    standWithPane(picture, panesOf(rowRef.current)[index], movement);
+    const pane = panesOf(rowRef.current)[index];
+    writeColumn(picture, pane ? pane.style.getPropertyValue(REST_COLUMN) : "");
+    standWithPane(picture, pane, movement);
     movement.pictures.get(index)?.remove();
     movement.pictures.set(index, picture);
     // After the live page in the document: an id it holds still finds the page.
@@ -594,12 +608,13 @@ export const RouteTravel = ({
 
   // A travel no hand set off is one box long however far the page is, as in a
   // SlideContainer: a scroll to where the page stands would fly past every page in
-  // between. So the page asked for takes the column next to what is in the frame, on
-  // the side it already stands, which moves nothing on screen, and endMovement takes
-  // those columns away (putRowBack). Columns rather than offsets: every page stays a
-  // place to snap to, and none has to be hidden. Written on a property of the
-  // travel's own (see the CSS): the render goes on writing where each page belongs,
-  // and the address may move a window's page meanwhile.
+  // between. So the page asked for comes on the row (off it, past the neighbours of
+  // the page at rest) in the column next to what is in the frame, on the side it
+  // stands, and endMovement takes those columns away (putRowBack). Set before the
+  // frame, it moves the frame by a column, and the scroll position follows in the
+  // same go: nothing moves on screen. Columns rather than offsets: every page on the
+  // row stays a place to snap to. Written on a property of the travel's own (see the
+  // CSS): the address may move a window's page meanwhile.
   const travelRowTo = (index, movement) => {
     const row = rowRef.current;
     const panes = panesOf(row);
@@ -624,12 +639,23 @@ export const RouteTravel = ({
         }
         return standing;
       };
-      const columns = [...panes].sort((a, b) => a.offsetLeft - b.offsetLeft);
+      const columns = panes
+        .filter(
+          (eachPane) =>
+            eachPane !== pane && !eachPane.hasAttribute("data-off-row"),
+        )
+        .sort((a, b) => a.offsetLeft - b.offsetLeft);
       const first = columns.indexOf(inFrame[0]);
       const last = columns.indexOf(inFrame[inFrame.length - 1]);
-      const from = columns.indexOf(pane);
-      columns.splice(from, 1);
-      columns.splice(from < first ? first - 1 : last + 1, 0, pane);
+      // Read off the order of the pages: a page off the row stands under the one at
+      // rest, on no side.
+      const before = index < panes.indexOf(inFrame[0]);
+      columns.splice(before ? first : last + 1, 0, pane);
+      const frameLeft = inFrame[0].offsetLeft;
+      // Before anything moves: snapped, the row would be sent to a page by the read
+      // that follows.
+      row.setAttribute("data-route-row-travelling", "");
+      pane.removeAttribute("data-off-row");
       movement.placed ||= new Set();
       columns.forEach((eachPane, column) => {
         for (const element of standingIn(panes.indexOf(eachPane))) {
@@ -637,6 +663,10 @@ export const RouteTravel = ({
           element.style.setProperty(TRAVEL_COLUMN, String(column + 1));
         }
       });
+      const frameMoved = inFrame[0].offsetLeft - frameLeft;
+      if (frameMoved) {
+        row.scrollLeft += frameMoved;
+      }
     }
     playTravel(pane, movement);
   };
@@ -739,8 +769,34 @@ export const RouteTravel = ({
     rowRef.current.removeAttribute("data-route-row-travelling");
   };
 
-  // Every page back in the column the render gives it, and the row on the page of the
-  // address, in one go: that page stands at the same place on screen either way.
+  // Every pane in a column of its own, in order, except what one stroke must not
+  // reach from the page of the address: past its neighbours, stacked under it, so
+  // the row ends there. The row starts at the first neighbour, since a scroll range
+  // starts at 0 and what lies before could not be scrolled to. Never while the row
+  // moves: what the hand pushes would move under it. An address the row has no page
+  // for counts from where a window's page stands; a row of <Route> children then
+  // shows none of its pages, and every pane is on it.
+  const writeRowAtRest = (row) => {
+    const { currentIndex, liveIndex } = latestRef.current;
+    const restIndex =
+      currentIndex !== -1 ? currentIndex : windowed ? liveIndex : -1;
+    const first = restIndex > 0 ? restIndex - 1 : 0;
+    const isOffRow = (index) =>
+      restIndex !== -1 && (index < first || index > restIndex + 1);
+    const columnAtRest = (index) =>
+      isOffRow(index) ? restIndex - first + 1 : index - first + 1;
+    panesOf(row).forEach((pane, index) => {
+      pane.toggleAttribute("data-off-row", isOffRow(index));
+      writeColumn(pane, columnAtRest(index));
+    });
+    if (windowed) {
+      writeColumn(liveRef.current, columnAtRest(liveIndex));
+    }
+  };
+
+  // Every page back in the column the row at rest gives it, and the row on the page
+  // of the address, in one go: that page stands at the same place on screen either
+  // way.
   const putRowBack = (movement) => {
     const row = rowRef.current;
     if (movement.placed) {
@@ -749,6 +805,7 @@ export const RouteTravel = ({
       }
       movement.placed = null;
     }
+    writeRowAtRest(row);
     const pane = panesOf(row)[latestRef.current.currentIndex];
     if (pane && !restsOn(row, pane, ROW_READING)) {
       row.scrollTo({ left: pane.offsetLeft, behavior: "instant" });
@@ -867,19 +924,32 @@ export const RouteTravel = ({
   const answeredPageRef = useRef(null);
   useLayoutEffect(() => {
     const row = rowRef.current;
-    // A window's page stands with its pane for the length of a movement: a travel
-    // may have given the panes other columns, and the address moves the page from
-    // one pane to the next meanwhile.
+    // A window's page stands with its pane: the address moves it from one pane to
+    // the next, and a travel may have given the panes other columns meanwhile.
     const movementNow = movementRef.current;
-    if (windowed && movementNow?.placed) {
-      standWithPane(liveRef.current, panesOf(row)[liveIndex], movementNow);
+    if (windowed) {
+      const livePane = panesOf(row)[liveIndex];
+      if (livePane) {
+        writeColumn(
+          liveRef.current,
+          livePane.style.getPropertyValue(REST_COLUMN),
+        );
+      }
+      if (movementNow?.placed) {
+        standWithPane(liveRef.current, livePane, movementNow);
+      }
     }
     const page = currentIndex === -1 ? null : pages[currentIndex];
     const pane = panesOf(row)[currentIndex];
     const answered = answeredPageRef.current;
     if (samePage(answered, page)) {
-      if (pane && !movementRef.current && !restsOn(row, pane, ROW_READING)) {
-        row.scrollTo({ left: pane.offsetLeft, behavior: "instant" });
+      // At rest: a window given again around the page on screen sets its panes out
+      // anew.
+      if (pane && !movementRef.current) {
+        writeRowAtRest(row);
+        if (!restsOn(row, pane, ROW_READING)) {
+          row.scrollTo({ left: pane.offsetLeft, behavior: "instant" });
+        }
       }
       return;
     }
@@ -904,15 +974,18 @@ export const RouteTravel = ({
       return;
     }
     if (!answered || restsOn(row, pane, ROW_READING)) {
+      if (!movementRef.current) {
+        writeRowAtRest(row);
+      }
       if (!restsOn(row, pane, ROW_READING)) {
         row.scrollTo({ left: pane.offsetLeft, behavior: "instant" });
       }
       return;
     }
     const movementBefore = movementRef.current;
-    // The row still rests on the page answered before. Held in the commit that moves
-    // the address, before its pane goes out of reach (see RouteRowContainer), so no
-    // frame paints it contained.
+    // The row still rests on the page answered before, and stays set out around it
+    // for the movement. Held in the commit that moves the address, before its pane
+    // goes out of reach (see RouteRowContainer), so no frame paints it contained.
     const movement = beginMovement(
       { travelling: true },
       panesOf(row)[pages.findIndex((each) => samePage(each, answered))],
@@ -1251,12 +1324,7 @@ export const RouteTravel = ({
                 paintsNeighbours &&
                 isNeighbourPane(index, liveIndex, movementRef.current);
               return (
-                <div
-                  key={index}
-                  data-route-row-pane=""
-                  inert={holdsNeighbour}
-                  style={{ "--navi-route-row-column": index + 1 }}
-                >
+                <div key={index} data-route-row-pane="" inert={holdsNeighbour}>
                   {holdsNeighbour && (
                     <RouteRowNeighbour
                       renderNeighbour={renderNeighbour}
@@ -1266,11 +1334,7 @@ export const RouteTravel = ({
                 </div>
               );
             })}
-            <div
-              ref={liveRef}
-              data-route-row-live=""
-              style={{ "--navi-route-row-column": liveIndex + 1 }}
-            >
+            <div ref={liveRef} data-route-row-live="">
               {children}
             </div>
             <div ref={picturesRef} data-route-row-pictures="" />
@@ -1322,8 +1386,16 @@ const copyScrollPositions = (from, to) => {
   }
 };
 
-// Where a travel stands a page for the length of a movement (see travelRowTo).
+// Where a page stands at rest (see writeRowAtRest), and where a travel stands it
+// for the length of a movement (see travelRowTo).
+const REST_COLUMN = "--navi-route-row-column";
 const TRAVEL_COLUMN = "--navi-route-row-travel-column";
+const writeColumn = (element, column) => {
+  const value = String(column);
+  if (element.style.getPropertyValue(REST_COLUMN) !== value) {
+    element.style.setProperty(REST_COLUMN, value);
+  }
+};
 // What the window puts in the column of a pane — its page, a picture of it — stands
 // where a travel stood that pane, if it did.
 const standWithPane = (element, pane, movement) => {
@@ -1385,31 +1457,33 @@ const readRowFrame = (row, panes) => {
 // there is in the column the scroll position falls in or the next one: read among
 // those, and one more on each side for what a rounding puts there, rather than
 // among every page of a window over a long list at each scroll event. A column is
-// read where it is written — the render's, a travel's — which lays nothing out; a
-// row whose panes say none (<Route> children, placed in the order they are
-// written) is a row of a few tabs, read whole.
+// read where it is written — the row's at rest, a travel's — which lays nothing
+// out; a row whose panes say none yet is read whole. Never one off the row: it
+// stands under the page at rest, and a reading starting from it would start
+// nowhere on the row.
 const panesNear = (row, panes) => {
+  const onRow = panes.filter((pane) => !pane.hasAttribute("data-off-row"));
   const width = row.clientWidth;
   if (!width) {
-    return panes;
+    return onRow;
   }
   const column = Math.floor(row.scrollLeft / width) + 1;
   const near = [];
-  for (const pane of panes) {
+  for (const pane of onRow) {
     const paneColumn = columnOf(pane);
     if (paneColumn === null) {
-      return panes;
+      return onRow;
     }
     if (paneColumn >= column - 1 && paneColumn <= column + 2) {
       near.push(pane);
     }
   }
-  return near.length === 0 ? panes : near;
+  return near.length === 0 ? onRow : near;
 };
 const columnOf = (pane) => {
   const column =
     pane.style.getPropertyValue(TRAVEL_COLUMN) ||
-    pane.style.getPropertyValue("--navi-route-row-column");
+    pane.style.getPropertyValue(REST_COLUMN);
   return column ? Number(column) : null;
 };
 
