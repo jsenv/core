@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Box mount="near" demo</title>
+    <style>
+      body {
+        margin: 20px;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: #f8f9fa;
+      }
+      .demo-section {
+        margin-bottom: 40px;
+        padding: 20px;
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        scroll-margin-top: 16px;
+      }
+      .demo-section h2 {
+        position: relative;
+        margin: 0 0 12px;
+        padding-bottom: 10px;
+        color: #333;
+        font-size: 1.4rem;
+        border-bottom: 2px solid #ddd;
+        scroll-margin-top: 12px;
+      }
+      .demo-section h3 {
+        position: relative;
+        margin: 24px 0 8px;
+        color: #1a1a1a;
+        font-size: 1.05rem;
+        scroll-margin-top: 12px;
+      }
+      .demo-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+      }
+      code {
+        padding: 1px 4px;
+        font-size: 0.85em;
+        background: #eceff1;
+        border-radius: 3px;
+      }
+      .count {
+        font-variant-numeric: tabular-nums;
+      }
+      .agenda,
+      .sections {
+        border: 1px solid #cfd8dc;
+        border-radius: 6px;
+      }
+      /* What is not built yet shows through: a column (or a section) is
+         hatched, and what it holds once built covers it whole. */
+      .column,
+      .section {
+        background: repeating-linear-gradient(
+          45deg,
+          #eceff1 0 6px,
+          #cfd8dc 6px 12px
+        );
+      }
+      .grid {
+        position: relative;
+        display: grid;
+        grid-template-columns: 3rem repeat(var(--courts), 6.25rem);
+        grid-template-rows: auto calc(var(--hours) * 40px);
+      }
+      .corner,
+      .head {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 8px 0;
+        font-weight: 600;
+        font-size: 0.8rem;
+        text-align: center;
+        background: white;
+        border-bottom: 1px solid #cfd8dc;
+      }
+      .corner {
+        left: 0;
+        z-index: 3;
+      }
+      .hours {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: white;
+        border-right: 1px solid #cfd8dc;
+      }
+      .hour {
+        box-sizing: border-box;
+        height: 40px;
+        padding: 2px 4px;
+        color: #607d8b;
+        font-size: 0.7rem;
+      }
+      .column {
+        position: relative;
+        border-left: 1px solid #eceff1;
+      }
+      .column_content {
+        position: absolute;
+        inset: 0;
+      }
+      .cell {
+        box-sizing: border-box;
+        height: 40px;
+        padding: 4px 6px;
+        font-size: 0.7rem;
+        background: white;
+        border-bottom: 1px solid #eceff1;
+      }
+      .pin {
+        position: absolute;
+        top: calc(4 * 40px + 2px);
+        right: 3px;
+        left: 3px;
+        z-index: 1;
+        box-sizing: border-box;
+        height: 76px;
+        padding: 4px 6px;
+        color: white;
+        font-size: 0.75rem;
+        background: #16a34a;
+        border-radius: 6px;
+      }
+      .section {
+        border-bottom: 1px solid #cfd8dc;
+      }
+      .section_content {
+        box-sizing: border-box;
+        height: 100%;
+        padding: 12px;
+        background: white;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" jsenv-type="module/jsx">
+      import { render } from "preact";
+      import { useLayoutEffect, useRef, useState } from "preact/hooks";
+      import { useSignal } from "@preact/signals";
+      import { DocumentToc } from "../../internal/document_toc.jsx";
+      import { DemoHeader } from "../../internal/demo_header.jsx";
+      import { Box, Link, Slide, SlideContainer, Text } from "@jsenv/navi";
+
+      const COURTS = Array.from({ length: 15 }, (_, i) => i + 1);
+      const HOURS = Array.from({ length: 12 }, (_, i) => 9 + i);
+      const PIN_COURT = 13;
+      const SECTIONS = Array.from({ length: 30 }, (_, i) => i + 1);
+
+      const Heading = ({ level = 2, id, children, ...rest }) => {
+        const Tag = `h${level}`;
+        return (
+          <Tag {...rest}>
+            <Link anchor revealOnInteraction href={`#${id}`}>
+              #
+            </Link>
+            {children}
+          </Tag>
+        );
+      };
+
+      // A column's content counts itself as it is built, so that the page can
+      // say how many are.
+      const Cells = ({ court, built }) => {
+        useLayoutEffect(() => {
+          built.value++;
+        }, []);
+        return HOURS.map((hour) => (
+          <div key={hour} class="cell">
+            T{court} · {hour}h
+          </div>
+        ));
+      };
+
+      const BuiltCount = ({ built, total = COURTS.length, label }) => (
+        <Text className="count">
+          {label} {built.value} / {total}
+        </Text>
+      );
+
+      // Whether the pinned slot is in the document, whatever is built.
+      const PinPresence = ({ agendaRef }) => {
+        const [present, setPresent] = useState(false);
+        useLayoutEffect(() => {
+          const element = agendaRef.current;
+          const check = () => {
+            setPresent(element.querySelector(".pin") !== null);
+          };
+          check();
+          const observer = new MutationObserver(check);
+          observer.observe(element, { childList: true, subtree: true });
+          return () => {
+            observer.disconnect();
+          };
+        }, []);
+        return (
+          <Text>
+            créneau posé (T{PIN_COURT}) dans la page :{" "}
+            <strong>{present ? "oui" : "non"}</strong>
+          </Text>
+        );
+      };
+
+      const Pin = () => <div class="pin">réservé</div>;
+
+      const Agenda = ({ mount = "near", opensOn, pin, built: builtProp }) => {
+        const ownBuilt = useSignal(0);
+        const built = builtProp || ownBuilt;
+        const ref = useRef(null);
+        useLayoutEffect(() => {
+          if (!opensOn) {
+            return;
+          }
+          const element = ref.current;
+          const column = element.querySelector(`[data-court="${opensOn}"]`);
+          const hours = element.querySelector(".hours");
+          element.scrollLeft = column.offsetLeft - hours.offsetWidth;
+        }, []);
+        return (
+          <Box flex="y" spacing="s">
+            <BuiltCount built={built} label="colonnes construites :" />
+            {pin && <PinPresence agendaRef={ref} />}
+            <Box
+              ref={ref}
+              overflow="auto"
+              width="360px"
+              height="320px"
+              className="agenda"
+            >
+              <div
+                class="grid"
+                style={{ "--courts": COURTS.length, "--hours": HOURS.length }}
+              >
+                <div class="corner" />
+                {COURTS.map((court) => (
+                  <div key={court} class="head">
+                    T{court}
+                  </div>
+                ))}
+                <div class="hours">
+                  {HOURS.map((hour) => (
+                    <div key={hour} class="hour">
+                      {hour}h
+                    </div>
+                  ))}
+                </div>
+                {COURTS.map((court) =>
+                  pin === "beside" ? (
+                    <div
+                      key={court}
+                      class="column"
+                      data-court={court}
+                      data-droppable=""
+                    >
+                      <Box mount={mount} className="column_content">
+                        <Cells court={court} built={built} />
+                      </Box>
+                      {court === PIN_COURT && <Pin />}
+                    </div>
+                  ) : (
+                    <Box
+                      key={court}
+                      mount={mount}
+                      className="column"
+                      data-court={court}
+                      data-droppable=""
+                    >
+                      <Cells court={court} built={built} />
+                      {pin && court === PIN_COURT && <Pin />}
+                    </Box>
+                  ),
+                )}
+              </div>
+            </Box>
+          </Box>
+        );
+      };
+
+      const TableOfContents = () => (
+        <div class="demo-section">
+          <Heading id="mount-near">
+            <code>&lt;Box mount="near"&gt;</code>
+          </Heading>
+          <p>
+            Une colonne est construite quand la boîte qui la fait défiler la
+            montre, ou va la montrer.
+          </p>
+          <DocumentToc />
+        </div>
+      );
+
+      const NominalSection = () => (
+        <section class="demo-section">
+          <Heading id="nominal">Cas nominal</Heading>
+          <Agenda />
+        </section>
+      );
+
+      const AlwaysSection = () => (
+        <section class="demo-section">
+          <Heading id="always">
+            <code>mount="always"</code> à côté de <code>mount="near"</code>
+          </Heading>
+          <div class="demo-row">
+            <div>
+              <Heading level={3} id="always-always">
+                <code>mount="always"</code>
+              </Heading>
+              <Agenda mount="always" />
+            </div>
+            <div>
+              <Heading level={3} id="always-near">
+                <code>mount="near"</code>
+              </Heading>
+              <Agenda />
+            </div>
+          </div>
+        </section>
+      );
+
+      const OpensFarSection = () => (
+        <section class="demo-section">
+          <Heading id="opens-far">Ouvert sur le terrain 11</Heading>
+          <Agenda opensOn={11} />
+        </section>
+      );
+
+      const DAYS = [
+        { area: "monday", label: "lundi", opensOn: 1 },
+        { area: "tuesday", label: "mardi", opensOn: 7 },
+        { area: "wednesday", label: "mercredi", opensOn: 12 },
+      ];
+      const NeighboursSection = () => {
+        const builtByDay = {
+          monday: useSignal(0),
+          tuesday: useSignal(0),
+          wednesday: useSignal(0),
+        };
+        return (
+          <section class="demo-section">
+            <Heading id="neighbours">
+              Les jours voisins, dans un <code>SlideContainer</code>
+            </Heading>
+            <Box flex="y" spacing="s">
+              {DAYS.map((day) => (
+                <BuiltCount
+                  key={day.area}
+                  built={builtByDay[day.area]}
+                  label={`${day.label}, ouvert sur T${day.opensOn} :`}
+                />
+              ))}
+              <SlideContainer width="362px">
+                {DAYS.map((day) => (
+                  <Slide key={day.area} area={day.area}>
+                    <Box flex="x" alignY="center" spacing="s" paddingY="s">
+                      <SlideContainer.Left />
+                      <Text expandX>{day.label}</Text>
+                      <SlideContainer.Right />
+                    </Box>
+                    <Agenda
+                      opensOn={day.opensOn}
+                      built={builtByDay[day.area]}
+                    />
+                  </Slide>
+                ))}
+              </SlideContainer>
+            </Box>
+          </section>
+        );
+      };
+
+      const PinSection = () => (
+        <section class="demo-section">
+          <Heading id="pin">Ce qui doit être là avant</Heading>
+          <div class="demo-row">
+            <div>
+              <Heading level={3} id="pin-inside">
+                Dans la boîte <code>mount="near"</code>
+              </Heading>
+              <Agenda pin="inside" />
+            </div>
+            <div>
+              <Heading level={3} id="pin-beside">
+                À côté, dans la colonne
+              </Heading>
+              <Agenda pin="beside" />
+            </div>
+          </div>
+        </section>
+      );
+
+      const SectionContent = ({ index, built }) => {
+        useLayoutEffect(() => {
+          built.value++;
+        }, []);
+        return <div class="section_content">Section {index}</div>;
+      };
+      const VerticalSection = () => {
+        const built = useSignal(0);
+        return (
+          <section class="demo-section">
+            <Heading id="vertical">Vers le bas aussi</Heading>
+            <Box flex="y" spacing="s">
+              <BuiltCount
+                built={built}
+                total={SECTIONS.length}
+                label="sections construites :"
+              />
+              <Box
+                overflow="auto"
+                width="360px"
+                height="320px"
+                className="sections"
+              >
+                {SECTIONS.map((index) => (
+                  <Box
+                    key={index}
+                    mount="near"
+                    height="120px"
+                    className="section"
+                  >
+                    <SectionContent index={index} built={built} />
+                  </Box>
+                ))}
+              </Box>
+            </Box>
+          </section>
+        );
+      };
+
+      const App = () => (
+        <div>
+          <DemoHeader
+            title='Box mount="near"'
+            previous={{
+              href: "./9_scrollable_z_index_demo.html",
+              label: "Scrollable z-index",
+            }}
+          />
+          <TableOfContents />
+          <NominalSection />
+          <AlwaysSection />
+          <OpensFarSection />
+          <NeighboursSection />
+          <PinSection />
+          <VerticalSection />
+        </div>
+      );
+
+      render(<App />, document.querySelector("#root"));
+    </script>
+  </body>
+</html>

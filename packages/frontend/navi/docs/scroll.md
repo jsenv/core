@@ -867,6 +867,75 @@ only for content nothing reaches during that first frame:
   one). Anything measuring it in that frame — a sticky offset, a size read from
   outside — sees it empty.
 
+## A row of columns: `<Box mount="near">`
+
+The same need inside a box that scrolls: the columns of a grid scrolling
+sideways (one per court, per day, per person), the cards of a long row. A phone
+shows three columns of twelve, and the other nine are built at every render that
+builds the grid, a neighbour slide's included, whether a hand ever goes there or
+not.
+
+```jsx
+<Box overflow="auto">
+  <div className="agenda_grid">
+    {courts.map((court) => (
+      <CourtHead key={court.key} court={court} />
+    ))}
+    {courts.map((court) => (
+      <div key={court.key} className="agenda_column" data-droppable="">
+        <Box mount="near" style={{ position: "absolute", inset: 0 }}>
+          <CourtCases court={court} />
+        </Box>
+        <PosedSlot court={court} />
+      </div>
+    ))}
+  </div>
+</Box>
+```
+
+A box is built once the box that scrolls it shows it or brings it within reach,
+then kept: scrolling back builds nothing again.
+
+- **Before the first frame**, what its scroller shows. It is read once the
+  page's layout effects have run, so an offset the page writes as it opens (a
+  grid opened on its tenth column) decides which columns those are.
+- **Right after that frame**, the boxes less than half the scroller's size past
+  one of its edges: a short scroll never reaches an empty one.
+- **Then as the scroll goes**, each box as it comes within that half. A fling
+  further than that may show a box empty for a frame or two. Its room is what
+  shows then: a background on the column makes it read as one on its way.
+
+The box is judged by its own scroller, not by the screen. A grid on the slide
+next to the one shown (a `SlideContainer` of days) is off screen as a whole, and
+judged by the screen it would build nothing until a hand drags it in. Judged by
+its scroller, it builds the columns its own offset shows, and the slide arrives
+drawn.
+
+It is not the list's render window. A `List` draws a window over items it knows
+by index, and it guesses the size of those it has not drawn. A near box is
+built once and stays, and knows nothing of any size: the box holds its room
+itself. Nor is it `mount="after-paint"`, which builds everything once the first
+frame is painted, so a grid off screen as a whole still gets every column in a
+single task. `content-visibility: auto` does not help either: it skips the
+style and layout of content already built, and the cost of a column is building
+it.
+
+What it leaves out of reach is what `mount="after-paint"` leaves out (see
+above: ids, named controls), plus:
+
+- **Room**: the box is laid out before its content. It needs a size of its own
+  (a grid track, a `width`, a `height`), or what follows it moves when the
+  content arrives.
+- **What must be there unbuilt** goes beside the box, never in it: a drop
+  target's attributes on the column, a slot the app pins in it. The example
+  above keeps the column always there and defers only its cases.
+- **The keyboard and screen readers** only meet what is built. Tab and the
+  arrows of a radio group go from the last built column to the next built one,
+  and a screen reader reads only those. A grid meant to be walked through with
+  the keyboard stays `mount="always"`.
+
+Demo: `src/box/demos/10_mount_near_demo.html`.
+
 ## Hover while scrolling
 
 A scroll moves the content under a pointer that does not move, and the browser

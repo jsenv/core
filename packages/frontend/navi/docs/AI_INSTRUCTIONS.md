@@ -212,11 +212,13 @@ start when unsure which export solves a problem.
   still, a `:smooth` glide drawing its way, skeletons at the size of their item,
   `itemSize`, `findText`, how far ahead its images load and `loading` before
   `src`), many
-  sections (`<Box mount="after-paint">` and what it leaves out of reach), hover
-  while scrolling. Before writing CSS to make something scroll, before
-  rendering a collection as `<List.Item>` children, before writing a
-  `renderSkeleton`, before deciding whether to give a run its `count`, before
-  putting images in a run, and before deferring part of a page.
+  sections (`<Box mount="after-paint">` and what it leaves out of reach), a
+  row of columns scrolling sideways (`<Box mount="near">`, judged by its own
+  scroller), hover while scrolling. Before writing CSS to make something
+  scroll, before rendering a collection as `<List.Item>` children, before
+  writing a `renderSkeleton`, before deciding whether to give a run its
+  `count`, before putting images in a run, and before deferring part of a
+  page or of a grid.
 - `z_index.md` — DOM order first; a `z-index` without `isolation: isolate`
   competes with the page; navi's bands. Before writing a `z-index`.
 - `typography.md` — text is a component; `maxLines` is the one truncation; one
