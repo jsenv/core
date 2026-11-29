@@ -266,9 +266,11 @@ finger, but from answers already there, so it shows no wait. See
 
 Both tell what follows them how far the row has come. `SlideContainer` writes
 `--slide-travel-progress` (where the picture stands against the slide it counts
-from, in boxes: 0 on it, +1 a whole box before it, -1 one after) on its box, for
-anything drawn inside it, and on every element marked
-`data-slide-container-follows={id}` outside it, a tab bar above the box. It counts
+from, in boxes: 0 on it, +1 a whole box before it, -1 one after) on every
+element marked `data-slide-container-follows={id}`, a tab bar above the box, and
+on the box itself, for what it draws around its slides (a pseudo-element). It
+does not reach into the slides: inherited there, it would restyle all their
+content at every frame of a travel. It counts
 from the current slide (`data-slide-current`), or once a hand has carried the row
 past it from `data-slide-travel-base`, towards `data-slide-travel-toward`.
 `RouteTravel` needs nothing: a `<Nav currentIndicator>` draws its bar under the hand

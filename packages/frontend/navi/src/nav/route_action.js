@@ -23,6 +23,7 @@ import {
   registerRouteStatePreload,
 } from "./route.js";
 import { routeTransitionPlayingSignal } from "./route_transition_playing.js";
+import { rowTravelsPlayingSignal } from "./row_travel_playing.js";
 
 // Every route action, with whether it asks something of the address at the
 // moment: its route matches and its params getter returns something.
@@ -66,19 +67,21 @@ export const activeRouteActionsSignal = computed(() => {
 /**
  * Calls back once the page on screen is at rest: every route action asking
  * something for it has answered, none running and none about to, no route
- * transition is playing, and the browser has painted it. What is asked on
- * behalf of another page waits for that moment, and never competes with the
- * page's own reads or movement — `<RouteTravel prefetch>` asks its neighbours
- * then, and an app asks its other destinations the same way:
+ * transition is playing, no travel asked of a row either (a tab pressed under a
+ * SlideContainer or a RouteTravel, see row_travel_playing.js), and the browser
+ * has painted it. What is asked on behalf of another page waits for that moment,
+ * and never competes with the page's own reads or movement — `<RouteTravel
+ * prefetch>` asks its neighbours then, and an app asks its other destinations the
+ * same way:
  *
  *   whenPageAtRest(() => TOURNAMENTS_PAGE.preload({}));
  *
- * Called back once; a read or a transition starting before the paint makes it
- * wait again. A read reset under the page — a DELETE of what it reads — is not
- * waited for: nothing asks it again while the page stays. A row of routes
- * moving under a hand is not watched: `<RouteTravel>`
- * checks its own. Neither is the connection: whether it is worth spending is the
- * caller's decision.
+ * Called back once; a read, a transition or a travel starting before the paint
+ * makes it wait again. A read reset under the page — a DELETE of what it reads — is not
+ * waited for: nothing asks it again while the page stays. A row moving under a
+ * hand is not watched: it can pause between two screens for as long as it
+ * likes, and `<RouteTravel>` checks its own. Neither is the connection: whether
+ * it is worth spending is the caller's decision.
  *
  * @param {() => void} callback
  * @returns {() => void} cancel
@@ -115,6 +118,9 @@ export const whenPageAtRest = (callback) => {
 
 const pageIsArriving = () => {
   if (routeTransitionPlayingSignal.value) {
+    return true;
+  }
+  if (rowTravelsPlayingSignal.value) {
     return true;
   }
   for (const routeAction of activeRouteActionsSignal.value) {

@@ -113,6 +113,7 @@ import {
   isRenderingPageChange,
   mayAnimateMovement,
 } from "../nav/page_change.js";
+import { holdPageForRowTravel } from "../nav/row_travel_playing.js";
 import { useDebugFocus } from "../navi_debug.jsx";
 import { Button } from "../control/input/button.jsx";
 import {
@@ -153,8 +154,10 @@ const css = /* css */ `
      (see paintTravelProgress). Declared, so that it is a NUMBER the browser can
      interpolate: the trait an indicator draws has to travel with the slides,
      and an undeclared custom property only ever jumps from one value to the
-     next. Inherited, so anything drawn inside the box can read it, and 0 by
-     default — at rest there is nothing to lean towards. */
+     next. Inherited, so what a follower draws inside itself can read it, and 0
+     by default — at rest there is nothing to lean towards. On the box itself it
+     reaches its own pseudo-elements and its track, and stops at the slides (see
+     [data-slide] below): what draws the travel is outside the slides. */
   @property --slide-travel-progress {
     syntax: "<number>";
     inherits: true;
@@ -302,22 +305,30 @@ const css = /* css */ `
            it on a fling, which Chrome does not: the row ends at the neighbours of
            the slide on screen for that (data-off-row). */
         scroll-snap-stop: always;
+        /* The travel's progress stops at the slides (see the property above):
+           inherited into one, it would restyle every element of the slide at each
+           frame a travel moves, whether anything reads it or not. */
+        --slide-travel-progress: 0;
       }
       /* Off stage, while a travel asked for plays: everything but its two ends. It
          is one box long whatever the distance on the map, and the slides in
          between are not crossed, but on a map wider than one box they would still
-         sit in the frame. visibility, not display: this box is measured on its
-         LARGEST slide, and a slide taken out of the layout would take its size
-         out with it. */
+         sit in the frame. Not display: this box is measured on its LARGEST slide,
+         and a slide taken out of the layout would take its size out with it. Nor
+         visibility, which is inherited: toggled, it restyles everything in the
+         slide, and what sets its own visibility (a Text skeleton) shows through.
+         The pointer, the keyboard and find in page are kept off it by inert, on
+         every slide but the current one before it gets here. */
       > [data-slide][data-slide-offstage] {
-        visibility: hidden;
+        opacity: 0;
       }
       /* Out of one stroke's reach: past the neighbours of the slide on screen, or
          past one it holds the user from. Stacked under it, so the row ends there
          and nothing can be scrolled to: a fling stops at that end whatever its
-         speed, and refusing a direction on a scroller is the same thing. */
+         speed, and refusing a direction on a scroller is the same thing. Hidden as
+         off stage is, for the same reasons. */
       > [data-slide][data-off-row] {
-        visibility: hidden;
+        opacity: 0;
       }
       /* Nothing here for a slide not on screen: [inert] (set from JS) already
          takes it out of reach of the pointer, of Tab and of a screen reader —
@@ -1016,6 +1027,19 @@ export const SlideContainer = ({
   // not in this map is off stage for the duration. Null at rest, when the map
   // is the whole truth again (see settleTravel).
   const stageRef = useRef(null);
+  // The page is not at rest while a stage stands (see row_travel_playing.js):
+  // what an app asks on behalf of another page would build in the middle of it.
+  const travelHoldRef = useRef(null);
+  const holdPageWhileTravelling = (travelling) => {
+    if (travelling) {
+      travelHoldRef.current ||= holdPageForRowTravel();
+      return;
+    }
+    if (travelHoldRef.current) {
+      travelHoldRef.current();
+      travelHoldRef.current = null;
+    }
+  };
   // Which slide the last drawing put on screen: the current one at rest, the
   // one being travelled TO while the track moves. What the next travel departs
   // from, because it is what one is looking at.
@@ -1522,6 +1546,7 @@ export const SlideContainer = ({
     void track.offsetWidth;
     track.style.minWidth = "";
     containerRef.current.removeAttribute("data-slide-travelling");
+    holdPageWhileTravelling(false);
     containerRef.current.removeAttribute("data-slide-row-taken");
     sendRowToRest(currentElement);
     renderNear(currentArea, { alongside: true });
@@ -1737,6 +1762,7 @@ export const SlideContainer = ({
       "data-slide-travelling",
       Boolean(stage),
     );
+    holdPageWhileTravelling(Boolean(stage));
     if (rowTaken) {
       containerRef.current.setAttribute("data-slide-row-taken", "");
     }
@@ -2774,11 +2800,11 @@ export const SlideContainer = ({
 
   // Where the picture stands relative to the slide that is CURRENT, in boxes:
   // 0 on it, +1 one whole box before it, -1 one box after. Written on the
-  // container so an indicator drawn inside the box — a tab bar, a dot row, a
+  // container and on its followers so an indicator — a tab bar, a dot row, a
   // trait — follows the finger in CSS alone, with nothing measured and no
-  // render per frame. Said about the current slide rather than about the
-  // gesture, so the number stays continuous when the travel commits and the
-  // current slide changes under it.
+  // render per frame. It does not reach into the slides (see the CSS). Said
+  // about the current slide rather than about the gesture, so the number stays
+  // continuous when the travel commits and the current slide changes under it.
   const paintTravelProgress = (progress, area) => {
     for (const element of travelPainters()) {
       if (progress) {
@@ -2835,6 +2861,7 @@ export const SlideContainer = ({
   useLayoutEffect(() => {
     return () => {
       cancelTravelProgressAnimation();
+      holdPageWhileTravelling(false);
     };
   }, []);
 

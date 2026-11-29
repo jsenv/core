@@ -84,6 +84,7 @@ import {
   holdPage,
   releaseHeldPage,
 } from "./route_travel_hold.js";
+import { holdPageForRowTravel } from "./row_travel_playing.js";
 import {
   pageAtRest,
   readRowStretch,
@@ -205,9 +206,13 @@ const css = /* css */ `
     }
     /* Out of one stroke's reach: past the neighbours of the page at rest. Stacked
        under it, so the row ends there and a fling stops at that end whatever its
-       speed. */
+       speed. Not visibility, which is inherited: toggled, it restyles the whole
+       page the pane holds, and what sets its own visibility (a Text skeleton)
+       shows through. The pointer is kept off it by inert (route.jsx puts every
+       pane but the one on screen out of reach as the address moves), or by the
+       live page standing over it in a window, whose far panes are empty. */
     > [data-route-row-pane][data-off-row] {
-      visibility: hidden;
+      opacity: 0;
     }
     /* A pane brought in stands where its page lands once the row rests, when the
        document is what scrolls (pinPanes), and is cut a screen past that offset:
@@ -404,6 +409,16 @@ export const RouteTravel = ({
     Array.from(row.children).filter((child) =>
       child.hasAttribute("data-route-row-pane"),
     );
+
+  // Held while a travel asked for plays: the page is not at rest meanwhile (see
+  // row_travel_playing.js).
+  const travelHoldRef = useRef(null);
+  const releaseTravelHold = () => {
+    if (travelHoldRef.current) {
+      travelHoldRef.current();
+      travelHoldRef.current = null;
+    }
+  };
 
   // The pane laid out as the page on screen for the length of a movement, let go of
   // when the row rests. Not what readers are told the page held is
@@ -756,6 +771,9 @@ export const RouteTravel = ({
       landRow();
     };
     movement.playing = playing;
+    // The page is not at rest while it plays (see row_travel_playing.js). A travel
+    // replacing another goes on with its hold.
+    travelHoldRef.current ||= holdPageForRowTravel();
     frame = requestAnimationFrame(step);
   };
 
@@ -766,6 +784,7 @@ export const RouteTravel = ({
       movement.playing.cancel();
       movement.playing = null;
     }
+    releaseTravelHold();
     rowRef.current.removeAttribute("data-route-row-travelling");
   };
 
@@ -1195,6 +1214,7 @@ export const RouteTravel = ({
         movement.playing?.cancel();
         movement.resumeScrollRecording?.();
       }
+      releaseTravelHold();
       row.removeAttribute("data-route-row-travelling");
       movementRef.current = null;
       publishRouteRowMove(row, null);

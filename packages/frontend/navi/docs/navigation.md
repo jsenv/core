@@ -737,8 +737,9 @@ does not run.
 
 Pages that are not a row, like the destinations of a bottom bar, are asked for ahead
 at the same moment with `whenPageAtRest(callback)`. It calls back once, after the
-page's route actions have answered, no route transition is playing, and the page
-is painted. It returns a cancel.
+page's route actions have answered, no route transition is playing, no travel asked
+of a `SlideContainer` or a `RouteTravel` (a tab pressed) is playing, and the page is
+painted. A row moving under a hand is not waited for. It returns a cancel.
 
 ```js
 whenPageAtRest(() => TOURNAMENTS_PAGE.preload({}));
