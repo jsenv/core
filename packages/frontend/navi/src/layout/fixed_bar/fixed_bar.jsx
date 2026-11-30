@@ -296,14 +296,46 @@ export const FixedBar = ({
   const awayRef = useRef(away);
   awayRef.current = away;
 
-  // Anything a render can change — a size prop, the children, a theme variable
-  // — is measured in that same commit, before paint: no frame where the
+  // What a render did to the bar, taken by the measure below. The callback only
+  // gets what no measure took: a change made outside a render, which is the
+  // ResizeObserver's.
+  const barChangesRef = useRef(null);
+  useLayoutEffect(() => {
+    const barElement = ref.current;
+    if (!barElement) {
+      return undefined;
+    }
+    const barChanges = new MutationObserver(() => {});
+    barChanges.observe(barElement, {
+      attributes: true,
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    barChangesRef.current = barChanges;
+    return () => {
+      barChanges.disconnect();
+    };
+  }, []);
+
+  // A render that changed the bar — a size prop, the children, a variable set
+  // on it — is measured in that same commit, before paint: no frame where the
   // content sits under the bar, and nothing written from inside an observer.
+  // A render that left the bar as it was cannot have changed its size, and
+  // measuring would force the layout of all that commit built around it. A
+  // size changed from outside the bar (a theme variable on an ancestor) is the
+  // ResizeObserver's, a frame later.
+  const measuredAwayRef = useRef(null);
   useLayoutEffect(() => {
     const barElement = ref.current;
     if (!barElement) {
       return;
     }
+    const changed = barChangesRef.current.takeRecords().length > 0;
+    if (!changed && measuredAwayRef.current === away) {
+      return;
+    }
+    measuredAwayRef.current = away;
     setFixedBarSpace(area, barElement, away ? null : measureSpace(barElement));
   });
 

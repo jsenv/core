@@ -410,8 +410,11 @@ const InputRadioFieldInterface = (props) => {
   const { basePseudoState, checked } = radioHostProps;
   const loading = basePseudoState[":-navi-loading"];
   const boxRef = useRef();
+  // The icon is the app's drawing: the radio paints nothing with the accent.
+  const accentPainted = variantResolved !== "icon";
   useAccentColorAttributes(boxRef, props.accentColor, {
     elementSelector: ".navi_radio_accent_probe",
+    enabled: accentPainted,
   });
   let visualVNode;
   if (variantResolved === "icon" || icon) {
@@ -443,7 +446,9 @@ const InputRadioFieldInterface = (props) => {
       pseudoClasses={RadioPseudoClasses}
       pseudoElements={RadioPseudoElements}
     >
-      <span className="navi_radio_accent_probe" aria-hidden="true" />
+      {accentPainted ? (
+        <span className="navi_radio_accent_probe" aria-hidden="true" />
+      ) : null}
       <LoadingOutline
         loading={loading}
         inset={-1}

@@ -39,15 +39,18 @@ const DARK_CONTRAST_LIGHTNESS_THRESHOLD = 0.65;
  *   Defaults to the root's own `data-visual-selector` attribute, else the root element itself.
  *   Useful when the color is applied to a probe/child element.
  * @param {string} [options.colorProperty="backgroundColor"] - Computed style property to read (e.g. "color", "borderColor").
+ * @param {boolean} [options.enabled=true] - `false` when nothing the element
+ *   draws is painted with the accent (a control showing the app's icon): no
+ *   attribute, and no computed style read at mount.
  */
 export const useAccentColorAttributes = (
   ref,
   accentColor,
-  { elementSelector, colorProperty = "backgroundColor" } = {},
+  { elementSelector, colorProperty = "backgroundColor", enabled = true } = {},
 ) => {
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) {
+    if (!el || !enabled) {
       return undefined;
     }
     let elementToCheck = el;
@@ -102,5 +105,5 @@ export const useAccentColorAttributes = (
       el.removeAttribute(VERY_LIGHT_ACCENT_ATTRIBUTE);
       el.removeAttribute(DARK_CONTRAST_ATTRIBUTE);
     };
-  }, [ref, accentColor, elementSelector, colorProperty]);
+  }, [ref, accentColor, elementSelector, colorProperty, enabled]);
 };

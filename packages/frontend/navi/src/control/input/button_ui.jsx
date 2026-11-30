@@ -14,7 +14,6 @@ import { LINK_RETURN_ATTRIBUTE } from "../../nav/browser_integration/link_return
 import { PRESSABLE_ATTRIBUTE } from "../../nav/transition_press.js";
 import { writeRouteTransitionRequest } from "../../nav/route_transition_request.js";
 import { Text, markAsOutsideTextFlow } from "../../text/text.jsx";
-import { useAccentColorAttributes } from "../../utils/use_accent_color_attributes.js";
 import { ControlChildrenWrapper, useControlProps } from "../control_hooks.jsx";
 
 /**
@@ -651,9 +650,6 @@ export const ButtonUI = (props) => {
   const refusesPress =
     basePseudoState[":read-only"] || basePseudoState[":disabled"] || loading;
   usePreloadOpeningOnPress(ref, props.command, prefetch && !refusesPress);
-  useAccentColorAttributes(ref, null, {
-    elementSelector: visualSelector,
-  });
 
   return (
     <Box

@@ -484,8 +484,12 @@ const InputCheckboxFieldInterface = (props) => {
     children !== false;
   const labelId = useGeneratedId();
   const boxRef = useRef();
+  // The icon is the app's drawing, with no box around it: the checkbox paints
+  // nothing with the accent.
+  const accentPainted = variant !== "icon";
   useAccentColorAttributes(boxRef, accentColor, {
     elementSelector: ".navi_checkbox_accent_probe",
+    enabled: accentPainted,
   });
   let visualVnode;
   if (variant === "icon" || icon) {
@@ -540,7 +544,9 @@ const InputCheckboxFieldInterface = (props) => {
       pseudoClasses={CheckboxPseudoClasses}
       pseudoElements={CheckboxPseudoElements}
     >
-      <span className="navi_checkbox_accent_probe" aria-hidden="true" />
+      {accentPainted ? (
+        <span className="navi_checkbox_accent_probe" aria-hidden="true" />
+      ) : null}
       <LoadingOutline
         loading={loading}
         inset={-1}

@@ -58,6 +58,14 @@ export const LoadingOutline = (props) => {
       container,
     );
   }
+  // Nothing in the DOM until something actually loads: the box below is
+  // absolutely positioned slightly outside the control, which is enough to
+  // make an ancestor scrollable (a 1px scrollbar on a control sitting against
+  // the edge of a scrolling area). A control that never loads must not pay for
+  // a decoration it will never draw, nor for the hooks that time it.
+  if (!props.loading) {
+    return props.children;
+  }
   return <LoadingOutlineUI {...props} />;
 };
 const LoadingOutlineUI = (props) => {
@@ -85,15 +93,6 @@ const LoadingOutlineUI = (props) => {
   } = props;
   const shouldShowSpinner = useDebounceTrue(loading, debounce);
   const rectangleRef = useRef(null);
-
-  // Nothing in the DOM until something actually loads: the box below is
-  // absolutely positioned slightly outside the control, which is enough to
-  // make an ancestor scrollable (a 1px scrollbar on a control sitting against
-  // the edge of a scrolling area). A control that never loads must not pay for
-  // a decoration it will never draw.
-  if (!loading) {
-    return children;
-  }
 
   let insetTop = inset + spacingTop + marginTop;
   let insetRight = inset + spacingRight + marginRight;

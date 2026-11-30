@@ -100,16 +100,22 @@ export const MountAfterPaint = ({ boxRef, children }) => {
 export const MountNear = ({ boxRef, children }) => {
   const [built, setBuilt] = useState(false);
   useLayoutEffect(() => {
-    const element = boxRef.current;
-    // `hidden` counts: scrollLeft brings what it clips into view all the same.
-    const scroller = getScrollContainer(element, { includeHidden: true });
-    // The document is scrolled in the viewport, the observer's implicit root.
-    const root =
-      !scroller || scroller === document.scrollingElement ? null : scroller;
+    // Found with the first frame's reads, or by an arrival coming before it.
+    let root;
+    const getRoot = () => {
+      if (root === undefined) {
+        root = readNearRoot(boxRef.current);
+      }
+      return root;
+    };
+    let stopObserving = null;
     const stopWaiting = () => {
       deferredBoxes.delete(deferredBox);
       stopLooking();
-      stopObserving();
+      if (stopObserving) {
+        stopObserving();
+        stopObserving = null;
+      }
     };
     // The first of the three that come — the offset of an arrival, the first
     // frame finding it shown, the observer finding it within reach — builds it
@@ -119,9 +125,16 @@ export const MountNear = ({ boxRef, children }) => {
       // Only the document's offset can show it, and the box holds its room:
       // nothing below it moves when it is built.
       isShownAbove: (bottom) => {
-        return root === null && isOnScreenEndingAt(boxRef.current, bottom);
+        return getRoot() === null && isOnScreenEndingAt(boxRef.current, bottom);
       },
-      isShownNow: () => isShownBy(boxRef.current, root),
+      isShownNow: () => isShownBy(boxRef.current, getRoot()),
+      observe: () => {
+        stopObserving = observeNear(
+          boxRef.current,
+          getRoot(),
+          deferredBox.build,
+        );
+      },
       build: () => {
         stopWaiting();
         setBuilt(true);
@@ -129,7 +142,6 @@ export const MountNear = ({ boxRef, children }) => {
     };
     deferredBoxes.add(deferredBox);
     const stopLooking = lookInFirstFrame(deferredBox);
-    const stopObserving = observeNear(element, root, deferredBox.build);
     return stopWaiting;
   }, []);
   return built ? children : null;
@@ -191,6 +203,9 @@ export const buildDeferredBoxesUntil = (isFound) => {
 
 // The near boxes mounted since the last frame, looked at in the next one, each
 // read before any is built: the frame lays the page out once for all of them.
+// Their scrollers are found there too, with the other reads, and not in the
+// commit that inserted them: a computed style read in the middle of that commit
+// restyles all it built, before the layout effects that follow write again.
 const firstFrameBoxes = new Set();
 let firstFrame = null;
 const lookInFirstFrame = (deferredBox) => {
@@ -205,15 +220,32 @@ const lookInFirstFrame = (deferredBox) => {
 const lookAtFirstFrameBoxes = () => {
   firstFrame = null;
   const shown = [];
+  const notShown = [];
   for (const deferredBox of firstFrameBoxes) {
     if (deferredBox.isShownNow()) {
       shown.push(deferredBox);
+    } else {
+      notShown.push(deferredBox);
     }
   }
   firstFrameBoxes.clear();
+  for (const deferredBox of notShown) {
+    deferredBox.observe();
+  }
   for (const deferredBox of shown) {
     deferredBox.build();
   }
+};
+
+// The box that scrolls it, as the root of its observer. `hidden` counts:
+// scrollLeft brings what it clips into view all the same.
+const readNearRoot = (element) => {
+  const scroller = getScrollContainer(element, { includeHidden: true });
+  // The document is scrolled in the viewport, the observer's implicit root.
+  if (!scroller || scroller === document.scrollingElement) {
+    return null;
+  }
+  return scroller;
 };
 
 // Past every edge of what the scroller shows, in its own size.
