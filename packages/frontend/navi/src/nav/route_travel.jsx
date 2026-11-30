@@ -52,7 +52,8 @@
  * One stroke moves one page at most, so the row is the page of the address and its
  * neighbours. The others are stacked under it at rest (writeRowAtRest), and a fling
  * stops at the row's end whatever its speed: Chrome runs a fling through
- * `scroll-snap-stop: always` (see SlideContainer).
+ * `scroll-snap-stop: always` (see SlideContainer). A second stroke landing while the
+ * first still snaps moves one page from where the first goes (reachOnFromHeading).
  *
  * Net: tests/route_travel (presses inside a glide, the row at rest: the live
  * page's column, nothing of the movement left). Nothing exercises a hand on
@@ -164,7 +165,8 @@ const css = /* css */ `
       overflow: visible;
     }
     /* A travel asked for plays (playTravel): a scroll position written at every frame
-       is snapped by the browser, and the places on the way are no places to stop. */
+       is snapped by the browser, and the places on the way are no places to stop.
+       Also when every column moves under a finger landing (reachOnFromHeading). */
     &[data-route-row-travelling] {
       scroll-snap-type: none;
     }
@@ -621,15 +623,61 @@ export const RouteTravel = ({
     });
   };
 
+  // A pane brought on the row for the rest of a movement, in the column next to
+  // `beside` (panes on the row, side by side), on the side it stands in the order
+  // of the pages; endMovement takes those columns away (putRowBack). Set before
+  // `beside`, it moves them by a column, and the scroll position follows in the
+  // same go: nothing moves on screen. Columns rather than offsets: every page on
+  // the row stays a place to snap to. Written on a property of the travel's own
+  // (see the CSS): the address may move a window's page meanwhile.
+  const bringOnRow = (pane, beside, movement) => {
+    const row = rowRef.current;
+    const panes = panesOf(row);
+    // In a window, what the window put in a column moves with its pane.
+    const standingIn = (paneIndex) => {
+      const standing = [panes[paneIndex]];
+      if (windowed) {
+        const picture = movement.pictures.get(paneIndex);
+        if (picture) {
+          standing.push(picture);
+        }
+        if (paneIndex === latestRef.current.liveIndex) {
+          standing.push(liveRef.current);
+        }
+      }
+      return standing;
+    };
+    const columns = panes
+      .filter(
+        (eachPane) =>
+          eachPane !== pane && !eachPane.hasAttribute("data-off-row"),
+      )
+      .sort((a, b) => a.offsetLeft - b.offsetLeft);
+    const first = columns.indexOf(beside[0]);
+    const last = columns.indexOf(beside[beside.length - 1]);
+    // Read off the order of the pages: a page off the row stands under the one at
+    // rest, on no side.
+    const before = panes.indexOf(pane) < panes.indexOf(beside[0]);
+    columns.splice(before ? first : last + 1, 0, pane);
+    const besideLeft = beside[0].offsetLeft;
+    pane.removeAttribute("data-off-row");
+    movement.placed ||= new Set();
+    columns.forEach((eachPane, column) => {
+      for (const element of standingIn(panes.indexOf(eachPane))) {
+        movement.placed.add(element);
+        element.style.setProperty(TRAVEL_COLUMN, String(column + 1));
+      }
+    });
+    const besideMoved = beside[0].offsetLeft - besideLeft;
+    if (besideMoved) {
+      row.scrollLeft += besideMoved;
+    }
+  };
+
   // A travel no hand set off is one box long however far the page is, as in a
   // SlideContainer: a scroll to where the page stands would fly past every page in
   // between. So the page asked for comes on the row (off it, past the neighbours of
-  // the page at rest) in the column next to what is in the frame, on the side it
-  // stands, and endMovement takes those columns away (putRowBack). Set before the
-  // frame, it moves the frame by a column, and the scroll position follows in the
-  // same go: nothing moves on screen. Columns rather than offsets: every page on the
-  // row stays a place to snap to. Written on a property of the travel's own (see the
-  // CSS): the address may move a window's page meanwhile.
+  // the page at rest) next to what is in the frame.
   const travelRowTo = (index, movement) => {
     const row = rowRef.current;
     const panes = panesOf(row);
@@ -640,50 +688,58 @@ export const RouteTravel = ({
     const { base, toward, fraction } = readRowFrame(row, panes);
     const inFrame = toward && fraction > 0 ? [base, toward] : [base];
     if (!inFrame.includes(pane)) {
-      // In a window, what the window put in a column moves with its pane.
-      const standingIn = (paneIndex) => {
-        const standing = [panes[paneIndex]];
-        if (windowed) {
-          const picture = movement.pictures.get(paneIndex);
-          if (picture) {
-            standing.push(picture);
-          }
-          if (paneIndex === latestRef.current.liveIndex) {
-            standing.push(liveRef.current);
-          }
-        }
-        return standing;
-      };
-      const columns = panes
-        .filter(
-          (eachPane) =>
-            eachPane !== pane && !eachPane.hasAttribute("data-off-row"),
-        )
-        .sort((a, b) => a.offsetLeft - b.offsetLeft);
-      const first = columns.indexOf(inFrame[0]);
-      const last = columns.indexOf(inFrame[inFrame.length - 1]);
-      // Read off the order of the pages: a page off the row stands under the one at
-      // rest, on no side.
-      const before = index < panes.indexOf(inFrame[0]);
-      columns.splice(before ? first : last + 1, 0, pane);
-      const frameLeft = inFrame[0].offsetLeft;
       // Before anything moves: snapped, the row would be sent to a page by the read
       // that follows.
       row.setAttribute("data-route-row-travelling", "");
-      pane.removeAttribute("data-off-row");
-      movement.placed ||= new Set();
-      columns.forEach((eachPane, column) => {
-        for (const element of standingIn(panes.indexOf(eachPane))) {
-          movement.placed.add(element);
-          element.style.setProperty(TRAVEL_COLUMN, String(column + 1));
-        }
-      });
-      const frameMoved = inFrame[0].offsetLeft - frameLeft;
-      if (frameMoved) {
-        row.scrollLeft += frameMoved;
-      }
+      bringOnRow(pane, inFrame, movement);
     }
     playTravel(pane, movement);
+  };
+
+  // A finger landing on a row a hand has left moving starts a stroke of its own,
+  // one page from where the last one goes: the page asked for, or the address. The
+  // row is still set out around the page it rested on (writeRowAtRest waits for
+  // the movement to end), so a neighbour of that page off the row comes beside it.
+  // At the touch, not at the lift: the touch ends what is left of the first throw,
+  // which would otherwise run on into a column appearing under it.
+  const reachOnFromHeading = (movement) => {
+    const { pages, currentIndex } = latestRef.current;
+    const heading = askedPageRef.current || pages[currentIndex];
+    const headingIndex = pages.findIndex((page) => samePage(page, heading));
+    if (headingIndex === -1) {
+      return;
+    }
+    const row = rowRef.current;
+    const panes = panesOf(row);
+    const headingPane = panes[headingIndex];
+    for (const index of [headingIndex - 1, headingIndex + 1]) {
+      const pane = panes[index];
+      if (!pane || !pane.hasAttribute("data-off-row")) {
+        continue;
+      }
+      if (index > headingIndex) {
+        bringOnRow(pane, [headingPane], movement);
+        continue;
+      }
+      // Every column moves, and Chrome snaps the row again to the page it was
+      // snapping to, where that page stands now, over the scroll position bringOnRow
+      // writes: to the page the first stroke left, when the touch follows its lift
+      // closely. It leaves a row a hand scrolls alone: snapping is off until the
+      // finger scrolls it.
+      row.setAttribute("data-route-row-travelling", "");
+      bringOnRow(pane, [headingPane], movement);
+      const written = row.scrollLeft;
+      const giveSnappingBack = () => {
+        if (Math.abs(row.scrollLeft - written) <= WRITE_ROUNDING) {
+          return;
+        }
+        row.removeEventListener("scroll", giveSnappingBack);
+        if (movementRef.current === movement && !movement.playing) {
+          row.removeAttribute("data-route-row-travelling");
+        }
+      };
+      row.addEventListener("scroll", giveSnappingBack, { passive: true });
+    }
   };
 
   // A travel asked for, in `duration`, on SlideContainer's curve. Not the browser's
@@ -1178,13 +1234,20 @@ export const RouteTravel = ({
       onLeftToSnap,
     });
     // A finger on a travel still playing: the row is the finger's from here, and it
-    // stands where the travel was going, as in a SlideContainer. Not a wheel: a page
-    // scrolled vertically over the row is no hand on it, and one scrolling it sideways
-    // is told apart by the travel itself (onScroll).
+    // stands where the travel was going, as in a SlideContainer. On a snap a hand left
+    // running, it is the next stroke. Not a wheel: a page scrolled vertically over the
+    // row is no hand on it, and one scrolling it sideways is told apart by the travel
+    // itself (onScroll).
     const onTouchOnTravel = () => {
-      if (movementRef.current?.travelling && !isRowTaken(row)) {
-        endMovement();
+      const movement = movementRef.current;
+      if (!movement || isRowTaken(row)) {
+        return;
       }
+      if (movement.travelling) {
+        endMovement();
+        return;
+      }
+      reachOnFromHeading(movement);
     };
     // A press for the page the address is already on changes nothing the router can
     // tell, and a stroke no lift ends leaves the address where it was: it is heard here,

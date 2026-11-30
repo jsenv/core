@@ -76,8 +76,10 @@ slide, a `RouteTravel`'s page of the address. The others are taken off it at res
 the end of the row whatever its speed. Two things that look like they would work do
 not. Taking only the far snap points away lets the fling run past the neighbour and
 then come back. Anything written at the touch arrives after the fling has started.
-The price: a second stroke made while the first is still snapping ends on that same
-neighbour, because the row only moves on when the first one lands. A row of routes
+A second stroke made while the first is still snapping is one screen from where the
+first goes: in a `RouteTravel` the touch brings that screen's neighbour off the row
+beside it. A `SlideContainer` does not, and that stroke ends on the same neighbour,
+because its row only moves on when the first one lands. A row of routes
 starts at the first neighbour (a scroll range starts at 0), so a landing gives every
 pane another column and writes the scroll position in the same go; a travel asked
 for to a page off the row brings its pane back next to the frame for the trip.
