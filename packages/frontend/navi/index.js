@@ -381,7 +381,8 @@ export { useHoldScrollRestoration } from "./src/nav/browser_integration/scroll_r
 // Responsivness
 export {
   windowWidthSignal,
-  coarsePointerSignal,
+  touchScreenSignal,
+  setTouchScreen,
   smallTouchScreenSignal,
 } from "./src/layout/responsive.js";
 // The on-screen keyboard overlaying the app instead of shrinking the viewport,

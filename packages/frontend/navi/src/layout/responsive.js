@@ -131,15 +131,21 @@ export const getAppHeight = () => {
   return height;
 };
 
-// Whether the primary input is a finger rather than a mouse. A pointer type is
-// not a size: a narrow desktop window is still a mouse, and a large tablet is
-// still a finger — so anything sized for the on-screen keyboard must key off
-// this, never off windowWidthSignal. Thumb reach needs both, which is what
-// smallTouchScreenSignal below answers.
+// Whether the screen behaves as a touch screen: a finger rather than a mouse,
+// and a platform for which focusing an element may raise a keyboard or draw
+// chrome over it. A touch screen is not a size: a narrow desktop window is
+// still a mouse, and a large tablet is still a finger — so anything sized for
+// the on-screen keyboard must key off this, never off windowWidthSignal. Thumb
+// reach needs both, which is what smallTouchScreenSignal below answers.
+//
+// `pointer: coarse` answers unless the app said otherwise (setTouchScreen):
+// an iPhone app running on an Apple-silicon Mac has a mouse, yet iOS still
+// draws what it focuses as on the phone. Once the app has answered, the media
+// query's changes are not followed — the app knows what the query cannot see.
 const coarsePointerQuery = window.matchMedia
   ? window.matchMedia("(pointer: coarse)")
   : null;
-export const coarsePointerSignal = signal(
+const coarsePointerSignal = signal(
   coarsePointerQuery ? coarsePointerQuery.matches : false,
 );
 if (coarsePointerQuery) {
@@ -147,6 +153,34 @@ if (coarsePointerQuery) {
     coarsePointerSignal.value = coarsePointerQuery.matches;
   });
 }
+const touchScreenDeclaredSignal = signal(undefined);
+export const touchScreenSignal = computed(() => {
+  const declared = touchScreenDeclaredSignal.value;
+  const coarsePointer = coarsePointerSignal.value;
+  if (declared !== undefined) {
+    return declared;
+  }
+  return coarsePointer;
+});
+/**
+ * Says whether the screen behaves as a touch screen, in place of
+ * `pointer: coarse`. For an app that knows better than the media query: an
+ * iPhone app on an Apple-silicon Mac (iOS runs it with a mouse, and still draws
+ * a focused element as on the phone).
+ *
+ * It decides what an arrival focuses (docs/autofocus.md) and, with the
+ * screen's shape, whether a dialog docks as a sheet (`smallTouchScreenSignal`).
+ * CSS `@media (pointer: coarse)` rules keep following the real pointer: they
+ * size targets for its precision.
+ *
+ * Call it once, before the first render, so nothing renders for the other
+ * answer first.
+ *
+ * @param {boolean} value
+ */
+export const setTouchScreen = (value) => {
+  touchScreenDeclaredSignal.value = value;
+};
 
 // Whether the screen is one a bottom sheet actually suits: a finger *and* a
 // screen whose bottom edge stays where the thumb already is. Touch alone is not
@@ -176,7 +210,7 @@ const HANDHELD_MAX_SHORT_SIDE = 600;
 // past it (1.7 and up) in either orientation.
 const HANDHELD_MIN_RATIO = 1.2;
 export const smallTouchScreenSignal = computed(() => {
-  if (!coarsePointerSignal.value) {
+  if (!touchScreenSignal.value) {
     return false;
   }
   const width = windowWidthSignal.value;

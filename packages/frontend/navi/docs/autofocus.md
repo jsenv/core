@@ -11,6 +11,7 @@ the end of this page.
 - [A popup that is read before it is filled](#a-popup-that-is-read-before-it-is-filled)
 - [The most precise wins](#the-most-precise-wins)
 - [On a touch device: the surface is what one arrives on](#on-a-touch-device-the-surface-is-what-one-arrives-on)
+  - [When the pointer is not the device](#when-the-pointer-is-not-the-device)
   - [Opting a field back in](#opting-a-field-back-in)
 - [What a field says about itself](#what-a-field-says-about-itself)
 - [When the opening places nothing](#when-the-opening-places-nothing)
@@ -91,8 +92,9 @@ itself, on a touch device too.
 
 ## On a touch device: the surface is what one arrives on
 
-Where the keyboard is a virtual one — anything answering `pointer: coarse` — an
-arrival drops step 3 of the ladder entirely: the focus goes where something
+Where the keyboard is a virtual one — anything answering `pointer: coarse`,
+unless the app said otherwise (see [below](#when-the-pointer-is-not-the-device))
+— an arrival drops step 3 of the ladder entirely: the focus goes where something
 ASKED for it, and otherwise to the surface itself. Step 4 still runs, though: a
 `last-resort` inside is picked before a surface that is only `last-resort`
 itself, the default — a chevron marked so takes the focus, and a field marked
@@ -113,6 +115,30 @@ answered "no keyboard here". Withdrawing only the fields would not do either: in
 a popup that explains before it asks, the first focusable is far down (the terms
 checkbox, the submit button), and landing there scrolls the title away, keyboard
 or no keyboard.
+
+### When the pointer is not the device
+
+The media query sees the pointer, and some platforms draw what is focused
+whatever the pointer. An iPhone app running on an Apple-silicon Mac is the
+case: iOS runs it with a mouse, so `pointer: coarse` is false, yet focusing a
+field raises the form accessory bar and a focused button wears a halo — the
+first focusable of every page arriving gets one. The app knows what it is, and
+says so once, before the first render:
+
+```js
+import { setTouchScreen } from "@jsenv/navi";
+
+if (isNativeIosApp) {
+  setTouchScreen(true);
+}
+```
+
+From then on `touchScreenSignal` holds the app's answer, and the media query's
+changes are not followed. The same answer decides whether a dialog docks as a
+sheet, together with the screen's shape (see `dialog_shape.md`): a Mac window
+the size of an iPhone docks it. CSS `@media (pointer: coarse)` rules keep
+following the real pointer — they size targets for its precision, which a mouse
+has.
 
 ### Opting a field back in
 

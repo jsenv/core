@@ -170,7 +170,8 @@ start when unsure which export solves a problem.
   docked sheet. Before deriving `smallTouchScreenSignal` in an app or writing CSS
   to make a dialog fit.
 - `autofocus.md` — the ladder that hands out the keyboard, `autoFocus` on a
-  surface versus a field, the ring, `moveFocusTo`. Before calling
+  surface versus a field, the ring, `moveFocusTo`, `setTouchScreen` for an app
+  whose platform draws focus whatever the pointer. Before calling
   `element.focus()` anywhere.
 
 ### Gestures

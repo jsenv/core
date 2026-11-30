@@ -57,7 +57,7 @@ way to keep the focus while suppressing the scroll.
 
 **A container that opens or arrives transfers**, rather than focusing something
 itself: the transfer carries the ladder, the restore marks (coming back to a
-container returns to where the user was in it), the policy for a coarse pointer
+container returns to where the user was in it), the policy for a touch screen
 — where an arrival must not raise a virtual keyboard over what it just showed —
 and the second try for content that was not built yet.
 
@@ -87,7 +87,7 @@ again), and a popover is left to its removal. _Reference: the close cleanups
 in layout/dialog.jsx and layout/popover.jsx._
 
 **Departing from that policy is allowed, and has to be argued in place.** The
-coarse-pointer rule is about arrivals: something appears and the user reads it.
+touch-screen rule is about arrivals: something appears and the user reads it.
 A press on a control whose whole purpose is to reach a field is not that, and
 may take the keyboard. What is not acceptable is departing silently: the next
 reader has to be able to tell a decision from an oversight.
@@ -116,4 +116,4 @@ meaning. _Reference: `definePseudoClass(":focus-visible", …)` in
   the enriched `:focus` / `:focus-visible`.
 - `docs/autofocus.md` — the same decisions told to whoever uses navi.
 - `src/control/control_swap/control_swap.jsx` — a deliberate departure from the
-  coarse-pointer policy, argued next to the code.
+  touch-screen policy, argued next to the code.

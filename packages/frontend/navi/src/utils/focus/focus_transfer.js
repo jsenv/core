@@ -5,7 +5,7 @@ import {
   isEditableTarget,
   isKeyboardModality,
 } from "@jsenv/navi/src/box/pseudo_styles.js";
-import { coarsePointerSignal } from "@jsenv/navi/src/layout/responsive.js";
+import { touchScreenSignal } from "@jsenv/navi/src/layout/responsive.js";
 
 /**
  * Decides which element receives focus when a container (popover, dialog, …)
@@ -346,7 +346,7 @@ export const prepareFocusTransfer = (prepareEvent, debugFocus) => {
       // of the screen, and an arrival with no pointer in it at all — a popup
       // opened by the page loading, a travel asked for by code — is precisely
       // the one that must not be answered "no keyboard here".
-      const skipFirstFocusable = coarsePointerSignal.value;
+      const skipFirstFocusable = touchScreenSignal.value;
       let target;
       let reason;
       if (isContainer) {
