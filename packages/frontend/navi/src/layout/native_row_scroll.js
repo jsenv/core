@@ -17,6 +17,8 @@
  * Each scroller must be the offsetParent of its pages.
  */
 
+import { scrollRoomTowards } from "@jsenv/dom";
+
 // What the rest of a scroll is worth while a page sits a rounding away from it.
 const AT_REST_DISTANCE = 1;
 // How long without a scroll event means the row stopped. The browser's word is
@@ -105,16 +107,25 @@ export const readRowStretch = (scroller, pages, page, { sideways } = {}) => {
  *   and the row moves: snapping plays out what the browser has decided and does not
  *   turn round, so this is where it is going. Heard once per lift, after `onScroll`.
  *   A trackpad has no lift, and never says this.
+ * @param {() => void} [options.onFingerTakes] - a finger scrolls the row from here:
+ *   the browser has taken its touch for a pan (pointercancel), along an axis the row
+ *   scrolls on, and nothing inside the row has room that way. What the row was
+ *   playing stops there, a snap a lift left running included, and a scroll position
+ *   written now is kept. Before, the browser carries that snap on through a write
+ *   and overwrites it; a touch alone does not stop it. Heard once per touch at most.
  * @returns {() => void} stop listening.
  */
 export const watchRowScroll = (
   scroller,
-  { onScroll, onLand, onLeftToSnap },
+  { onScroll, onLand, onLeftToSnap, onFingerTakes },
 ) => {
   let stoppedTimeout = null;
   let touching = false;
   let touchedSinceStop = false;
   let liftedAt = null;
+  // Where the touch landed and where it last was, for the way it pans.
+  let touchStart = null;
+  let touchAt = null;
   const landOnSilence = () => {
     liftedAt = null;
     // A finger holding the row still: nothing has stopped.
@@ -161,25 +172,61 @@ export const watchRowScroll = (
     touchedSinceStop = true;
     liftedAt = null;
     clearTimeout(stoppedTimeout);
+    const [touch] = touchEvent.touches;
+    touchStart = touchAt = touch && { x: touch.clientX, y: touch.clientY };
     // Listened for on what the finger landed on, where the end of a touch is always
     // told: a page changing under the finger may have taken it out of the document by
     // then, and nothing comes up to the row from there.
     const { target } = touchEvent;
+    const onMove = (moveEvent) => {
+      const [movedTouch] = moveEvent.touches;
+      if (movedTouch) {
+        touchAt = { x: movedTouch.clientX, y: movedTouch.clientY };
+      }
+    };
     const onEnd = (endEvent) => {
+      target.removeEventListener("touchmove", onMove);
       target.removeEventListener("touchend", onEnd);
       target.removeEventListener("touchcancel", onEnd);
       onTouchEnd(endEvent);
     };
+    target.addEventListener("touchmove", onMove, { passive: true });
     target.addEventListener("touchend", onEnd, { passive: true });
     target.addEventListener("touchcancel", onEnd, { passive: true });
+  };
+  // Told after the move that set the pan off, which says its way.
+  const onPointerCancel = (pointerEvent) => {
+    if (pointerEvent.pointerType !== "touch" || !touchStart) {
+      return;
+    }
+    const dx = touchAt.x - touchStart.x;
+    const dy = touchAt.y - touchStart.y;
+    touchStart = null;
+    const axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+    const { overflowX, overflowY } = getComputedStyle(scroller);
+    const overflow = axis === "x" ? overflowX : overflowY;
+    if (
+      (overflow !== "auto" && overflow !== "scroll") ||
+      scrollRoomTowards(
+        pointerEvent.target,
+        scroller,
+        axis,
+        Math.sign(axis === "x" ? dx : dy),
+      )
+    ) {
+      return;
+    }
+    onFingerTakes?.();
   };
   scroller.addEventListener("scroll", onScrollEvent, { passive: true });
   scroller.addEventListener("scrollend", onScrollEnd);
   scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+  scroller.addEventListener("pointercancel", onPointerCancel);
   return () => {
     clearTimeout(stoppedTimeout);
     scroller.removeEventListener("scroll", onScrollEvent);
     scroller.removeEventListener("scrollend", onScrollEnd);
     scroller.removeEventListener("touchstart", onTouchStart);
+    scroller.removeEventListener("pointercancel", onPointerCancel);
   };
 };

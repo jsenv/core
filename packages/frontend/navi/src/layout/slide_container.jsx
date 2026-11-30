@@ -45,7 +45,8 @@
  * Chrome snaps where a fling's natural course ends and runs through it. Far
  * slides losing only their snap points cannot either: the fling runs past the
  * neighbour and comes back. Taken off at the touch rather than at rest, they
- * are still on the row when the fling starts.
+ * are still on the row when the fling starts. A second stroke landing while the
+ * first still snaps moves one slide from where the first goes (reachFromHeading).
  *
  * So there are two movements and they do not share a mechanism. A hand scrolls.
  * A travel asked for (a tab, a key, a command, a state) plays over the track in
@@ -211,6 +212,10 @@ const css = /* css */ `
     &[data-slide-travelling] {
       scroll-snap-type: none;
     }
+    /* Every slide moved by a box under a finger taking the row (reachFromHeading). */
+    &[data-slide-row-shifted] {
+      scroll-snap-type: none;
+    }
     &[data-slide-hand*="x"] {
       overflow-x: auto;
       overscroll-behavior-x: contain;
@@ -337,6 +342,10 @@ const css = /* css */ `
     }
   }
 `;
+
+// How far a scroll position written can read back from what was written: rounded to
+// the device's pixels.
+const WRITE_ROUNDING = 1;
 
 // What a row left moving shows when a travel is asked for over it, read before the
 // slides are written: the one or two slides in the frame, and how far the track has
@@ -1082,6 +1091,11 @@ export const SlideContainer = ({
   // its first reachable slide (see writeRowAtRest).
   const restPlaceRef = useRef({ x: 0, y: 0 });
   const originRef = useRef({ x: 0, y: 0 });
+  // The slides a hand's strokes have headed for, which the row reaches from as
+  // well as from the current slide until the hand lands (see reachFromHeading), and
+  // what gives snapping back once the row has moved under the finger.
+  const rowReachRef = useRef(null);
+  const snapBackRef = useRef(null);
   // What the caller holds, however they hold it: a `current` they re-render
   // themselves, or a `signal` this container also writes (see tellCurrentChange).
   if (currentSignal && currentProp !== undefined) {
@@ -1430,47 +1444,61 @@ export const SlideContainer = ({
     slideElement.style.setProperty("--slide-left", `${x * 100}%`);
     slideElement.style.setProperty("--slide-top", `${y * 100}%`);
   };
-  // Every slide where the map says it is, except what one stroke must not reach from
-  // the slide on screen: stacked under it, so the row ends there on that side. That
-  // is everything past its neighbours, and a neighbour it holds the user from (the
-  // same rule as the gate in goToArea). The row starts at its first reachable slide,
-  // since a scroll range starts at 0 and what lies before cannot be scrolled to.
-  const writeRowAtRest = (
+  // What one stroke reaches from the slide on screen: its neighbours, but one it holds
+  // the user from (the same rule as the gate in goToArea). Under a hand, from the
+  // slides its strokes head for as well (see reachFromHeading). The row starts at its
+  // first reachable slide, since a scroll range starts at 0 and what lies before
+  // cannot be scrolled to.
+  const readRowAtRest = (
     { slideElements, areaAt, placeOf },
     currentElement,
   ) => {
-    const currentArea = readArea(currentElement);
-    const currentPlace = placeOf.get(currentArea) || { x: 0, y: 0 };
-    const holdsNext = currentElement.hasAttribute("data-prevent-nav-next");
-    const holdsPrevious = currentElement.hasAttribute(
-      "data-prevent-nav-previous",
-    );
-    // Never round a loop's ends: the other end is at the far end of the row, and
-    // everything between would be empty boxes to scroll through.
-    const neighbours = [
-      areaNextTo(areaAt, placeOf, currentArea, -1, 0),
-      areaNextTo(areaAt, placeOf, currentArea, 1, 0),
-      areaNextTo(areaAt, placeOf, currentArea, 0, -1),
-      areaNextTo(areaAt, placeOf, currentArea, 0, 1),
-    ];
-    const isOutOfReach = (area, { x, y }) => {
-      if (area === currentArea) {
-        return false;
+    const reachable = new Set();
+    const reachFrom = (area) => {
+      const element = slideElements.find(
+        (slideElement) => readArea(slideElement) === area,
+      );
+      if (!element) {
+        return;
       }
-      if (!neighbours.includes(area)) {
-        return true;
+      reachable.add(area);
+      const { x, y } = placeOf.get(area) || { x: 0, y: 0 };
+      // Never round a loop's ends: the other end is at the far end of the row, and
+      // everything between would be empty boxes to scroll through.
+      for (const [dx, dy] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ]) {
+        const neighbour = areaNextTo(areaAt, placeOf, area, dx, dy);
+        if (neighbour === undefined) {
+          continue;
+        }
+        const place = placeOf.get(neighbour) || { x: 0, y: 0 };
+        const forward = place.y === y ? place.x > x : place.y > y;
+        if (
+          !element.hasAttribute(
+            forward ? "data-prevent-nav-next" : "data-prevent-nav-previous",
+          )
+        ) {
+          reachable.add(neighbour);
+        }
       }
-      const forward =
-        y === currentPlace.y ? x > currentPlace.x : y > currentPlace.y;
-      return forward ? holdsNext : holdsPrevious;
     };
-    const origin = { x: currentPlace.x, y: currentPlace.y };
+    reachFrom(readArea(currentElement));
+    for (const area of rowReachRef.current || []) {
+      reachFrom(area);
+    }
+    const origin = {
+      ...(placeOf.get(readArea(currentElement)) || { x: 0, y: 0 }),
+    };
     for (const slideElement of slideElements) {
       const area = readArea(slideElement);
-      const place = placeOf.get(area) || { x: 0, y: 0 };
-      if (isOutOfReach(area, place)) {
+      if (!reachable.has(area)) {
         continue;
       }
+      const place = placeOf.get(area) || { x: 0, y: 0 };
       if (place.x < origin.x) {
         origin.x = place.x;
       }
@@ -1478,6 +1506,20 @@ export const SlideContainer = ({
         origin.y = place.y;
       }
     }
+    return { reachable, origin };
+  };
+  // Every slide where the map says it is, except what one stroke must not reach:
+  // stacked under the slide on screen, so the row ends there on that side.
+  const writeRowAtRest = (
+    map,
+    currentElement,
+    { reachable, origin } = readRowAtRest(map, currentElement),
+  ) => {
+    const { slideElements, placeOf } = map;
+    const currentPlace = placeOf.get(readArea(currentElement)) || {
+      x: 0,
+      y: 0,
+    };
     const rest = {
       x: currentPlace.x - origin.x,
       y: currentPlace.y - origin.y,
@@ -1485,7 +1527,7 @@ export const SlideContainer = ({
     for (const slideElement of slideElements) {
       const area = readArea(slideElement);
       const place = placeOf.get(area) || { x: 0, y: 0 };
-      const outOfReach = isOutOfReach(area, place);
+      const outOfReach = !reachable.has(area);
       slideElement.toggleAttribute("data-off-row", outOfReach);
       writeSlidePlace(
         slideElement,
@@ -1494,6 +1536,94 @@ export const SlideContainer = ({
     }
     originRef.current = origin;
     restPlaceRef.current = rest;
+  };
+  // A finger taking a row a hand has left snapping starts a stroke of its own, one
+  // slide from where the last one goes. The row is still set out around the current
+  // slide (the hand has not landed), so it is set out around that one too: a
+  // neighbour of it off the row comes on. When the finger takes the row, not at the
+  // touch: a slide coming on before the others moves them all by a box, and the
+  // scroll position written for it is overwritten by a snap still playing, which
+  // only a pan stops (see onFingerTakes). Nor at the lift: the snap would run on
+  // onto a slide appearing under it.
+  const reachFromHeading = () => {
+    const containerEl = containerRef.current;
+    const heading = containerEl.getAttribute(SLIDE_HEADING_ATTRIBUTE);
+    if (
+      !handMovingRef.current ||
+      heading === null ||
+      rowReachRef.current?.has(heading) ||
+      containerEl.hasAttribute("data-slide-row-taken")
+    ) {
+      return;
+    }
+    const map = readMap();
+    const currentElement = map.slideElements.find((slideElement) =>
+      slideElement.hasAttribute("data-current"),
+    );
+    if (!currentElement) {
+      return;
+    }
+    rowReachRef.current = new Set(rowReachRef.current).add(heading);
+    const row = readRowAtRest(map, currentElement);
+    const { offsetLeft, offsetTop } = currentElement;
+    if (
+      row.origin.x === originRef.current.x &&
+      row.origin.y === originRef.current.y
+    ) {
+      writeRowAtRest(map, currentElement, row);
+      renderNear(heading, { alongside: true });
+      return;
+    }
+    // Every slide moves by a box, and Chrome would snap the row again to the slide it
+    // was snapping to, where that slide stands now, over the scroll position written
+    // with it: the stroke would start from there. So snapping is off until the
+    // finger has scrolled the row, which Chrome then leaves alone, or has lifted.
+    // Only the axis that moved is written: a position written is the one this thread
+    // knows, behind the one the finger has.
+    giveSnappingBack();
+    containerEl.setAttribute("data-slide-row-shifted", "");
+    writeRowAtRest(map, currentElement, row);
+    const movedX = currentElement.offsetLeft - offsetLeft;
+    const movedY = currentElement.offsetTop - offsetTop;
+    if (movedX) {
+      containerEl.scrollLeft += movedX;
+    }
+    if (movedY) {
+      containerEl.scrollTop += movedY;
+    }
+    const written = {
+      left: containerEl.scrollLeft,
+      top: containerEl.scrollTop,
+    };
+    const onScroll = () => {
+      if (
+        Math.abs(containerEl.scrollLeft - written.left) +
+          Math.abs(containerEl.scrollTop - written.top) >
+        WRITE_ROUNDING
+      ) {
+        giveSnappingBack();
+      }
+    };
+    containerEl.addEventListener("scroll", onScroll, { passive: true });
+    containerEl.addEventListener("touchend", giveSnappingBack, {
+      passive: true,
+    });
+    containerEl.addEventListener("touchcancel", giveSnappingBack, {
+      passive: true,
+    });
+    snapBackRef.current = () => {
+      containerEl.removeEventListener("scroll", onScroll);
+      containerEl.removeEventListener("touchend", giveSnappingBack);
+      containerEl.removeEventListener("touchcancel", giveSnappingBack);
+      containerEl.removeAttribute("data-slide-row-shifted");
+    };
+    renderNear(heading, { alongside: true });
+  };
+  // Also when the row lands.
+  const giveSnappingBack = () => {
+    const snapBack = snapBackRef.current;
+    snapBackRef.current = null;
+    snapBack?.();
   };
   const sendRowToRest = (currentElement) => {
     const containerEl = containerRef.current;
@@ -1528,6 +1658,8 @@ export const SlideContainer = ({
     // At rest the picture IS the current slide, whatever the last gesture wrote
     // there: an indicator has nothing left to lean towards.
     paintTravelProgress(0);
+    rowReachRef.current = null;
+    giveSnappingBack();
     writeRowAtRest(map, currentElement);
     for (const slideElement of slideElements) {
       slideElement.removeAttribute("data-slide-offstage");
@@ -1612,6 +1744,11 @@ export const SlideContainer = ({
     }
     const handLanded = handLandedRef.current === currentArea;
     handLandedRef.current = null;
+    // Landed: the row is set out around the slide it landed on alone.
+    if (handLanded) {
+      rowReachRef.current = null;
+      giveSnappingBack();
+    }
     const still = noTravel || landsWithPage || handLanded;
     // Nothing is travelling, so nothing is staged: the picture to paint is the
     // map itself, and a stage left over from a travel that has just been given
@@ -2618,6 +2755,7 @@ export const SlideContainer = ({
     paintNativeRow,
     headNativeRow,
     landNativeRow,
+    reachFromHeading,
   };
   useLayoutEffect(() => {
     return watchRowScroll(containerRef.current, {
@@ -2625,6 +2763,7 @@ export const SlideContainer = ({
       onLeftToSnap: (forward) =>
         nativeRowHandlersRef.current.headNativeRow(forward),
       onLand: (event) => nativeRowHandlersRef.current.landNativeRow(event),
+      onFingerTakes: () => nativeRowHandlersRef.current.reachFromHeading(),
     });
   }, []);
 

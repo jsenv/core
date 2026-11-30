@@ -77,9 +77,14 @@ the end of the row whatever its speed. Two things that look like they would work
 not. Taking only the far snap points away lets the fling run past the neighbour and
 then come back. Anything written at the touch arrives after the fling has started.
 A second stroke made while the first is still snapping is one screen from where the
-first goes: in a `RouteTravel` the touch brings that screen's neighbour off the row
-beside it. A `SlideContainer` does not, and that stroke ends on the same neighbour,
-because its row only moves on when the first one lands. A row of routes
+first goes: that screen's neighbour comes on the row beside it when the finger takes
+the row (`onFingerTakes` in native_row_scroll.js: the browser took the touch for a
+pan along the row's axis). Not at the touch: a neighbour coming before the others
+moves every screen by one, and Chrome overwrites the scroll position written for it
+with the snap still playing, which a touch does not stop and a pan does: the row
+jumped a screen. Snapping is off from that write until the finger has scrolled the
+row, or Chrome snaps it again to where it was snapping. A tap, or a pan on the other
+axis, brings nothing, and the snap ends where it was going. A row of routes
 starts at the first neighbour (a scroll range starts at 0), so a landing gives every
 pane another column and writes the scroll position in the same go; a travel asked
 for to a page off the row brings its pane back next to the frame for the trip.
@@ -487,6 +492,12 @@ what is current.
 off-axis, then the axis). Read the `navi_drag_*` events and the position across frames.
 The touch race shows only through the two paths in
 [mobile_touch.md](../../../packages/frontend/navi/docs/mobile_touch.md#verifying-without-a-device).
+
+**A stroke during a movement**: beside the clean throw, the strokes a script leaves
+out: a tap, a thumb resting before it moves (80 ms), a pan on the other axis, a chain
+of three. A throw whose first move comes a frame after the touch hides whatever the
+browser stops only at a pan. Read where what is on screen stands at each frame: an
+end-state check passes a stroke that lands right after jumping a whole screen.
 
 A real finger's lift, a device's timing and iOS stay device questions.
 

@@ -166,7 +166,7 @@ const css = /* css */ `
     }
     /* A travel asked for plays (playTravel): a scroll position written at every frame
        is snapped by the browser, and the places on the way are no places to stop.
-       Also when every column moves under a finger landing (reachOnFromHeading). */
+       Also when every column moves under a finger taking the row (reachOnFromHeading). */
     &[data-route-row-travelling] {
       scroll-snap-type: none;
     }
@@ -696,12 +696,14 @@ export const RouteTravel = ({
     playTravel(pane, movement);
   };
 
-  // A finger landing on a row a hand has left moving starts a stroke of its own,
-  // one page from where the last one goes: the page asked for, or the address. The
-  // row is still set out around the page it rested on (writeRowAtRest waits for
-  // the movement to end), so a neighbour of that page off the row comes beside it.
-  // At the touch, not at the lift: the touch ends what is left of the first throw,
-  // which would otherwise run on into a column appearing under it.
+  // A finger taking a row a hand has left moving starts a stroke of its own, one
+  // page from where the last one goes: the page asked for, or the address. The row
+  // is still set out around the page it rested on (writeRowAtRest waits for the
+  // movement to end), so a neighbour of that page off the row comes beside it. When
+  // the finger takes the row, not at the touch: a column coming before the others
+  // moves them all, and the scroll position written for it is overwritten by a snap
+  // still playing, which only a pan stops (see onFingerTakes). Nor at the lift: the
+  // snap would run on into a column appearing under it.
   const reachOnFromHeading = (movement) => {
     const { pages, currentIndex } = latestRef.current;
     const heading = askedPageRef.current || pages[currentIndex];
@@ -723,22 +725,30 @@ export const RouteTravel = ({
       }
       // Every column moves, and Chrome snaps the row again to the page it was
       // snapping to, where that page stands now, over the scroll position bringOnRow
-      // writes: to the page the first stroke left, when the touch follows its lift
-      // closely. It leaves a row a hand scrolls alone: snapping is off until the
-      // finger scrolls it.
+      // writes: the stroke would start from there. It leaves a row the finger has
+      // scrolled alone: snapping is off until then, or until the finger lifts.
+      movement.giveSnappingBack?.();
       row.setAttribute("data-route-row-travelling", "");
       bringOnRow(pane, [headingPane], movement);
       const written = row.scrollLeft;
-      const giveSnappingBack = () => {
-        if (Math.abs(row.scrollLeft - written) <= WRITE_ROUNDING) {
-          return;
+      const onScroll = () => {
+        if (Math.abs(row.scrollLeft - written) > WRITE_ROUNDING) {
+          giveSnappingBack();
         }
-        row.removeEventListener("scroll", giveSnappingBack);
+      };
+      const giveSnappingBack = () => {
+        movement.giveSnappingBack = null;
+        row.removeEventListener("scroll", onScroll);
+        row.removeEventListener("touchend", giveSnappingBack);
+        row.removeEventListener("touchcancel", giveSnappingBack);
         if (movementRef.current === movement && !movement.playing) {
           row.removeAttribute("data-route-row-travelling");
         }
       };
-      row.addEventListener("scroll", giveSnappingBack, { passive: true });
+      movement.giveSnappingBack = giveSnappingBack;
+      row.addEventListener("scroll", onScroll, { passive: true });
+      row.addEventListener("touchend", giveSnappingBack, { passive: true });
+      row.addEventListener("touchcancel", giveSnappingBack, { passive: true });
     }
   };
 
@@ -922,6 +932,7 @@ export const RouteTravel = ({
       return;
     }
     movementRef.current = null;
+    movement.giveSnappingBack?.();
     letRowGo(movement);
     putRowBack(movement);
     releaseTakenRow(row);
@@ -1232,19 +1243,23 @@ export const RouteTravel = ({
       onScroll,
       onLand: landRow,
       onLeftToSnap,
+      onFingerTakes: () => onFingerTakes(),
     });
     // A finger on a travel still playing: the row is the finger's from here, and it
-    // stands where the travel was going, as in a SlideContainer. On a snap a hand left
-    // running, it is the next stroke. Not a wheel: a page scrolled vertically over the
-    // row is no hand on it, and one scrolling it sideways is told apart by the travel
-    // itself (onScroll).
+    // stands where the travel was going, as in a SlideContainer. Not a wheel: a page
+    // scrolled vertically over the row is no hand on it, and one scrolling it sideways
+    // is told apart by the travel itself (onScroll).
     const onTouchOnTravel = () => {
       const movement = movementRef.current;
-      if (!movement || isRowTaken(row)) {
+      if (!movement || isRowTaken(row) || !movement.travelling) {
         return;
       }
-      if (movement.travelling) {
-        endMovement();
+      endMovement();
+    };
+    // On a snap a hand left running, a finger scrolling the row is the next stroke.
+    const onFingerTakes = () => {
+      const movement = movementRef.current;
+      if (!movement || movement.travelling || isRowTaken(row)) {
         return;
       }
       reachOnFromHeading(movement);

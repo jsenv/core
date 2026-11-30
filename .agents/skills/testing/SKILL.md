@@ -45,6 +45,16 @@ page's errors and unhandled rejections, and waits on what navi says
 than a sleep. A list says nothing when its asks are settled: a list suite still
 waits a time, and says so.
 
+## Iterating on a measurement
+
+A measurement driven by a script (a page, a browser over CDP, a sweep of timings)
+is iterated in small batches: the cases that matter, one round each, two or three
+settings, a run of a minute or two, read before the next change. A flaw shows in
+the first batch that holds the case for it. Widen (more settings, more rounds) once
+the small batches hold, and run a long sweep once, at the end, as the confirmation.
+A sweep of a quarter hour is no debugging tool: it says late what a batch of two
+cases says now.
+
 ## Debug logging in tests
 
 - `DEBUG=true` output appears in the snapshot markdown files, not the terminal.
