@@ -524,16 +524,19 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
     // as it is open, and one in a page kept while leaving stays open for the
     // whole movement. The page is then taken down at once, as without one.
     shown.page.left = true;
-    leavingRef.current.push({
+    const entry = {
       vnode: shown.vnode,
       page: shown.page,
       key: `navi-route-leaving-${++leavingKeyCount}`,
       hold: leavingPagesHold,
       startRef: createRef(),
-      endRef: createRef(),
-      hidden: false,
+      endRef: null,
       observer: null,
-    });
+    };
+    entry.endRef = (end) => {
+      hideLeavingPage(entry, end);
+    };
+    leavingRef.current.push(entry);
     leavingPagesHold.containers.add(rerender);
     // Keyed apart from the page it takes the place of, which is still there.
     key = `navi-route-${++leavingKeyCount}`;
@@ -563,33 +566,6 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   const leaving = leavingRef.current.filter((entry) => !entry.hold.released);
   leavingRef.current = leaving;
 
-  // Hidden as soon as it is in the DOM next to the page arriving: this runs in
-  // the update callback's render, before the second picture is taken.
-  useLayoutEffect(() => {
-    for (const entry of leavingRef.current) {
-      const start = entry.startRef.current;
-      const end = entry.endRef.current;
-      if (entry.hidden || !start || !end) {
-        continue;
-      }
-      entry.hidden = true;
-      entry.page.ownLeavingSignal.value = true;
-      // The page renders on its own while kept (a component reading a signal
-      // the address moved), never through this container: a top node it
-      // replaces lands between the markers unmarked, a text it writes shows
-      // again. Both are heard before the next frame.
-      const observer = new MutationObserver(() => {
-        if (entry.hold.released) {
-          observer.disconnect();
-          return;
-        }
-        hideNodesBetween(start, end, observer);
-      });
-      hideNodesBetween(start, end, observer);
-      observer.observe(start.parentNode, { childList: true });
-      entry.observer = observer;
-    }
-  });
   // A page this container did not show at its last commit is on screen: the
   // keyboard may have to be handed to it (see route_focus.js). Its first page
   // too, which is how a container mounting with the page around it is found
@@ -615,7 +591,6 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
     return () => {
       for (const entry of leavingRef.current) {
         entry.hold.containers.delete(rerender);
-        entry.observer?.disconnect();
       }
       leavingRef.current = [];
     };
@@ -636,6 +611,33 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   return { content: children, page };
 };
 const countRenders = (count) => count + 1;
+// From the end marker's ref, which Preact applies before running any layout
+// effect of the commit — the start marker's first, siblings in order. The page
+// arriving measures the document in its layout effects: with the page being
+// left still laid out below it, the browser anchors the scroll to what the
+// reader was looking at down there, and moves the document by the height of
+// the page arriving. It also runs in the update callback's render, before the
+// second picture is taken.
+const hideLeavingPage = (entry, end) => {
+  if (!end) {
+    entry.observer.disconnect();
+    entry.observer = null;
+    return;
+  }
+  const start = entry.startRef.current;
+  // The page renders on its own while kept (a component reading a signal the
+  // address moved), never through this container: a top node it replaces lands
+  // between the markers unmarked, a text it writes shows again. Both are heard
+  // before the next frame.
+  const observer = new MutationObserver(() => {
+    hideNodesBetween(start, end, observer);
+  });
+  hideNodesBetween(start, end, observer);
+  observer.observe(start.parentNode, { childList: true });
+  entry.observer = observer;
+  // Said once hidden: what listens measures nothing of it any more.
+  entry.page.ownLeavingSignal.value = true;
+};
 const hideNodesBetween = (start, end, observer) => {
   const focusedElement = document.activeElement;
   let node = start.nextSibling;

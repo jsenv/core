@@ -162,6 +162,34 @@ export const findFlingsInFlight = (timeStamp) => {
 };
 
 /**
+ * Whether a lifted finger left this scroller moving: a fling, the snap it ends
+ * on included, which the browser plays on its own. Not while a finger is still
+ * down: the scroll is that finger's.
+ *
+ * @param {Element} scrollerEl
+ * @returns {boolean}
+ */
+export const isLeftMovingByFinger = (scrollerEl) => {
+  if (fingersDown > 0) {
+    return false;
+  }
+  return findFlingsInFlight(performance.now()).includes(scrollerEl);
+};
+
+/**
+ * Said by what ended a scroller's flight itself: a box that stopped being a
+ * scroller ended what the browser was playing on it, and a "scrollend" for it
+ * is not something to wait for.
+ *
+ * @param {Element} scrollerEl
+ */
+export const forgetFlight = (scrollerEl) => {
+  flightMap.delete(scrollerEl);
+  writtenFlightEndMap.delete(scrollerEl);
+  writtenScrollerSet.delete(scrollerEl);
+};
+
+/**
  * The scroller the wheel moved last, and when the wheel last turned. A wheel
  * gesture scrolls the scroller it started on until it ends, a trackpad's
  * momentum included: while it goes on, its next event moves that one.

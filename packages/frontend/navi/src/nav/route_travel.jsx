@@ -99,6 +99,13 @@ import {
   durationToMs,
   easedProgress,
 } from "../utils/css_timing.js";
+import {
+  afterGivenBack,
+  afterSnapEnded,
+  giveScrollerBack,
+  isTakenFromSnap,
+  takeScrollerFromSnap,
+} from "../utils/snap_left_running.js";
 
 const css = /* css */ `
   /* Written on what reads them (pinPanes, holdRowAt), not on the row: inherited,
@@ -171,13 +178,10 @@ const css = /* css */ `
       scroll-snap-type: none;
     }
     /* A tab pressed over a row a hand has left moving (see takeRowFromHand): no
-       scroller for the two frames the compositor takes to hear it, which is what
-       ends a snap in Chrome, and the picture held where the scroll position had it.
-       Offsets, for the same reason as the pin below: a transform would capture what a
-       page holds in position: fixed. */
-    &[data-route-row-taken] {
-      overflow: clip;
-
+       scroller until its snap is over (snap_left_running.js), and the picture held
+       where the scroll position had it. Offsets, for the same reason as the pin
+       below: a transform would capture what a page holds in position: fixed. */
+    &[navi-taken-from-snap] {
       > [data-route-row-pane],
       > [data-route-row-live],
       > [data-route-row-pictures] > * {
@@ -898,9 +902,9 @@ export const RouteTravel = ({
   };
 
   // A tab pressed over a row a hand has left moving, which the browser plays on and
-  // overwrites a travel with once that travel is over: the snap is ended first. Given
-  // back, the row stands where it stood. The travel a frame later, because until then
-  // WebKit still has the row where a box that is no scroller stood, at 0.
+  // overwrites a travel with once that travel is over: the snap is ended first (see
+  // snap_left_running.js). Given back, the row stands where it stood, and the travel
+  // plays once a position written to it is kept.
   const takeRowFromHand = (movement) => {
     const row = rowRef.current;
     const position = row.scrollLeft;
@@ -908,14 +912,14 @@ export const RouteTravel = ({
     // A travel no hand set off holds nothing: it goes where it goes.
     releaseHeldPage(row);
     holdRowAt(row, position);
-    afterFrames(2, () => {
+    afterSnapEnded(() => {
       if (movementRef.current !== movement) {
         return;
       }
       // A scroller again, standing where no page does: not snapped meanwhile.
       row.setAttribute("data-route-row-travelling", "");
       releaseTakenRow(row);
-      afterFrames(1, () => {
+      afterGivenBack(() => {
         if (movementRef.current === movement) {
           travelRowTo(latestRef.current.currentIndex, movement);
         }
@@ -1081,7 +1085,7 @@ export const RouteTravel = ({
       takeRowFromHand(movement);
       return;
     }
-    if (!row.hasAttribute("data-route-row-taken")) {
+    if (!isRowTaken(row)) {
       travelRowTo(currentIndex, movement);
     }
     // In this very commit: the tab pressed already wears its bar, and the first
@@ -1509,7 +1513,7 @@ const standWithPane = (element, pane, movement) => {
 
 // A tab pressed over a row a hand has left moving holds it still (takeRowFromHand):
 // what the row says meanwhile is not a hand moving it.
-const isRowTaken = (row) => row.hasAttribute("data-route-row-taken");
+const isRowTaken = (row) => isTakenFromSnap(row);
 
 // What the CSS offsets while the row is taken. A picture left meanwhile is a clone
 // of the live page, and takes its offset along.
@@ -1519,23 +1523,13 @@ const holdRowAt = (row, position) => {
   for (const element of row.querySelectorAll(STANDING_IN_ROW)) {
     element.style.setProperty("--navi-route-row-stand", `${-position}px`);
   }
-  row.setAttribute("data-route-row-taken", "");
+  takeScrollerFromSnap(row);
 };
 const releaseTakenRow = (row) => {
-  row.removeAttribute("data-route-row-taken");
+  giveScrollerBack(row);
   for (const element of row.querySelectorAll(STANDING_IN_ROW)) {
     element.style.removeProperty("--navi-route-row-stand");
   }
-};
-
-const afterFrames = (count, callback) => {
-  if (count === 0) {
-    callback();
-    return;
-  }
-  requestAnimationFrame(() => {
-    afterFrames(count - 1, callback);
-  });
 };
 
 // What the CSS pins (see the pin above): a pane not on screen, and while a

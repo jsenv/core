@@ -754,9 +754,10 @@ export const startAtTop = (url, { from } = {}) => {
   // position to come back to — the return would keep the offset of the page
   // being left.
   writeLatest(positionByUrl, href, { x: 0, y: 0 });
-  // A list holding the document on the page arriving has placed it already: a
-  // navigation holding the rendering gets here after that render, and nothing
-  // owes the list another commit to put it back (see holdDocumentScroll).
+  // A list holding the document is placing it itself (see holdDocumentScroll).
+  // Called before the page arriving renders (see whenRenderingResumes), so not
+  // one of its lists: one on a page the arrival carries over, or outside every
+  // route container.
   if (isDocumentHeld()) {
     return;
   }

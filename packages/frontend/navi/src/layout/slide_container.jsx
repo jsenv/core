@@ -149,6 +149,12 @@ import {
   readSlideOnScreen,
   useSlideContainer,
 } from "./use_slide_container.js";
+import {
+  afterSnapEnded,
+  giveScrollerBack,
+  isTakenFromSnap,
+  takeScrollerFromSnap,
+} from "../utils/snap_left_running.js";
 
 const css = /* css */ `
   /* Where the picture stands relative to the slide that is current, in boxes
@@ -224,16 +230,6 @@ const css = /* css */ `
       overflow-y: auto;
       overscroll-behavior-y: contain;
     }
-    /* A travel asked for over a row a hand has left moving: no scroller for as long
-       as it plays. Chrome plays a snap on its compositor and carries on through a
-       write to the position, scroll-snap-type and overflow: hidden, then overwrites
-       them. A box that is no scroller has nothing left to play it on. Given back
-       earlier, with the track still displaced, Chrome snaps the next write to places
-       the slides do not stand at. */
-    &[data-slide-row-taken] {
-      overflow: clip;
-    }
-
     /* The browser's own ring, suppressed in favour of the one below: this box
        is focusable (see its tabIndex) and would otherwise get the UA outline
        drawn on top of ours, on its own terms. Same as the wheel does. */
@@ -1552,7 +1548,7 @@ export const SlideContainer = ({
       !handMovingRef.current ||
       heading === null ||
       rowReachRef.current?.has(heading) ||
-      containerEl.hasAttribute("data-slide-row-taken")
+      isTakenFromSnap(containerEl)
     ) {
       return;
     }
@@ -1679,7 +1675,7 @@ export const SlideContainer = ({
     track.style.minWidth = "";
     containerRef.current.removeAttribute("data-slide-travelling");
     holdPageWhileTravelling(false);
-    containerRef.current.removeAttribute("data-slide-row-taken");
+    giveScrollerBack(containerRef.current);
     sendRowToRest(currentElement);
     renderNear(currentArea, { alongside: true });
     // Arrived, so the change can be told (commit="rest"): the picture is at
@@ -1900,13 +1896,16 @@ export const SlideContainer = ({
       Boolean(stage),
     );
     holdPageWhileTravelling(Boolean(stage));
+    // No scroller for as long as the travel plays (see snap_left_running.js), not
+    // only until the snap is over: given back with the track still displaced,
+    // Chrome snaps the next write to places the slides do not stand at.
     if (rowTaken) {
-      containerRef.current.setAttribute("data-slide-row-taken", "");
+      takeScrollerFromSnap(containerRef.current);
     }
     // How far the track stands from where the scroll position rests: none at rest. A
     // box that is no scroller has no position, and the track says it all.
     const rowPlace = onRow(currentPlace);
-    const restPlace = containerRef.current.hasAttribute("data-slide-row-taken")
+    const restPlace = isTakenFromSnap(containerRef.current)
       ? { x: 0, y: 0 }
       : restPlaceRef.current;
     const offset = `${(restPlace.x - rowPlace.x) * 100}% ${(restPlace.y - rowPlace.y) * 100}%`;
@@ -2006,16 +2005,11 @@ export const SlideContainer = ({
     }
     // The row taken with nothing playing to give it back (no duration, a page change
     // carrying the slide): no scroller for as long as the compositor takes to hear it.
-    if (
-      !stageRef.current &&
-      containerRef.current.hasAttribute("data-slide-row-taken")
-    ) {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (trackAnimationRef.current?.playState !== "running") {
-            settleTravel();
-          }
-        });
+    if (!stageRef.current && isTakenFromSnap(containerRef.current)) {
+      afterSnapEnded(() => {
+        if (trackAnimationRef.current?.playState !== "running") {
+          settleTravel();
+        }
       });
     }
     // A window waiting for its travel to be over (see goToArea's own loop
@@ -2622,7 +2616,7 @@ export const SlideContainer = ({
     const containerEl = containerRef.current;
     if (
       trackAnimationRef.current?.playState === "running" ||
-      containerEl.hasAttribute("data-slide-row-taken")
+      isTakenFromSnap(containerEl)
     ) {
       return;
     }

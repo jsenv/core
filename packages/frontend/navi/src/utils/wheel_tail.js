@@ -32,6 +32,7 @@
  */
 
 import { readWheelHand } from "./scroll_in_flight.js";
+import { writeStyles } from "./write_styles.js";
 
 // A tail sends an event every frame until it dies out, and Chrome coalesces
 // them while the main thread is busy: a gap this long is the end of it.
@@ -136,26 +137,4 @@ const release = (scrollerEl) => {
   if (holdMap.size === 0) {
     window.removeEventListener("wheel", onWheel, { capture: true });
   }
-};
-
-const writeStyles = (element, values) => {
-  const { style } = element;
-  const saved = [];
-  for (const name of Object.keys(values)) {
-    saved.push([
-      name,
-      style.getPropertyValue(name),
-      style.getPropertyPriority(name),
-    ]);
-    style.setProperty(name, values[name], "important");
-  }
-  return () => {
-    for (const [name, value, priority] of saved) {
-      if (value === "") {
-        style.removeProperty(name);
-      } else {
-        style.setProperty(name, value, priority);
-      }
-    }
-  };
 };

@@ -20,6 +20,11 @@ import {
 import "../../utils/scroll_activity.js";
 import { afterPaint } from "../../utils/after_paint.js";
 import { scrollByUnlessInterrupting } from "../../utils/scroll_in_flight.js";
+import {
+  endSnapLeftRunning,
+  isEndingSnap,
+  isTakenFromSnap,
+} from "../../utils/snap_left_running.js";
 import { holdOffWheelTail, isWheelTailHeld } from "../../utils/wheel_tail.js";
 
 import {
@@ -273,6 +278,10 @@ const css = /* css */ `
     --x-list-scroll-spacing-right: calc(
       var(--list-footer-width, 0px) + var(--list-scroll-padding-right, 0px)
     );
+    /* The place an item takes in its scroll box once a hand lets go (snap),
+       declared on every list so that a list inside an item of a snapping one
+       does not take it. */
+    --x-list-snap-align: none;
 
     display: flex;
     min-width: 0;
@@ -363,14 +372,26 @@ const css = /* css */ `
       --x-corner-top-right-radius: initial;
       --x-corner-bottom-right-radius: initial;
       --x-corner-bottom-left-radius: initial;
-      /* This box carries the list's padding (see LIST_PADDING_PROP_SET) while
-         the sizes it takes are the sizes of the list itself: the padding has
-         to fit inside them rather than grow the box past its frame. */
+      /* The list's padding (see LIST_PADDING_PROP_SET), written by its props
+         into these variables, which a list that snaps adds to where its items
+         land (see data-snap below). Declared here so that a list inside an
+         item does not take the padding of the list around it. */
+      --x-list-padding-top: 0px;
+      --x-list-padding-right: 0px;
+      --x-list-padding-bottom: 0px;
+      --x-list-padding-left: 0px;
+      /* This box carries the list's padding while the sizes it takes are the
+         sizes of the list itself: the padding has to fit inside them rather
+         than grow the box past its frame. */
       box-sizing: border-box;
       width: inherit;
       min-width: inherit;
       max-width: var(--list-max-width, inherit);
       max-height: var(--list-max-height, inherit);
+      padding-top: var(--x-list-padding-top);
+      padding-right: var(--x-list-padding-right);
+      padding-bottom: var(--x-list-padding-bottom);
+      padding-left: var(--x-list-padding-left);
       overflow: auto;
       /* The list keeps its own items still (see the scroll anchoring in
          list.jsx): two of them doing it at once compensate for each other's
@@ -393,6 +414,60 @@ const css = /* css */ `
         max-height: none;
         overflow: visible;
       }
+    }
+
+    /* snap: once the hand lets go, the list's own scroll box lands an item
+       where its alignment says, past the list's padding and its sticky header
+       or footer: what places an item when navi scrolls to it (its
+       scroll-margin, see getItemScrollInset) is what the snap aligns, so the
+       two never disagree. Off while the list glides to a place (a step written
+       at every frame would be snapped). */
+    &[data-snap]:not([data-scroller]) {
+      > .navi_list_scroll_container {
+        --x-list-scroll-spacing-top: calc(
+          var(--list-header-height, 0px) + var(--x-list-padding-top) +
+            var(--list-scroll-padding-top, 0px)
+        );
+        --x-list-scroll-spacing-bottom: calc(
+          var(--list-footer-height, 0px) + var(--x-list-padding-bottom) +
+            var(--list-scroll-padding-bottom, 0px)
+        );
+        --x-list-scroll-spacing-left: calc(
+          var(--list-header-width, 0px) + var(--x-list-padding-left) +
+            var(--list-scroll-padding-left, 0px)
+        );
+        --x-list-scroll-spacing-right: calc(
+          var(--list-footer-width, 0px) + var(--x-list-padding-right) +
+            var(--list-scroll-padding-right, 0px)
+        );
+
+        &:dir(rtl) {
+          --x-list-scroll-spacing-left: calc(
+            var(--list-footer-width, 0px) + var(--x-list-padding-left) +
+              var(--list-scroll-padding-left, 0px)
+          );
+          --x-list-scroll-spacing-right: calc(
+            var(--list-header-width, 0px) + var(--x-list-padding-right) +
+              var(--list-scroll-padding-right, 0px)
+          );
+        }
+        &:not([navi-list-gliding]) {
+          scroll-snap-type: y mandatory;
+        }
+      }
+      &[data-horizontal]
+        > .navi_list_scroll_container:not([navi-list-gliding]) {
+        scroll-snap-type: x mandatory;
+      }
+    }
+    &[data-snap="start"]:not([data-scroller]) {
+      --x-list-snap-align: start;
+    }
+    &[data-snap="center"]:not([data-scroller]) {
+      --x-list-snap-align: center;
+    }
+    &[data-snap="end"]:not([data-scroller]) {
+      --x-list-snap-align: end;
     }
 
     /* A scroll moves the items under a motionless pointer: the browser then
@@ -623,10 +698,60 @@ const css = /* css */ `
      The browser may briefly flash them during scroll before the render window
      updates, so giving them a visible background would cause visual glitches. */
   .navi_list_virtual_filler {
+    position: relative;
     display: inline-block;
     height: var(--size-to-fill, 0px);
     flex-shrink: 0; /* prevent eventual flex parent from shrinking fillers */
     list-style: none;
+  }
+  /* What a list that snaps lands on (see data-snap): an item drawn, or one
+     standing for an item — a skeleton, or a stand-in in a filler. Never a
+     header, a footer or a message. */
+  .navi_list_item:is([navi-list-item-real], .navi_list_item_skeleton),
+  .navi_list_snap_stand_in {
+    scroll-snap-align: var(--x-list-snap-align);
+  }
+  /* One box per item a filler holds the room of, at the room it holds for it,
+     laid over the filler without taking any room in it. The browser decides
+     where a fling ends when the finger lifts, among the places to snap to it
+     knows then: a filler without them would pull a fling crossing it back to
+     the last item drawn. */
+  .navi_list_snap_stand_ins {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+  }
+  /* A room runs from the end of the item before to the item's own end (see
+     List.Items' itemSize): the gap before the item is in it. A filler before
+     the items drawn starts where the room of its first item does, a filler
+     after them where that item's box does, past the gap between it and the
+     items drawn. So a stand-in ends where its item ends in the first, starts
+     where it starts in the second, and its margin takes the gap back on the
+     other side: its snap area is its item's. The list's first item has no gap
+     before it. */
+  .navi_list_snap_stand_in {
+    --x-snap-gap-before: 0px;
+    --x-snap-gap-after: 0px;
+
+    flex: 0 0 var(--x-snap-room);
+    scroll-margin-top: calc(
+      var(--x-list-scroll-spacing-top) - var(--x-snap-gap-before)
+    );
+    scroll-margin-right: var(--x-list-scroll-spacing-right);
+    scroll-margin-bottom: calc(
+      var(--x-list-scroll-spacing-bottom) - var(--x-snap-gap-after)
+    );
+    scroll-margin-left: var(--x-list-scroll-spacing-left);
+  }
+  .navi_list_virtual_filler[navi-virtual-filler="before"]
+    .navi_list_snap_stand_in:not([navi-list-first]) {
+    --x-snap-gap-before: var(--x-list-item-between);
+  }
+  .navi_list_virtual_filler[navi-virtual-filler="after"]
+    .navi_list_snap_stand_in {
+    --x-snap-gap-after: var(--x-list-item-between);
   }
   /* The text of the items a filler holds the room of (List.Items findText),
      one line per item at the room the filler holds for it — the item size,
@@ -676,6 +801,29 @@ const css = /* css */ `
         height: auto;
         flex-shrink: 0;
         writing-mode: vertical-lr;
+      }
+      > .navi_list_snap_stand_ins {
+        flex-direction: row;
+
+        > .navi_list_snap_stand_in {
+          scroll-margin-top: var(--x-list-scroll-spacing-top);
+          scroll-margin-right: calc(
+            var(--x-list-scroll-spacing-right) - var(--x-snap-gap-after)
+          );
+          scroll-margin-bottom: var(--x-list-scroll-spacing-bottom);
+          scroll-margin-left: calc(
+            var(--x-list-scroll-spacing-left) - var(--x-snap-gap-before)
+          );
+
+          &:dir(rtl) {
+            scroll-margin-right: calc(
+              var(--x-list-scroll-spacing-right) - var(--x-snap-gap-before)
+            );
+            scroll-margin-left: calc(
+              var(--x-list-scroll-spacing-left) - var(--x-snap-gap-after)
+            );
+          }
+        }
       }
     }
   }
@@ -1090,6 +1238,15 @@ const LIST_PADDING_PROP_SET = new Set([
   "paddingBottom",
   "paddingLeft",
 ]);
+// Written as variables rather than inline, so that a list that snaps can add
+// its padding to where its items land (see data-snap in the css).
+const LIST_SCROLL_BOX_CSS_VARS = {
+  paddingTop: "--x-list-padding-top",
+  paddingRight: "--x-list-padding-right",
+  paddingBottom: "--x-list-padding-bottom",
+  paddingLeft: "--x-list-padding-left",
+};
+const SNAP_SET = new Set(["start", "center", "end"]);
 
 // "100item", "300px", "150%", or a number of items. A bare numeric string
 // counts items too (renderBudget="50" from an HTML attribute): the arithmetic
@@ -1166,6 +1323,7 @@ const ListUI = (props) => {
     renderSkeleton,
     error,
     horizontal,
+    snap,
     spacing,
     overflow,
     overflowX,
@@ -1173,6 +1331,11 @@ const ListUI = (props) => {
     listItems,
     ...rest
   } = props;
+  if (import.meta.dev && snap !== undefined && !SNAP_SET.has(snap)) {
+    console.warn(
+      `List: snap ${JSON.stringify(snap)} is not an alignment; it takes "start", "center" or "end".`,
+    );
+  }
   // Remembered by name, and a name made up at render (see ListFirstResolver)
   // names no list a later mount would recognize.
   const rememberScroll = !scrollResetOnNavigation && !isGeneratedId(rest.id);
@@ -1332,6 +1495,9 @@ const ListUI = (props) => {
   listItems.captureAnchor = captureAnchor;
   listItems.virtualItemSizeSignal = virtualItemSizeSignal;
   listItems.horizontal = Boolean(horizontal);
+  // Its own scroll box only (see data-snap in the css): what a run's fillers
+  // put snap stand-ins in for.
+  listItems.snaps = Boolean(snap) && scroller === "self";
   listItems.renderSkeleton = renderSkeleton;
 
   // An item is addressed by its name from outside (--navi-scroll, the item the
@@ -1490,6 +1656,7 @@ const ListUI = (props) => {
       data-item-transition={itemTransition ? "" : undefined}
       popover={popover}
       data-horizontal={horizontal ? "" : undefined}
+      data-snap={snap}
       data-borderless={isBorderless(rest) ? "" : undefined}
       data-scroller={scrollerAttribute}
       data-overflow-visible={overflowVisibleAttribute}
@@ -1684,6 +1851,7 @@ const ListContent = ({
         overflow={overflow}
         overflowX={overflowX}
         overflowY={overflowY}
+        styleCSSVars={LIST_SCROLL_BOX_CSS_VARS}
         {...scrollBoxPaddingProps}
       >
         <UnorderedList
@@ -1983,6 +2151,9 @@ const useListScrollSync = ({
   // list in a layout effect (placeWhereHeld).
   const [, setHoldRequestCount] = useState(0);
   const holdAt = (wanted, { smooth = false } = {}) => {
+    if (endSnapLeftRunningThen(() => holdAt(wanted, { smooth }))) {
+      return;
+    }
     armPlace(wanted, { smooth });
     // A trackpad thrown just before the press keeps sending the wheel events
     // of its momentum, which would carry the list off the place asked for.
@@ -2044,6 +2215,22 @@ const useListScrollSync = ({
   );
   const getScroller = () => getScrollerEl(ref.current, scroller, horizontal);
   const getListEl = () => ref.current.querySelector(".navi_list");
+  // What sends the list somewhere waits for a snap a lifted finger left
+  // running on its own scroll box to be ended, which would otherwise overwrite
+  // the place written meanwhile (see snap_left_running.js), and is asked again
+  // once it is. Answers whether it waits. The box only: the list holds its own
+  // items still while it ends, not a page it does not own.
+  const endSnapLeftRunningThen = (callback) => {
+    const scrollerEl = getScroller();
+    if (!scrollerEl.classList.contains("navi_list_scroll_container")) {
+      return false;
+    }
+    return endSnapLeftRunning(scrollerEl, getListEl(), () => {
+      if (ref.current) {
+        callback();
+      }
+    });
+  };
   // Which box scrolls is measured (see getScrollerEl), so the answer holds
   // only for the geometry it was taken on: an ancestor that is bounded but
   // still waiting for its first items looks like it will never scroll. It is
@@ -2442,6 +2629,18 @@ const useListScrollSync = ({
     if (index === undefined) {
       return;
     }
+    if (
+      endSnapLeftRunningThen(() =>
+        scrollToItem(item, {
+          event,
+          reason,
+          block: blockRequested,
+          onRevealed,
+        }),
+      )
+    ) {
+      return;
+    }
     // The list going somewhere on purpose — the best matches of a search, the
     // item the keyboard moved to — is the one thing moving it: a place it was
     // held at gives way, or the hold would put it back at its next commit (see
@@ -2827,6 +3026,15 @@ const useListScrollSync = ({
       // ancestor opening says so (see the display effect).
       return;
     }
+    // Held somewhere while a lifted finger's snap still plays (a `scrolled` a
+    // press changed): placed once it is ended.
+    if (
+      endSnapLeftRunningThen(() => {
+        setHoldRequestCount((count) => count + 1);
+      })
+    ) {
+      return;
+    }
     if (scrolledWanted === "back_to_start") {
       placeBackAtStart();
       return;
@@ -3057,10 +3265,27 @@ const useListScrollSync = ({
   // scroll, and crossed slowly enough to be read, they are a wait. Where it
   // goes is estimated from the room the fillers hold, again at every frame of
   // the arrival; once there, the hold measures the item and places it exactly.
+  // A list that snaps snaps every position written to it: the glide's steps
+  // are no places to stop (see data-snap in the css). Its own scroll box only,
+  // which is the one it snaps.
+  const markGliding = (gliding) => {
+    if (!ref.current) {
+      return;
+    }
+    const scrollerEl = getScroller();
+    if (scrollerEl.classList.contains("navi_list_scroll_container")) {
+      scrollerEl.toggleAttribute("navi-list-gliding", gliding);
+    }
+  };
   const glideStepRef = useRef(null);
   glideStepRef.current = (glide, now) => {
     const place = startPlaceRef.current;
     if (place.glide !== glide) {
+      // Ended by whatever let it go (a hand, another place asked for): the step
+      // it had asked for is the first to hear it.
+      if (!place.glide) {
+        markGliding(false);
+      }
       return;
     }
     if (!ref.current) {
@@ -3087,6 +3312,7 @@ const useListScrollSync = ({
         !isWheelTailHeld(scrollerEl)
       ) {
         letGo();
+        markGliding(false);
         return;
       }
     }
@@ -3148,6 +3374,7 @@ const useListScrollSync = ({
       const left = glide.shown - way;
       position = goingForward ? glide.target - left : glide.target + left;
     }
+    markGliding(t < 1);
     scrollerEl.scrollTo({
       ...getAxis().scrollToOptions(position),
       behavior: "instant",
@@ -3206,14 +3433,14 @@ const useListScrollSync = ({
       return null;
     }
     const listEl = getListEl();
-    const geometry = readWindowGeometry(scrollerEl, listEl, axis);
-    if (!geometry) {
-      return null;
-    }
     const roomOf = (itemIndex) => {
       const room = listItems.roomAt(itemIndex);
       return room === undefined ? itemSize : room;
     };
+    const geometry = readWindowGeometry(scrollerEl, listEl, axis, roomOf);
+    if (!geometry) {
+      return null;
+    }
     const itemStart = estimateItemStart(geometry.items, index, roomOf);
     const itemEl = findItemElementAt(listEl, index);
     let itemRoom = roomOf(index);
@@ -3881,16 +4108,30 @@ const useListScrollSync = ({
     if (!scrollerEl || !listEl) {
       return false;
     }
-    const geometry = readWindowGeometry(scrollerEl, listEl, getAxis());
+    // What an item not drawn weighs: its share of a line, which the items side
+    // by side on it take together.
+    const itemsPerLineNow = itemsPerLineRef.current;
+    const itemSize = virtualItemSizeSignal.peek() / itemsPerLineNow;
+    // In the room a filler holds, an item is counted at what the filler gives
+    // it.
+    const fillerSizeOf =
+      itemSize > 0
+        ? (index) => {
+            const room = listItems.roomAt(index);
+            return room === undefined ? itemSize : room;
+          }
+        : null;
+    const geometry = readWindowGeometry(
+      scrollerEl,
+      listEl,
+      getAxis(),
+      fillerSizeOf,
+    );
     if (!geometry) {
       return false;
     }
     const { screenSize, bandFrom, bandTo, items } = geometry;
     const { start, end } = renderWindowRef.current;
-    // What an item not drawn weighs: its share of a line, which the items side
-    // by side on it take together.
-    const itemsPerLineNow = itemsPerLineRef.current;
-    const itemSize = virtualItemSizeSignal.peek() / itemsPerLineNow;
     const pixelsOf = createItemSizeReader(items, start, end, itemSize);
     const walkBefore = (from, sizeWanted, sizeOf) => {
       let index = from;
@@ -3930,15 +4171,6 @@ const useListScrollSync = ({
       bandEnd = walkAfter(hold.index, screenSize - hold.above, pixelsOf).index;
       forward = true;
     } else {
-      // In the room a filler holds, an item is counted at what the filler
-      // gives it.
-      const fillerSizeOf =
-        itemSize > 0
-          ? (index) => {
-              const room = listItems.roomAt(index);
-              return room === undefined ? itemSize : room;
-            }
-          : null;
       bandStart = findBandStart(items, bandFrom, fillerSizeOf, total);
       bandEnd =
         bandTo > bandFrom
@@ -4041,8 +4273,15 @@ const useListScrollSync = ({
           !countsItems && bandFirst && bandFirst.from < bandFrom
             ? bandFrom - bandFirst.from
             : 0;
-        newStart = bandStart;
-        newEnd = walkAfter(bandStart, budget + cut, sizeOf).index;
+        const after = walkAfter(bandStart, budget + cut, sizeOf);
+        newEnd = after.index;
+        // What the collection's end leaves of the budget is drawn before the
+        // band. A band at that end — a list off screen above it, met at its
+        // last item (see readWindowGeometry) — would frame no item at all.
+        newStart =
+          after.sizeLeft > 0
+            ? walkBefore(bandStart, after.sizeLeft, sizeOf).index
+            : bandStart;
       } else {
         const bandLast = hold
           ? null
@@ -4051,8 +4290,13 @@ const useListScrollSync = ({
           !countsItems && bandLast && bandLast.to > bandTo
             ? bandLast.to - bandTo
             : 0;
-        newEnd = bandEnd;
-        newStart = walkBefore(bandEnd, budget + cut, sizeOf).index;
+        const before = walkBefore(bandEnd, budget + cut, sizeOf);
+        newStart = before.index;
+        // The same at the collection's start, for a list off screen below it.
+        newEnd =
+          before.sizeLeft > 0
+            ? walkAfter(bandEnd, before.sizeLeft, sizeOf).index
+            : bandEnd;
       }
     } else {
       const before = walkBefore(
@@ -4182,6 +4426,11 @@ const useListScrollSync = ({
     const scrollerEl = getScroller();
     const onScroll = () => {
       if (outOfDocument()) {
+        return;
+      }
+      // What the box says while a snap is ended is not where it stands (see
+      // endSnapLeftRunningThen).
+      if (isEndingSnap(scrollerEl)) {
         return;
       }
       // Which way the user is going, read before the position is stored: what
@@ -4892,8 +5141,10 @@ const getScrollerEl = (listContainerEl, scroller, horizontal) => {
     if (
       !ownScrollBoxEl ||
       // Its overflow reads hidden while a wheel's tail is kept off it
-      // (wheel_tail.js): it still is the box that scrolls.
+      // (wheel_tail.js), clip while a snap is ended (snap_left_running.js): it
+      // still is the box that scrolls.
       isWheelTailHeld(ownScrollBoxEl) ||
+      isTakenFromSnap(ownScrollBoxEl) ||
       canScroll(ownScrollBoxEl, axis)
     ) {
       return ownScrollBoxEl;
@@ -5324,8 +5575,11 @@ const readWindowScreen = (scrollerEl, axis) => {
 // the scroll axis (see VERTICAL_AXIS) and in viewport coordinates: the size of the screen (see
 // readWindowScreen), the part of the list on it (the band), and the items
 // drawn, in the order they stand. A list off screen is met at its edge nearest
-// to the screen, where it comes in.
-const readWindowGeometry = (scrollerEl, listEl, axis) => {
+// to the screen, where it comes in. A window drawing no item — a collection
+// shrunk under it, items rendering nothing — is read off its fillers' edges,
+// each item there at the room `roomOf` gives it: without them it would have
+// nothing to be moved from, and no scroll would ever draw an item again.
+const readWindowGeometry = (scrollerEl, listEl, axis, roomOf) => {
   const { from: screenFrom, to: screenTo } = readWindowScreen(scrollerEl, axis);
   const screenSize = screenTo - screenFrom;
   if (screenSize < 1) {
@@ -5385,10 +5639,43 @@ const readWindowGeometry = (scrollerEl, listEl, axis) => {
       to,
     });
   }
+  if (items.length === 0 && roomOf) {
+    items.push(...readFillerEdgeItems(listEl, axis, roomOf));
+  }
   if (items.length === 0) {
     return null;
   }
   return { screenSize, bandFrom, bandTo, items };
+};
+// The items next to the window, standing where its fillers end: the last item
+// a filler before it holds, at that filler's end, and the first one a filler
+// after it holds, at its start. Each is given its whole room, so that
+// findBandStart walks on from it as it walks across a filler from an item
+// drawn — a zero-size stand-in would put the band an item off past it.
+const readFillerEdgeItems = (listEl, axis, roomOf) => {
+  const items = [];
+  for (const fillerEl of listEl.querySelectorAll("[navi-virtual-filler]")) {
+    if (!isOwnItem(fillerEl, listEl)) {
+      continue;
+    }
+    const rect = fillerEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      continue;
+    }
+    const itemFrom = Number(fillerEl.getAttribute("navi-virtual-filler-from"));
+    const itemCount = Number(
+      fillerEl.getAttribute("navi-virtual-filler-count"),
+    );
+    if (fillerEl.getAttribute("navi-virtual-filler") === "before") {
+      const index = itemFrom + itemCount - 1;
+      const to = axis.end(rect);
+      items.push({ index, from: to - roomOf(index), to });
+    } else {
+      const from = axis.start(rect);
+      items.push({ index: itemFrom, from, to: from + roomOf(itemFrom) });
+    }
+  }
+  return items;
 };
 // The room each item drawn takes along the scroll axis (see
 // rememberItemRooms): from where the item before it ends to where it ends, so
@@ -6284,11 +6571,13 @@ const Fallback = ({ fallback }) => {
 // rememberItemRooms), or the one its run is given (see List.Items' itemSize).
 const VirtualFiller = ({
   edge,
+  itemFrom,
   itemCount,
   itemsPerLine,
   itemsKnown,
   roomKnown,
   findChunks,
+  snapRooms,
 }) => {
   const listItems = useContext(ListItemsContext);
   const lineSize = listItems.virtualItemSizeSignal.value;
@@ -6326,6 +6615,12 @@ const VirtualFiller = ({
       className="navi_list_virtual_filler"
       // eslint-disable-next-line react/no-unknown-property
       navi-virtual-filler={edge}
+      // The items it holds the room of, where the window reads a list drawing
+      // none (see readFillerEdgeItems).
+      // eslint-disable-next-line react/no-unknown-property
+      navi-virtual-filler-from={itemFrom}
+      // eslint-disable-next-line react/no-unknown-property
+      navi-virtual-filler-count={itemCount}
       aria-hidden
       style={{
         "--size-to-fill":
@@ -6354,6 +6649,30 @@ const VirtualFiller = ({
             {chunk.text}
           </div>
         ))}
+      {snapRooms && (
+        <div className="navi_list_snap_stand_ins">
+          {snapRooms.map((room, index) => (
+            <div
+              key={index}
+              className="navi_list_snap_stand_in"
+              // eslint-disable-next-line react/no-unknown-property
+              navi-list-first={
+                edge === "before" && itemFrom === 0 && index === 0
+                  ? ""
+                  : undefined
+              }
+              style={{
+                "--x-snap-room":
+                  room === undefined
+                    ? lineSize
+                      ? `${lineSize}px`
+                      : "var(--x-item-line-size)"
+                    : `${room}px`,
+              }}
+            />
+          ))}
+        </div>
+      )}
     </li>
   );
 };
@@ -8088,6 +8407,23 @@ const useRunItems = (
     }
     return chunks;
   };
+  // The room of each item a filler holds, or of each line in a grid, for a
+  // list that snaps (see VirtualFiller): undefined where nothing is known,
+  // which the filler holds at the line size. One read per item left out, which
+  // only a list that snaps pays.
+  const getSnapRooms = (from, to) => {
+    if (!listItems.snaps) {
+      return null;
+    }
+    if (itemsPerLine !== 1) {
+      return new Array(Math.ceil((to - from) / itemsPerLine)).fill(undefined);
+    }
+    const rooms = [];
+    for (let index = from; index < to; index++) {
+      rooms.push(roomOf(index));
+    }
+    return rooms;
+  };
   // The room held for this run's own items that the window leaves out. It
   // belongs to the run and not to the list: a list is not necessarily made of
   // one run, and what sits before or after it (a header, items given one by
@@ -8098,11 +8434,13 @@ const useRunItems = (
       <VirtualFiller
         key="navi-list-filler-before"
         edge="before"
+        itemFrom={runStart}
         itemCount={windowFrom - runStart}
         itemsPerLine={itemsPerLine}
         itemsKnown={known.count}
         roomKnown={known.room}
         findChunks={getFindChunks(runStart, windowFrom)}
+        snapRooms={getSnapRooms(runStart, windowFrom)}
       />,
     );
   }
@@ -8234,11 +8572,13 @@ const useRunItems = (
       <VirtualFiller
         key="navi-list-filler-after"
         edge="after"
+        itemFrom={windowTo}
         itemCount={runEnd - windowTo}
         itemsPerLine={itemsPerLine}
         itemsKnown={known.count}
         roomKnown={known.room}
         findChunks={getFindChunks(windowTo, runEnd)}
+        snapRooms={getSnapRooms(windowTo, runEnd)}
       />,
     );
   }
@@ -9552,6 +9892,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   itemTransition?: boolean,
  *   lockSize?: boolean,
  *   horizontal?: boolean,
+ *   snap?: "start" | "center" | "end",
  *   spacing?: string,
  *   columns?: string,
  *   itemColumns?: string,
@@ -9599,6 +9940,19 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   past the edge — a row of choices under a `maxWidth`, say. A wrapped line
  *   holding several items is not virtualizable: a long collection laid several
  *   to a line goes in `columns`.
+ * @param {"start"|"center"|"end"} [props.snap]
+ *   Where an item lands in the list's scroll box once the hand lets go: a row of
+ *   cards whose card at the edge is never left cut in half (`<List horizontal
+ *   snap="start">`). Lands past the list's padding and its sticky header or
+ *   footer, where the list puts an item it scrolls to itself (`scrolled`,
+ *   `--navi-scroll`, the keyboard), so a place asked for with the same
+ *   alignment is one the snap keeps. Asked for while a finger that lifted
+ *   still has the list snapping, it ends that snap first, and the list moves
+ *   three frames later. Along the axis the list scrolls, on its
+ *   own scroll box only (`scroller="self"`). A run's fillers stand for each item
+ *   they hold the room of, so a fling crossing items not drawn lands on one:
+ *   a cost per item left out, made for rows of tens or hundreds of items rather
+ *   than for a long feed.
  * @param {string} [props.overflow]
  *   `"visible"` lets the items paint outside the list — a check in an item's
  *   corner, a badge crossing the edge. A list's scroll box clips by default,

@@ -4,11 +4,11 @@
 const log = [];
 const { value, reported } = await catchReportedErrors(async () => {
   const release = holdRendering();
-  whenRenderingResumes(() => log.push("waiter 1"));
-  whenRenderingResumes(() => {
+  whenPageRendered(() => log.push("waiter 1"));
+  whenPageRendered(() => {
     throw new Error("waiter 2 failed");
   });
-  whenRenderingResumes(() => log.push("waiter 3"));
+  whenPageRendered(() => log.push("waiter 3"));
   options.debounceRendering(() => {
     throw new Error("render failed");
   });

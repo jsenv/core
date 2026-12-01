@@ -105,7 +105,7 @@ options.debounceRendering = debounceRenderingHeld;
 export const holdRendering = () => {
   let hold = renderingHold;
   if (!hold) {
-    hold = { shares: 0, render: null, waiting: [] };
+    hold = { shares: 0, render: null, resuming: [], waiting: [] };
     renderingHold = hold;
   }
   hold.shares++;
@@ -120,13 +120,18 @@ export const holdRendering = () => {
       return;
     }
     renderingHold = null;
-    const { render, waiting } = hold;
+    const { render, resuming, waiting } = hold;
     // The render owed is the application's, run here instead of by Preact's
     // own scheduling: what it throws is reported on its own, as Preact's drain
     // would have it reported, and not at whoever gave the hold back — a view
     // transition's update, the end of a navigation. What waits on the hold is
     // navi's bookkeeping — the scroll a page lands at, the page change said
-    // over (see page_change.js) — and runs whatever the render did.
+    // over (see page_change.js) — and runs whatever the render did: before it
+    // when it waited for the rendering to resume (see whenRenderingResumes),
+    // after it when it waited for the page.
+    for (const resume of resuming) {
+      runWithErrorApart(resume);
+    }
     if (render) {
       runWithErrorApart(() => drain(render));
     }
@@ -250,13 +255,16 @@ export const setHeldRendersAside = () => {
 // fragments, whatever the movement does afterwards.
 //
 // Run at once when nobody is photographing anything, which is the common case
-// and must stay free.
+// and must stay free: before the render the change queued, Preact's, in a
+// microtask. Under a hold too, before the render it owes: the page arriving
+// lays itself out at the offset it lands at, and a list scrolling the document
+// frames its first window there, not at the offset of the page being left.
 export const whenRenderingResumes = (callback) => {
   if (!renderingHold) {
     callback();
     return;
   }
-  renderingHold.waiting.push(callback);
+  renderingHold.resuming.push(callback);
 };
 
 // After the render the change being applied has queued, for what depends on

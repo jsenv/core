@@ -130,7 +130,8 @@ reading of a row of routes is one line (`sideways`), the landing's included.
 answered at full strength (the animations skill), so this is the one movement of the
 browser's that navi takes over. The position the row stands at becomes the track's
 first keyframe and what is in the frame stays on stage, so nothing moves on the press.
-The box is `overflow: clip` for the length of that travel (`data-slide-row-taken`):
+The box is `overflow: clip` for the length of that travel (`takeScrollerFromSnap` in
+navi's `utils/snap_left_running.js`, shared with RouteTravel and List):
 it has no scroller left to play the snap on, which is what ends it
 ([mobile_touch.md](../../../packages/frontend/navi/docs/mobile_touch.md#a-snap-keeps-running-after-the-finger)).
 The price is on iOS: a swipe during that travel is ignored, because the box has no

@@ -435,6 +435,9 @@ export const createListItems = () => {
     // the one before has nothing to ask for it (see useRequestMissing).
     windowOnItsWay: () => false,
     horizontal: false,
+    // The list snaps its own scroll box: its fillers stand for each item they
+    // hold the room of (see VirtualFiller).
+    snaps: false,
     virtualItemSizeSignal: null,
     // Asked by a filler drawn before there was an item size (see
     // VirtualFiller); set by the list, which owns the measure.
