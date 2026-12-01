@@ -161,9 +161,9 @@ const searchAddresses = createAction(search, { inheritData: true });
 
 The new instance then starts on what the previous one held, its failure included,
 and `loading` says a newer answer is coming. What it starts on is not its own: a
-reset of that instance — a `keep` that expired, a `DELETE` — takes it back to
-nothing, never to another question's answer. A resource declares this for each of
-its reads: one item starts on nothing, a list hands over
+reset of that instance — a `DELETE` — takes it back to nothing, never to another
+question's answer. A resource declares this for each of its reads: one item
+starts on nothing, a list hands over
 ([resource.md](./resource.md#what-a-read-shows-while-its-params-move)). When one
 action serves both kinds of screen, a binding says it for itself, in either
 direction:
@@ -208,6 +208,14 @@ A resource's reads declare it on the resource,
 warm as above, and when coming back asks again the store draws the row it
 already holds meanwhile.
 
+Asking again does not throw the old answer away. It is the same question, only
+older — a slot free five minutes ago almost always still is — so it stays drawn
+while the new one comes: `data` set, `loading` true, the answer replacing it,
+and a failure leaving it there beside `error`, as a `rerun()` does. An answer
+worth nothing once old, a signed URL, declares `keep: { ms, standIn: false }`:
+past `ms` it is reset as soon as a screen looks it up, and that screen draws
+its wait.
+
 ### The in-between states of a gesture are real params
 
 The delay decides _when_ a question goes out, never _which_ one is coherent: it
@@ -226,13 +234,13 @@ delay to hide it:
 
 ## Running: `run`, `rerun`, `prerun`, `reset`
 
-| Method     | Does                                                                     |
-| ---------- | ------------------------------------------------------------------------ |
-| `run()`    | Asks for the data; running or completed, it joins what is there.         |
-| `rerun()`  | Runs again whatever state it is in — a refresh, an explicit "check now". |
-| `prerun()` | Same as `run()`, in the background: nothing asked for it on screen yet.  |
-| `reset()`  | Aborts what is running and puts the action back to idle, data and all.   |
-| `abort()`  | Calls off the run in flight, keeping the data it had.                    |
+| Method     | Does                                                                                               |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| `run()`    | Asks for the data; running or completed, it joins what is there, unless `keep` says it is too old. |
+| `rerun()`  | Runs again whatever state it is in — a refresh, an explicit "check now".                           |
+| `prerun()` | Same as `run()`, in the background: nothing asked for it on screen yet.                            |
+| `reset()`  | Aborts what is running and puts the action back to idle, data and all.                             |
+| `abort()`  | Calls off the run in flight, keeping the data it had.                                              |
 
 A "check now" wired to `run()` therefore checks nothing, silently.
 

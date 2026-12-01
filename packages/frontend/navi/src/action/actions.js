@@ -239,8 +239,15 @@ const prerunProtectionRegistry = (() => {
  * Age is read when someone looks an answer up, never on a timer. A screen
  * nobody is on must not talk to the network, and an answer expiring under a
  * screen someone IS on would empty it mid-read.
+ *
+ * An expired answer stands in by default: it stays the instance's data, and
+ * the next run or prerun asks again over it (updateActions), the way a rerun
+ * does. It is the same question, only older, so it is drawn while the newer
+ * answer comes rather than a blank. `standIn: false` resets it as soon as
+ * someone looks it up: an answer worth nothing once old (a signed URL) must
+ * not be read by a screen that only reads.
  */
-const createKeptAnswerRegistry = ({ ms, max }) => {
+const createKeptAnswerRegistry = ({ ms, max, standIn = true }) => {
   // insertion order is recency order: looking an answer up re-inserts it, so
   // the first key is always the least recently used one
   const answeredAtMap = new Map();
@@ -268,7 +275,7 @@ const createKeptAnswerRegistry = ({ ms, max }) => {
         return;
       }
       answeredAtMap.delete(action);
-      if (ms !== undefined && Date.now() - answeredAt > ms) {
+      if (!standIn && ms !== undefined && Date.now() - answeredAt > ms) {
         // reset rather than drop the instance: equal params must keep giving
         // the same action, otherwise whoever still holds this one would be
         // reading a different instance than whoever asks for it next.
@@ -276,6 +283,19 @@ const createKeptAnswerRegistry = ({ ms, max }) => {
         return;
       }
       answeredAtMap.set(action, answeredAt);
+    },
+
+    // Whether a run on this answer asks again over it. Under `standIn: false`
+    // expiry is the lookup's business alone, which resets it.
+    isExpired: (action) => {
+      if (!standIn || ms === undefined) {
+        return false;
+      }
+      const answeredAt = answeredAtMap.get(action);
+      if (answeredAt === undefined) {
+        return false;
+      }
+      return Date.now() - answeredAt > ms;
     },
   };
 };
@@ -486,8 +506,13 @@ ${lines.join("\n")}`,
       requestType, // "prerun", "run", or "rerun"
     ) => {
       const isPrerun = requestType === "prerun";
-      const isRerun = requestType === "rerun";
       const runningState = action.runningStateSignal.peek();
+      // A kept answer past its `ms` stands in: whoever runs it asks again over
+      // it, as a rerun would (see createKeptAnswerRegistry).
+      const isRerun =
+        requestType === "rerun" ||
+        (runningState === COMPLETED &&
+          getActionPrivateProperties(action).answerExpired());
 
       if (
         isRerun &&
@@ -949,17 +974,20 @@ const actionWeakMap = new WeakMap();
  *   that would say something false about the new params (a profile, drawn under
  *   the next person's name). A resource declares it for each of its reads:
  *   docs/resource.md, "What a read shows while its params move".
- * @param {{ ms?: number, max?: number }} [rootOptions.keep] - how long an
- *   answer stays good once it has landed. Without it an answer lives exactly as
- *   long as something references it: the screen that asked goes away, and
- *   coming back asks the same question again at a moment nothing in the code
- *   decides.
+ * @param {{ ms?: number, max?: number, standIn?: boolean }} [rootOptions.keep] -
+ *   how long an answer stays good once it has landed. Without it an answer
+ *   lives exactly as long as something references it: the screen that asked
+ *   goes away, and coming back asks the same question again at a moment
+ *   nothing in the code decides.
  *
  *   `ms` counts from the moment the answer landed; `max` caps how many answers
  *   are held at once, the least recently looked-at going first. Age is read
  *   when someone looks, never on a timer — a screen nobody is on must not talk
- *   to the network — and an expired answer is `reset()`, so the question goes
- *   back out through whoever asks for it next.
+ *   to the network. An expired answer stands in: the next `run()` or
+ *   `prerun()` asks again as `rerun()` does, `data` still drawn while `loading`,
+ *   and a failure leaves it there beside `error`. `standIn: false` is for an
+ *   answer worth nothing once old (a signed URL): it is `reset()` as soon as
+ *   someone looks it up, so a screen that only reads it never draws it.
  *
  *   It is declared here rather than on each binding because the answer to "how
  *   long is this still true?" belongs to the question: a court list is good for
@@ -1842,6 +1870,8 @@ export const createAction = (callback, rootOptions = {}) => {
         provisionalValue,
         inheritData,
         keepsAnswers: keptAnswerRegistry !== null,
+        answerExpired: () =>
+          keptAnswerRegistry ? keptAnswerRegistry.isExpired(action) : false,
         // Whether the last run answered with a promise, written by
         // updateActions: the tense a run joining this instance answers in.
         answeredAsync: false,

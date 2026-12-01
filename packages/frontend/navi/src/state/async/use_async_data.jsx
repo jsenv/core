@@ -310,7 +310,7 @@ const useActionAsyncData = (
   if (
     run &&
     action.paramsSignal.peek() !== undefined &&
-    (runIsOwed(action) || backOnFailure || calledOffBeforeThisReader)
+    (runIsOwed(action, instance) || backOnFailure || calledOffBeforeThisReader)
   ) {
     // Nothing waits on this run: the failure is held by the action, and this
     // hook is what reads it back.
@@ -318,7 +318,8 @@ const useActionAsyncData = (
   }
   if (
     prerun &&
-    action.runningStateSignal.peek() === IDLE &&
+    (action.runningStateSignal.peek() === IDLE ||
+      getActionPrivateProperties(instance).answerExpired()) &&
     action.paramsSignal.peek() !== undefined
   ) {
     prerunUnwatched(() =>
@@ -661,14 +662,18 @@ const readActionAsyncData = (
   throw pendingPromise;
 };
 
-// What `run: true` starts from: an action nobody ran, or one a prerun failed.
-// Any other failure stays — a render retrying it would loop while the network
-// is down — but nothing on screen asked for a prerun, so its failure is asked
-// again, once: the mark is taken here, and the run started fails as its own.
-const runIsOwed = (action) => {
+// What `run: true` starts from: an action nobody ran, a kept answer past its
+// `ms` (asked again while it stands in), or one a prerun failed. Any other
+// failure stays — a render retrying it would loop while the network is down —
+// but nothing on screen asked for a prerun, so its failure is asked again,
+// once: the mark is taken here, and the run started fails as its own.
+const runIsOwed = (action, instance) => {
   const runningState = action.runningStateSignal.peek();
   if (runningState === IDLE) {
     return true;
+  }
+  if (runningState === COMPLETED) {
+    return getActionPrivateProperties(instance).answerExpired();
   }
   if (runningState === FAILED) {
     return takePrerunFailure(action.errorSignal.peek());
