@@ -12,6 +12,14 @@
  *
  * Each walk ends on a press made after the row rested: it must move the row,
  * or something of the movement is still standing.
+ *
+ * A press over a row a finger has flung, while it still snaps: Chrome plays
+ * that snap on its compositor and overwrites a travel written meanwhile, so the
+ * row is taken from the hand first (takeRowFromHand, snap_left_running.js). It
+ * rests on the page pressed, and nothing of the taking is left. Each case says
+ * whether the row was taken and still moving at the press: a press landing
+ * after the snap tests nothing of it. On a phone, through DevTools' touch
+ * emulation: Chromium only.
  */
 
 "jsenv:allocate 120s";
@@ -71,7 +79,7 @@ const readRow = () => {
     "data-route-row-travelling",
     "data-route-row-held",
     "data-route-row-holding",
-    "data-route-row-taken",
+    "navi-taken-from-snap",
   ].filter(
     (name) => row.hasAttribute(name) || row.querySelector(`[${name}]`) !== null,
   );
@@ -100,7 +108,7 @@ const rowAtRest = async (page) => {
       () =>
         // eslint-disable-next-line no-undef
         !document.querySelector(
-          "[data-route-row-travelling], [data-route-row-taken]",
+          "[data-route-row-travelling], [navi-taken-from-snap]",
         ),
       null,
       { timeout: 4000 },
@@ -134,6 +142,103 @@ const pressTwice = async (browser, first, second) => {
   }
 };
 
+// A finger thrown across the row towards the next page, the way DevTools' touch
+// emulation turns a mouse drag into one (as in list_fillers_hold_measured_items):
+// pressed, moved faster and faster for nine frames, lifted, and the row flings on
+// into its snap. Not awaited: under the emulation, the events are acknowledged
+// once the gesture is over.
+const flingRowToNext = async (cdp, y) => {
+  let x = 340;
+  const send = (params) => {
+    cdp
+      .send("Input.dispatchMouseEvent", { y, button: "left", ...params })
+      .catch(() => {});
+  };
+  send({ type: "mousePressed", x, buttons: 1, clickCount: 1 });
+  let move = 0;
+  while (move < 9) {
+    await wait(16);
+    x -= 6 + move * 3;
+    send({ type: "mouseMoved", x, buttons: 1 });
+    move++;
+  }
+  await wait(16);
+  send({ type: "mouseReleased", x, buttons: 0, clickCount: 1 });
+};
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// A fling to the next page, then a press on a link of the bar while the row
+// still snaps there. The press is a click dispatched in the page: under the
+// emulation, a tap waits for the fling's gesture to be acknowledged, which comes
+// as the snap ends, and the press would land on a row at rest. Whether the row
+// still moves is read on the frame before the click.
+const pressWhileSnapping = async (browser, link) => {
+  const { page, errors } = await openPage(
+    browser,
+    `${devServer.origin}/tests/route_travel/client/item/5`,
+    {
+      viewport: { width: 400, height: 700 },
+      isMobile: true,
+      hasTouch: true,
+    },
+  );
+  try {
+    await page.waitForSelector("[data-route-row-live]", { timeout: 0 });
+    await rowAtRest(page);
+    const at_start = await page.evaluate(readRow);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setEmitTouchEventsForMouse", {
+      enabled: true,
+      configuration: "mobile",
+    });
+    /* eslint-disable no-undef */
+    await page.evaluate(() => {
+      const row = document.querySelector("[data-route-travel-row]");
+      window.rowTaken = false;
+      new MutationObserver(() => {
+        if (row.hasAttribute("navi-taken-from-snap")) {
+          window.rowTaken = true;
+        }
+      }).observe(row, {
+        attributes: true,
+        attributeFilter: ["navi-taken-from-snap"],
+      });
+    });
+    await flingRowToNext(cdp, 400);
+    await wait(100);
+    const movingAtThePress = await page.evaluate(
+      (selector) =>
+        new Promise((resolve) => {
+          const row = document.querySelector("[data-route-travel-row]");
+          const before = row.scrollLeft;
+          requestAnimationFrame(() => {
+            const moving = row.scrollLeft !== before;
+            document.querySelector(selector).click();
+            resolve(moving);
+          });
+        }),
+      link,
+    );
+    // The press reaches the row through the address, a commit later.
+    await page
+      .waitForFunction(() => window.rowTaken, null, { timeout: 2000 })
+      .catch(() => {});
+    await rowAtRest(page);
+    const at_rest = await page.evaluate(readRow);
+    const taken = await page.evaluate(() => window.rowTaken);
+    /* eslint-enable no-undef */
+    return {
+      at_start,
+      row_still_moving_at_the_press: movingAtThePress,
+      row_taken_from_the_hand: taken,
+      at_rest,
+      errors,
+    };
+  } finally {
+    await page.close();
+  }
+};
+
 try {
   await snapshotTests(import.meta.url, ({ test }) => {
     testInEngines(test, "› then ‹ inside one glide", ({ browser }) =>
@@ -141,6 +246,21 @@ try {
     );
     testInEngines(test, "› then › inside one glide", ({ browser }) =>
       pressTwice(browser, "#next", "#next"),
+    );
+    // The bar already counts the page the snap goes to: ‹ is the page the fling
+    // left, and the row turns back to it.
+    testInEngines(
+      test,
+      "‹ pressed while a fling to the next page still snaps",
+      ({ browser }) => pressWhileSnapping(browser, "#previous"),
+      { engines: ["chromium"] },
+    );
+    // One page past the one the snap goes to: the row goes on.
+    testInEngines(
+      test,
+      "› pressed while a fling to the next page still snaps",
+      ({ browser }) => pressWhileSnapping(browser, "#next"),
+      { engines: ["chromium"] },
     );
   });
 } finally {

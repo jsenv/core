@@ -5,6 +5,8 @@
 - [› then ‹ inside one glide (webkit)](1_%E2%80%BA_then_%E2%80%B9_inside_one_glide_(webkit)/1_%E2%80%BA_then_%E2%80%B9_inside_one_glide_(webkit).md)
 - [› then › inside one glide (chromium)](2_%E2%80%BA_then_%E2%80%BA_inside_one_glide_(chromium)/2_%E2%80%BA_then_%E2%80%BA_inside_one_glide_(chromium).md)
 - [› then › inside one glide (webkit)](3_%E2%80%BA_then_%E2%80%BA_inside_one_glide_(webkit)/3_%E2%80%BA_then_%E2%80%BA_inside_one_glide_(webkit).md)
+- [‹ pressed while a fling to the next page still snaps (chromium)](4_%E2%80%B9_pressed_while_a_fling_to_the_next_page_still_snaps_(chromium)/4_%E2%80%B9_pressed_while_a_fling_to_the_next_page_still_snaps_(chromium).md)
+- [› pressed while a fling to the next page still snaps (chromium)](5_%E2%80%BA_pressed_while_a_fling_to_the_next_page_still_snaps_(chromium)/5_%E2%80%BA_pressed_while_a_fling_to_the_next_page_still_snaps_(chromium).md)
 
 ---
 
