@@ -2306,6 +2306,11 @@ const createRestActionFactoryForRoot = (
 // and nothing is asked. A relationship GET has no row of its own to answer
 // with and settles with the same error. A completed GET asked to rerun never
 // gets here (actions.js holds it).
+//
+// Whatever answers in place of a callback answers as the request it stands
+// for: with a promise. A value or a throw would break `run().catch()`, and
+// would settle the action inside the statement that ran it — a listener
+// declared further down the same module would find the read already done.
 const applyNetworkPolicy = (
   restCallback,
   { verb, isMany, findItemInStore },
@@ -2322,17 +2327,17 @@ const applyNetworkPolicy = (
       if (isKeepableRead(context.action)) {
         const dataHeld = context.action.dataSignal.peek();
         if (dataHeld !== undefined) {
-          return dataHeld;
+          return Promise.resolve(dataHeld);
         }
       }
       if (!isMany && findItemInStore) {
         const item = findItemInStore(params, context.action);
         if (item) {
-          return item;
+          return Promise.resolve(item);
         }
       }
     }
-    throw new NetworkPolicyError(policy.reason);
+    return Promise.reject(new NetworkPolicyError(policy.reason));
   };
 };
 
