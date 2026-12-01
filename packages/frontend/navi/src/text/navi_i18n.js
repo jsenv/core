@@ -139,6 +139,11 @@ export const buttonI18n = /*#__PURE__*/ defineNaviMessages({
     en: "Could not copy.",
     fr: "Impossible de copier.",
   },
+  // The eye of a password field: one name, pressed or not (aria-pressed).
+  "button.show_password": {
+    en: "Show password",
+    fr: "Afficher le mot de passe",
+  },
 });
 
 // Spin messages — the ends of what one steps through when the control holding

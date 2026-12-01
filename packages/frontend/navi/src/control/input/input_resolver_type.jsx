@@ -1,13 +1,16 @@
-import { useContext } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 
 import { CloseSvg } from "@jsenv/navi/src/graphic/icons/close_svg.jsx";
 import { EmailSvg } from "@jsenv/navi/src/graphic/icons/email_svg.jsx";
+import { EyeClosedSvg } from "@jsenv/navi/src/graphic/icons/eye_closed_svg.jsx";
+import { EyeSvg } from "@jsenv/navi/src/graphic/icons/eye_svg.jsx";
 import { PhoneSvg } from "@jsenv/navi/src/graphic/icons/phone_svg.jsx";
 import { SearchSvg } from "@jsenv/navi/src/graphic/icons/search_svg.jsx";
 import {
   renderResolver,
   useNextResolver,
 } from "@jsenv/navi/src/resolver/resolver.jsx";
+import { buttonI18n } from "@jsenv/navi/src/text/navi_i18n.js";
 import { Icon } from "@jsenv/navi/src/text/text.jsx";
 import { Button } from "./button.jsx";
 import { InputIconSlot, InputRightSlot } from "./input_components.jsx";
@@ -24,6 +27,9 @@ export const InputTypeResolver = (props) => {
   }
   if (props.type === "search") {
     return renderResolver(InputSearch, props);
+  }
+  if (props.type === "password" && props.revealable !== false) {
+    return renderResolver(InputPassword, props);
   }
   if (props.type === "email") {
     return renderResolver(InputEmail, props);
@@ -86,6 +92,68 @@ const InputSearchUI = ({ icon }) => {
         <Icon fillLine>
           <CloseSvg />
         </Icon>
+      </Button>
+    </InputRightSlot>
+  );
+};
+// The eye shows the value in clear and hides it again. Only `type` moves: the
+// value, its validation and `autoComplete` stay those of a password field.
+// Leaving the field masks it again, so a password shown to be checked is not
+// left on screen. This resolver is picked from the app's `type`, which stays
+// "password": only the type handed down changes, so the state survives it.
+const InputPassword = (props) => {
+  const Next = useNextResolver();
+  const [revealed, setRevealed] = useState(false);
+  const { onBlur } = props;
+
+  return (
+    <Next
+      ui={
+        <InputPasswordUI
+          revealed={revealed}
+          onToggle={() => {
+            setRevealed((value) => !value);
+          }}
+        />
+      }
+      {...props}
+      revealable={undefined}
+      type={revealed ? "text" : "password"}
+      onBlur={(e) => {
+        onBlur?.(e);
+        // Another window taking the keyboard blurs the field without the
+        // person leaving it: comparing against a password manager keeps the
+        // value shown.
+        if (!document.hasFocus()) {
+          return;
+        }
+        setRevealed(false);
+      }}
+    />
+  );
+};
+// A Button with aria-pressed, where Button's `uiAction` doc asks a show/hide to
+// be a checkbox drawn as a button: the slot is drawn and measured for a Button
+// (its font, its 1lh line box, its hit area over the slot spacing — see
+// input_css.js), and the state is navi's own, never bound by an app.
+const InputPasswordUI = ({ revealed, onToggle }) => {
+  const { id } = useContext(InputTextualContext);
+
+  return (
+    <InputRightSlot>
+      <Button
+        tabIndex="-1"
+        navi-focus-delegate={id}
+        icon
+        variant="discrete"
+        // Writes nothing to the field: a read-only or busy form around it does
+        // not keep anyone from checking what was typed.
+        whenSelfInteractionsBlocked="ignore"
+        uiAction={onToggle}
+        aria-label={buttonI18n("button.show_password")}
+        aria-pressed={revealed ? "true" : "false"}
+      >
+        <Icon fillLine>{revealed ? <EyeClosedSvg /> : <EyeSvg />}</Icon>
       </Button>
     </InputRightSlot>
   );

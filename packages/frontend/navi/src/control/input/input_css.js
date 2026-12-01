@@ -240,6 +240,10 @@ const inputCss = /* css */ `
           display: none;
         }
       }
+      /* Edge's own eye: navi draws the field's (InputPassword). */
+      &[type="password"]::-ms-reveal {
+        display: none;
+      }
     }
 
     .navi_input_text {

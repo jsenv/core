@@ -271,6 +271,57 @@ as it gets there, which a `scrollTo` on that box does not:
 </Button>
 ```
 
+### A row that lands its items on its edge: `snap`
+
+A row of cards with the edge of the next one showing: a card the hand lets go of
+lands on the edge, and a card cut in half at rest reads as a mistake. `snap`
+says where an item lands in the list's own scroll box once the hand lets go:
+
+```jsx
+<List horizontal snap="start" paddingX="12px" renderBudget="200%">
+  <List.Items items={clubs} renderItem={renderClub} />
+</List>
+```
+
+It is the browser's scroll snapping (`scroll-snap-type: <axis> mandatory`). It
+is a prop rather than CSS on the list's boxes because only the list knows what
+that snapping has to agree with:
+
+- **Where an item lands.** Past the list's padding, which is on the box that
+  scrolls, and past a sticky header or footer. Every place the list sends an
+  item to (`scrolled`, `--navi-scroll`, the keyboard) is that same place. A
+  place asked for with another alignment than the snap's, `align: "center"` on
+  a row that snaps to `"start"`, is snapped to the nearest item the moment it
+  is written.
+- **The items it does not draw.** The browser decides where a fling ends as
+  the finger lifts, among the places to snap to it knows then, and a filler is
+  none. So a filler holds one empty box per item it stands for, at the room it
+  holds for that item. That costs one element per item left out: `snap` is
+  made for rows of tens or hundreds of items, not for a long feed. The boxes
+  stand where the filler says, which is an estimate for an item never drawn: a
+  `virtualItemSize` far from the real room (the smallest card, given to draw
+  enough) puts them off where the cards will be, and the list corrects as it
+  draws them.
+- **A press while a fling still snaps.** Chrome plays that snap on its
+  compositor and overwrites a position written meanwhile (see
+  [mobile_touch.md](./mobile_touch.md#a-snap-keeps-running-after-the-finger)).
+  A place asked for then ends the snap first, and the list moves three frames
+  later; a finger landing on the row during those frames starts no scroll in
+  Safari.
+- **A glide.** Every step of `--navi-scroll:smooth` would be snapped: the
+  snapping is off while it plays, and back once it has landed.
+
+Chrome shortens a fling it snaps: the same throw crosses three to five cards
+snapped and about nine without. It is the browser's: the list drawing every
+card changes nothing.
+
+Only on the list's own scroll box. A list scrolled by another box
+(`scroller="parent"`, `"document"`) is snapped by whoever owns that box, if at
+all. `scroll-snap-type` written by hand on `.navi_list_scroll_container` has
+none of the above: the items land against the box's edge, inside the padding,
+a fling over a filler is pulled back to the last item drawn, and the list's
+own placements fight the snap.
+
 ### Another order, another filter: back to the start
 
 A list showing something else is read from its start. `scrollResetKey` says what

@@ -15,6 +15,7 @@ import { resolveInputProps } from "./resolve_input_props.js";
  *   type?: string,
  *   icon?: import("preact").ComponentChildren | null,
  *   clearable?: boolean,
+ *   revealable?: boolean,
  *   value?: any,
  *   signal?: import("@preact/signals").Signal,
  *   defaultValue?: any,
@@ -106,6 +107,9 @@ import { resolveInputProps } from "./resolve_input_props.js";
  * @param {boolean} [clearable] Gives any other type the same slot: the icon
  *   while empty (none, unless `icon` says otherwise), the clear cross once
  *   filled.
+ * @param {boolean} [revealable] A `password` field carries an eye that shows
+ *   the value in clear and hides it again; leaving the field hides it too.
+ *   `false` takes the eye away. A `ui` passed by the app takes its slot.
  * @param {boolean} [selectOnPress] For a textual field whose value is usually
  *   replaced rather than edited, like a browser's address bar: the first press
  *   after the field took the focus selects its whole text once released, with a
