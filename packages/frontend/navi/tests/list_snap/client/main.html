@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <title>list snap, a row of cards landing on its edge</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+      body {
+        margin: 0;
+        font-family: system-ui, sans-serif;
+      }
+      .card {
+        display: grid;
+        width: 120px;
+        height: 120px;
+        place-items: center;
+        background: #e8f0fe;
+        border-radius: 8px;
+      }
+      .buttons {
+        display: flex;
+        padding: 12px;
+        gap: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./main.jsx"></script>
+  </body>
+</html>
