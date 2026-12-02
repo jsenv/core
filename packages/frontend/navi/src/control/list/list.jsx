@@ -5163,6 +5163,11 @@ const getScrollerEl = (listContainerEl, scroller, horizontal) => {
   }
   return getOuterScrollerEl(listContainerEl, axis);
 };
+// A row of pages (route_travel.jsx, slide_container.jsx) scrolls between its
+// pages: moving it shows another page, never more of the one holding the list.
+// Taken for the list's scroller, the scroll a list makes when first shown
+// travels the row, and a hand snapping onto a page goes one page further.
+const PAGE_ROW_SELECTOR = "[data-route-travel-row], [data-slide-container]";
 // The scroll box the list is inside of, measured: the nearest ancestor whose
 // content actually overflows it.
 const getOuterScrollerEl = (listContainerEl, axis) => {
@@ -5177,6 +5182,10 @@ const getOuterScrollerEl = (listContainerEl, axis) => {
       scrollContainer === document.scrollingElement
     ) {
       break;
+    }
+    if (scrollContainer.matches(PAGE_ROW_SELECTOR)) {
+      element = scrollContainer;
+      continue;
     }
     // A scroll container that declares an overflow it does not have is not the
     // one to listen to (see canScroll): the box that scrolls is above it.
@@ -10136,7 +10145,9 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   yet, the nearest one declaring an overflow stands in — the box that will
  *   scroll once it fills up — and the page when there is none. The answer is
  *   taken again as the geometry moves, so an ancestor that starts to scroll
- *   once it fills up is picked up then. When that is still not the box
+ *   once it fills up is picked up then. A row of pages (`RouteTravel`,
+ *   `SlideContainer`) is never that ancestor: it scrolls between pages, not
+ *   inside one. When that is still not the box
  *   you mean, say so: `"document"`, or the element itself (a ref works) —
  *   nothing is guessed then.
  * @param {boolean} [props.hoverWhileScrolling=false]
