@@ -17,6 +17,9 @@ export const jsenvPluginImportMetaResolve = ({ needJsModuleFallback }) => {
     },
     transformUrlContent: {
       js_module: async (urlInfo) => {
+        if (!urlInfo.content.includes("import.meta.resolve")) {
+          return null;
+        }
         const jsUrls = parseJsUrls({
           js: urlInfo.content,
           url: urlInfo.url,

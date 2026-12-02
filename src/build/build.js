@@ -409,7 +409,7 @@ entryPoints: {
     });
   }
 
-  // cpu is not sampled: cooking, rollup and terser hold the event loop for
+  // cpu is not sampled: cooking and rollup hold the event loop for
   // seconds at a time, a sampler only runs in the gaps and would report the
   // idle time. What the build cost is process.cpuUsage() over its duration.
   const memoryMonitoring = startMonitoringMemoryUsage();

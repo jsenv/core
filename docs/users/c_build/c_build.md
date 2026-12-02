@@ -477,7 +477,7 @@ The minifiers used are:
 
 | File type                | Minifier used                                                                      |
 | ------------------------ | ---------------------------------------------------------------------------------- |
-| js module and js classic | [terser](https://github.com/terser/terser)<sup>↗</sup>                             |
+| js module and js classic | [oxc-minify](https://oxc.rs/docs/guide/usage/minifier)<sup>↗</sup>                 |
 | html and svg             | [html-minifier-terser](https://github.com/terser/html-minifier-terser)<sup>↗</sup> |
 | css                      | [lightningcss](https://github.com/parcel-bundler/lightningcss)<sup>↗</sup>         |
 | json                     | White spaces are removed using JSON.stringify                                      |

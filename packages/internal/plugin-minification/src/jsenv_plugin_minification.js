@@ -50,13 +50,16 @@ export const jsenvPluginMinification = (options, { preserveComments }) => {
   return {
     name: "jsenv:minification",
     appliesDuring: "build",
+    // Only the types minified here are written: metas merge with the last
+    // plugin winning, and this one comes after the entry's plugins, so a
+    // `false` would overwrite a plugin saying it minifies that type itself.
     meta: {
-      willMinifyHtml: Boolean(html),
-      willMinifySvg: Boolean(svg),
-      willMinifyCss: Boolean(css),
-      willMinifyJsClassic: Boolean(js_classic),
-      willMinifyJsModule: Boolean(js_module),
-      willMinifyJson: Boolean(json),
+      ...(html ? { willMinifyHtml: true } : {}),
+      ...(svg ? { willMinifySvg: true } : {}),
+      ...(css ? { willMinifyCss: true } : {}),
+      ...(js_classic ? { willMinifyJsClassic: true } : {}),
+      ...(js_module ? { willMinifyJsModule: true } : {}),
+      ...(json ? { willMinifyJson: true } : {}),
     },
     optimizeBuildUrlContent: {
       html: htmlMinifier,

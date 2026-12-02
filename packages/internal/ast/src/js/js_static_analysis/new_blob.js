@@ -1,8 +1,4 @@
-import {
-  extractContentInfo,
-  findPropertyNodeByName,
-  isStringLiteralNode,
-} from "./helpers.js";
+import { extractContentInfo, findPropertyNodeByName } from "./helpers.js";
 
 export const isNewBlobCall = (node) => {
   return (
@@ -32,12 +28,13 @@ export const analyzeNewBlobCall = (
   if (!typePropertyNode) {
     return;
   }
-  const typePropertyValueNode = typePropertyNode.value;
-  if (!isStringLiteralNode(typePropertyValueNode)) {
+  // a static string in either form: a minifier may write "text/css" as `text/css`
+  const typeInfo = extractContentInfo(typePropertyNode.value);
+  if (!typeInfo) {
     return;
   }
   const nodeHoldingContent = firstArg.elements[0];
-  const contentType = typePropertyValueNode.value;
+  const contentType = typeInfo.content;
   const contentInfo = extractContentInfo(nodeHoldingContent);
   if (contentInfo) {
     onInlineContent({

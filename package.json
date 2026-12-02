@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/core",
-  "version": "41.5.53",
+  "version": "41.5.54",
   "type": "module",
   "description": "Tool to develop, test and build js projects",
   "repository": {
@@ -74,12 +74,12 @@
     "test:snapshot_clear": "npx @jsenv/filesystem clear **/tests/**/side_effects/"
   },
   "dependencies": {
-    "@jsenv/ast": "6.10.16",
-    "@jsenv/js-module-fallback": "1.6.20",
+    "@jsenv/ast": "6.10.17",
+    "@jsenv/js-module-fallback": "1.6.21",
     "@jsenv/plugin-bundling": "2.10.40",
-    "@jsenv/plugin-minification": "1.7.33",
-    "@jsenv/plugin-supervisor": "1.8.35",
-    "@jsenv/plugin-transpilation": "1.7.21",
+    "@jsenv/plugin-minification": "1.8.0",
+    "@jsenv/plugin-supervisor": "1.8.36",
+    "@jsenv/plugin-transpilation": "1.7.22",
     "@jsenv/server": "17.7.3",
     "@jsenv/sourcemap": "1.4.19",
     "react-table": "7.8.0"

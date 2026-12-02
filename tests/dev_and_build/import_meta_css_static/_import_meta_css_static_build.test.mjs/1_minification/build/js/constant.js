@@ -1,1 +1,1 @@
-import{installImportMetaCssBuild as t}from"/js/import_meta_css_build.js";t(import.meta);const s=".constant{color:red}";import.meta.css=[s,"import_meta_css_static/constant.js"];export const constantCss=s;
+import{installImportMetaCssBuild as e}from"/js/import_meta_css_build.js";e(import.meta);const t=`.constant{color:red}`;import.meta.css=[t,`import_meta_css_static/constant.js`];export const constantCss=t;

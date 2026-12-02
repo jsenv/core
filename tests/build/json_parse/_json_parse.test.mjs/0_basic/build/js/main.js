@@ -1,1 +1,1 @@
-export const data=JSON.parse('{"answer":42}');
+export const data=JSON.parse(`{"answer":42}`);

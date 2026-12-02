@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-as-js-classic",
-  "version": "1.6.75",
+  "version": "1.6.76",
   "type": "module",
   "repository": {
     "type": "git",
@@ -18,7 +18,7 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/js-module-fallback": "1.6.20",
+    "@jsenv/js-module-fallback": "1.6.21",
     "@jsenv/plugin-bundling": "2.10.40",
     "@jsenv/urls": "2.9.22"
   },

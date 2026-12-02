@@ -123,7 +123,11 @@ const css = /* css */ `
       overflow: visible;
     }
 
-    .navi_list_container {
+    /* The picker's own list, held as the popover's body. A List in the
+       caller's content is not touched: it keeps its own width and corners,
+       and passes on what it leaves over — to a row of slides it sits in, or
+       to the popover scrolling around it. */
+    > .navi_list_container {
       width: 100%;
       /* The list's radius var, not border-radius itself: the longhands it
          feeds are what read the --x-corner-*-radius claims coming from
@@ -134,6 +138,8 @@ const css = /* css */ `
         0px,
         var(--popover-border-radius) - var(--popover-border-width)
       );
+      /* The popover does not scroll around this list (see above), so its own
+         overscroll-behavior holds nothing back: the list has to. */
       overscroll-behavior: none;
     }
   }
@@ -166,15 +172,15 @@ const css = /* css */ `
     }
 
     /* Same as the popover branch above: the list scrolls itself, the dialog
-       around it does not clip — and the list's radius is set through the var,
-       not the shorthand. */
+       around it does not clip, and only the picker's own list is styled —
+       its radius through the var, not the shorthand. */
     &:has(
       > .navi_list_container:not([data-scroller], [data-overflow-visible])
     ) {
       overflow: visible;
     }
 
-    .navi_list_container {
+    > .navi_list_container {
       width: 100%;
       --list-border-radius: max(
         0px,

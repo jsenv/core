@@ -1,8 +1,16 @@
 import { visitJsAstUntil } from "@jsenv/ast";
 import { newStylesheetClientFileUrl } from "./new_stylesheet_client_file_url.js";
 
+// Every node the visit below can return holds one of these strings, so a module
+// without any is never parsed. A hit in a comment or a string only costs the parse.
+const CONSTRUCTABLE_STYLESHEET_HINT =
+  /CSSStyleSheet|adoptedStyleSheets|css_module|["']css["']/;
+
 export const analyzeConstructableStyleSheetUsage = (urlInfo) => {
   if (urlInfo.url === newStylesheetClientFileUrl) {
+    return null;
+  }
+  if (!CONSTRUCTABLE_STYLESHEET_HINT.test(urlInfo.content)) {
     return null;
   }
   // const { runtimeCompat } = urlInfo.kitchen.context;
@@ -34,7 +42,7 @@ export const analyzeConstructableStyleSheetUsage = (urlInfo) => {
     },
     ImportExpression: (node) => {
       const source = node.source;
-      if (source.type !== "Literal" || typeof source.value === "string") {
+      if (source.type !== "Literal" || typeof source.value !== "string") {
         // Non-string argument, probably a variable or expression, e.g.
         // import(moduleId)
         // import('./' + moduleName)
@@ -121,12 +129,37 @@ const hasImportTypeCssAttribute = (node) => {
 };
 
 const getImportAttributes = (importNode) => {
+  if (importNode.type === "ImportExpression") {
+    return getDynamicImportAttributes(importNode);
+  }
   const importAttributes = {};
   if (importNode.attributes) {
     importNode.attributes.forEach((importAttributeNode) => {
       importAttributes[importAttributeNode.key.name] =
         importAttributeNode.value.value;
     });
+  }
+  return importAttributes;
+};
+
+// acorn-import-attributes puts the options of import(specifier, options) in
+// node.arguments, which stays undefined without a second argument
+const getDynamicImportAttributes = (importExpressionNode) => {
+  const importAttributes = {};
+  const optionsNode = importExpressionNode.arguments?.[0];
+  if (!optionsNode || optionsNode.type !== "ObjectExpression") {
+    return importAttributes;
+  }
+  const withProperty = optionsNode.properties.find(
+    (property) => property.type === "Property" && property.key.name === "with",
+  );
+  if (!withProperty || withProperty.value.type !== "ObjectExpression") {
+    return importAttributes;
+  }
+  for (const property of withProperty.value.properties) {
+    if (property.type === "Property" && property.value.type === "Literal") {
+      importAttributes[property.key.name] = property.value.value;
+    }
   }
   return importAttributes;
 };

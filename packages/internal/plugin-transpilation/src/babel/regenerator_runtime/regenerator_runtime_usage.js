@@ -5,6 +5,9 @@ export const analyzeRegeneratorRuntimeUsage = (urlInfo) => {
   if (urlInfo.url === regeneratorRuntimeClientFileUrl) {
     return null;
   }
+  if (!urlInfo.content.includes("regeneratorRuntime")) {
+    return null;
+  }
   const ast = urlInfo.contentAst;
   const node = visitJsAstUntil(ast, {
     Identifier: (node) => {

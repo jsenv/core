@@ -1,1 +1,1 @@
-System.register([],function(t,e){"use strict";return{setters:[],execute:function(){("object"==typeof self?self:process).__InlineContent__=function(t,{type:e="text/plain"}){this.text=t,this.type=e}}}});
+System.register([],function(e,t){"use strict";var n;return{setters:[],execute:function(){n=typeof self==`object`?self:process,n.__InlineContent__=function(e,{type:t=`text/plain`}){this.text=e,this.type=t}}}});

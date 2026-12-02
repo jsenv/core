@@ -4,10 +4,9 @@ import { bar } from "../test_node_modules.js";
  * This file does not use export const InlineContent = function() {} on purpose:
  * - An export would be renamed by rollup,
  *   making it harder to statically detect new InlineContent() calls
- * - An export would be renamed by terser
+ * - An export would be renamed by the minifier
  *   here again it becomes hard to detect new InlineContent() calls
- * Instead it sets "__InlineContent__" on the global object and terser is configured by jsenv
- * to preserve the __InlineContent__ global variable name
+ * Instead it sets "__InlineContent__" on the global object: a minifier never renames a global
  */
 
 const globalObject = typeof self === "object" ? self : process;
