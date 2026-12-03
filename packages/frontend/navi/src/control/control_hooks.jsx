@@ -1197,38 +1197,46 @@ export const useControlProps = (
       ],
     );
     const refComposed = useComposeElementRef(refCallback, ref);
-    const onPaste = (e) => {
-      props.onPaste?.(e);
-      dispatchRequestInteraction(ref.current, {
-        event: e,
-        name: "paste",
-        prevented: () => e.preventDefault(),
-        allowed: () => {
-          const pastedText = e.clipboardData?.getData("text") ?? "";
-          const el = ref.current;
-          const selStart = el.selectionStart ?? el.value.length;
-          const selEnd = el.selectionEnd ?? el.value.length;
-          const newValue =
-            el.value.slice(0, selStart) + pastedText + el.value.slice(selEnd);
-          const guardResult = uiStateController.rules.guard.checkUIState(
-            newValue,
-            e,
-          );
-          if (guardResult?.blocked) {
-            e.preventDefault();
-            return;
-          }
-          if (guardResult?.fixedValue !== undefined) {
-            // Pass newValue (not fixedValue) so setUIState's guard shows the
-            // truncation callout and applies the truncated value itself.
-            e.preventDefault();
-            uiStateController.setUIState(newValue, e);
-            return;
-          }
-          // valid — let the browser paste; the input event will sync UI state
-        },
-      });
-    };
+    // A paste is spliced into the text of the field it lands in, and only a
+    // typed field holds text. Any other host (a Details holding fields, a
+    // select, a button) has nothing to splice it into: the caller's listener
+    // is all it calls.
+    const onPaste = isTypedField
+      ? (e) => {
+          props.onPaste?.(e);
+          dispatchRequestInteraction(ref.current, {
+            event: e,
+            name: "paste",
+            prevented: () => e.preventDefault(),
+            allowed: () => {
+              const pastedText = e.clipboardData?.getData("text") ?? "";
+              const el = ref.current;
+              const selStart = el.selectionStart ?? el.value.length;
+              const selEnd = el.selectionEnd ?? el.value.length;
+              const newValue =
+                el.value.slice(0, selStart) +
+                pastedText +
+                el.value.slice(selEnd);
+              const guardResult = uiStateController.rules.guard.checkUIState(
+                newValue,
+                e,
+              );
+              if (guardResult?.blocked) {
+                e.preventDefault();
+                return;
+              }
+              if (guardResult?.fixedValue !== undefined) {
+                // Pass newValue (not fixedValue) so setUIState's guard shows the
+                // truncation callout and applies the truncated value itself.
+                e.preventDefault();
+                uiStateController.setUIState(newValue, e);
+                return;
+              }
+              // valid — let the browser paste; the input event will sync UI state
+            },
+          });
+        }
+      : props.onPaste;
     Object.assign(controlHostProps, {
       ref: refComposed,
       onMouseDown,
