@@ -35,6 +35,7 @@
 - [undeclared tab values let the ancestor url keep the current one](31_undeclared_tab_values_let_the_ancestor_url_keep_the_current_one/31_undeclared_tab_values_let_the_ancestor_url_keep_the_current_one.md)
 - [parent url keeps the page a param names over sibling query prefs](32_parent_url_keeps_the_page_a_param_names_over_sibling_query_prefs/32_parent_url_keeps_the_page_a_param_names_over_sibling_query_prefs.md)
 - [parent url stays the default page over sibling query prefs](33_parent_url_stays_the_default_page_over_sibling_query_prefs/33_parent_url_stays_the_default_page_over_sibling_query_prefs.md)
+- [section url keeps search params under a base url with a path](34_section_url_keeps_search_params_under_a_base_url_with_a_path/34_section_url_keeps_search_params_under_a_base_url_with_a_path.md)
 
 ---
 

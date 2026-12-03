@@ -1344,4 +1344,57 @@ await snapshotTests(import.meta.url, ({ test }) => {
       globalSignalRegistry.clear();
     }
   });
+
+  // A document below a path (an admin panel beside the app): the section url
+  // collapses to the list it names by default with the list's filters, and
+  // reopens another section with that section's search params, as at the root.
+  test("section url keeps search params under a base url with a path", () => {
+    setBaseUrl("http://localhost:3000/admin/admin.html");
+    const sectionSignal = stateSignal("list", {
+      id: "base_path_section",
+      type: "string",
+      oneOf: ["list", "clubs"],
+    });
+    const departmentSignal = stateSignal(undefined, {
+      id: "base_path_department",
+      type: "string",
+    });
+    const querySignal = stateSignal(undefined, {
+      id: "base_path_query",
+      type: "string",
+    });
+    const PLACES_ROUTE = route("/places", {
+      searchParams: { department: departmentSignal },
+    });
+    const SECTION_ROUTE = route(`/places/:section=${sectionSignal}`);
+    const CLUBS_ROUTE = route("/places/clubs", {
+      searchParams: { q: querySignal },
+    });
+    const GAMES_ROUTE = route("/games");
+    const { clearRoutes } = setupRoutes([
+      PLACES_ROUTE,
+      SECTION_ROUTE,
+      CLUBS_ROUTE,
+      GAMES_ROUTE,
+    ]);
+    try {
+      departmentSignal.value = "06";
+      querySignal.value = "nice";
+      const urlsWithSection = (section) => {
+        sectionSignal.value = section;
+        return {
+          places_url: PLACES_ROUTE.buildUrl(),
+          section_url: SECTION_ROUTE.buildUrl(),
+        };
+      };
+      return {
+        on_list: urlsWithSection("list"),
+        on_clubs: urlsWithSection("clubs"),
+      };
+    } finally {
+      clearRoutes();
+      globalSignalRegistry.clear();
+      setBaseUrl(baseUrl);
+    }
+  });
 });
