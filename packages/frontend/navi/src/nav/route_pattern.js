@@ -882,7 +882,10 @@ export const createRoutePattern = (
    * the value extracted by a matching family pattern that carries the
    * connection, or the connection's default when no matching pattern does.
    */
-  const verifyUrl = (url, intended) => {
+  const verifyUrl = (relativeUrl, intended) => {
+    // The candidate is spelled from the routes' root ("/places?q=a"): read it
+    // below the base url, where buildUrl puts it, not from the origin's root.
+    const url = resolveRouteUrl(relativeUrl);
     const ownMatch = applyOn(url);
     if (!ownMatch) {
       return false; // whatever this url is, it is not one of OUR urls
