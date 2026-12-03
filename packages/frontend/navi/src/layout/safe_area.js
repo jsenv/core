@@ -32,7 +32,8 @@
  * (layout/responsive.js) reads these same bands back off the computed style,
  * and hands them to pickPositionRelativeTo via setPlacementViewportInsets (see
  * navi_css_vars.js). A Popover with container="safe-area" is placed in level 2
- * instead (getSafeAreaInsets, passed per placement).
+ * instead (getSafeAreaInsets, passed per placement), read on the popover
+ * itself: a modal dialog redeclares level 2 for what it holds.
  */
 
 const SAFE_AREA_CSS = /* css */ `
@@ -212,6 +213,27 @@ const SAFE_AREA_CSS = /* css */ `
           var(--navi-keyboard-strip-allowance)
       );
       scroll-padding-left: var(--navi-safe-area-inset-left);
+    }
+
+    /* Level 2 inside a modal Dialog: the bars are behind its wall, out of use,
+       and what is drawn in it leaves them out, keeping to the device's own
+       bands. A toast placed in the safe area over a sheet sits against the
+       screen's edge, not above a bar no one can press (Popover's aboveModals
+       brings it here). Not on a PopupGroup, also shown modal: what it holds
+       is the page's own, where the bars are. */
+    .navi_dialog:modal {
+      --navi-safe-area-inset-top: calc(
+        var(--navi-app-inset-top) + env(safe-area-inset-top, 0px)
+      );
+      --navi-safe-area-inset-right: calc(
+        var(--navi-app-inset-right) + env(safe-area-inset-right, 0px)
+      );
+      --navi-safe-area-inset-bottom: calc(
+        var(--navi-app-inset-bottom) + env(safe-area-inset-bottom, 0px)
+      );
+      --navi-safe-area-inset-left: calc(
+        var(--navi-app-inset-left) + env(safe-area-inset-left, 0px)
+      );
     }
 
     /* The keyboard's room, for a page that marked nothing: the document is

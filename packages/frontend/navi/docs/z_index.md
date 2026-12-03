@@ -73,6 +73,40 @@ the gaps exist to make impossible. **A z-index that only orders a component's
 own parts stays a literal** next to the rule that needs it (`Table` orders its
 sticky cells, drag and resize on a 1–7 scale of its own).
 
+### Over a modal, painted is not alive
+
+A `Dialog` with a wall — the default — is shown with `showModal()`, and from
+then on **nothing that is not its DOM descendant answers**: not a press, not a
+drag, not the keyboard. That includes a popover in the top layer shown after
+it: painted above the dialog, and dead. No `z-index` reaches past this, and
+neither does the top layer; only the DOM does. The same holds for an open
+`PopupGroup`, which is shown modal too.
+
+Most of what a page holds belongs under the next modal, and that is the
+default. A surface that says what just happened — a toast, a snackbar — has to
+stay seen and usable wherever the user is, and says so:
+
+```jsx
+<Popover
+  signal={toastSignal}
+  aboveModals
+  container="safe-area"
+  positionArea="bottom"
+  marginWithContainer={12}
+  autoFocus={false}
+>
+```
+
+Declared once, next to the router. While a modal is open the popover lives in
+the topmost one, in the DOM too, and goes back where it is declared when no
+modal is left: open before the modal or during it, it is on top and pressable.
+Its content stays mounted through the move, so no entrance replays and a timer
+it holds keeps running. It inherits from the modal while it is in it, the way
+any popup inherits from where it is in the DOM (see
+[css_architecture.md](./css_architecture.md#a-surface-is-a-new-paper-what-reaches-a-popup-from-its-opener)).
+What the band is over a modal is in
+[safe_area.md](./safe_area.md#over-a-modal).
+
 ### A sticky part is only in the band while it is stuck
 
 `--navi-z-index-sticky` says "kept stuck while something scrolls under it", and

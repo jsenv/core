@@ -81,8 +81,8 @@ if (vv) {
 // and placing itself, which already read far more of the DOM than this, and
 // nothing then has to be invalidated when the value changes.
 const readAppInsets = () => readInsets("--navi-app-inset");
-const readInsets = (prefix) => {
-  const computedStyle = getComputedStyle(document.documentElement);
+const readInsets = (prefix, element = document.documentElement) => {
+  const computedStyle = getComputedStyle(element);
   return {
     top: readInset(computedStyle, prefix, "top"),
     right: readInset(computedStyle, prefix, "right"),
@@ -114,9 +114,11 @@ export const getAppInsets = () => {
 // The same for the safe area (--navi-safe-area-inset-*: the app's screen less
 // its fixed bars and the device's own bands), for a popup that keeps clear of
 // the bars rather than covering them. The keyboard comes off for the same
-// reason: the safe area's bottom band counts it through the app's.
-export const getSafeAreaInsets = () => {
-  const insets = readInsets("--navi-safe-area-inset");
+// reason: the safe area's bottom band counts it through the app's. Read on the
+// element placed: inside a modal dialog the band leaves the bars out (see
+// safe_area.js).
+export const getSafeAreaInsets = (element) => {
+  const insets = readInsets("--navi-safe-area-inset", element);
   insets.bottom -= getVirtualKeyboardOverlayHeight();
   return insets;
 };

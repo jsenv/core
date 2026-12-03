@@ -61,6 +61,7 @@ import {
   moveFocusTo,
 } from "../utils/focus/focus_transfer.js";
 import { openedDuringThisPress } from "./open_controller.js";
+import { enterModalStack } from "./popup_above_modals.js";
 import { isDeclaredInsidePopup } from "./popup_shared.js";
 
 /**
@@ -641,6 +642,9 @@ const engageGroup = (groupEl, group, { silent }) => {
   }
 
   const [cleanups, addCleanup] = createCleanupList();
+  // After the popups shown again above: a surface above the modals moves in
+  // and shows itself again, last.
+  addCleanup(enterModalStack(groupEl));
   const engagement = {
     // From a press's pointerdown to its click (or its pointercancel).
     pressInFlight: false,

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>FixedBar — a toast over a modal</title>
+    <link rel="stylesheet" href="./_shell.css" />
+  </head>
+  <body>
+    <div id="app" data-navi-safe-area></div>
+    <script type="module" jsenv-type="module/jsx">
+      import { render } from "preact";
+      import { signal } from "@preact/signals";
+      import { Box, Button, Dialog, FixedBar, Popover } from "@jsenv/navi";
+      import { rows } from "./_page.jsx";
+
+      const searchParams = new URL(window.location).searchParams;
+      const ABOVE_MODALS = searchParams.get("aboveModals") !== "false";
+
+      const toastSignal = signal(undefined);
+      const sheetSignal = signal(false);
+      const undoCountSignal = signal(0);
+
+      const showToast = () => {
+        toastSignal.value = { title: "Partie mise en pause" };
+      };
+
+      const App = () => {
+        return (
+          <>
+            <div className="page">
+              <Box flex="y" spacing="s" marginBottom="m">
+                <Button onClick={showToast}>Show the toast</Button>
+                <Button
+                  onClick={() => {
+                    sheetSignal.value = true;
+                  }}
+                >
+                  Open the sheet
+                </Button>
+                <Box>Undo pressed: {undoCountSignal.value}</Box>
+              </Box>
+              {rows()}
+            </div>
+            <FixedBar area="bottom">
+              <Box flex alignX="center" spacing="s" expandX>
+                <Button>Parties</Button>
+                <Button>Profil</Button>
+              </Box>
+            </FixedBar>
+            <Dialog signal={sheetSignal} expand marginWithContainer={0}>
+              <Box flex="y" spacing="s" padding="m">
+                <Button onClick={showToast}>Show the toast</Button>
+                <Box>Undo pressed: {undoCountSignal.value}</Box>
+                <Button command="--navi-close">Close the sheet</Button>
+              </Box>
+            </Dialog>
+            <Popover
+              signal={toastSignal}
+              aboveModals={ABOVE_MODALS}
+              positionArea="bottom"
+              container="safe-area"
+              anchorCustomEventDetail="ignore"
+              marginWithContainer={12}
+              expandX
+              maxWidth="28rem"
+              animation="slide-from-bottom"
+              closeByDrag={["bottom", "left", "right"]}
+              autoFocus={false}
+              backgroundColor="#002853"
+              color="white"
+              borderWidth="0"
+            >
+              <Box flex alignY="center" spacing="s" padding="s">
+                <Box expandX>Partie mise en pause</Box>
+                <Button
+                  variant="bare"
+                  command="--navi-close"
+                  onClick={() => {
+                    undoCountSignal.value++;
+                  }}
+                >
+                  Undo
+                </Button>
+              </Box>
+            </Popover>
+          </>
+        );
+      };
+
+      render(<App />, document.getElementById("app"));
+    </script>
+  </body>
+</html>

@@ -200,8 +200,8 @@ start when unsure which export solves a problem.
   component style or writing `import.meta.css`.
 - `safe_area.md` — the app's rectangle and the band left free inside it, an app
   narrower than the window (`--navi-app-max-width`), `data-navi-safe-area`, a
-  popup kept clear of the bars (`container="safe-area"`, a toast and how it is
-  pushed away), the viewport
+  popup kept clear of the bars (`container="safe-area"`, a toast, how it is
+  pushed away and the band over a modal), the viewport
   under a virtual keyboard, a document wider than the screen. Before
   hand-writing an offset to clear a `FixedBar`.
 - `scroll.md` — where scrolling happens: `header`/`body`/`footer`, a `List`'s
@@ -223,7 +223,9 @@ start when unsure which export solves a problem.
   `count`, before putting images in a run, and before deferring part of a
   page or of a grid.
 - `z_index.md` — DOM order first; a `z-index` without `isolation: isolate`
-  competes with the page; navi's bands. Before writing a `z-index`.
+  competes with the page; navi's bands; over a modal, only its DOM descendants
+  answer (`aboveModals` for a toast). Before writing a `z-index`, and before
+  showing anything over a dialog.
 - `typography.md` — text is a component; `maxLines` is the one truncation; one
   line height for everything; `BadgeList`. Before an overflowing label, and
   before touching a `line-height`.

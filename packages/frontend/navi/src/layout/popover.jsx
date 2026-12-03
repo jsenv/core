@@ -14,6 +14,9 @@
  * and collapsing them would just mean re-splitting later. `layer` picks
  * between them directly and has no opinion on anchor resolution — a real
  * `anchor` always wins over `layer` and works with either renderer.
+ * `aboveModals` keeps the via-attribute renderer and renders it through a
+ * portal into a host that goes into the topmost modal (`PopoverAboveModals`,
+ * see popup_above_modals.js for why the host moves and the popover does not).
  *
  * The backdrop (`pressOutside`) is a sibling, not a
  * descendant, of the real popover — a stacking-context root's own
@@ -62,6 +65,7 @@ import {
   trapScrollInside,
   visibleRectEffect,
 } from "@jsenv/dom";
+import { createPortal } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import { onNaviCommand } from "../control/commands.js";
@@ -108,6 +112,10 @@ import { popupCss } from "./popup_css.js";
 import { surfaceTextCss } from "./surface_text_css.js";
 import { freezeSize, unfreezeSize } from "./freeze_size.js";
 import { deferPlacementWhileCovered, enterCoverStack } from "./popup_cover.js";
+import {
+  ABOVE_MODALS_MOVE_EVENT,
+  useAboveModalsHost,
+} from "./popup_above_modals.js";
 import {
   createSwipeToClose,
   SWIPE_AXIS_BY_SIDE,
@@ -224,6 +232,15 @@ const css = /* css */ `
       --popover-outline-color: var(--navi-focus-outline-color);
       --popover-background-color: var(--navi-popup-background-color);
     }
+  }
+
+  /* aboveModals (see popup_above_modals.js): the element standing where the
+     popover is declared, and the host it is rendered in, which goes from there
+     into the topmost modal and back. Neither draws: what they hold is in the
+     top layer, or hidden. */
+  .navi_above_modals_home,
+  .navi_above_modals_host {
+    display: contents;
   }
 
   /* Custom renderer only (see this file's top comment) — a plain,
@@ -610,6 +627,15 @@ const css = /* css */ `
  *   something docked over the page that must leave the bars uncovered, a
  *   toast. Followed live as a bar comes or goes. Still in the top layer, so
  *   above what the page holds. See docs/safe_area.md.
+ * @param {boolean} [props.aboveModals] - Seen and usable over whatever modal
+ *   is open, for a surface that says what just happened wherever the user is:
+ *   a toast. A modal leaves everything outside it inert, a popover drawn above
+ *   it included, so while one is open this popover lives in the topmost one, in
+ *   the DOM too (it inherits from it), and goes back where it is declared once
+ *   no modal is left — whether it opened before the modal or during it. Its
+ *   content is not remounted by the move. Over a modal, `container="safe-area"`
+ *   leaves the bars out: they are behind the wall. `layer="top"` only. See
+ *   docs/z_index.md.
  * @param {boolean} [props.backdrop=true] - Whether anything is laid between
  *   the popover and the page at all — asked before what an outside press does
  *   and before how the backdrop is painted. `false` leaves the page
@@ -995,7 +1021,15 @@ const UncontrolledPopover = (props) => {
 // still applies regardless).
 const ControlledPopover = (props) => {
   if (props.layer === "local") {
+    if (import.meta.dev && props.aboveModals) {
+      console.warn(
+        `Popover: aboveModals is ignored with layer="local". A local popover is under the top layer, so under any modal: leave layer at "top" (container="safe-area" keeps it clear of the bars).`,
+      );
+    }
     return <PopoverCustom {...props} />;
+  }
+  if (props.aboveModals) {
+    return <PopoverAboveModals {...props} />;
   }
   return <PopoverViaAttribute {...props} />;
 };
@@ -1009,6 +1043,31 @@ const PopoverViaAttribute = (props) => {
     <>
       {backdropProps && <Box {...backdropProps} />}
       <Box {...contentProps} />
+    </>
+  );
+};
+
+// Rendered into a host that goes into the topmost modal while one is open,
+// and stands in the home element otherwise (see popup_above_modals.js). The
+// host first: its layout effect has it placed before the popover's own run.
+const PopoverAboveModals = (props) => {
+  const [hostEl, homeRef] = useAboveModalsHost();
+  const [backdropProps, contentProps] = usePopoverProps(props);
+  return (
+    <>
+      <div
+        ref={homeRef}
+        className="navi_above_modals_home"
+        // eslint-disable-next-line react/no-unknown-property
+        navi-out-of-flow=""
+      />
+      {createPortal(
+        <>
+          {backdropProps && <Box {...backdropProps} />}
+          <Box {...contentProps} />
+        </>,
+        hostEl,
+      )}
     </>
   );
 };
@@ -1070,6 +1129,9 @@ const usePopoverProps = (props) => {
     positionAreaWhenAnchorIsInvalid,
     marginWithContainer = 0,
     container = "app",
+    // Read by ControlledPopover, which renders it into a host that follows
+    // the modals, and by openEffect for what a move asks of an open popover.
+    aboveModals,
     closeByDrag = false,
     // What a push out by closeByDrag means: keep, or cancel.
     dragEffect = "close",
@@ -1538,7 +1600,10 @@ const usePopoverProps = (props) => {
         placesInSafeArea,
       } = positionPropsRef.current;
       // undefined keeps the app's own screen (setPlacementViewportInsets).
-      const viewportInsets = placesInSafeArea ? getSafeAreaInsets() : undefined;
+      // Read on the popover: inside a modal the band leaves the bars out.
+      const viewportInsets = placesInSafeArea
+        ? getSafeAreaInsets(popoverEl)
+        : undefined;
       let position;
 
       if (hasAnchorElement) {
@@ -1805,7 +1870,7 @@ const usePopoverProps = (props) => {
     // inert, a popover without a wall included. layer="local" is left out, its
     // ceiling answers to its container.
     if (isTopLayer) {
-      addCleanup(
+      const enterCover = () =>
         enterCoverStack(popoverEl, {
           ceiling: "--popover-maxmax-height",
           holdsBelow: false,
@@ -1815,8 +1880,29 @@ const usePopoverProps = (props) => {
               keepFocusedElementVisible(popoverEl);
             }
           },
-        }),
-      );
+        });
+      let leaveCover = enterCover();
+      addCleanup(() => {
+        leaveCover();
+      });
+      if (aboveModals) {
+        // Moved into a modal, or out of one, and shown again there (see
+        // popup_above_modals.js): it is above that modal, which holds nothing
+        // of it, so it goes back on top of the stack too. Placed again in the
+        // band of the layer it is in, gliding there ("resize").
+        const onAboveModalsMove = () => {
+          leaveCover();
+          leaveCover = enterCover();
+          placeUnlessAnchorOutOfView(new CustomEvent("resize"));
+        };
+        popoverEl.addEventListener(ABOVE_MODALS_MOVE_EVENT, onAboveModalsMove);
+        addCleanup(() => {
+          popoverEl.removeEventListener(
+            ABOVE_MODALS_MOVE_EVENT,
+            onAboveModalsMove,
+          );
+        });
+      }
     }
     // Content that sizes itself once on screen (a shrink-wrapped BadgeList)
     // says so, after the placement read it: placed again on the spot, where

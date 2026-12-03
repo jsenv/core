@@ -231,6 +231,30 @@ Not a fixed box carrying the insets with a `layer="local"` popover in it: that
 box is a second copy of the rectangle, and its popover is under the top layer,
 so a sheet open at the time hides it.
 
+#### Over a modal
+
+A modal leaves everything outside it inert, a toast shown above it included
+(see [z_index.md](./z_index.md#over-a-modal-painted-is-not-alive)).
+`aboveModals` keeps the toast in the topmost modal while one is open:
+
+```jsx
+<Popover
+  signal={toastSignal}
+  aboveModals
+  positionArea="bottom"
+  container="safe-area"
+  marginWithContainer={12}
+>
+```
+
+Behind a modal's wall the bars are out of use, so **inside a modal `Dialog` the
+safe area leaves them out**: `--navi-safe-area-inset-*` is the app's screen
+less the device's own bands there, whatever bars the page has. The toast moves
+from 12px above the bottom bar to 12px above the device's band as the sheet
+opens, and back as it closes. Anything else placed in the safe area from inside
+a modal dialog reads the same band. A `PopupGroup` does not change it: what it
+holds is part of the page, bars included.
+
 ### Reading it yourself
 
 `var(--navi-safe-area-inset-bottom)` in any rule. It is always declared, whether

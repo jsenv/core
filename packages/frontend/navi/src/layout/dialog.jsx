@@ -132,6 +132,7 @@ import { popupCss } from "./popup_css.js";
 import { surfaceTextCss } from "./surface_text_css.js";
 import { freezeSize, unfreezeSize } from "./freeze_size.js";
 import { deferPlacementWhileCovered, enterCoverStack } from "./popup_cover.js";
+import { enterModalStack } from "./popup_above_modals.js";
 import { createSwipeToClose, SWIPE_AXIS_BY_SIDE } from "./swipe_to_close.js";
 import {
   installPopupLiftCss,
@@ -2119,6 +2120,9 @@ const useDialogProps = (props) => {
           },
         }),
       );
+      // After its own cover entry: a surface above the modals moves in here
+      // and enters the cover stack again, above this dialog, held by nothing.
+      addCleanup(enterModalStack(dialogEl));
     }
     // Content that sizes itself once on screen (a shrink-wrapped BadgeList)
     // says so, after the placement read it: placed again on the spot, where
