@@ -1370,10 +1370,16 @@ const createControlInfo = (props, { controlType }) => {
         if (Object.hasOwn(props, "defaultChecked")) {
           // resolveInputProps may seed defaultChecked from a bound signal's
           // default — `false` included: the control stays uncontrolled and
-          // follows the signal through stateFromSignal.
+          // follows the signal through stateFromSignal. As in
+          // resolveValueState, a signal holding something wins over the
+          // default: one read from the url, or written before the mount,
+          // never changes after it, so starting on the default would show
+          // the default for good.
           hasStateProp = false;
-          stateInitial = props.defaultChecked ? value : undefined;
-          stateFromSignal = signal.value ? value : undefined;
+          const checked =
+            signal.value !== undefined ? signal.value : props.defaultChecked;
+          stateInitial = checked ? value : undefined;
+          stateFromSignal = stateInitial;
         } else {
           // A bound signal with no resolved default: its live value seeds state.
           hasStateProp = true;

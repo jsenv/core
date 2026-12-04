@@ -128,7 +128,15 @@ export const bundleJsModules = async (
           }
         }
         const moduleInfo = manualChunksApi.getModuleInfo(id);
-        if (moduleInfo.isEntry || moduleInfo.dynamicImporters.length) {
+        // A module loaded on its own (entry, dynamic import, or referenced by
+        // url and emitted as an implicit entry in buildStart) must stay its own
+        // file: in a manual chunk, rollup turns that chunk into the module's
+        // facade and names it after it.
+        if (
+          moduleInfo.isEntry ||
+          moduleInfo.dynamicImporters.length ||
+          moduleInfo.implicitlyLoadedAfterOneOf.length
+        ) {
           return null;
         }
         const url = PATH_AND_URL_CONVERTER.asFileUrl(id);
