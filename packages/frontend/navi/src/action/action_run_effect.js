@@ -1,13 +1,18 @@
-import { computed } from "@preact/signals";
+import { computed, effect } from "@preact/signals";
 
 import { stringifyForDisplay } from "../utils/stringify_for_display.js";
 import { addActionAsker, callOffUnlessAsked } from "./action_askers.js";
 import { getActionPrivateProperties } from "./action_private_properties.js";
 import { RUNNING } from "./action_run_states.js";
 import { createAction } from "./actions.js";
+import { isCode } from "./is_code.js";
 import { runUnwatched } from "./run_unwatched.js";
 
 const askerByBindingWeakMap = new WeakMap();
+// Code, once answered, for the life of the document: the module stays in the
+// document's module map whatever happens to the action, so holding what the
+// action made of it costs nothing more.
+const codeInstanceSet = new Set();
 
 /**
  * Reactively runs an action whenever the params derived from signals change.
@@ -41,6 +46,8 @@ const askerByBindingWeakMap = new WeakMap();
  *   the next one lands. By default what the action declares (see `inheritData` on createAction).
  * @returns {object} the instance bound to the derived params: the one to read
  *   (`useAsyncData`), since the answer lands there and never on `action` itself.
+ *   An answer that is code (an `import()`, see docs/dynamic_import.md) is held
+ *   for the life of the document: the callback runs once, unless it fails.
  */
 // The run is not awaited here, and a rejection nobody waits for is an unhandled
 // one — in dev, an error overlay thrown over a page that is already saying what
@@ -138,6 +145,18 @@ export const actionRunEffect = (
       }
     },
     ...options,
+  });
+  // Held from the moment it answers: once the getter asks nothing, the binding
+  // holds its instance weakly, and a collection would run the callback again
+  // when it asks again — for an import, a wait drawn while the module map
+  // answers, and whatever the callback does besides importing done twice.
+  effect(() => {
+    if (!isCode(actionRunnedByThisEffect.valueSignal.value)) {
+      return;
+    }
+    codeInstanceSet.add(
+      getActionPrivateProperties(actionRunnedByThisEffect).currentAction,
+    );
   });
   // Held by the binding, as long as it lives: askers are held weakly.
   askerByBindingWeakMap.set(

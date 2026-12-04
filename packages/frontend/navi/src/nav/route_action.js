@@ -4,6 +4,7 @@ import { getActionPrivateProperties } from "../action/action_private_properties.
 import { actionRunEffect } from "../action/action_run_effect.js";
 import { IDLE, RUNNING } from "../action/action_run_states.js";
 import { createAction } from "../action/actions.js";
+import { isCode } from "../action/is_code.js";
 import { addKeptValueSource } from "../action/kept_values.js";
 import { prerunUnwatched } from "../action/run_unwatched.js";
 import {
@@ -171,9 +172,10 @@ let activeRouteReadsPrevious = new Set();
  * deploy — and rerunning it is not free: a page reading its code the delegated
  * way (`useAsyncData(CODE)` under a `<Loading>`) leaves the document for the
  * frame the import takes, and its lists lose their scroll position. Code is
- * told by its answer: a function (the page component) or a module namespace.
- * An import that failed has none and stays in the set; rerun, it fails again
- * at once, since the document refuses a module it failed to fetch.
+ * told by its answer: a function (the page component), a module namespace, or
+ * a plain object or array holding one (`{ Page, maplibre }`). An import that
+ * failed has none and stays in the set; rerun, it fails again at once, since
+ * the document refuses a module it failed to fetch.
  *
  * @type {import("@preact/signals").ReadonlySignal<Set<object>>}
  */
@@ -214,6 +216,10 @@ const ROUTE_ACTION_BINDING_OPTIONS = new Set(["debounce", "inheritData"]);
  *   import("./game_page.jsx").then((m) => m.GamePage),
  * );
  * ```
+ *
+ * An answer that is code is held for the life of the document, and neither a
+ * `reload()` nor `activeRouteReadsSignal` asks it again: the callback runs
+ * once per document, unless the import fails (see docs/dynamic_import.md).
  *
  * @param {object | object[]} routeOrRoutes - the route, or the routes, this
  *   action belongs to.
@@ -305,10 +311,17 @@ export const routeAction = (
     },
   ];
   for (const route of routes) {
-    // Asked of the route's params as they are, like the effect asks them.
-    registerRouteReload(route, () =>
-      untracked(readParamsAsked) ? actionBoundToRoute : null,
-    );
+    // Asked of the route's params as they are, like the effect asks them. A
+    // page's code is not asked again (see activeRouteReadsSignal).
+    registerRouteReload(route, () => {
+      if (!untracked(readParamsAsked)) {
+        return null;
+      }
+      if (isCode(actionBoundToRoute.valueSignal.peek())) {
+        return null;
+      }
+      return actionBoundToRoute;
+    });
   }
   if (prefetch) {
     for (const route of routes) {
@@ -382,17 +395,6 @@ export const anyMatchingRouteSignal = (routes) => {
     return someMatching;
   });
   return anyMatchingSignal;
-};
-
-const isCode = (value) => {
-  if (typeof value === "function") {
-    return true;
-  }
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    value[Symbol.toStringTag] === "Module"
-  );
 };
 
 const rootActionOf = (action) => {

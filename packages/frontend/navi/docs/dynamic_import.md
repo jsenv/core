@@ -61,11 +61,16 @@ Everything the data layer decides then holds for the code:
 - **One failure.** A rejected import fails the run like a failed read, drawn by the
   branch above, or by the nearest `<ErrorBoundary>` when the page reads its code
   without `error: true`.
-- **Fetched once.** A route action left behind is aborted, not reset, and a
-  completed one is not run again: coming back to the page renders synchronously,
-  only the data is asked for per params. A refresh of the page on screen reruns
-  `activeRouteReadsSignal`, which leaves the code out: rerun, it would take a
-  page reading it delegated off the screen for a frame.
+- **Run once.** An answer that is code is held for the life of the document:
+  coming back to the page renders synchronously, only the data is asked for per
+  params, and whatever the callback does besides importing (adopting a sheet,
+  configuring a package) happens once. Neither `reload()` nor a refresh of the
+  page on screen (`activeRouteReadsSignal`) asks it again: rerun, it would take
+  a page reading it off the screen for a frame. Code is told by the answer: the
+  component, the module namespace, or a plain object or array holding them side
+  by side (`{ Page, maplibre }`, a page and the package it draws with). Any
+  other answer is a read like the data: kept until the collector takes it, and
+  asked again by both.
 - **Fetched ahead**, on intent ([below](#ahead-of-the-render-intent)).
 - **A reload lands where the reader was.** The scroll position waits for the
   code and the render that draws the page, rather than being written into the
@@ -85,8 +90,9 @@ render.**
 2. **A state asks** → `actionRunEffect`. A plan drawn once a mode is entered, a
    tab chosen, a popup opened: the signal that says so starts the import, declared
    once at module scope — one action for every instance, started by the state
-   change rather than by the render that follows it, and holding its answer across
-   mounts:
+   change rather than by the render that follows it, and holding its answer for
+   the life of the document, as a page's code is held: the state saying no and
+   then yes again draws the section at once, and the callback runs once:
 
    ```jsx
    const PLAN_CODE = actionRunEffect(
