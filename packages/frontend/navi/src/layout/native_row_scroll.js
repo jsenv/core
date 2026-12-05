@@ -30,8 +30,10 @@ const STOPPED_SILENCE = 150;
 const isOnRow = (page) =>
   page.offsetWidth > 0 && !page.hasAttribute("data-off-row");
 
-// `sideways`: see readRowStretch.
+// A page off the row is stacked under the one at rest, at its offsets: they
+// cannot say the row rests on it. `sideways`: see readRowStretch.
 export const restsOn = (scroller, page, { sideways } = {}) =>
+  !page.hasAttribute("data-off-row") &&
   Math.abs(page.offsetLeft - scroller.scrollLeft) <= AT_REST_DISTANCE &&
   (sideways ||
     Math.abs(page.offsetTop - scroller.scrollTop) <= AT_REST_DISTANCE);
