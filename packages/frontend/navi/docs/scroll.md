@@ -125,6 +125,31 @@ the edge its header, footer and group labels stick to. The box that scrolls it
 must run the same way: a `dir` set on an element between the two is not
 followed.
 
+### A `BottomSheet` and the list in it
+
+A `BottomSheet` scrolls only while it is open. Collapsed, nothing scrolls in it:
+the strip shows its head, and a wheel over it does not scroll the rows through
+it. A list inside it is `scroller="parent"`, like any list in a box that
+scrolls. It follows the sheet as the sheet opens and collapses: the sheet is its
+scroller while open, and the list resolves its scroller again whenever an
+ancestor opens or closes (anything carrying `aria-expanded`, a `<details>`, a
+`<dialog>`, a popover).
+
+So the prop does not change with the open state, and the sheet is not named
+(`scroller={sheetRef}`). Named, it would also be the scroller of a collapsed
+sheet: a list holding its place as its items arrive would scroll the strip, and
+the head would leave it.
+
+`BottomSheet.Head` scrolls away with the rows, unless it is a `header`, which
+stays at the top (see
+[the overflow](#what-makes-headerbodyfooter-work-the-overflow)). The sheet's
+rounded top goes with a head that scrolls away, so the rows reaching its edge
+are not clipped by corners showing the map. This needs scroll-driven
+animations; a browser without them keeps the corners. A head that scrolls away
+also leaves the rows as the only hold on the sheet, which is why rows pushed up
+grow it first (see
+[drag_to_travel.md](./drag_to_travel.md#who-owns-a-gesture)).
+
 ### Where the list opens, and where it is
 
 `defaultScrolled` (or `scrolled`, held) takes `{id, offset}` — what

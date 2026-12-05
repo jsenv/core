@@ -7,6 +7,7 @@ Where a `Dialog` sits and how big it gets. What happens _inside_ it (scrolling,
 - [A dialog is sized by its content, never by a `width`](#a-dialog-is-sized-by-its-content-never-by-a-width)
 - [The ceiling nobody sets](#the-ceiling-nobody-sets)
 - [One dialog, two shapes](#one-dialog-two-shapes)
+- [A sheet that stays in the page is not a dialog: `BottomSheet`](#a-sheet-that-stays-in-the-page-is-not-a-dialog-bottomsheet)
 - [Saying the two shapes at once](#saying-the-two-shapes-at-once)
 - [`expand` is not "docked", and `expandX={false}` is not "do not sprawl"](#expand-is-not-docked-and-expandxfalse-is-not-do-not-sprawl)
 - [`marginWithContainer` decides the gap AND the ceiling](#marginwithcontainer-decides-the-gap-and-the-ceiling)
@@ -115,6 +116,50 @@ so a board something is dragged across keeps its own gestures (see
 **`expandY` (or `expand`) cancels docking outright.** A dialog already filling
 the height touches both edges; all docking could still do is take away the
 shape the caller asked for, and arm a swipe on something that never rose.
+
+## A sheet that stays in the page is not a dialog: `BottomSheet`
+
+A docked `Dialog` is a layer over the app. Closed, it is gone, and everything it
+does follows from that: the focus it takes, Escape, the press outside, its
+entrance. The list under a map is the other kind of sheet. Collapsed, it is a
+strip one goes on reading; pulled up, it rests at whatever height it is let go;
+and the map above it stays live at any height. That is `BottomSheet`, a
+component of its own, and no set of `Dialog` props makes one.
+
+```jsx
+<div style={{ position: "relative", height: "100%" }}>
+  <Map />
+  <BottomSheet signal={listOpenSignal} openHeight="50%">
+    <BottomSheet.Head alignX="center">7 slots</BottomSheet.Head>
+    <List scroller="parent">…</List>
+  </BottomSheet>
+</div>
+```
+
+- **It belongs to a box, not to the screen.** It sits at the bottom of its
+  positioned ancestor, and that box's height is its full height. Nothing is
+  laid over the app, and nothing below the map moves.
+- **Collapsed, it is its head.** The strip is exactly as tall as
+  `BottomSheet.Head`, measured, so no height has to be kept in step with the
+  head's. What lies below the head is out of reach until the sheet opens,
+  keyboard and screen reader included.
+- **Open means resting anywhere above its head.** A finger leaves it where it
+  was let go, or at the top or at the strip when it lands within a fingertip of
+  them. Anything else that opens it (its head pressed, `--navi-open`, the
+  signal) takes it to `openHeight`. A height a finger chose lasts while that
+  sheet is on screen and open: collapsed, or mounted again on a return to the
+  page, it opens at `openHeight`.
+- **Its open state is a popup's.** `open`, `defaultOpen`, `signal` and
+  `navState` mean what they mean for a popup, and so do the commands
+  (`--navi-toggle` on the sheet or on its head). A `signal` declared with
+  `history: "push"` makes opening a history entry, so back collapses the sheet;
+  collapsing never adds one (see
+  [popup_open.md](./popup_open.md#when-the-app-holds-the-open-state)).
+
+Which press pulls it and which one scrolls it is in
+[drag_to_travel.md](./drag_to_travel.md#who-owns-a-gesture). What scrolls inside
+it, the list included, is in
+[scroll.md](./scroll.md#a-bottomsheet-and-the-list-in-it).
 
 ## Saying the two shapes at once
 

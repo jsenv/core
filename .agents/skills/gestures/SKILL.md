@@ -343,6 +343,14 @@ the rubber band and a release with nothing to refuse follow for free.
 is re-measured from where the finger IS, so turning around moves the picture at once
 instead of first walking back over the overshoot.
 
+**A box free to rest anywhere asks the same question for a place.** Its `onStart`
+answers `travelBack`/`travelOn` in px, a course measured at the press, rather than
+`true` (one box), and `onEnd` hands it `rest` (`restAfter`): the same landing,
+clamped to the course, and put at an end it lands within `DRAG_REST_END_REACH` of
+(48px, a fingertip: Material's 48dp, Apple's 44pt). The consumer turns `rest` into
+its own unit; it never projects a landing of its own. A course is a wall at its
+ends like a box, re-measured there the same way.
+
 ## Who owns a press: the mechanics
 
 A promise about a gesture has to be readable before the gesture exists, from
@@ -468,7 +476,12 @@ back towards its edge: one box, one way (a press pushing it further in gives the
 gesture up). The `interactions` swipes (`startSwipe`) differ most: no scroller-room
 check, a `commitRatio` of 0.33 tuned by `data-swipe-threshold`, a side nothing is
 declared for resisting, and `--swipe-pulled` / `--swipe-progress` painted for the
-caller to draw with.
+caller to draw with. `BottomSheet` (navi `layout/bottom_sheet.jsx`) travels its own
+`height` both ways on a course and rests at `rest`. Its head is a grip; elsewhere
+the scroller-room check runs, except for the sheet's own scroll when the finger
+goes up on a sheet below its full height (`scrollRoomTowards` stopped at the
+sheet): the rows grow it first, decided for the whole stroke, and a stroke that
+reaches the top leans there.
 
 ## Verifying a gesture
 

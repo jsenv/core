@@ -1,8 +1,10 @@
 import {
   canScroll,
+  closestOpenableAncestor,
   dispatchPublicCustomEvent,
   getElementSignature,
   getScrollContainer,
+  observeAncestorOpenState,
   scrollIntoViewScoped,
 } from "@jsenv/dom";
 import { signal } from "@preact/signals";
@@ -2235,9 +2237,9 @@ const useListScrollSync = ({
   // only for the geometry it was taken on: an ancestor that is bounded but
   // still waiting for its first items looks like it will never scroll. It is
   // taken again on every commit of the list, on every commit of a filler,
-  // which resizes in one of its own (see fillerResized), and on every resize;
-  // the state exists so the effects below reattach their listeners to
-  // whatever it lands on.
+  // which resizes in one of its own (see fillerResized), on every resize, and
+  // when an ancestor opens or closes (below); the state exists so the effects
+  // below reattach their listeners to whatever it lands on.
   const [scrollerElResolved, setScrollerElResolved] = useState(null);
   const resolveScroller = () => {
     if (!ref.current) {
@@ -2250,6 +2252,34 @@ const useListScrollSync = ({
     );
   };
   useLayoutEffect(resolveScroller);
+  // An ancestor opening or closing is a change of geometry nothing above
+  // reports: the list neither commits nor resizes, and neither does the box
+  // it scrolls. Yet a box that scrolls only while open — a BottomSheet,
+  // overflow hidden while collapsed — becomes the list's scroller as it opens,
+  // and stops being it as it closes. Every openable ancestor is heard: the
+  // walk may land on any of them.
+  const resolveScrollerRef = useRef();
+  resolveScrollerRef.current = resolveScroller;
+  useLayoutEffect(() => {
+    if (!ref.current) {
+      return undefined;
+    }
+    const stops = [];
+    let ancestor = closestOpenableAncestor(ref.current);
+    while (ancestor) {
+      stops.push(
+        observeAncestorOpenState(ancestor, () => {
+          resolveScrollerRef.current();
+        }),
+      );
+      ancestor = closestOpenableAncestor(ancestor);
+    }
+    return () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
+  }, []);
   useStickyScrollportWarning(ref, scroller, getScroller, horizontal);
   useDuplicateHeaderWarning(ref);
   useStuckWindowWarning({

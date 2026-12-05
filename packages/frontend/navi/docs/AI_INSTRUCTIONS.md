@@ -79,9 +79,10 @@ start when unsure which export solves a problem.
   `document.startViewTransition`, and before putting a value on `:root` for a
   movement.
 - `drag_to_travel.md` — a hand pushing a screen aside: what a row the browser
-  scrolls answers, what a box pushed aside reads, and who owns a press several
-  boxes want. Before putting anything that reads the pointer
-  inside a box that travels.
+  scrolls answers, what a box pushed aside reads, where a box free to rest
+  anywhere comes to rest, and who owns a press several boxes want (a
+  `BottomSheet`'s rows grow it before they scroll). Before putting anything
+  that reads the pointer inside a box that travels.
 
 ### Data
 
@@ -167,8 +168,10 @@ start when unsure which export solves a problem.
 - `popup_lift.md` — `animation="lifting"`: the pressed card brought to the front.
   Before giving a `Dialog` or a `Picker` `animation="lifting"`.
 - `dialog_shape.md` — bounds rather than a width, the container ceiling, the
-  docked sheet. Before deriving `smallTouchScreenSignal` in an app or writing CSS
-  to make a dialog fit.
+  docked sheet, and the sheet that stays in the page (`BottomSheet`, never a
+  `Dialog`: a strip collapsed, resting where a finger lets it go). Before
+  deriving `smallTouchScreenSignal` in an app, writing CSS to make a dialog
+  fit, or building a list that collapses under a map.
 - `autofocus.md` — the ladder that hands out the keyboard, `autoFocus` on a
   surface versus a field, the ring, `moveFocusTo`, `setTouchScreen` for an app
   whose platform draws focus whatever the pointer. Before calling
@@ -205,7 +208,8 @@ start when unsure which export solves a problem.
   under a virtual keyboard, a document wider than the screen. Before
   hand-writing an offset to clear a `FixedBar`.
 - `scroll.md` — where scrolling happens: `header`/`body`/`footer`, a `List`'s
-  `scroller`, where a list opens (a position handed back whole, `visibleCount`
+  `scroller` (in a `BottomSheet`, `"parent"`, never switched on its open
+  state), where a list opens (a position handed back whole, `visibleCount`
   included), a row that lands its items on its edge (`snap`, never
   `scroll-snap-type` written on the list's boxes), a list that comes back (its
   `id` names one list of the app), a

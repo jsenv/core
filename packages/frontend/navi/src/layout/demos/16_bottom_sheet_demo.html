@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>BottomSheet</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 40px;
+        font-family: system-ui, sans-serif;
+        background: #f5f5f5;
+      }
+      #container {
+        max-width: 900px;
+        margin: 0 auto;
+      }
+      h2 {
+        margin: 0 0 16px;
+        font-size: 1.1rem;
+        scroll-margin-top: 12px;
+      }
+      .demo-section {
+        margin-bottom: 24px;
+        padding: 24px;
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+      .caption {
+        margin: 0 0 8px;
+        color: #555;
+        font-size: 13px;
+      }
+      .demo-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      .demo-column {
+        padding: 16px;
+        background: #f8fafc;
+        border: 1px solid #dde3ec;
+        border-radius: 8px;
+      }
+
+      /* A phone-sized stage holding a map: what the sheet rests on. */
+      .stage {
+        position: relative;
+        box-sizing: border-box;
+        width: 240px;
+        max-width: 100%;
+        height: 380px;
+        background-image:
+          linear-gradient(#d3dfcb 1px, transparent 1px),
+          linear-gradient(90deg, #d3dfcb 1px, transparent 1px);
+        background-size: 40px 40px;
+        background-color: #e6eee0;
+        border: 1px solid #c9d3c2;
+        border-radius: 20px;
+        overflow: hidden;
+      }
+      .stage[data-size="large"] {
+        width: 360px;
+        height: 560px;
+      }
+      /* On a phone, where the sheet is meant to be tried, the page fits. */
+      @media (max-width: 500px) {
+        body {
+          margin: 8px;
+        }
+        .demo-section {
+          padding: 12px;
+        }
+        .demo-column {
+          padding: 8px;
+        }
+      }
+      .pin {
+        position: absolute;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        color: white;
+        font-weight: bold;
+        background: #1f6feb;
+        border: 2px solid white;
+        border-radius: 50%;
+        box-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+        translate: -50% -50%;
+        cursor: pointer;
+      }
+      .map-counter {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        padding: 4px 8px;
+        font-size: 12px;
+        background: rgb(255 255 255 / 85%);
+        border-radius: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="container">
+      <div id="app"></div>
+    </div>
+    <script type="module" jsenv-type="module/jsx">
+      import { render } from "preact";
+      import { useState } from "preact/hooks";
+      import {
+        BottomSheet,
+        Box,
+        Button,
+        List,
+        route,
+        setupRoutes,
+        stateSignal,
+      } from "@jsenv/navi";
+      import { DemoAddress } from "../../internal/demo_address.jsx";
+      import { DemoHeader } from "../../internal/demo_header.jsx";
+      import { DocumentToc } from "../../internal/document_toc.jsx";
+
+      const listSignal = stateSignal(false, {
+        id: "liste",
+        type: "boolean",
+        weak: true,
+        history: "push",
+      });
+      const ROUTE = route("/", {
+        searchParams: { liste: listSignal },
+      });
+      setupRoutes([ROUTE]);
+
+      const CLUB_NAMES = [
+        "Padel Club Nice",
+        "Riviera Padel",
+        "Le Hangar",
+        "Smash Antibes",
+        "Cannes Padel Arena",
+        "Garden Padel",
+        "Les Terrasses",
+        "Padel du Port",
+        "Club des Pins",
+        "Grasse Padel",
+        "Valbonne Sport",
+        "Menton Padel",
+        "Cagnes Indoor",
+        "Le Court Central",
+        "Mougins Padel",
+        "Biot Raquettes",
+        "Vence Padel",
+        "Saint-Laurent Arena",
+        "Villefranche Club",
+        "Beaulieu Padel",
+        "Èze Padel",
+        "Juan Padel",
+        "Mandelieu Club",
+        "Golfe Padel",
+      ];
+      const clubsOf = (count) =>
+        CLUB_NAMES.slice(0, count).map((name, index) => ({
+          name,
+          slots: (index % 5) + 1,
+          km: (index * 1.7 + 0.8).toFixed(1),
+        }));
+      const CLUBS = clubsOf(24);
+      const FEW_CLUBS = clubsOf(3);
+
+      const renderClub = (club, index) => (
+        <List.Item index={index} paddingX="m" paddingY="s">
+          <Box flex="y" spacing="xxs">
+            <strong>{club.name}</strong>
+            <span>
+              {club.slots} créneaux · {club.km} km
+            </span>
+          </Box>
+        </List.Item>
+      );
+      const Clubs = ({ clubs = CLUBS }) => (
+        <List separator borderWidth="0" scroller="parent">
+          <List.Items items={clubs} renderItem={renderClub} />
+        </List>
+      );
+      const Count = ({ clubs = CLUBS }) => (
+        <strong>{clubs.length} clubs</strong>
+      );
+
+      const PINS = [
+        [22, 18],
+        [64, 26],
+        [40, 44],
+        [78, 58],
+        [30, 70],
+      ];
+      // The map under the sheet: its pins stay pressable at any height.
+      const Stage = ({ size, children, ...rest }) => {
+        const [pressed, setPressed] = useState(0);
+        return (
+          <div className="stage" data-size={size} {...rest}>
+            <span className="map-counter">pastilles touchées: {pressed}</span>
+            {PINS.map(([left, top], index) => (
+              <button
+                key={index}
+                className="pin"
+                style={{ left: `${left}%`, top: `${top}%` }}
+                onClick={() => setPressed((count) => count + 1)}
+              >
+                {index + 1}
+              </button>
+            ))}
+            {children}
+          </div>
+        );
+      };
+
+      const Column = ({ caption, children }) => (
+        <div className="demo-column">
+          <p className="caption">{caption}</p>
+          {children}
+        </div>
+      );
+
+      const NominalDemo = () => (
+        <div className="demo-section">
+          <h2 id="nominal">
+            <a href="#nominal">Cas nominal</a>
+          </h2>
+          <Stage size="large" data-testid="nominal_stage">
+            <BottomSheet data-testid="nominal_sheet">
+              <BottomSheet.Head alignX="center" paddingBottom="s">
+                <Count />
+              </BottomSheet.Head>
+              <Clubs />
+            </BottomSheet>
+          </Stage>
+        </div>
+      );
+
+      const StatesDemo = () => (
+        <div className="demo-section">
+          <h2 id="etats">
+            <a href="#etats">États</a>
+          </h2>
+          <div className="demo-row">
+            <Column caption="Rabattue">
+              <Stage>
+                <BottomSheet>
+                  <BottomSheet.Head alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Clubs />
+                </BottomSheet>
+              </Stage>
+            </Column>
+            <Column caption={<code>defaultOpen</code>}>
+              <Stage>
+                <BottomSheet defaultOpen>
+                  <BottomSheet.Head alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Clubs />
+                </BottomSheet>
+              </Stage>
+            </Column>
+          </div>
+        </div>
+      );
+
+      const OpenHeightDemo = () => (
+        <div className="demo-section">
+          <h2 id="open_height">
+            <a href="#open_height">
+              <code>openHeight</code>
+            </a>
+          </h2>
+          <div className="demo-row">
+            {[
+              ["50%", <code>openHeight="50%" (défaut)</code>],
+              ["30%", <code>openHeight="30%"</code>],
+              [280, <code>openHeight={"{280}"}</code>],
+            ].map(([openHeight, caption]) => (
+              <Column key={openHeight} caption={caption}>
+                <Stage>
+                  <BottomSheet defaultOpen openHeight={openHeight}>
+                    <BottomSheet.Head alignX="center" paddingBottom="s">
+                      <Count />
+                    </BottomSheet.Head>
+                    <Clubs />
+                  </BottomSheet>
+                </Stage>
+              </Column>
+            ))}
+          </div>
+        </div>
+      );
+
+      const HeadDemo = () => (
+        <div className="demo-section">
+          <h2 id="tete">
+            <a href="#tete">La tête</a>
+          </h2>
+          <div className="demo-row">
+            <Column caption="Défile avec les lignes (défaut)">
+              <Stage>
+                <BottomSheet defaultOpen openHeight="75%">
+                  <BottomSheet.Head alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Clubs />
+                </BottomSheet>
+              </Stage>
+            </Column>
+            <Column caption={<code>{"<BottomSheet.Head header>"}</code>}>
+              <Stage>
+                <BottomSheet defaultOpen openHeight="75%">
+                  <BottomSheet.Head header alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Clubs />
+                </BottomSheet>
+              </Stage>
+            </Column>
+            <Column
+              caption={<code>{"<BottomSheet.Head header> + <Box body>"}</code>}
+            >
+              <Stage>
+                <BottomSheet defaultOpen openHeight="75%">
+                  <BottomSheet.Head header alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Box body>
+                    <Clubs />
+                  </Box>
+                </BottomSheet>
+              </Stage>
+            </Column>
+          </div>
+        </div>
+      );
+
+      const GripDemo = () => (
+        <div className="demo-section">
+          <h2 id="poignee">
+            <a href="#poignee">La poignée</a>
+          </h2>
+          <div className="demo-row">
+            <Column caption="Défaut">
+              <Stage>
+                <BottomSheet>
+                  <BottomSheet.Head alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Clubs />
+                </BottomSheet>
+              </Stage>
+            </Column>
+            <Column caption={<code>grip={"{false}"}</code>}>
+              <Stage>
+                <BottomSheet>
+                  <BottomSheet.Head grip={false} alignX="center" paddingY="m">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Clubs />
+                </BottomSheet>
+              </Stage>
+            </Column>
+          </div>
+        </div>
+      );
+
+      const RowsDemo = () => (
+        <div className="demo-section">
+          <h2 id="lignes">
+            <a href="#lignes">Les lignes sous le doigt</a>
+          </h2>
+          <p className="caption">
+            Poussées vers le haut, les lignes agrandissent la feuille jusqu'en
+            haut, puis le geste suivant les fait défiler. Tirées vers le bas,
+            elles défilent d'abord, puis réduisent la feuille.
+          </p>
+          <div className="demo-row">
+            <Column caption="24 lignes">
+              <Stage>
+                <BottomSheet defaultOpen>
+                  <BottomSheet.Head alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Clubs />
+                </BottomSheet>
+              </Stage>
+            </Column>
+            <Column caption="3 lignes">
+              <Stage>
+                <BottomSheet defaultOpen>
+                  <BottomSheet.Head alignX="center" paddingBottom="s">
+                    <Count clubs={FEW_CLUBS} />
+                  </BottomSheet.Head>
+                  <Clubs clubs={FEW_CLUBS} />
+                </BottomSheet>
+              </Stage>
+            </Column>
+          </div>
+        </div>
+      );
+
+      const AddressDemo = () => (
+        <div className="demo-section">
+          <h2 id="adresse">
+            <a href="#adresse">Dans l'adresse</a>
+          </h2>
+          <p className="caption">
+            <code>signal={"{listSignal}"}</code>, un search param déclaré avec{" "}
+            <code>history: "push"</code>: le retour du navigateur la rabat.
+          </p>
+          <Box flex="y" spacing="s">
+            <DemoAddress />
+            <Box flex spacing="s">
+              <Button
+                onClick={() => {
+                  window.history.back();
+                }}
+                data-testid="history_back"
+                paddingY="xxs"
+                paddingX="s"
+              >
+                ← Retour
+              </Button>
+            </Box>
+            <Stage size="large">
+              <BottomSheet signal={listSignal} data-testid="address_sheet">
+                <BottomSheet.Head alignX="center" paddingBottom="s">
+                  <Count />
+                </BottomSheet.Head>
+                <Clubs />
+              </BottomSheet>
+            </Stage>
+          </Box>
+        </div>
+      );
+
+      const CommandsDemo = () => (
+        <div className="demo-section">
+          <h2 id="commandes">
+            <a href="#commandes">Commandes</a>
+          </h2>
+          <Box flex="y" spacing="s">
+            <Box flex spacing="s">
+              {["--navi-toggle", "--navi-open", "--navi-close"].map(
+                (command) => (
+                  <Button
+                    key={command}
+                    command={command}
+                    commandFor="commands_sheet"
+                    paddingY="xxs"
+                    paddingX="s"
+                  >
+                    <code>{command}</code>
+                  </Button>
+                ),
+              )}
+            </Box>
+            <Stage>
+              <BottomSheet id="commands_sheet">
+                <BottomSheet.Head alignX="center" paddingBottom="s">
+                  <Count />
+                </BottomSheet.Head>
+                <Clubs />
+              </BottomSheet>
+            </Stage>
+          </Box>
+        </div>
+      );
+
+      const App = () => (
+        <Box flex="y" spacing="l">
+          <DemoHeader
+            title="BottomSheet"
+            previous={{
+              href: "./15_app_max_width_demo.html",
+              label: "App max width",
+            }}
+          />
+          <div className="demo-section">
+            <DocumentToc />
+            <Button
+              onClick={() => {
+                listSignal.value = undefined;
+              }}
+              data-testid="reset_all"
+              paddingY="xxs"
+              paddingX="s"
+            >
+              Tout remettre à zéro
+            </Button>
+          </div>
+          <NominalDemo />
+          <StatesDemo />
+          <OpenHeightDemo />
+          <HeadDemo />
+          <GripDemo />
+          <RowsDemo />
+          <AddressDemo />
+          <CommandsDemo />
+        </Box>
+      );
+
+      render(<App />, document.querySelector("#app"));
+    </script>
+  </body>
+</html>

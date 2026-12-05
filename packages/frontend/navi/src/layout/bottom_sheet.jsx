@@ -24,12 +24,22 @@
  * the content scrolled to its end jumping at the grab.
  *
  * Who a press belongs to: the head is a grip, it pulls the sheet both ways.
- * Anywhere else the content scrolls first, and the sheet moves only when what
- * scrolls has no room left that way: rows pulled down at their top shrink the
- * sheet, rows pushed up scroll at any height. Growing the sheet and then
- * scrolling in the same stroke would hand the gesture over halfway, which the
- * gestures skill rules out. Where the sheet comes to rest when let go is
- * @jsenv/dom's answer (`rest`, see startDragToTravel), not this file's.
+ * Anywhere else it depends on the way. Rows pulled down scroll first, and
+ * shrink the sheet once at their top. Rows pushed up grow a sheet below its
+ * full height, wherever they are scrolled to, and scroll a sheet at full
+ * height; a box scrolling inside the rows scrolls first either way. Decided
+ * once for the whole stroke: a stroke growing the sheet leans on the top once
+ * there, it does not start scrolling the rows, which would hand the gesture
+ * over halfway (see the gestures skill). The head scrolls away with the rows
+ * unless it is a `header`: without that, the rows are the only hold on a
+ * sheet scrolled past its head, and a sheet they could only shrink would
+ * never grow again until scrolled back to its top. Where the sheet comes to
+ * rest when let go is @jsenv/dom's answer (`rest`, see startDragToTravel),
+ * not this file's.
+ *
+ * Collapsed, the sheet does not scroll (overflow hidden): open, it is the box
+ * a `List scroller="parent"` inside it scrolls. The list hears the change
+ * through the sheet's aria-expanded (see resolveScroller in list.jsx).
  */
 
 import {
@@ -82,6 +92,27 @@ const css = /* css */ `
     }
     &[data-collapsed]:not([data-moving]) > :not(.navi_bottom_sheet_head) {
       visibility: hidden;
+    }
+  }
+
+  /* The rounded top is the head's: once a head that scrolls has gone, the
+     rows reach the sheet's edge, and corners kept there clip them and show
+     what lies under the sheet. Flattened as the head leaves, over its own
+     height, its shadow squaring off with it. In @supports: run on time rather
+     than on the scroll, the same animation would fill its end at once and
+     the corners would be gone from the start. A header head stays, and so
+     do its corners. */
+  @supports (animation-timeline: scroll()) {
+    .navi_bottom_sheet:not(:has(> .navi_bottom_sheet_head[data-header])) {
+      animation: navi_bottom_sheet_flatten linear both;
+      animation-timeline: scroll(self block);
+      animation-range: 0px var(--x-bottom-sheet-collapsed-height, 0px);
+    }
+  }
+  @keyframes navi_bottom_sheet_flatten {
+    to {
+      border-top-left-radius: 0;
+      border-top-right-radius: 0;
     }
   }
 
@@ -138,9 +169,10 @@ const BottomSheetContext = createContext(null);
  * A sheet resting at the bottom of its positioned ancestor, part of the page:
  * collapsed it shows its `BottomSheet.Head`, pulled up it follows the finger
  * and stays where it is let go, its head pressed it opens to `openHeight`.
- * Its content scrolls inside it at any height, the head included unless it is
- * a `header` (sticky); a `header` + `body` pair scrolls only the body, as in
- * any scrolling `Box`.
+ * Its content scrolls inside it, the head included unless it is a `header`
+ * (sticky); a `header` + `body` pair scrolls only the body, as in any
+ * scrolling `Box`. Pushed up by a finger, the rows first grow the sheet to the
+ * full height of its container, and scroll from there.
  *
  * @example
  * <BottomSheet signal={listOpenSignal} openHeight="50%">
@@ -400,11 +432,19 @@ export const BottomSheet = (props) => {
       element: sheetEl,
       axes: "y",
       onStart: ({ sign, target }) => {
-        // The sheet scrolls itself, so it is asked too: the walk stops below
-        // the element it is given.
+        // A finger going up on a sheet below its full height grows it before
+        // the sheet's own scroll moves: the walk then stops at the sheet (it
+        // stops below the element it is given), and only a box scrolling
+        // inside the rows is asked. Otherwise the sheet is asked too.
+        const growing = sign < 0 && heightOnScreen() < containerHeight() - 0.5;
         if (
           !onGrip &&
-          scrollRoomTowards(target, sheetEl.parentElement, "y", sign)
+          scrollRoomTowards(
+            target,
+            growing ? sheetEl : sheetEl.parentElement,
+            "y",
+            sign,
+          )
         ) {
           return false;
         }

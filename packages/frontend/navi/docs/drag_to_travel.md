@@ -7,8 +7,8 @@ are two families, and they do not work the same way:
   one snap point per screen. The browser reads the hand. See
   [The browser scrolls the row](#the-browser-scrolls-the-row).
 - **A box pushed aside** (a docked `Dialog`, a `SidePanel` or a `Popover` with
-  `closeByDrag` pushed out to close it, a row swiped with `interactions`) has
-  nothing to scroll to, so the press is
+  `closeByDrag` pushed out to close it, a row swiped with `interactions`, a
+  `BottomSheet` pulled up or down) has nothing to scroll to, so the press is
   read by one module, `drag_to_travel.js` in @jsenv/dom. See
   [A box pushed aside: the press](#a-box-pushed-aside-the-press).
 
@@ -106,6 +106,10 @@ A page that scrolls by itself inside the row is not concerned.
   answers alone. Speed counts from 25px of finger, a tap that slipped not being a
   flick, and past 0.4 px/ms it answers on its own, or half a wide box would be out
   of reach of any flick.
+- A box that may rest anywhere along its way, a `BottomSheet`, asks the same
+  question for a place: it rests where the hand was about to put it, never
+  past either end, and at an end it would land within a fingertip (48px) of.
+  Stopping a few pixels short of the top reads as a mistake, not a choice.
 - Pulling towards nothing follows the finger at a fraction of its distance and
   comes back: a wall one can lean on, never walk through.
 
@@ -152,6 +156,22 @@ only on its grip — its header, plus anything carrying `data-swipe-grip` — so
 board, a map or a list it holds keeps its own gestures, and a sheet with neither
 is not pushed back at all. A `SidePanel`, and a `Popover` with `closeByDrag`,
 are pushed from their whole surface.
+
+A `BottomSheet` decides by the way the finger goes. Its head is a grip, both
+ways, whatever scrolls. Elsewhere:
+
+- **Rows pulled down** scroll first, and shrink the sheet once they are at
+  their top (rule 2 above).
+- **Rows pushed up** grow a sheet below its full height, wherever they are
+  scrolled to, and scroll it only once it is as tall as its box. A head that
+  scrolls away with the rows leaves them the only hold on the sheet: rows that
+  could only shrink it would let it grow again only once scrolled back to the
+  head.
+- **A box scrolling inside the rows** keeps rule 2 both ways.
+
+This is decided once per stroke, like everything here. A stroke that grows the
+sheet to the top leans on it there, and the next one scrolls. A wheel never
+moves the sheet: it scrolls the rows.
 
 ### Boxes inside boxes
 
