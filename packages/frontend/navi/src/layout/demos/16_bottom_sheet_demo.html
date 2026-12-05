@@ -112,7 +112,9 @@
         BottomSheet,
         Box,
         Button,
+        Link,
         List,
+        Route,
         route,
         setupRoutes,
         stateSignal,
@@ -130,7 +132,8 @@
       const ROUTE = route("/", {
         searchParams: { liste: listSignal },
       });
-      setupRoutes([ROUTE]);
+      const CLUB_ROUTE = route("/club");
+      setupRoutes([ROUTE, CLUB_ROUTE]);
 
       const CLUB_NAMES = [
         "Padel Club Nice",
@@ -160,6 +163,7 @@
       ];
       const clubsOf = (count) =>
         CLUB_NAMES.slice(0, count).map((name, index) => ({
+          id: `club_${index}`,
           name,
           slots: (index % 5) + 1,
           km: (index * 1.7 + 0.8).toFixed(1),
@@ -177,8 +181,8 @@
           </Box>
         </List.Item>
       );
-      const Clubs = ({ clubs = CLUBS }) => (
-        <List separator borderWidth="0" scroller="parent">
+      const Clubs = ({ clubs = CLUBS, id }) => (
+        <List id={id} separator borderWidth="0" scroller="parent">
           <List.Items items={clubs} renderItem={renderClub} />
         </List>
       );
@@ -404,6 +408,32 @@
         </div>
       );
 
+      const AddressStage = () => (
+        <Stage size="large">
+          <BottomSheet
+            id="liste_sheet"
+            signal={listSignal}
+            data-testid="address_sheet"
+          >
+            <BottomSheet.Head alignX="center" paddingBottom="s">
+              <Count />
+            </BottomSheet.Head>
+            <Clubs id="liste_clubs" />
+          </BottomSheet>
+        </Stage>
+      );
+      const ClubPage = () => (
+        <Box
+          className="stage"
+          data-size="large"
+          data-testid="club_page"
+          padding="m"
+        >
+          <strong>Padel Club Nice</strong>
+          <p>La page d'un club. Le retour ramène la carte et sa feuille.</p>
+        </Box>
+      );
+
       const AddressDemo = () => (
         <div className="demo-section">
           <h2 id="adresse">
@@ -411,7 +441,10 @@
           </h2>
           <p className="caption">
             <code>signal={"{listSignal}"}</code>, un search param déclaré avec{" "}
-            <code>history: "push"</code>: le retour du navigateur la rabat.
+            <code>history: "push"</code>: le retour du navigateur la rabat. Avec
+            un <code>id</code>, la feuille revient à la hauteur où le doigt l'a
+            laissée quand on revient sur la page, et sa liste là où elle
+            défilait.
           </p>
           <Box flex="y" spacing="s">
             <DemoAddress />
@@ -426,15 +459,19 @@
               >
                 ← Retour
               </Button>
+              <Link
+                route={CLUB_ROUTE}
+                data-testid="go_club"
+                paddingY="xxs"
+                paddingX="s"
+              >
+                Page d'un club →
+              </Link>
             </Box>
-            <Stage size="large">
-              <BottomSheet signal={listSignal} data-testid="address_sheet">
-                <BottomSheet.Head alignX="center" paddingBottom="s">
-                  <Count />
-                </BottomSheet.Head>
-                <Clubs />
-              </BottomSheet>
-            </Stage>
+            <Route>
+              <Route route={CLUB_ROUTE} element={ClubPage} />
+              <Route route={ROUTE} element={AddressStage} />
+            </Route>
           </Box>
         </div>
       );

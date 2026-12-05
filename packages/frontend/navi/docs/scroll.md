@@ -140,6 +140,11 @@ So the prop does not change with the open state, and the sheet is not named
 sheet: a list holding its place as its items arrive would scroll the strip, and
 the head would leave it.
 
+Give both an `id`, and they come back together. A return to the page opens the
+sheet at the height a finger left it at, and the list where it was scrolled in
+it (see [A list that comes back](#a-list-that-comes-back-one-id-one-list); the
+sheet keeps its height by the same rules).
+
 `BottomSheet.Head` scrolls away with the rows, unless it is a `header`, which
 stays at the top (see
 [the overflow](#what-makes-headerbodyfooter-work-the-overflow)). The sheet's

@@ -129,9 +129,11 @@ component of its own, and no set of `Dialog` props makes one.
 ```jsx
 <div style={{ position: "relative", height: "100%" }}>
   <Map />
-  <BottomSheet signal={listOpenSignal} openHeight="50%">
+  <BottomSheet id="slots_sheet" signal={listOpenSignal} openHeight="50%">
     <BottomSheet.Head alignX="center">7 slots</BottomSheet.Head>
-    <List scroller="parent">…</List>
+    <List id="slots_list" scroller="parent">
+      …
+    </List>
   </BottomSheet>
 </div>
 ```
@@ -146,9 +148,15 @@ component of its own, and no set of `Dialog` props makes one.
 - **Open means resting anywhere above its head.** A finger leaves it where it
   was let go, or at the top or at the strip when it lands within a fingertip of
   them. Anything else that opens it (its head pressed, `--navi-open`, the
-  signal) takes it to `openHeight`. A height a finger chose lasts while that
-  sheet is on screen and open: collapsed, or mounted again on a return to the
-  page, it opens at `openHeight`.
+  signal) takes it to `openHeight`. Collapsed, it forgets the height a finger
+  chose, and opens at `openHeight` again.
+- **Given an `id`, it comes back where it was left.** The height is kept the
+  way a list's position is, under the `id` and the page's url, and by the same
+  rules (see
+  [scroll.md](./scroll.md#a-list-that-comes-back-one-id-one-list)). Back to the
+  page, the sheet opens at that height, its list scrolled where it was. A
+  reload does the same. An arrival opens it at `openHeight`. Without an `id`,
+  the sheet keeps nothing.
 - **Its open state is a popup's.** `open`, `defaultOpen`, `signal` and
   `navState` mean what they mean for a popup, and so do the commands
   (`--navi-toggle` on the sheet or on its head). A `signal` declared with

@@ -37,6 +37,12 @@
  * rest when let go is @jsenv/dom's answer (`rest`, see startDragToTravel),
  * not this file's.
  *
+ * The height a finger leaves the sheet at is kept where a list keeps its
+ * position (scroll_restoration.js), under the sheet's id and the address, by
+ * the same rules: a return to the page finds the sheet there again, an arrival
+ * opens it at `openHeight`. The two come back together, the list scrolled in
+ * a sheet at the height it was scrolled in.
+ *
  * Collapsed, the sheet does not scroll (overflow hidden): open, it is the box
  * a `List scroller="parent"` inside it scrolls. The list hears the change
  * through the sheet's aria-expanded (see resolveScroller in list.jsx).
@@ -49,12 +55,19 @@ import {
   startDragToTravel,
   stringifyStyle,
 } from "@jsenv/dom";
-import { createContext } from "preact";
+import { Component, createContext } from "preact";
 import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { Box } from "../box/box.jsx";
 import { onNaviCommand } from "../control/commands.js";
 import { isPressOnControl } from "../control/control_dom.js";
+import { isGeneratedId } from "../nav/browser_integration/document_state_signal.js";
+import {
+  forgetScrollerPosition,
+  forgetScrollerUnlessPageLeft,
+  recallScrollerPosition,
+  rememberScrollerPosition,
+} from "../nav/browser_integration/scroll_restoration.js";
 import { flushSyncRendering } from "../utils/flush_sync_rendering.js";
 import { moveFocusTo } from "../utils/focus/focus_transfer.js";
 import { useOpenControllerByProps } from "./open_controller.js";
@@ -175,9 +188,9 @@ const BottomSheetContext = createContext(null);
  * full height of its container, and scroll from there.
  *
  * @example
- * <BottomSheet signal={listOpenSignal} openHeight="50%">
+ * <BottomSheet id="slots_sheet" signal={listOpenSignal} openHeight="50%">
  *   <BottomSheet.Head alignX="center">7 slots</BottomSheet.Head>
- *   <List scroller="parent">…</List>
+ *   <List id="slots_list" scroller="parent">…</List>
  * </BottomSheet>
  *
  * @type {import("preact").FunctionComponent<{
@@ -188,6 +201,7 @@ const BottomSheetContext = createContext(null);
  *   navState?: boolean | string | { id?: string, type?: "push" | "replace" },
  *   onClose?: (event: Event) => void,
  *   openHeight?: string | number,
+ *   id?: string,
  *   children?: import("preact").ComponentChildren,
  * }>}
  * @param open - Open (resting above its head) or collapsed, for a caller
@@ -202,6 +216,9 @@ const BottomSheetContext = createContext(null);
  *   its head pressed, `--navi-open`, the signal. A share of the container
  *   (`"50%"`) or a length; a number is px. Defaults to `"50%"`. Let go by a
  *   finger, the sheet rests where it was put instead, until it collapses.
+ * @param id - Also names the sheet in the memory of the page: given one, a
+ *   return to the page (back) finds the sheet open at the height a finger left
+ *   it at, as a `List` with an `id` comes back where it was scrolled.
  */
 export const BottomSheet = (props) => {
   import.meta.css = css;
@@ -251,6 +268,19 @@ export const BottomSheet = (props) => {
   // rests it at `openHeight`. Forgotten when it collapses: pressed open again,
   // it opens where it says it does.
   const [dropped, setDropped] = useState(null);
+  // The name the dropped height is kept under: a caller's id alone names the
+  // same sheet in a later mount (see isGeneratedId).
+  const keptName = rest.id && !isGeneratedId(rest.id) ? rest.id : null;
+  const keptNameRef = useRef(keptName);
+  keptNameRef.current = keptName;
+  // Every height the open sheet rests at is said, `null` for `openHeight`:
+  // what is said last is what an address shown next carries (see
+  // carryScrollersOnceRendered), over anything an older visit left there.
+  const sayDropped = (share) => {
+    if (keptName) {
+      rememberScrollerPosition(keptName, share);
+    }
+  };
 
   const heightOnScreen = () => sheetRef.current.getBoundingClientRect().height;
   const collapsedHeight = () => {
@@ -305,12 +335,20 @@ export const BottomSheet = (props) => {
     // url saying so): nothing was ever shown collapsed to move away from.
     const silent = Boolean(openEvent.detail.silent);
     const fromHeight = silent ? null : heightOnScreen();
-    const droppedOpening = droppedOpeningRef.current;
+    let droppedOpening = droppedOpeningRef.current;
     droppedOpeningRef.current = null;
+    if (silent && droppedOpening === null && keptName) {
+      // Open as the page appears: on a return to it, where it was left.
+      const kept = recallScrollerPosition(keptName);
+      if (typeof kept === "string") {
+        droppedOpening = kept;
+      }
+    }
     flushSyncRendering(() => {
       setOpened(true);
       setDropped(droppedOpening);
     });
+    sayDropped(droppedOpening);
     if (silent) {
       sheetRef.current.style.height = "";
     } else {
@@ -345,6 +383,11 @@ export const BottomSheet = (props) => {
         setOpened(false);
         setDropped(null);
       });
+      // Collapsed, it opens at `openHeight` again, a return to this address
+      // included.
+      if (keptName) {
+        forgetScrollerPosition(keptName);
+      }
       // The strip shows the head, wherever the content was scrolled to: the
       // head scrolls with the rows unless it is a sticky header.
       sheetEl.scrollTop = 0;
@@ -405,6 +448,7 @@ export const BottomSheet = (props) => {
     flushSyncRendering(() => {
       setDropped(share);
     });
+    sayDropped(share);
     glideFrom(fromHeight, { afterHand: true });
   };
 
@@ -548,6 +592,17 @@ export const BottomSheet = (props) => {
       <BottomSheetContext.Provider value={sheetContextValue}>
         {children}
       </BottomSheetContext.Provider>
+      <SheetLeaveWatcher
+        onLeave={() => {
+          const name = keptNameRef.current;
+          if (name) {
+            // It leaves with its page, the height kept for the way back, or
+            // alone, and nothing is to come back to (see
+            // forgetScrollerUnlessPageLeft).
+            forgetScrollerUnlessPageLeft(name);
+          }
+        }}
+      />
     </Box>
   );
 };
@@ -639,3 +694,15 @@ const BottomSheetHead = ({ grip = true, ...rest }) => {
   );
 };
 BottomSheet.Head = BottomSheetHead;
+
+// What says the sheet is gone: its unmount, not an effect cleanup, which a
+// Suspense park runs too while it keeps the sheet (as ListLeaveWatcher in
+// list.jsx).
+class SheetLeaveWatcher extends Component {
+  componentWillUnmount() {
+    this.props.onLeave();
+  }
+  render() {
+    return null;
+  }
+}
