@@ -199,6 +199,12 @@ const DRAG_FLICK_REACH = 25;
 // at the lift. What UIScrollView's normal deceleration carries (Apple's
 // "Designing Fluid Interfaces": v * rate / (1 - rate) at 0.998).
 const DRAG_LANDING_MS = 500;
+// A box free to rest anywhere along its course goes to an end it would rest
+// closer to than this: what would be left between them is narrower than a
+// fingertip, so nothing in it could be touched (Material's 48dp touch target,
+// Apple's 44pt). A distance and not a fraction because a fingertip is the same
+// size on every screen.
+const DRAG_REST_END_REACH = 48;
 // Past this speed the hand has said where this goes whatever the box measures: a
 // thumb flicks no faster on a tablet than on a phone, and half a wide box is out
 // of reach of any landing. Android's pagers' bar (400dp/s), which is also about
@@ -486,6 +492,42 @@ const travelsAfter = ({
   return distance + speed * DRAG_LANDING_MS > asked;
 };
 
+// Where a box free to rest anywhere along its course comes to rest (a sheet let
+// go at any height): where the hand is about to put it, kept on the course, and
+// at an end it would land too close to. Thrown, it rests where it would have
+// coasted to; let go at rest, it stays where the finger left it.
+const restAfter = ({
+  pulled,
+  reach,
+  liftVelocity,
+  courseBack,
+  courseOn,
+  cancelled,
+}) => {
+  if (cancelled) {
+    return 0;
+  }
+  let landing = pulled;
+  if (reach > DRAG_FLICK_REACH) {
+    landing += liftVelocity * DRAG_LANDING_MS;
+  }
+  if (landing > courseBack) {
+    landing = courseBack;
+  } else if (landing < -courseOn) {
+    landing = -courseOn;
+  }
+  const fromBack = courseBack - landing;
+  const fromOn = landing + courseOn;
+  if (fromBack <= fromOn) {
+    if (fromBack < DRAG_REST_END_REACH) {
+      return courseBack;
+    }
+  } else if (fromOn < DRAG_REST_END_REACH) {
+    return -courseOn;
+  }
+  return landing;
+};
+
 /**
  * Read a press, and tell the caller what the hand is doing with it.
  *
@@ -514,18 +556,23 @@ const travelsAfter = ({
  *   fraction and never a distance, so the same gesture asks for the same thing
  *   on a phone and on a wide screen. A hand still moving is read by where it is
  *   about to land, against that same fraction (see travelsAfter).
- * @param {(detail: {axis: string, sign: number, target: Element, event: PointerEvent}) => false|{size: number, travelBack?: boolean, travelOn?: boolean}} options.onStart
+ * @param {(detail: {axis: string, sign: number, target: Element, event: PointerEvent}) => false|{size: number, travelBack?: boolean|number, travelOn?: boolean|number}} options.onStart
  *   - the finger has picked its axis. Answer `false` to give the gesture up, or
  *   with the geometry it walks: `size` (one box along that axis) and whether
  *   there is anywhere to go each way, `travelBack` towards the start of the axis,
  *   `travelOn` towards its end. A direction with nothing there is not refused, it
- *   resists.
+ *   resists. A box that may come to rest anywhere along its course (a sheet let
+ *   go at any height) answers each way with how far it can go, in px, rather
+ *   than one box, and reads `rest` at the end.
  * @param {(detail: {axis: string, pulled: number, size: number, progress: number, event: PointerEvent}) => void} options.onPull
  *   - the finger has moved. `pulled` is in px from the resting place, `progress`
  *   the same as a fraction of the box, signed the same way.
- * @param {(detail: {axis: string, pulled: number, size: number, sign: number, travels: boolean, cancelled: boolean, event: PointerEvent}) => void} options.onEnd
+ * @param {(detail: {axis: string, pulled: number, size: number, sign: number, travels: boolean, rest: number, cancelled: boolean, event: PointerEvent}) => void} options.onEnd
  *   - the finger is off. `travels` is the gesture's answer: carry on to what was
  *   being pulled in, or put things back. `sign` is the side `pulled` is on.
+ *   `rest` is the answer for a box free to rest anywhere along its course: where
+ *   it comes to rest, in px from where it rested before, on the course and at an
+ *   end it would land too close to (see restAfter).
  * @param {() => void} [options.onGiveUp] - the press is over without ever
  *   becoming a travel: it stayed still, leaned the wrong way, or `onStart`
  *   refused it. Nothing was painted and nothing has to be put back — this is
@@ -701,8 +748,10 @@ export const startDragToTravel = (
       travel = {
         axis,
         size: started.size,
-        travelBack: Boolean(started.travelBack),
-        travelOn: Boolean(started.travelOn),
+        // How far it may go each way, 0 where there is nothing: one box, or
+        // the course the caller measured.
+        courseBack: courseOf(started.travelBack, started.size),
+        courseOn: courseOf(started.travelOn, started.size),
         // Only what the intent threshold cost is withheld, so what travels does
         // not jump those few pixels at the start, and nothing more: a fast gesture
         // arrives coalesced, and the first report can carry most of a flick.
@@ -728,18 +777,20 @@ export const startDragToTravel = (
     let pulled = pullOf(gestureInfo);
     // Which side is being pulled in: dragging to the right brings in what is on
     // the left, which is what comes BEFORE.
-    const towardsSomething = pulled > 0 ? travel.travelBack : travel.travelOn;
-    if (!towardsSomething) {
+    const course = pulled > 0 ? travel.courseBack : travel.courseOn;
+    if (!course) {
       pulled *= DRAG_RESISTANCE;
     }
-    if (pulled > size || pulled < -size) {
-      pulled = pulled > 0 ? size : -size;
-      if (towardsSomething) {
-        // A box travels one box, and the hand can go further than that. Those
-        // extra pixels are not owed back: the gesture is measured from where the
-        // finger IS once it has reached the end, so turning around moves the
-        // picture at once instead of first walking back over the distance the
-        // hand went too far.
+    // Towards nothing the wall gives way by one box at most.
+    const reach = course || size;
+    if (pulled > reach || pulled < -reach) {
+      pulled = pulled > 0 ? reach : -reach;
+      if (course) {
+        // A box travels its course, and the hand can go further than that.
+        // Those extra pixels are not owed back: the gesture is measured from
+        // where the finger IS once it has reached the end, so turning around
+        // moves the picture at once instead of first walking back over the
+        // distance the hand went too far.
         travel.origin = coveredOn(axis, gestureInfo) - pulled;
       }
     }
@@ -783,12 +834,13 @@ export const startDragToTravel = (
         return;
       }
       finish();
-      const { axis, size, pulled } = travel;
-      const towardsSomething = pulled > 0 ? travel.travelBack : travel.travelOn;
+      const { axis, size, pulled, courseBack, courseOn } = travel;
+      const towardsSomething = pulled > 0 ? courseBack > 0 : courseOn > 0;
       const liftVelocity =
         axis === "x" ? gestureInfo.liftVelocityX : gestureInfo.liftVelocityY;
       const releaseEvent = gestureInfo.releaseEvent || gestureInfo.dragEvent;
       const { cancelled } = gestureInfo;
+      const reach = Math.abs(coveredOn(axis, gestureInfo));
       onEnd({
         axis,
         pulled,
@@ -796,12 +848,20 @@ export const startDragToTravel = (
         sign: pulled > 0 ? 1 : -1,
         travels: travelsAfter({
           pulled,
-          reach: Math.abs(coveredOn(axis, gestureInfo)),
+          reach,
           size,
           liftVelocity,
           towardsSomething,
           cancelled,
           commitRatio,
+        }),
+        rest: restAfter({
+          pulled,
+          reach,
+          liftVelocity,
+          courseBack,
+          courseOn,
+          cancelled,
         }),
         cancelled,
         event: releaseEvent,
@@ -915,4 +975,17 @@ export const isPressDisputedByDrag = (element) => {
     return false;
   }
   return !isPressExcluded(element, dragged);
+};
+
+// What `onStart` says about one way, as the px a box may go that way: one box
+// for a plain "yes", the course the caller measured for a box that rests
+// anywhere along it, 0 where there is nothing.
+const courseOf = (answer, size) => {
+  if (answer === true) {
+    return size;
+  }
+  if (typeof answer === "number" && answer > 0) {
+    return answer;
+  }
+  return 0;
 };

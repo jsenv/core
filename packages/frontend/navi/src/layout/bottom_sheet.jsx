@@ -1,0 +1,601 @@
+/**
+ * A sheet at the bottom of its positioned ancestor that stays in the page: the
+ * list under a map. Collapsed, it shows its head, a strip; pulled up, it
+ * follows the finger and rests where it is let go; its head pressed, it opens
+ * to `openHeight`. What is above it stays live at any height.
+ *
+ * Not a `Dialog`: a dialog closed is gone, and everything it does (the top
+ * layer, the focus it takes, Escape, the press outside, its entrance) follows
+ * from that. This sheet closed is a strip one goes on using: Android's
+ * persistent bottom sheet next to its modal one. A sheet laid over the app and
+ * pushed away to close it is `<Dialog dockedOnSmallTouchScreen="bottom">`.
+ *
+ * Opening and collapsing is the decision a popup or an `Expandable` takes,
+ * with the same props behind it (`open`/`defaultOpen`/`signal`/`navState`) and
+ * the same commands in front of it, so it is taken in the same place: an open
+ * controller (open_controller.js). Open means resting above its head, at any
+ * height; the back button collapses it through a `navState` or a `signal` that
+ * pushes.
+ *
+ * The finger moves one property, `height`, the sheet anchored at the bottom.
+ * Not a transform over a container-tall box: the content would then run below
+ * the container, its last rows out of reach of its own scroll, and bringing
+ * them back means changing the layout at the grab and at the rest anyway, with
+ * the content scrolled to its end jumping at the grab.
+ *
+ * Who a press belongs to: the head is a grip, it pulls the sheet both ways.
+ * Anywhere else the content scrolls first, and the sheet moves only when what
+ * scrolls has no room left that way: rows pulled down at their top shrink the
+ * sheet, rows pushed up scroll at any height. Growing the sheet and then
+ * scrolling in the same stroke would hand the gesture over halfway, which the
+ * gestures skill rules out. Where the sheet comes to rest when let go is
+ * @jsenv/dom's answer (`rest`, see startDragToTravel), not this file's.
+ */
+
+import {
+  getPositionedParent,
+  keepTouchRefusable,
+  scrollRoomTowards,
+  startDragToTravel,
+  stringifyStyle,
+} from "@jsenv/dom";
+import { createContext } from "preact";
+import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
+
+import { Box } from "../box/box.jsx";
+import { onNaviCommand } from "../control/commands.js";
+import { isPressOnControl } from "../control/control_dom.js";
+import { flushSyncRendering } from "../utils/flush_sync_rendering.js";
+import { moveFocusTo } from "../utils/focus/focus_transfer.js";
+import { useOpenControllerByProps } from "./open_controller.js";
+
+const css = /* css */ `
+  .navi_bottom_sheet {
+    --bottom-sheet-border-radius: 16px;
+    --bottom-sheet-box-shadow: 0 -2px 12px rgb(0 0 0 / 14%);
+
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    box-sizing: border-box;
+    /* Its head at least, its container at most: the collapsed height is the
+       head's, measured (see BottomSheet), and what it rests at is a share of
+       the container, so a container that changes size keeps the proportion. */
+    height: clamp(
+      var(--x-bottom-sheet-collapsed-height, 0px),
+      var(--x-bottom-sheet-height),
+      100%
+    );
+    color: var(--navi-popup-color);
+    background-color: var(--navi-popup-background-color);
+    border-radius: var(--bottom-sheet-border-radius)
+      var(--bottom-sheet-border-radius) 0 0;
+    box-shadow: var(--bottom-sheet-box-shadow);
+
+    /* Collapsed, the strip shows the head and nothing scrolls inside it: a
+       wheel over it would otherwise scroll the rows through the strip. What
+       lies below the head is out of reach until the sheet opens, keyboard and
+       screen reader included — except while a finger brings it up. */
+    &[data-collapsed] {
+      overflow: hidden;
+    }
+    &[data-collapsed]:not([data-moving]) > :not(.navi_bottom_sheet_head) {
+      visibility: hidden;
+    }
+  }
+
+  .navi_bottom_sheet_head {
+    flex-shrink: 0;
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+    cursor: pointer;
+    /* A grip: nothing of the press is the browser's to pan, so the sheet
+       takes it from the first pixel (see keepTouchRefusable). */
+    touch-action: none;
+    user-select: none;
+
+    &:not([data-header]) {
+      position: relative;
+    }
+    &:focus-visible {
+      outline: 2px solid AccentColor;
+      outline-offset: -2px;
+    }
+    /* The grip bar, in a room of its own above what the head holds. Painted
+       rather than rendered so the head's own layout is the caller's alone, and
+       the room is a transparent border rather than padding: a padding prop
+       (inline) would take it back. */
+    &:not([data-grip="none"]) {
+      border-top: 20px solid transparent;
+    }
+    &:not([data-grip="none"])::before {
+      position: absolute;
+      /* Measured from the padding box, which starts below that border. */
+      top: -12px;
+      left: 50%;
+      width: 36px;
+      height: 4px;
+      background-color: currentColor;
+      border-radius: 999px;
+      opacity: 0.25;
+      translate: -50% 0;
+      content: "";
+    }
+  }
+`;
+
+// What the sheet travels from its full container height down to nothing: a
+// shorter way takes proportionally less, so the sheet keeps the same speed
+// wherever it starts.
+const GLIDE_DURATION = 400;
+// Where a press always pulls the sheet, whatever scrolls under it.
+const GRIP_SELECTOR = "[data-swipe-grip]";
+
+const BottomSheetContext = createContext(null);
+
+/**
+ * A sheet resting at the bottom of its positioned ancestor, part of the page:
+ * collapsed it shows its `BottomSheet.Head`, pulled up it follows the finger
+ * and stays where it is let go, its head pressed it opens to `openHeight`.
+ * Its content scrolls inside it at any height, the head included unless it is
+ * a `header` (sticky); a `header` + `body` pair scrolls only the body, as in
+ * any scrolling `Box`.
+ *
+ * @example
+ * <BottomSheet signal={listOpenSignal} openHeight="50%">
+ *   <BottomSheet.Head alignX="center">7 slots</BottomSheet.Head>
+ *   <List scroller="parent">…</List>
+ * </BottomSheet>
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   open?: boolean,
+ *   defaultOpen?: boolean,
+ *   signal?: import("@preact/signals").Signal,
+ *   value?: any,
+ *   navState?: boolean | string | { id?: string, type?: "push" | "replace" },
+ *   onClose?: (event: Event) => void,
+ *   openHeight?: string | number,
+ *   children?: import("preact").ComponentChildren,
+ * }>}
+ * @param open - Open (resting above its head) or collapsed, for a caller
+ *   holding that state; `defaultOpen` for the first render only.
+ * @param signal - Two-way binding of the open state. A signal bound to the url
+ *   with `history: "push"` makes opening a history entry, and the back button
+ *   collapses the sheet; collapsing never adds one.
+ * @param navState - Keeps the open state in the history entry instead
+ *   (`{ type: "push" }` for the back button to collapse it). Exclusive with
+ *   `open`/`signal`.
+ * @param openHeight - Where an opening that is not a finger's takes the sheet:
+ *   its head pressed, `--navi-open`, the signal. A share of the container
+ *   (`"50%"`) or a length; a number is px. Defaults to `"50%"`. Let go by a
+ *   finger, the sheet rests where it was put instead, until it collapses.
+ */
+export const BottomSheet = (props) => {
+  import.meta.css = css;
+  /* The open props are read from `props` by the open controller below; they
+     are named here only to keep them out of `rest`, and so out of the DOM. */
+  /* eslint-disable no-unused-vars */
+  const {
+    ref,
+    open,
+    defaultOpen,
+    signal,
+    value,
+    navState,
+    ownSignals,
+    onClose,
+    openHeight = "50%",
+    children,
+    ...rest
+  } = props;
+  /* eslint-enable no-unused-vars */
+
+  const defaultRef = useRef();
+  const sheetRef = ref || defaultRef;
+  const headRef = useRef();
+  const unmountedRef = useRef(false);
+  // The glide under way, if any: what a new movement starts from, and cancels.
+  const glideRef = useRef(null);
+  // Where a finger let go of the sheet it opens, for the opening to rest it
+  // there rather than at `openHeight`.
+  const droppedOpeningRef = useRef(null);
+  // Whether the opening or the collapse under way carries on from a finger:
+  // the glide then continues a movement rather than setting off.
+  const afterHandRef = useRef(false);
+
+  useLayoutEffect(() => {
+    return () => {
+      unmountedRef.current = true;
+      glideRef.current?.cancel();
+    };
+  }, []);
+  const openController = useOpenControllerByProps(props, "bottom_sheet");
+  // What the controller decided, mirrored for the render. Written from
+  // `openEffect` and the cleanup it returns, synchronously, so the DOM holds
+  // the new height before the glide measures it.
+  const [opened, setOpened] = useState(false);
+  // Where a finger left the open sheet, as a share of its container; null
+  // rests it at `openHeight`. Forgotten when it collapses: pressed open again,
+  // it opens where it says it does.
+  const [dropped, setDropped] = useState(null);
+
+  const heightOnScreen = () => sheetRef.current.getBoundingClientRect().height;
+  const collapsedHeight = () => {
+    const headEl = headRef.current;
+    return headEl ? headEl.offsetHeight : 0;
+  };
+  const containerHeight = () =>
+    getPositionedParent(sheetRef.current).clientHeight;
+
+  // From the height on screen to the one the render rests the sheet at. The
+  // rest is written first and the animation only covers the way to it: both
+  // end on the same number, so nothing changes when it hands the sheet back.
+  const glideFrom = (fromHeight, { afterHand = false } = {}) => {
+    const sheetEl = sheetRef.current;
+    glideRef.current?.cancel();
+    glideRef.current = null;
+    sheetEl.style.height = "";
+    const toHeight = heightOnScreen();
+    const covered =
+      toHeight > fromHeight ? toHeight - fromHeight : fromHeight - toHeight;
+    const span = containerHeight();
+    if (covered < 1 || !span) {
+      sheetEl.removeAttribute("data-moving");
+      return;
+    }
+    sheetEl.setAttribute("data-moving", "");
+    const glide = sheetEl.animate(
+      [{ height: `${fromHeight}px` }, { height: `${toHeight}px` }],
+      {
+        duration: (covered / span) * GLIDE_DURATION,
+        // A sheet already moving under a finger carries on; one set off from
+        // rest starts gently.
+        easing: afterHand ? "ease-out" : "ease",
+      },
+    );
+    glideRef.current = glide;
+    glide.finished.then(
+      () => {
+        if (glideRef.current !== glide) {
+          return;
+        }
+        glideRef.current = null;
+        sheetEl.removeAttribute("data-moving");
+      },
+      () => {},
+    );
+  };
+
+  openController.getElement = () => sheetRef.current;
+  openController.openEffect = (openEvent) => {
+    // `silent`: open as the page appeared (`open`/`defaultOpen` at mount, the
+    // url saying so): nothing was ever shown collapsed to move away from.
+    const silent = Boolean(openEvent.detail.silent);
+    const fromHeight = silent ? null : heightOnScreen();
+    const droppedOpening = droppedOpeningRef.current;
+    droppedOpeningRef.current = null;
+    flushSyncRendering(() => {
+      setOpened(true);
+      setDropped(droppedOpening);
+    });
+    if (silent) {
+      sheetRef.current.style.height = "";
+    } else {
+      glideFrom(fromHeight, { afterHand: afterHandRef.current });
+    }
+
+    return (closeEvent) => {
+      if (unmountedRef.current) {
+        return;
+      }
+      const sheetEl = sheetRef.current;
+      const headEl = headRef.current;
+      const silentClose = Boolean(closeEvent.detail.silent);
+      const fromHeight = heightOnScreen();
+      // What lies below the head is about to be out of reach: a focus in there
+      // comes back to the head rather than being dropped on the page.
+      const activeElement = document.activeElement;
+      if (
+        activeElement &&
+        sheetEl.contains(activeElement) &&
+        !(headEl && headEl.contains(activeElement))
+      ) {
+        if (headEl) {
+          moveFocusTo(headEl);
+        } else {
+          activeElement.blur();
+        }
+      }
+      // The rows stay shown while the sheet folds over them.
+      sheetEl.setAttribute("data-moving", "");
+      flushSyncRendering(() => {
+        setOpened(false);
+        setDropped(null);
+      });
+      // The strip shows the head, wherever the content was scrolled to: the
+      // head scrolls with the rows unless it is a sticky header.
+      sheetEl.scrollTop = 0;
+      if (silentClose) {
+        glideRef.current?.cancel();
+        glideRef.current = null;
+        sheetEl.style.height = "";
+        sheetEl.removeAttribute("data-moving");
+        return;
+      }
+      glideFrom(fromHeight, { afterHand: afterHandRef.current });
+    };
+  };
+  // The open controller runs the effects above synchronously: what a hand
+  // asked of it is known for exactly that call.
+  const askAfterHand = (ask) => {
+    afterHandRef.current = true;
+    try {
+      return ask();
+    } finally {
+      afterHandRef.current = false;
+    }
+  };
+
+  const toggle = (event) => {
+    if (openController.opened) {
+      openController.requestClose(event);
+    } else {
+      openController.open(event);
+    }
+  };
+
+  // Where the hand let the sheet go: its head alone is collapsed, anything
+  // above it is open there.
+  const restAt = (height, fromHeight, event) => {
+    if (height <= collapsedHeight() + 0.5) {
+      if (!openController.opened) {
+        glideFrom(fromHeight, { afterHand: true });
+        return;
+      }
+      const closing = askAfterHand(() => openController.requestClose(event));
+      if (!closing) {
+        // Refused: back to where it rested.
+        glideFrom(fromHeight, { afterHand: true });
+      }
+      return;
+    }
+    const share = `${(height / containerHeight()) * 100}%`;
+    if (!openController.opened) {
+      droppedOpeningRef.current = share;
+      askAfterHand(() => openController.open(event));
+      if (!openController.opened) {
+        droppedOpeningRef.current = null;
+        glideFrom(fromHeight, { afterHand: true });
+      }
+      return;
+    }
+    flushSyncRendering(() => {
+      setDropped(share);
+    });
+    glideFrom(fromHeight, { afterHand: true });
+  };
+
+  const onPointerDown = (pointerDownEvent) => {
+    const sheetEl = sheetRef.current;
+    const gripEl = pointerDownEvent.target.closest?.(GRIP_SELECTOR);
+    const onGrip = Boolean(gripEl) && sheetEl.contains(gripEl);
+    // Where the gesture started from, in px: the sheet's height on screen when
+    // the finger took it, a glide included.
+    let startHeight;
+    let room;
+    // A wall leaned on gives way past the ends of the course: down to nothing
+    // under a collapsed strip, never above the container.
+    const heightAt = (pulled) => {
+      const height = startHeight - pulled;
+      if (height < 0) {
+        return 0;
+      }
+      if (height > room) {
+        return room;
+      }
+      return height;
+    };
+    startDragToTravel(pointerDownEvent, {
+      element: sheetEl,
+      axes: "y",
+      onStart: ({ sign, target }) => {
+        // The sheet scrolls itself, so it is asked too: the walk stops below
+        // the element it is given.
+        if (
+          !onGrip &&
+          scrollRoomTowards(target, sheetEl.parentElement, "y", sign)
+        ) {
+          return false;
+        }
+        startHeight = heightOnScreen();
+        glideRef.current?.cancel();
+        glideRef.current = null;
+        sheetEl.style.height = `${startHeight}px`;
+        sheetEl.setAttribute("data-moving", "");
+        room = containerHeight();
+        return {
+          size: room,
+          // A finger going down shrinks it to its head, going up grows it to
+          // the top of its container.
+          travelBack: startHeight - collapsedHeight(),
+          travelOn: room - startHeight,
+        };
+      },
+      onPull: ({ pulled }) => {
+        sheetEl.style.height = `${heightAt(pulled)}px`;
+      },
+      onEnd: ({ pulled, rest: restPulled, event }) => {
+        restAt(startHeight - restPulled, heightAt(pulled), event);
+      },
+    });
+  };
+
+  // The protocol every command target answers (see commands.js): a
+  // `--navi-toggle`/`--navi-open`/`--navi-close` lands as a navi_command whose
+  // implementation dispatches the requests below. Answered by the head too: a
+  // command from a control inside it resolves to the closest [aria-expanded],
+  // which is the head.
+  const onRequestOpen = (e) => {
+    openController.open(e);
+  };
+  const onRequestClose = (e) => {
+    const closing = openController.requestClose(e, {
+      isCancel: e.detail?.isCancel,
+      requester: e.detail?.source,
+    });
+    if (!closing) {
+      // Said back to whoever asked: --navi-close:all stops climbing here.
+      e.preventDefault();
+    }
+  };
+
+  const sheetContextValue = {
+    opened,
+    sheetRef,
+    headRef,
+    toggle,
+    onRequestOpen,
+    onRequestClose,
+  };
+
+  return (
+    <Box
+      ref={sheetRef}
+      baseClassName="navi_bottom_sheet"
+      // Asking Box for the overflow is what gives the content its
+      // header/body/footer roles (see docs/scroll.md).
+      overflow="auto"
+      aria-expanded={opened ? "true" : "false"}
+      // Read by commands.js: open or not, this is no popup — a clear or a send
+      // pressed inside does not close it (see resolveClosestPopup).
+      data-in-flow=""
+      data-collapsed={opened ? undefined : ""}
+      // The axis it travels, said to the shared gesture layer: it keeps the
+      // sheet's scroll from spilling onto the page, and it is what a box
+      // travelling inside the sheet reads to know this axis is taken (see
+      // @jsenv/dom's drag_to_travel).
+      data-drag-travel="y"
+      data-travel-by-drag="y"
+      // A touch the sheet may take has to be refusable before the finger
+      // lands, or the browser cancels the pull by scrolling the content (see
+      // keepTouchRefusable).
+      onTouchMove={keepTouchRefusable}
+      {...rest}
+      onPointerDown={(e) => {
+        rest.onPointerDown?.(e);
+        onPointerDown(e);
+      }}
+      onnavi_command={(e) => {
+        rest.onnavi_command?.(e);
+        onNaviCommand(e);
+      }}
+      onnavi_request_open={(e) => {
+        rest.onnavi_request_open?.(e);
+        onRequestOpen(e);
+      }}
+      onnavi_request_close={(e) => {
+        rest.onnavi_request_close?.(e);
+        onRequestClose(e);
+      }}
+      style={{
+        "--x-bottom-sheet-height": opened
+          ? (dropped ?? stringifyStyle(openHeight, "height"))
+          : "0px",
+        ...rest.style,
+      }}
+    >
+      <BottomSheetContext.Provider value={sheetContextValue}>
+        {children}
+      </BottomSheetContext.Provider>
+    </Box>
+  );
+};
+
+/**
+ * The strip a collapsed sheet shows, and the grip that pulls it whatever
+ * scrolls below: pressed, it opens the sheet to its `openHeight` or collapses
+ * it (role button, Space/Enter). Scrolls away with the content, unless given
+ * `header` (then it stays at the top). A grip bar is drawn at its top;
+ * `grip={false}` leaves it out. A Box, so it takes every Box prop. Controls
+ * inside it keep their own press.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   grip?: boolean,
+ *   children?: import("preact").ComponentChildren,
+ * }>}
+ */
+const BottomSheetHead = ({ grip = true, ...rest }) => {
+  const { opened, sheetRef, headRef, toggle, onRequestOpen, onRequestClose } =
+    useContext(BottomSheetContext);
+
+  // The collapsed height is the head's, so the strip shows exactly the head and
+  // no number has to be kept in step with it. Written on the sheet rather than
+  // rendered: it follows the head's own layout, which no render knows about.
+  useLayoutEffect(() => {
+    const sheetEl = sheetRef.current;
+    const headEl = headRef.current;
+    const write = () => {
+      sheetEl.style.setProperty(
+        "--x-bottom-sheet-collapsed-height",
+        `${headEl.offsetHeight}px`,
+      );
+    };
+    write();
+    const resizeObserver = new ResizeObserver(write);
+    resizeObserver.observe(headEl);
+    return () => {
+      resizeObserver.disconnect();
+      sheetEl.style.removeProperty("--x-bottom-sheet-collapsed-height");
+    };
+  }, []);
+
+  return (
+    <Box
+      ref={headRef}
+      baseClassName="navi_bottom_sheet_head"
+      role="button"
+      tabIndex={0}
+      aria-expanded={opened ? "true" : "false"}
+      // No popup either (see the sheet's own data-in-flow).
+      data-in-flow=""
+      data-swipe-grip=""
+      data-grip={grip ? undefined : "none"}
+      // Spread as an object: eslint's known-DOM-property check does not apply
+      // to navi's own custom events.
+      {...{
+        onnavi_command: onNaviCommand,
+        onnavi_request_open: onRequestOpen,
+        onnavi_request_close: onRequestClose,
+      }}
+      {...rest}
+      onClick={(clickEvent) => {
+        rest.onClick?.(clickEvent);
+        // A navi control inside the head cancels the click it consumed.
+        if (clickEvent.defaultPrevented) {
+          return;
+        }
+        if (isPressOnControl(clickEvent, headRef.current)) {
+          return;
+        }
+        toggle(clickEvent);
+      }}
+      onKeyDown={(keyboardEvent) => {
+        rest.onKeyDown?.(keyboardEvent);
+        if (keyboardEvent.defaultPrevented) {
+          return;
+        }
+        // A key pressed on a control inside the head is that control's.
+        if (keyboardEvent.target !== headRef.current) {
+          return;
+        }
+        const { key } = keyboardEvent;
+        if (key === " " || key === "Enter") {
+          keyboardEvent.preventDefault();
+          toggle(keyboardEvent);
+        }
+      }}
+    />
+  );
+};
+BottomSheet.Head = BottomSheetHead;
