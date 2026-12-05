@@ -4,6 +4,7 @@ import {
   dispatchPublicCustomEvent,
   getElementSignature,
   getScrollContainer,
+  isAncestorOpen,
   observeAncestorOpenState,
   scrollIntoViewScoped,
 } from "@jsenv/dom";
@@ -4772,6 +4773,13 @@ const useStuckWindowWarning = ({
         // Not on screen — a list inside a closed popup, a parked subtree.
         return;
       }
+      if (isUnderClosedAncestor(ref.current)) {
+        // Closed with part of it still on screen — a collapsed BottomSheet
+        // showing its head: what keeps the items out of view is the ancestor,
+        // and its opening resolves the scroller again (see resolveScroller).
+        // A list still stuck once it is open warns at its next commit.
+        return;
+      }
       if (canScrollerScroll(scrollerEl, axis.name)) {
         return;
       }
@@ -4805,6 +4813,19 @@ const useStuckWindowWarning = ({
       cancelAnimationFrame(frame);
     };
   });
+};
+const isUnderClosedAncestor = (element) => {
+  let ancestor = closestOpenableAncestor(element);
+  while (ancestor) {
+    // A trigger (a picker's root) names in aria-controls the popup its
+    // aria-expanded speaks for: closed, it keeps its own subtree on screen
+    // (see isDisplayedDespiteClosedAncestor).
+    if (!isAncestorOpen(ancestor) && !ancestor.hasAttribute("aria-controls")) {
+      return true;
+    }
+    ancestor = closestOpenableAncestor(ancestor);
+  }
+  return false;
 };
 // canScroll reads the declared overflow, which the root element answers
 // "visible" to however much the page scrolls.
