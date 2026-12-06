@@ -22,13 +22,13 @@ function _await(value, then, direct) {
 System.register([__v__("/jsenv_plugin_preact_node_modules.js")], function (_export, _context) {
   "use strict";
 
-  var compose, createStore, combineReducers, K, a, Provider, counterReducer, composeEnhancers, initialState, store, App, resolveRenderPromise, renderPromise, spanContentAfterIncrement, spanContentAfterDecrement;
+  var compose, createStore, combineReducers, J, a, Provider, counterReducer, composeEnhancers, initialState, store, App, resolveRenderPromise, renderPromise, spanContentAfterIncrement, spanContentAfterDecrement;
   return {
     setters: [function (_buildJsenv_plugin_preact_node_modulesJs) {
       compose = _buildJsenv_plugin_preact_node_modulesJs.compose;
       createStore = _buildJsenv_plugin_preact_node_modulesJs.createStore;
       combineReducers = _buildJsenv_plugin_preact_node_modulesJs.combineReducers;
-      K = _buildJsenv_plugin_preact_node_modulesJs.K;
+      J = _buildJsenv_plugin_preact_node_modulesJs.J;
       a = _buildJsenv_plugin_preact_node_modulesJs.a;
       Provider = _buildJsenv_plugin_preact_node_modulesJs.Provider;
     }],
@@ -68,7 +68,7 @@ System.register([__v__("/jsenv_plugin_preact_node_modules.js")], function (_expo
         renderPromise = new Promise(resolve => {
           resolveRenderPromise = resolve;
         });
-        K(a(Provider, {
+        J(a(Provider, {
           store: store,
           children: a(App, {
             onRender: resolveRenderPromise

@@ -4,9 +4,10 @@
 run({ browserLauncher: chromium })
 ```
 
-# 1/4 console.error
+# 1/4 logs
 
 ```console
+"@jsenv/ast" is installed in 6.10.17 but package.json declares 6.10.18 in dependencies, run npm install
 parse error on "js_module"
 base/client/main.noeslint.html:15:16
 12 |       import { useEffect } from "preact/hooks";
@@ -21,9 +22,9 @@ base/client/main.noeslint.html:10:5
 "jsenv:babel"
 ```
 
-# 2/4 write file "./.jsenv/chrome@156.0.0/main.noeslint.html"
+# 2/4 write file "./.jsenv/chrome@159.0.0/main.noeslint.html"
 
-see [./.jsenv/chrome@156.0.0/main.noeslint.html](./.jsenv/chrome@156.0.0/main.noeslint.html)
+see [./.jsenv/chrome@159.0.0/main.noeslint.html](./.jsenv/chrome@159.0.0/main.noeslint.html)
 
 # 3/4 console.error
 

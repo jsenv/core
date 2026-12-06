@@ -1,4 +1,4 @@
-import { a } from "/jsenv_plugin_preact_node_modules.js?v=d633deec";
+import { a } from "/jsenv_plugin_preact_node_modules.js?v=55383a02";
 
 const installImportMetaCssBuild = (importMeta) => {
   const IMPORT_META_CSS_BUILD = "jsenv_import_meta_css_build";

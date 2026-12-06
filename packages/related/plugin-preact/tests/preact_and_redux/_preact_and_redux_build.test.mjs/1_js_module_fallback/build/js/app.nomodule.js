@@ -1,12 +1,12 @@
 System.register([__v__("/jsenv_plugin_preact_node_modules.js")], function (_export, _context) {
   "use strict";
 
-  var useSelector, useDispatch, A, a, increment, decrement, counterValueSelector, App;
+  var useSelector, useDispatch, y, a, increment, decrement, counterValueSelector, App;
   return {
     setters: [function (_buildJsenv_plugin_preact_node_modulesJs) {
       useSelector = _buildJsenv_plugin_preact_node_modulesJs.useSelector;
       useDispatch = _buildJsenv_plugin_preact_node_modulesJs.useDispatch;
-      A = _buildJsenv_plugin_preact_node_modulesJs.A;
+      y = _buildJsenv_plugin_preact_node_modulesJs.y;
       a = _buildJsenv_plugin_preact_node_modulesJs.a;
     }],
     execute: function () {
@@ -28,7 +28,7 @@ System.register([__v__("/jsenv_plugin_preact_node_modules.js")], function (_expo
       }) => {
         const counterValue = useSelector(counterValueSelector);
         const dispatch = useDispatch();
-        A(() => {
+        y(() => {
           onRender();
         }, []);
         return a("p", {

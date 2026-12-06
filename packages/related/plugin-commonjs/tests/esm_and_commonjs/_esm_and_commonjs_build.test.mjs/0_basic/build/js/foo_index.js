@@ -1,1 +1,1 @@
-function e(e){return e&&e.__esModule&&Object.prototype.hasOwnProperty.call(e,"default")?e.default:e}var t,a;var r=e(a?t:(a=1,t="cjs"));export{r as default};
+function e(e){return e&&e.__esModule&&Object.prototype.hasOwnProperty.call(e,`default`)?e.default:e}var t,n;function r(){return n?t:(n=1,t=`cjs`)}var i=e(r());export{i as default};

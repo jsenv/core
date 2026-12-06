@@ -1,4 +1,4 @@
-import { useSelector, useDispatch, A, a } from "/vendors.js";
+import { useSelector, useDispatch, y, a } from "/vendors.js";
 
 const increment = () => {
   return {
@@ -21,7 +21,7 @@ const App = ({
 }) => {
   const counterValue = useSelector(counterValueSelector);
   const dispatch = useDispatch();
-  A(() => {
+  y(() => {
     onRender();
   }, []);
   return a("p", {

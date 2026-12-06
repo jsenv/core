@@ -1,4 +1,4 @@
-import { compose, createStore, combineReducers, K, a, Provider } from "/vendors.js";
+import { compose, createStore, combineReducers, J, a, Provider } from "/vendors.js";
 
 const counterReducer = (state = { value: 0 }, action) => {
   if (action.type === "INCREMENT") {
@@ -45,7 +45,7 @@ let resolveRenderPromise;
 const renderPromise = new Promise(resolve => {
   resolveRenderPromise = resolve;
 });
-K(a(Provider, {
+J(a(Provider, {
   store: store,
   children: a(App, {
     onRender: resolveRenderPromise

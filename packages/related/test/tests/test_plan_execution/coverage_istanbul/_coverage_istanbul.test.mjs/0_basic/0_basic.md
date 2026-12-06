@@ -20,11 +20,18 @@ await run({
 });
 ```
 
-# 1/2 write file "./file.js.png"
+# 1/3 logs
+
+```console
+"@jsenv/ast" is installed in 6.10.17 but package.json declares 6.10.18 in dependencies, run npm install
+"@jsenv/sourcemap" is installed in 1.4.19 but package.json declares 1.4.20 in dependencies, run npm install
+```
+
+# 2/3 write file "./file.js.png"
 
 see [./file.js.png](./file.js.png)
 
-# 2/2 resolve
+# 3/3 resolve
 
 ```js
 undefined

@@ -59,13 +59,13 @@
       "count": 1,
       "runtimeType": "browser",
       "runtimeName": "chromium",
-      "runtimeVersion": "156.0.8078.4"
+      "runtimeVersion": "159.0.8154.6"
     },
     "b": {
       "count": 1,
       "runtimeType": "browser",
       "runtimeName": "chromium",
-      "runtimeVersion": "156.0.8078.4"
+      "runtimeVersion": "159.0.8154.6"
     }
   },
   "counters": {
