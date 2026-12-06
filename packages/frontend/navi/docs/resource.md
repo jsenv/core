@@ -670,7 +670,14 @@ out with an example in its JSDoc:
   `[ownerId, props | null]`; the property is `undefined` until the owner's row
   or a callback speaks for it, `null` when that answer holds none. An owner
   the store does not hold yet is left alone: the answer is the action's value,
-  and the owner's next read brings its child.
+  and the owner's next read brings its child. An owner answer embedding the
+  property is the whole child: a field the held child has and the answer
+  lacks becomes `undefined`, since nothing else holds a part of it. A
+  callback's answer merges into the child, as a write may answer only the
+  part it wrote, and so does an app write through the owner
+  (`store.upsert({ id, profile: { bio } })`). After `null`, the next child
+  starts from what it receives alone. A changed child is a new object, as a
+  changed row is: a component handed it as a prop renders again.
 - **`.scopedMany(propertyName, { idKey, … })`** — `[ownerId, props]`; `PUT` (an
   id rename) `[ownerId, oldId, props]`; `DELETE` `[ownerId, childId]`; any
   `*_MANY` `[ownerId, itemArray]`, which replaces the whole collection;

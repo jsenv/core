@@ -1362,7 +1362,10 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
    *
    * `ownerId` may also be `{ [uniqueKey]: value }` when the owner is known by an alternate key.
    * The property is `undefined` until an answer speaks for the owner (its row, or a
-   * callback), `null` when that answer holds none; setting it to `null` clears it.
+   * callback), `null` when that answer holds none; setting it to `null` clears it, and the
+   * next child starts from what it receives alone. An owner answer embedding the property
+   * is the whole child (a field it lacks becomes `undefined`); a callback's answer, or an
+   * app write through the owner, merges into it. A changed child is a new object.
    * Mutations apply directly to the owner's signal, so the parent GET is never rerun; an
    * owner the store does not hold yet is left alone, its child comes with its next read.
    * An action's data is that child, read on its owner (`user.profile`): it follows every
@@ -1411,47 +1414,62 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
     const childName = `${name}.${propertyName}`;
 
     // Callbacks added by chained .one()/.many() on the child resource,
-    // applied to each per-owner child object when it is first created.
+    // applied to each child object as it is created.
     const childSetupCallbackSet = new Set();
     const childAddItemSetup = (callback) => childSetupCallbackSet.add(callback);
     const applyPropsMap = new Map(); // ownerId → applyProps(props | null)
     addItemSetup((ownerItem, answer) => {
       const ownerId = ownerItem[idKey];
-      // A changed child is another object, as a changed row is in the store
-      // (assign in array_signal_store.js): a component handed the child as a
-      // prop receives a new value, and renders. Each one is a copy of the
-      // descriptors of the one before, so the getters/setters chained
-      // relations (.one() etc.) defined on the first, and its leave
-      // callbacks, come along.
-      let childItem = {};
-      setUpItem(childItem, childSetupCallbackSet);
-      // `undefined` until something answers for this owner, `null` once an
-      // answer says it holds none: a screen tells « not read yet » from
-      // « nothing » as it does with an action's data.
+      // The child held: `undefined` until something answers for this owner,
+      // `null` once an answer says it holds none — a screen tells « not read
+      // yet » from « nothing » as it does with an action's data.
       const childSignal = signal(undefined);
       // Returns whether the child changed — what the store asks a relation
       // (see assign in array_signal_store.js). `answer`: the props come from
       // an answer, and a value equal in depth to the one held is no change
-      // (see upsertAnswer).
-      const applyProps = (props, answer) => {
+      // (see upsertAnswer). `whole`: the props are the whole child (see
+      // toWholeScopedChild), merged into it otherwise.
+      const applyProps = (props, { answer, whole }) => {
         if (props === undefined) {
           return false;
         }
+        const childItem = childSignal.peek();
         if (props === null) {
-          if (childSignal.peek() === null) {
+          if (childItem === null) {
             return false;
+          }
+          // The owner holds none: the child leaves, letting go of what its
+          // relations hold, and the next one starts from its own props alone,
+          // as a row created again after a delete does.
+          if (childItem) {
+            leaveItem(childItem);
           }
           childSignal.value = null;
           return true;
         }
+        if (!childItem) {
+          const newChildItem = {};
+          Object.assign(newChildItem, props);
+          setUpItem(newChildItem, childSetupCallbackSet, answer);
+          childSignal.value = newChildItem;
+          return true;
+        }
+        // A changed child is another object, as a changed row is in the store
+        // (assign in array_signal_store.js): a component handed the child as
+        // a prop receives a new value, and renders. A copy of the descriptors
+        // carries the getters/setters of the relations chained on it, and its
+        // leave callbacks.
         const nextChildItem = Object.create(
           Object.getPrototypeOf(childItem),
           Object.getOwnPropertyDescriptors(childItem),
         );
+        const propsToApply = whole
+          ? toWholeScopedChild(childItem, props)
+          : props;
         let changed = false;
         // Reactive setters (from chained .one() etc.) fire, and say whether
         // their relation changed.
-        for (const [key, value] of Object.entries(props)) {
+        for (const [key, value] of Object.entries(propsToApply)) {
           const descriptor = Object.getOwnPropertyDescriptor(
             nextChildItem,
             key,
@@ -1472,17 +1490,17 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
           nextChildItem[key] = value;
           changed = true;
         }
-        if (changed) {
-          childItem = nextChildItem;
+        if (!changed) {
+          return false;
         }
-        // Also true for the first answer and for one after `null`: the child
-        // is held again, changed or not.
-        if (childSignal.peek() !== childItem) {
-          childSignal.value = childItem;
-          return true;
-        }
-        return false;
+        childSignal.value = nextChildItem;
+        return true;
       };
+      // What the owner's row brings: in an answer, the whole child, as its
+      // collection is to a scopedMany child; written by the app, the part it
+      // sets, merged as a write of a row is.
+      const applyOwnerProps = (props, answer) =>
+        applyProps(props, { answer, whole: answer });
       if (!ownerName) {
         // Declared on a scoped child, an owner id is only unique inside its
         // own owner and no callback addresses it (see
@@ -1490,12 +1508,12 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         applyPropsMap.set(ownerId, applyProps);
       }
 
-      applyProps(ownerItem[propertyName], answer);
+      applyOwnerProps(ownerItem[propertyName], answer);
 
       Object.defineProperty(ownerItem, propertyName, {
         enumerable: true,
         get: () => childSignal.value,
-        set: applyProps,
+        set: applyOwnerProps,
       });
       // The child lives inside its owner: it leaves with it, and a write for
       // that owner id finds no child to update, as for an owner not loaded.
@@ -1503,7 +1521,10 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         if (applyPropsMap.get(ownerId) === applyProps) {
           applyPropsMap.delete(ownerId);
         }
-        leaveItem(childItem);
+        const childItem = childSignal.peek();
+        if (childItem) {
+          leaveItem(childItem);
+        }
       };
     });
     const createRestActionForScopedOne = (
@@ -1536,9 +1557,11 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
           // An owner the store does not hold yet is left alone, as `.many()`
           // leaves a parent: the server wrote, and the owner's next read
           // brings its child.
+          // Merged: a write may answer only the part it wrote, and the child
+          // keeps the rest.
           const applyProps = applyPropsMap.get(ownerId);
           if (applyProps) {
-            applyProps(props, true);
+            applyProps(props, { answer: true });
           }
           return [ownerId, props];
         },
@@ -1964,7 +1987,11 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
             const itemArray = childStore.upsertAnswer(
               rest[0].map((childProps) =>
                 isProps(childProps)
-                  ? toWholeScopedChild(childStore, childIdKey, childProps)
+                  ? toWholeScopedChildInStore(
+                      childStore,
+                      childIdKey,
+                      childProps,
+                    )
                   : childProps,
               ),
             );
@@ -2597,7 +2624,7 @@ const createChildIdArrayUpdater = (
       let childItemProps;
       if (isProps(value)) {
         childItemProps = wholeChildren
-          ? toWholeScopedChild(childStore, childIdKey, value)
+          ? toWholeScopedChildInStore(childStore, childIdKey, value)
           : value;
       } else if (primitiveCanBeId(value)) {
         childItemProps = { [childIdKey]: value };
@@ -2622,15 +2649,14 @@ const createChildIdArrayUpdater = (
 };
 
 // A scoped child has no identity outside its owner, so nothing else holds a
-// part of it: received in its collection it is the whole child, and a field
-// the held one has and the props lack is gone (written undefined) — a slot
-// changing hands keeps nothing of whoever sat there. The store merges
-// otherwise, which is right for a shared entity (a list row and a profile
-// carry different parts of one person). A relation on the child (an accessor)
-// absent from the props is left alone, as an owner's is: it has reads of its
-// own.
-const toWholeScopedChild = (childStore, childIdKey, props) => {
-  const heldChild = untracked(() => childStore.select(props[childIdKey]));
+// part of it: received where it lives — its collection, its owner's answer —
+// it is the whole child, and a field the held one has and the props lack is
+// gone (written undefined) — a slot changing hands keeps nothing of whoever
+// sat there. The store merges otherwise, which is right for a shared entity
+// (a list row and a profile carry different parts of one person). A relation
+// on the child (an accessor) absent from the props is left alone, as an
+// owner's is: it has reads of its own.
+const toWholeScopedChild = (heldChild, props) => {
   if (!heldChild) {
     return props;
   }
@@ -2649,6 +2675,10 @@ const toWholeScopedChild = (childStore, childIdKey, props) => {
     wholeProps[key] = undefined;
   }
   return wholeProps;
+};
+const toWholeScopedChildInStore = (childStore, childIdKey, props) => {
+  const heldChild = untracked(() => childStore.select(props[childIdKey]));
+  return toWholeScopedChild(heldChild, props);
 };
 
 const isProps = (value) => {
