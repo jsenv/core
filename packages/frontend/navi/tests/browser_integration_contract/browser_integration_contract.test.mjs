@@ -193,9 +193,13 @@ const play = async (browser, integration, steps) => {
   }
 };
 
+// Each integration plays on its own page, with its own history and counters:
+// played at once, the fixed waits they are made of overlap instead of adding up.
 const compare = async (browser, steps) => {
-  const viaHistory = await play(browser, "history", steps);
-  const viaNavigation = await play(browser, "navigation", steps);
+  const [viaHistory, viaNavigation] = await Promise.all([
+    play(browser, "history", steps),
+    play(browser, "navigation", steps),
+  ]);
   const differs = [];
   const withoutIntegration = (entry) => {
     if (!entry) {

@@ -27,6 +27,7 @@ import {
   setupRoutes,
   useAsyncData,
   createAction,
+  whenPageAtRest,
 } from "@jsenv/navi";
 import { signal } from "@preact/signals";
 import { render } from "preact";
@@ -45,6 +46,7 @@ export const start = ({ transition }) => {
     defineRouteTransition(LIST_ROUTE, ITEM_ROUTE, "slide-x");
   }
 
+  window.whenPageAtRest = whenPageAtRest;
   window.rangeCalls = [];
   // This decor has no GET_MANY list; the counter exists so both decors are
   // read the same way.

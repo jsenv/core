@@ -22,6 +22,7 @@ import {
   setupRoutes,
   stateSignal,
   Text,
+  whenPageAtRest,
 } from "@jsenv/navi";
 import { render } from "preact";
 import { useRef } from "preact/hooks";
@@ -52,6 +53,7 @@ const AUTHORS_PAGE = route("");
 setupRoutes([AUTHORS_PAGE]);
 
 window.asks = [];
+window.whenPageAtRest = whenPageAtRest;
 const AUTHOR = resource("author", {
   GET_RANGE: async ({ start, end, around }) => {
     window.asks.push(

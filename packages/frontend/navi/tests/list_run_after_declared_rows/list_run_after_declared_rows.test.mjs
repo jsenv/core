@@ -22,6 +22,7 @@ import {
   configureBrowserSnapshots,
   createEngineTests,
   startNaviDevServer,
+  whenPageAtRest,
 } from "../browser_harness.mjs";
 
 const devServer = await startNaviDevServer();
@@ -42,10 +43,9 @@ const readLists = async (browser) => {
     );
     await page.waitForSelector("#alone li", { timeout: 0 });
     // A second ask, when there is one, goes out on the render that follows the
-    // first answer: long enough after it that "not yet" and "never" cannot be
-    // read as the same thing. A list says nothing when its asks are settled,
-    // so this one wait is a time.
-    await page.waitForTimeout(500);
+    // first answer: read once the page is at rest, when every list has decided
+    // what to ask for and been answered.
+    await whenPageAtRest(page);
     const read = async (listId) => ({
       rows_drawn: await page
         .locator(`#${listId} li`)

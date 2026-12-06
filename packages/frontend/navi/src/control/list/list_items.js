@@ -410,6 +410,9 @@ export const createListItems = () => {
     noMatchCountSignal,
     // Called once per frame in which the items changed. Set by the list.
     onChange: null,
+    // The list's element, for a run asked whether it is on screen (see
+    // list_reads.js). Set by the list.
+    getElement: null,
     // What a run needs to know about the list it lives in: how many items to
     // ask its source for at a time, which end it opens on, and how much room
     // one item is given — an item whose content has not arrived must take

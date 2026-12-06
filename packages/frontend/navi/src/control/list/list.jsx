@@ -8,7 +8,7 @@ import {
   observeAncestorOpenState,
   scrollIntoViewScoped,
 } from "@jsenv/dom";
-import { signal } from "@preact/signals";
+import { batch, signal } from "@preact/signals";
 import { Component, createContext } from "preact";
 import {
   useContext,
@@ -37,6 +37,7 @@ import {
 import { Box, BoxForwardedPropsContext } from "../../box/box.jsx";
 import { stringifySpacingStyle } from "../../box/box_style_util.js";
 import { isGeneratedId } from "../../nav/browser_integration/document_state_signal.js";
+import { addListRead } from "../../nav/list_reads.js";
 import { RoutePageContext } from "../../nav/route_page_context.js";
 import {
   forgetScrollerPosition,
@@ -1441,6 +1442,7 @@ const ListUI = (props) => {
   listItems.onChange = () => {
     onListVisibleItemsChange?.(listItems.visibleItemsSignal.peek());
   };
+  listItems.getElement = () => ref.current;
   // Code in a layout effect of the list reads the items as they stand after
   // the commit; the items settle on a microtask, which preact does not wait for.
   useLayoutEffect(() => {
@@ -9218,6 +9220,7 @@ const useItemStore = ({
       // after it is gone speaks for nobody, and the next run may be asking.
       return;
     }
+    sayReading();
     const request = requestRef.current;
     const busy = request.busy;
     const state = {
@@ -9249,6 +9252,51 @@ const useItemStore = ({
   const mountedRef = useRef(false);
   // Which render's ask is the one to send (see useRequestMissing).
   const askTurnRef = useRef(0);
+  // Whether the run reads its collection, for the page at rest (see
+  // list_reads.js): an ask a commit owes and has not decided yet, a request
+  // out, one waiting for the window to stand still, or a collection waiting
+  // for its params to hold still (`debounce`). A request that failed is over.
+  const askOwedRef = useRef(true);
+  const settlingRef = useRef(false);
+  settlingRef.current = Boolean(settling);
+  const readingSignalRef = useRef(null);
+  if (readingSignalRef.current === null) {
+    readingSignalRef.current = signal(!inMemory);
+  }
+  const sayReading = () => {
+    readingSignalRef.current.value =
+      askOwedRef.current ||
+      requestRef.current.busy ||
+      settleRef.current.timer !== null ||
+      settlingRef.current;
+  };
+  const routePage = useContext(RoutePageContext);
+  useLayoutEffect(() => {
+    if (inMemory) {
+      return undefined;
+    }
+    return addListRead({
+      readingSignal: readingSignalRef.current,
+      isOnScreen: () => {
+        if (
+          routePage &&
+          (routePage.leavingSignal.value || !routePage.isShown())
+        ) {
+          return false;
+        }
+        const element = listItems.getElement();
+        if (!element || !element.isConnected) {
+          return false;
+        }
+        // A slide its container is not on, built ahead or kept there.
+        if (element.closest("[data-slide-displaced]")) {
+          return false;
+        }
+        // A closed popup keeping what it holds mounted, for one.
+        return element.checkVisibility();
+      },
+    });
+  }, [inMemory, routePage]);
   useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -9470,6 +9518,7 @@ const useItemStore = ({
           debugAsk("the list is moving its window");
           return;
         }
+        askOwedRef.current = false;
         if (start === -1) {
           // Nothing missing and nothing to revalidate: the run has what it
           // draws.
@@ -9703,6 +9752,9 @@ const useItemStore = ({
           listItems.captureAnchor();
           pagesLandedRef.current.push(pageLanded);
           setPageVersion((version) => version + 1);
+          // The render taking the page in asks for what it still misses.
+          askOwedRef.current = true;
+          sayReading();
         };
         const failed = (error) => {
           if (generation !== request.generation || controller.signal.aborted) {
@@ -9744,10 +9796,17 @@ const useItemStore = ({
           failed(e);
           return;
         }
+        // In one batch: the request over and the ask the page owes are one
+        // change for whoever waits on the run's reading.
+        const doneInBatch = (page) => {
+          batch(() => {
+            done(page);
+          });
+        };
         if (result && typeof result.then === "function") {
-          result.then(done, failed);
+          result.then(doneInBatch, failed);
         } else {
-          done(result);
+          doneInBatch(result);
         }
       };
       // Asked once the commit is over rather than from the effect: the list
@@ -9758,6 +9817,8 @@ const useItemStore = ({
         settleRef.current.ask = ask;
         askTurnRef.current++;
         const turn = askTurnRef.current;
+        askOwedRef.current = true;
+        sayReading();
         queueMicrotask(() => {
           if (turn !== askTurnRef.current || !mountedRef.current) {
             return;

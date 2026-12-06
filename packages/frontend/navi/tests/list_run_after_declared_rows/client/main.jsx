@@ -12,7 +12,7 @@
  * same range: the collection has three rows wherever the run happens to sit.
  */
 
-import { List } from "@jsenv/navi";
+import { List, whenPageAtRest } from "@jsenv/navi";
 import { render } from "preact";
 
 const ALL = [
@@ -22,6 +22,7 @@ const ALL = [
 ];
 
 window.asks = {};
+window.whenPageAtRest = whenPageAtRest;
 const readRange = (listId) => {
   const asks = [];
   window.asks[listId] = asks;

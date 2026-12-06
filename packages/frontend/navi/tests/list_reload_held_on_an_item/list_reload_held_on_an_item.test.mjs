@@ -30,6 +30,7 @@ import {
   createEngineTests,
   startNaviDevServer,
   whenDocumentExecuted,
+  whenPageAtRest,
 } from "../browser_harness.mjs";
 
 const devServer = await startNaviDevServer();
@@ -64,10 +65,18 @@ const readPlace = () => {
 /* eslint-enable no-undef */
 
 // A frozen tab answers no evaluate: given a few seconds, then called frozen.
+const FROZEN_AFTER_MS = 4000;
 const evaluateUnlessFrozen = (page, fn) =>
   Promise.race([
     page.evaluate(fn),
-    new Promise((resolve) => setTimeout(() => resolve("frozen"), 4000)),
+    new Promise((resolve) =>
+      setTimeout(() => resolve("frozen"), FROZEN_AFTER_MS),
+    ),
+  ]);
+const whenPageAtRestUnlessFrozen = (page) =>
+  Promise.race([
+    whenPageAtRest(page),
+    new Promise((resolve) => setTimeout(resolve, FROZEN_AFTER_MS)),
   ]);
 
 const openPage = async (browser, query, { initScript } = {}) => {
@@ -84,7 +93,7 @@ const openPage = async (browser, query, { initScript } = {}) => {
   await page.goto(pageUrlOf(query), { timeout: 0 });
   await whenDocumentExecuted(page);
   await page.waitForSelector("[navi-list-item-real]");
-  await page.waitForTimeout(500);
+  await whenPageAtRest(page);
   return { page, errors };
 };
 
@@ -93,24 +102,24 @@ const scrollTo = async (page, where) => {
     // The end moves as pages land and rows take their real height: written
     // again until it holds still.
     let previous = -1;
-    let still = 0;
-    while (still < 3) {
+    while (true) {
       const top = await page.evaluate(() => {
         const scroller = document.querySelector("#scroller"); // eslint-disable-line no-undef
         scroller.scrollTop = scroller.scrollHeight;
         return scroller.scrollTop;
       });
-      still = top === previous ? still + 1 : 0;
+      await whenPageAtRest(page);
+      if (top === previous) {
+        break;
+      }
       previous = top;
-      await page.waitForTimeout(150);
     }
   } else {
     await page.evaluate((top) => {
       document.querySelector("#scroller").scrollTop = top; // eslint-disable-line no-undef
     }, where);
   }
-  // Long enough for the position to be written down and the pages to land.
-  await page.waitForTimeout(1000);
+  await whenPageAtRest(page);
 };
 
 const leaveThenReload = async (browser, query, where) => {
@@ -122,7 +131,7 @@ const leaveThenReload = async (browser, query, where) => {
     // Resolved by the first render, before any answer: a tab the answers
     // freeze still gets here, and is read as frozen below.
     await whenDocumentExecuted(page);
-    await page.waitForTimeout(1500);
+    await whenPageAtRestUnlessFrozen(page);
     const backOn = await evaluateUnlessFrozen(page, readPlace);
     const asked =
       backOn === "frozen"
@@ -200,7 +209,6 @@ const discardInTheBackground = async (browser, where) => {
     initScript: { fn: comeBackDiscarded, arg: storage },
   });
   try {
-    await comeBack.page.waitForTimeout(1500);
     return {
       ...result,
       back_on: await comeBack.page.evaluate(readPlace),
@@ -219,7 +227,6 @@ const openOn = async (browser, index) => {
       `${SETUPS[name]}&open=${index}`,
     );
     try {
-      await page.waitForTimeout(1000);
       result[name] = {
         opens_on: await page.evaluate(readPlace),
         asked: await page.evaluate(() => window.asks.join(", ")), // eslint-disable-line no-undef

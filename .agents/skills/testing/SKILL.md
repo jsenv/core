@@ -42,8 +42,10 @@ bumped before its dependents), each test once per engine, chromium and webkit,
 its snapshot named after it (`NAVI_TEST_ENGINES=chromium` narrows a run), the
 page's errors and unhandled rejections, and waits on what navi says
 (`whenPageAtRest`, which the page exposes as `window.whenPageAtRest`) rather
-than a sleep. A list says nothing when its asks are settled: a list suite still
-waits a time, and says so.
+than a sleep. That covers the lists on screen too: at rest, each has decided
+what to ask for and been answered, so "it asked nothing" reads right there. What
+navi does not watch still waits a time, and says so: a fling coasting, a
+movement turned round inside it.
 
 ## Iterating on a measurement
 

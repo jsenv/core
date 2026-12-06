@@ -27,6 +27,7 @@ import {
   RouteTransitionArea,
   setupRoutes,
   useAsyncData,
+  whenPageAtRest,
 } from "@jsenv/navi";
 import { signal } from "@preact/signals";
 import { render } from "preact";
@@ -55,6 +56,7 @@ export const start = ({ transition }) => {
   }
 
   // Every ask that reaches the network, counted where the network would be.
+  window.whenPageAtRest = whenPageAtRest;
   window.rangeCalls = [];
   window.manyCalls = [];
 

@@ -36,6 +36,7 @@ import {
   openPage,
   startNaviDevServer,
   whenDocumentExecuted,
+  whenPageAtRest,
 } from "../browser_harness.mjs";
 
 const clientDirectoryUrl = import.meta.resolve("./client/");
@@ -115,22 +116,14 @@ const readAsks = (page) =>
     };
     /* eslint-enable no-undef */
   });
-// The transition runs 300ms; the ask that a revalidation sends is looked for
-// well past it, so "not yet" and "never" cannot be read as the same thing.
-// This wait is paid eleven times per walk: a second is the margin, not more.
-const settle = (page) => page.waitForTimeout(1000);
+// Read once the page is at rest: the movement over, and the list having
+// decided what to ask for and been answered — so "not yet" and "never" cannot
+// be read as the same thing.
+const settle = (page) => whenPageAtRest(page);
 // Nothing is measured on the page opened on the way out — only the movement
-// has to have played out before the way back begins. On a loaded machine it
-// can still be playing past the 400ms: a back pressed then takes it over, and
-// the two movements reach the count as one.
-const settleLeaving = async (page) => {
-  await page.waitForTimeout(400);
-  await page.waitForFunction(
-    () =>
-      // eslint-disable-next-line no-undef
-      !document.documentElement.hasAttribute("data-navi-route-transition"),
-  );
-};
+// has to have played out before the way back begins: a back pressed while it
+// plays takes it over, and the two movements reach the count as one.
+const settleLeaving = (page) => whenPageAtRest(page);
 
 // One comparison decides nothing about a failure that comes and goes: a
 // difference that shows up three times out of four passes a single run a

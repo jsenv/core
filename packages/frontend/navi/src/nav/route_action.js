@@ -23,6 +23,7 @@ import {
   registerRouteReload,
   registerRouteStatePreload,
 } from "./route.js";
+import { listReadsSignal } from "./list_reads.js";
 import { routeTransitionPlayingSignal } from "./route_transition_playing.js";
 import { rowTravelsPlayingSignal } from "./row_travel_playing.js";
 
@@ -67,22 +68,24 @@ export const activeRouteActionsSignal = computed(() => {
 
 /**
  * Calls back once the page on screen is at rest: every route action asking
- * something for it has answered, none running and none about to, no route
- * transition is playing, no travel asked of a row either (a tab pressed under a
- * SlideContainer or a RouteTravel, see row_travel_playing.js), and the browser
- * has painted it. What is asked on behalf of another page waits for that moment,
- * and never competes with the page's own reads or movement — `<RouteTravel
- * prefetch>` asks its neighbours then, and an app asks its other destinations the
- * same way:
+ * something for it has answered, none running and none about to, every list on
+ * screen reading its items has decided what to ask for and been answered (see
+ * list_reads.js), no route transition is playing, no travel asked of a row
+ * either (a tab pressed under a SlideContainer or a RouteTravel, see
+ * row_travel_playing.js), and the browser has painted it. What is asked on
+ * behalf of another page waits for that moment, and never competes with the
+ * page's own reads or movement — `<RouteTravel prefetch>` asks its neighbours
+ * then, and an app asks its other destinations the same way:
  *
  *   whenPageAtRest(() => TOURNAMENTS_PAGE.preload({}));
  *
  * Called back once; a read, a transition or a travel starting before the paint
  * makes it wait again. A read reset under the page — a DELETE of what it reads — is not
- * waited for: nothing asks it again while the page stays. A row moving under a
- * hand is not watched: it can pause between two screens for as long as it
- * likes, and `<RouteTravel>` checks its own. Neither is the connection: whether
- * it is worth spending is the caller's decision.
+ * waited for: nothing asks it again while the page stays. A list scrolled is
+ * waited for as long as the scroll makes it ask, and a read that failed is over.
+ * A row moving under a hand is not watched: it can pause between two screens
+ * for as long as it likes, and `<RouteTravel>` checks its own. Neither is the
+ * connection: whether it is worth spending is the caller's decision.
  *
  * @param {() => void} callback
  * @returns {() => void} cancel
@@ -136,6 +139,11 @@ const pageIsArriving = () => {
     // page leaves. A run starting right after a reset (a kept answer expired)
     // is still seen: the paint below asks again.
     if (runningState === IDLE && !routeAction.isPrerunSignal.value) {
+      return true;
+    }
+  }
+  for (const listRead of listReadsSignal.value) {
+    if (listRead.readingSignal.value && listRead.isOnScreen()) {
       return true;
     }
   }
