@@ -193,6 +193,18 @@ const babelPluginTransformImportSpecifiers = (babel) => {
   return {
     name: "transform-import-specifiers",
     visitor: {
+      // A minifier writes import("./a.js") as import(`./a.js`). Systemjs
+      // conversion wraps any specifier that is not a string in a function call,
+      // where it is no longer found as a reference to "./a.js".
+      ImportExpression: (path) => {
+        const sourcePath = path.get("source");
+        const { node } = sourcePath;
+        if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
+          sourcePath.replaceWith(
+            t.inherits(t.stringLiteral(node.quasis[0].value.cooked), node),
+          );
+        }
+      },
       CallExpression: (path, state) => {
         if (path.node.callee.type !== "Import") {
           // Some other function call, not import();

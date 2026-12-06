@@ -4,14 +4,6 @@
 run({ browserLauncher: chromium })
 ```
 
-# 1/2 console.warn
-
-```console
-"@jsenv/ast" is installed in 6.10.17 but package.json declares 6.10.18 in dependencies, run npm install
-```
-
-# 2/2 resolve
-
 ```js
 {
   "spanContentAfterIncrement": "1",

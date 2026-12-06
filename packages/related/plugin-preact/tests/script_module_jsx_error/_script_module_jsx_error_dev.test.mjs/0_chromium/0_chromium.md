@@ -4,10 +4,9 @@
 run({ browserLauncher: chromium })
 ```
 
-# 1/4 logs
+# 1/4 console.error
 
 ```console
-"@jsenv/ast" is installed in 6.10.17 but package.json declares 6.10.18 in dependencies, run npm install
 parse error on "js_module"
 base/client/main.noeslint.html:15:16
 12 |       import { useEffect } from "preact/hooks";

@@ -4,33 +4,11 @@
 run({ browserLauncher: chromium })
 ```
 
-# 1/6 console.warn
+# 1/2 write 2 files into "./.jsenv/chrome@159.0.0/"
 
-```console
-"@jsenv/ast" is installed in 6.10.17 but package.json declares 6.10.18 in dependencies, run npm install
-```
+see [./.jsenv/chrome@159.0.0/](./.jsenv/chrome@159.0.0/)
 
-# 2/6 write file "./.jsenv/chrome@159.0.0/main.html"
-
-see [./.jsenv/chrome@159.0.0/main.html](./.jsenv/chrome@159.0.0/main.html)
-
-# 3/6 console.warn
-
-```console
-chromium console.warning > [jsenv] outdated dependencies, run npm install: @jsenv/ast
-```
-
-# 4/6 write file "./.jsenv/chrome@159.0.0/main7foo=.html"
-
-see [./.jsenv/chrome@159.0.0/main7foo=.html](./.jsenv/chrome@159.0.0/main7foo=.html)
-
-# 5/6 console.warn
-
-```console
-chromium console.warning > [jsenv] outdated dependencies, run npm install: @jsenv/ast
-```
-
-# 6/6 resolve
+# 2/2 resolve
 
 ```js
 {

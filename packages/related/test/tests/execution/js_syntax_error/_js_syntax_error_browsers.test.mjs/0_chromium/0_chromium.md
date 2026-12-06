@@ -6,11 +6,9 @@ run({
 })
 ```
 
-# 1/2 logs
+# 1/2 console.error
 
 ```console
-"@jsenv/ast" is installed in 6.10.17 but package.json declares 6.10.18 in dependencies, run npm install
-"@jsenv/sourcemap" is installed in 1.4.19 but package.json declares 1.4.20 in dependencies, run npm install
 Error while handling http://127.0.0.1/js_syntax_error.js:
   Unexpected token (1:11)
   base/client/js_syntax_error.js:1:11
