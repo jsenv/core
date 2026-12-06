@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-transpilation",
-  "version": "1.7.22",
+  "version": "1.7.23",
   "type": "module",
   "description": "TODO",
   "repository": {
@@ -45,9 +45,9 @@
     "@babel/plugin-transform-typeof-symbol": "8.0.1",
     "@babel/plugin-transform-unicode-property-regex": "8.0.1",
     "@babel/plugin-transform-unicode-regex": "8.0.1",
-    "@jsenv/ast": "6.10.17",
-    "@jsenv/js-module-fallback": "1.6.21",
-    "@jsenv/sourcemap": "1.4.19",
+    "@jsenv/ast": "6.10.18",
+    "@jsenv/js-module-fallback": "1.6.22",
+    "@jsenv/sourcemap": "1.4.20",
     "@jsenv/urls": "2.9.22",
     "@jsenv/utils": "2.3.1",
     "construct-style-sheets-polyfill": "3.1.0",

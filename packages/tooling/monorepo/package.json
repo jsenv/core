@@ -25,7 +25,7 @@
   "dependencies": {
     "@jsenv/filesystem": "4.15.34",
     "@jsenv/humanize": "1.8.11",
-    "@jsenv/package-publish": "1.12.6",
+    "@jsenv/package-publish": "1.12.7",
     "@jsenv/urls": "2.9.22",
     "semver": "7.8.6"
   },

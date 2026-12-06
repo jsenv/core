@@ -13,9 +13,9 @@
   },
   "devDependencies": {
     "@jsenv/assert": "4.5.7",
-    "@jsenv/core": "41.5.55",
-    "@jsenv/eslint-config-relax": "2.0.15",
-    "@jsenv/test": "3.7.60",
+    "@jsenv/core": "41.5.56",
+    "@jsenv/eslint-config-relax": "2.0.16",
+    "@jsenv/test": "3.7.61",
     "eslint": "10.9.1",
     "prettier": "3.10.2"
   }

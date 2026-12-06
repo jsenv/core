@@ -28,11 +28,11 @@
   ],
   "dependencies": {
     "@jsenv/assert": "4.5.7",
-    "@jsenv/ast": "6.10.17",
+    "@jsenv/ast": "6.10.18",
     "@jsenv/exception": "1.2.3",
     "@jsenv/filesystem": "4.15.34",
     "@jsenv/humanize": "1.8.11",
-    "@jsenv/terminal-recorder": "1.5.83",
+    "@jsenv/terminal-recorder": "1.5.84",
     "@jsenv/url-meta": "8.5.8",
     "@jsenv/urls": "2.9.22",
     "@jsenv/utils": "2.3.1",

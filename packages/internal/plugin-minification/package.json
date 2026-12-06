@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-minification",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "type": "module",
   "repository": {
     "type": "git",
@@ -21,8 +21,8 @@
     "@jsenv/core": "*"
   },
   "dependencies": {
-    "@jsenv/ast": "6.10.17",
-    "@jsenv/sourcemap": "1.4.19",
+    "@jsenv/ast": "6.10.18",
+    "@jsenv/sourcemap": "1.4.20",
     "@jsenv/urls": "2.9.22",
     "html-minifier-terser": "7.2.0",
     "lightningcss": "1.33.0",
