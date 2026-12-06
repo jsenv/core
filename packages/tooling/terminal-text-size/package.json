@@ -22,7 +22,7 @@
   "devDependencies": {
     "@jsenv/snapshot": "../snapshot",
     "@jsenv/terminal-text-size": "./",
-    "string-width": "8.3.0"
+    "string-width": "9.0.0"
   },
   "publishConfig": {
     "access": "public"

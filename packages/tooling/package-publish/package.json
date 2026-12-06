@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/package-publish",
-  "version": "1.12.6",
+  "version": "1.12.7",
   "type": "module",
   "description": "Publish package to one or many registry.",
   "repository": {
@@ -25,7 +25,7 @@
   "dependencies": {
     "@jsenv/filesystem": "4.15.34",
     "@jsenv/humanize": "1.8.11",
-    "semver": "7.8.5"
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert"

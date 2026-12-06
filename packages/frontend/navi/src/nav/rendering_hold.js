@@ -152,7 +152,7 @@ const runWithErrorApart = (callback) => {
 };
 
 // Preact's flags on a component (`_bits`, mangled to `__g`) and the one saying
-// a render is owed to it, read as of preact 11.2.0: the drain renders a
+// a render is owed to it, read as of preact 11.3.0: the drain renders a
 // component only while that flag is up, and skips it otherwise. On a preact
 // upgrade, check both still hold (src/constants.js, enqueueRender and process
 // in src/component.js). Flags gone under another name read as no render owed:

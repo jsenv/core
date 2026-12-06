@@ -38,7 +38,7 @@
     "@jsenv/https-local": "../../tooling/https-local",
     "@jsenv/plugin-explorer": "../plugin-explorer",
     "@jsenv/plugin-react": "./",
-    "playwright": "1.64.1",
+    "playwright": "1.65.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

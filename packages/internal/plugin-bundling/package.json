@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-bundling",
-  "version": "2.10.41",
+  "version": "2.10.42",
   "type": "module",
   "repository": {
     "type": "git",
@@ -27,7 +27,7 @@
     "@jsenv/url-meta": "8.5.8",
     "@jsenv/urls": "2.9.22",
     "lightningcss": "1.33.0",
-    "rollup": "4.67.2"
+    "rollup": "4.70.0"
   },
   "devDependencies": {
     "@jsenv/filesystem": "../../tooling/filesystem",

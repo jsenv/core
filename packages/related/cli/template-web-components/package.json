@@ -24,8 +24,8 @@
     "@jsenv/test": "3.7.60",
     "eslint": "10.10.0",
     "open": "11.0.4",
-    "@playwright/browser-chromium": "1.64.1",
-    "prettier": "3.9.10",
-    "playwright": "1.64.1"
+    "@playwright/browser-chromium": "1.65.2",
+    "prettier": "3.10.2",
+    "playwright": "1.65.2"
   }
 }

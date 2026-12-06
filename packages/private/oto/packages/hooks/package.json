@@ -2,6 +2,6 @@
   "name": "hooks",
   "private": true,
   "dependencies": {
-    "preact": "11.1.1"
+    "preact": "11.3.0"
   }
 }

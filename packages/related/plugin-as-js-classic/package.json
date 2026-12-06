@@ -29,7 +29,7 @@
     "@jsenv/plugin-as-js-classic": "./",
     "@jsenv/plugin-preact": "../plugin-preact",
     "@jsenv/snapshot": "../../tooling/snapshot",
-    "playwright": "1.64.1"
+    "playwright": "1.65.2"
   },
   "publishConfig": {
     "access": "public"

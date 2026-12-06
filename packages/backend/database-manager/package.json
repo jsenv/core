@@ -34,7 +34,7 @@
     "@jsenv/urls": "2.9.22",
     "@tanstack/table-core": "9.3.1",
     "jsonwebtoken": "9.0.3",
-    "postgres": "4.0.0"
+    "postgres": "4.2.0"
   },
   "devDependencies": {
     "@jsenv/core": "../../../",
@@ -43,7 +43,7 @@
     "@jsenv/plugin-preact": "../../related/plugin-preact",
     "@jsenv/server": "../server",
     "@preact/signals": "2.11.4",
-    "preact": "11.1.1"
+    "preact": "11.3.0"
   },
   "publishConfig": {
     "access": "public"
