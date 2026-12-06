@@ -2,12 +2,13 @@
  * AI reading this file: read ../docs/AI_INSTRUCTIONS.md for context on
  * using @jsenv/navi as intended.
  */
-import { installImportMetaCssBuild, coarsePointerSignal, windowHeightSignal, windowWidthSignal, visualViewportHeightSignal, visualViewportWidthSignal, getAppHeight, getAppWidth, smallTouchScreenSignal, getSafeAreaInsets } from "./jsenv_navi_side_effects.js";
-import { createPubSub, createIterableWeakSet, dispatchInternalCustomEvent, dispatchCustomEvent, mergeOneStyle, findFocusable, getElementSignature, findEvent, getScrollContainer, elementIsFocusable, createEventGroupLogger, clickIsSuppressed, chainEvent, isTouchDrivenEvent, getKeyboardEventDefaultAction, isPressDrivenClick, getVisuallyVisibleInfo, getFirstVisuallyVisibleAncestor, createValueEffect, findFocusDelegateTarget, scrollIntoViewThroughScrollables, allowWheelThrough, dispatchPublicCustomEvent, resolveCSSColor, getScrollContainerSet, ELEMENT_SIZE_CHANGE, findSelfOrAncestorFixedPosition, visibleRectEffect, pickPositionRelativeTo, getBorderSizes, getPaddingSizes, applyNewPosition, measureLongestVisualLineWidth, keepTouchRefusable, waitForTap, waitForPressHeld, suppressClickAfterGesture, startDragToTravel, dragSourceThatStoodDown, markDragSource, refuseDragTo, startDragTo, installPanZoom, createInternalCustomEvent, activeElementSignal, normalizeStyle, getPositionedParent, normalizeStyles, createGroupTransitionController, getBorderRadius, preventIntermediateScrollbar, createOpacityTransition, trapScrollInside, scrollIntoViewScoped, isPressDisputedByDrag, closestOpenableAncestor, isAncestorOpen, isDisplayedDespiteClosedAncestor, observeAncestorOpenState, getAncestorOpenType, findBefore, findAfter, resolveCSSSize, hasCSSSizeUnit, releaseWheelGesture, getScrollIntoViewScopedOffsets, wheelGestureIsTakenFrom, claimWheelGesture, initFocusGroup, stringifyStyle as stringifyStyle$1, isScrollable, resolveOklchLightness, contrastColor, scrollRoomTowards, overflowGoesToViewport, getVirtualKeyboardOverlayHeight, subscribeVisualViewportResizeSettled, subscribeVirtualKeyboardGeometryChange, parsePositionArea, snapToPixel, trapFocusInside, onAncestorReopen, measureWidestChildRow, preventFocusNav, canScroll, performTabNavigation, mergeTwoStyles, dragAfterIntent, stickyAsRelativeCoords, createDragToMoveGestureController, getDropTargetInfo, setStyles, useActiveElement, setVirtualKeyboardOverlaysContent } from "@jsenv/dom";
+import { installImportMetaCssBuild, touchScreenSignal, windowHeightSignal, windowWidthSignal, visualViewportHeightSignal, visualViewportWidthSignal, getAppHeight, getAppWidth, smallTouchScreenSignal, getSafeAreaInsets } from "./jsenv_navi_side_effects.js";
+export { setTouchScreen } from "./jsenv_navi_side_effects.js";
+import { getScrollContainer, createPubSub, createIterableWeakSet, dispatchInternalCustomEvent, dispatchCustomEvent, mergeOneStyle, findFocusable, getElementSignature, findEvent, elementIsFocusable, createEventGroupLogger, clickIsSuppressed, chainEvent, isTouchDrivenEvent, getKeyboardEventDefaultAction, isPressDrivenClick, getVisuallyVisibleInfo, getFirstVisuallyVisibleAncestor, createValueEffect, findFocusDelegateTarget, scrollIntoViewThroughScrollables, allowWheelThrough, dispatchPublicCustomEvent, resolveCSSColor, getScrollContainerSet, ELEMENT_SIZE_CHANGE, findSelfOrAncestorFixedPosition, visibleRectEffect, pickPositionRelativeTo, getBorderSizes, getPaddingSizes, applyNewPosition, measureLongestVisualLineWidth, keepTouchRefusable, waitForTap, waitForPressHeld, suppressClickAfterGesture, startDragToTravel, dragSourceThatStoodDown, markDragSource, refuseDragTo, startDragTo, installPanZoom, createInternalCustomEvent, activeElementSignal, normalizeStyle, getPositionedParent, normalizeStyles, createGroupTransitionController, getBorderRadius, preventIntermediateScrollbar, createOpacityTransition, scrollRoomTowards, trapScrollInside, scrollIntoViewScoped, isPressDisputedByDrag, closestOpenableAncestor, isAncestorOpen, isDisplayedDespiteClosedAncestor, observeAncestorOpenState, getAncestorOpenType, findBefore, findAfter, resolveCSSSize, hasCSSSizeUnit, releaseWheelGesture, getScrollIntoViewScopedOffsets, wheelGestureIsTakenFrom, claimWheelGesture, initFocusGroup, stringifyStyle as stringifyStyle$1, isScrollable, resolveOklchLightness, contrastColor, overflowGoesToViewport, getVirtualKeyboardOverlayHeight, subscribeVisualViewportResizeSettled, subscribeVirtualKeyboardGeometryChange, parsePositionArea, snapToPixel, trapFocusInside, onAncestorReopen, measureWidestChildRow, preventFocusNav, canScroll, performTabNavigation, mergeTwoStyles, dragAfterIntent, stickyAsRelativeCoords, createDragToMoveGestureController, getDropTargetInfo, setStyles, useActiveElement, setVirtualKeyboardOverlaysContent } from "@jsenv/dom";
 export { chainEvent, clickIsSuppressed, contrastColor, createDragGestureController, dragAfterIntent, findEvent, markDragSource, startDragTo } from "@jsenv/dom";
 import { computed, signal, effect, batch, untracked, useComputed, useSignal } from "@preact/signals";
 import { useState, useLayoutEffect, useContext, useErrorBoundary, useMemo, useRef, useEffect, useReducer, useCallback } from "preact/hooks";
-import { Component, options, createContext, isValidElement, render as render$1, h, toChildArray, createRef, cloneElement, createElement, Fragment as Fragment$1 } from "preact";
+import { Component, options, createContext, isValidElement, render as render$1, h, toChildArray, createRef, cloneElement, createElement, createPortal as createPortal$1, Fragment as Fragment$1 } from "preact";
 import { humanizeI18n, prefixFirstAndIndentRemainingLines, setRuntimeLangSource, formatDuration, formatMonth, formatDay, resolveTimeRangePrecision, formatDatePlaceholder, toDate, getRelativeDay, formatDayRelative, formatMonthPlaceholder, formatWeekPlaceholder, formatDatetimePlaceholder, formatDatetime, toTimeOfDay, formatTimeOfDay, formatMinuteDuration, formatTime, formatSecondDuration, formatHourDuration, formatTimeRelative, pluralCategory, formatNumber, interpolateText, installInterpolateJsx } from "@jsenv/humanize";
 export { createI18n, formatByteSize, formatDatetime, formatDay, formatDayRelative, formatDuration, formatHourDuration, formatList, formatMinuteDuration, formatMonth, formatNumber, formatSecondDuration, formatTime, formatTimeOfDay, formatTimeRange, formatTimeRelative, interpolateText, pluralCategory } from "@jsenv/humanize";
 import { createValidity, CHAR_CLASS_PRESETS, durationContainsNaN, compareTwoDurations, TYPE_RULE, durationToSeconds, resolveCharClass, getCharClassMessageKey, compileCharClassAnchored, compileCharClass, DISPLAYABLE_RULE, MAX_LINE_BREAKS_RULE, NO_EMOJI_RULE, SINGLE_SPACE_RULE, parseDuration, durationToISOString } from "@jsenv/validity";
@@ -79,7 +80,7 @@ installImportMetaCssBuild(import.meta);
  * any of these, and a number is the last resort, not the first tool.
  */
 
-const css$1d = /* css */ `@layer navi {
+const css$1e = /* css */ `@layer navi {
   :root {
     --navi-z-index-control-hovered: 1;
     --navi-z-index-control-focused: 2;
@@ -92,7 +93,7 @@ const css$1d = /* css */ `@layer navi {
   }
 }
 `;
-import.meta.css = [css$1d, "@jsenv/navi/src/navi_z_indexes.js"];
+import.meta.css = [css$1e, "@jsenv/navi/src/navi_z_indexes.js"];
 
 const FRAME_TIMEOUT_MS = 100;
 
@@ -238,7 +239,7 @@ options.debounceRendering = debounceRenderingHeld;
 const holdRendering = () => {
   let hold = renderingHold;
   if (!hold) {
-    hold = { shares: 0, render: null, waiting: [] };
+    hold = { shares: 0, render: null, resuming: [], waiting: [] };
     renderingHold = hold;
   }
   hold.shares++;
@@ -253,13 +254,18 @@ const holdRendering = () => {
       return;
     }
     renderingHold = null;
-    const { render, waiting } = hold;
+    const { render, resuming, waiting } = hold;
     // The render owed is the application's, run here instead of by Preact's
     // own scheduling: what it throws is reported on its own, as Preact's drain
     // would have it reported, and not at whoever gave the hold back — a view
     // transition's update, the end of a navigation. What waits on the hold is
     // navi's bookkeeping — the scroll a page lands at, the page change said
-    // over (see page_change.js) — and runs whatever the render did.
+    // over (see page_change.js) — and runs whatever the render did: before it
+    // when it waited for the rendering to resume (see whenRenderingResumes),
+    // after it when it waited for the page.
+    for (const resume of resuming) {
+      runWithErrorApart(resume);
+    }
     if (render) {
       runWithErrorApart(() => drain(render));
     }
@@ -280,7 +286,7 @@ const runWithErrorApart = (callback) => {
 };
 
 // Preact's flags on a component (`_bits`, mangled to `__g`) and the one saying
-// a render is owed to it, read as of preact 11.2.0: the drain renders a
+// a render is owed to it, read as of preact 11.3.0: the drain renders a
 // component only while that flag is up, and skips it otherwise. On a preact
 // upgrade, check both still hold (src/constants.js, enqueueRender and process
 // in src/component.js). Flags gone under another name read as no render owed:
@@ -382,13 +388,16 @@ const setHeldRendersAside = () => {
 // fragments, whatever the movement does afterwards.
 //
 // Run at once when nobody is photographing anything, which is the common case
-// and must stay free.
+// and must stay free: before the render the change queued, Preact's, in a
+// microtask. Under a hold too, before the render it owes: the page arriving
+// lays itself out at the offset it lands at, and a list scrolling the document
+// frames its first window there, not at the offset of the page being left.
 const whenRenderingResumes = (callback) => {
   if (!renderingHold) {
     callback();
     return;
   }
-  renderingHold.waiting.push(callback);
+  renderingHold.resuming.push(callback);
 };
 
 // After the render the change being applied has queued, for what depends on
@@ -487,33 +496,54 @@ const flushSyncRendering = (fn) => {
 };
 
 /**
- * The content of a `<Box mount="after-paint">`: built right after the first
- * frame that shows the box, unless that frame would show it.
+ * The content of a `<Box mount>` built later than the box itself, once a frame
+ * is about to show it, then kept:
+ * - `"after-paint"`: right after the first frame that shows the page, unless
+ *   that frame would show the box. For the sections of a page that lie below
+ *   its first screen.
+ * - `"near"`: once the box that scrolls it shows it or brings it within reach.
+ *   For the columns of a grid that scrolls sideways: past the screen there,
+ *   what is never scrolled to is never built.
  *
  * The browser paints nothing until the render that builds a page has ended, and
- * what lies below the first screen weighs in that render as much as what is on
- * it. A box marked this way is left empty in that render, then built once the
- * frame is painted — the page-level twin of a list's render window (see
- * `renderBudget` in list.jsx), for a page made of sections.
+ * what lies off the first screen weighs in that render as much as what is on
+ * it. A deferred box is left empty in that render: the twin of a list's render
+ * window (see `renderBudget` in list.jsx), for content that is not a list's
+ * items.
  *
- * Which boxes lie below the screen is measured, not taken from the caller. The
- * caller cannot know: a taller phone, a profile with nothing in its first
- * section, and the box it marked is on screen. So each box looks where it
- * stands in the animation callbacks of its first frame — laid out, not yet
- * painted — and one the frame would show, or one above it, is built there:
- * content appearing on screen is a pop-in, and content growing ABOVE what is
- * read pushes it down. Marking too much costs a second render in that frame,
- * never a wrong picture.
+ * Where a box stands is measured, not taken from the caller. The caller cannot
+ * know: a taller phone, a profile with nothing in its first section, a grid
+ * opened on its tenth column, and the box it marked is on screen. So each box
+ * looks where it stands in the animation callbacks of its first frame — laid
+ * out, not yet painted — and one the frame would show is built there: content
+ * appearing on screen is a pop-in. An after-paint box above the screen is built
+ * there too: content growing ABOVE what is read pushes it down. Marking too
+ * much costs a second render in that frame, never a wrong picture.
  *
- * The document put back where it was read is the other frame that shows it.
+ * A near box is judged by its own scroller (the root of its observer), not by
+ * the window. In a row of slides, a grid on the slide next door is off screen
+ * as a whole: judged by the window, it would build nothing until a hand drags
+ * it in, and each column it shows would arrive during the drag. Its scroller
+ * says which columns its own offset shows, and those are there before the
+ * slide comes. Before the paint, a near box is built only when its scroller
+ * shows it. The boxes of a commit are all read before any is built: a near box
+ * holds its room, so building one moves no other. The margin past the
+ * scroller's edges — half of its size on each side — is built after the paint,
+ * by the observer's first answer, which only comes then. That margin keeps a
+ * short scroll from reaching an empty box; a fling past it may show one for a
+ * frame. Building from the scroll event, before its frame, was not taken: the
+ * build would hold back the very frame the scroll is drawing.
+ *
+ * The document put back where it was read is the other frame that shows a box.
  * That offset is written by navi (see scroll_restoration.js), and written into
- * a document still missing its bottom it is clamped: the page opens higher than
- * it was left, and the bottom arrives under a page that has already jumped. So
- * whoever writes an arrival's offset builds first the boxes that offset shows
- * (buildDeferredBoxesAbove), in the same task — synchronously, since what comes
- * right after it (the offset) reads the layout. An arrival at an element its
- * address designates has no offset yet: it builds until the element is there
- * (buildDeferredBoxesUntil), then what the element's offset shows.
+ * a document still missing an after-paint box's content it is clamped: the page
+ * opens higher than it was left, and the bottom arrives under a page that has
+ * already jumped. So whoever writes an arrival's offset builds first the boxes
+ * that offset shows (buildDeferredBoxesAbove), in the same task — synchronously,
+ * since what comes right after it (the offset) reads the layout. An arrival at
+ * an element its address designates has no offset yet: it builds until the
+ * element is there (buildDeferredBoxesUntil), then what the element's offset
+ * shows.
  */
 
 const deferredBoxes = new Set();
@@ -534,6 +564,12 @@ const MountAfterPaint = ({
     // finding the box on screen, the paint — builds it and cancels the others.
     const deferredBox = {
       getElement: () => boxRef.current,
+      // What it holds pushes down what follows it: an offset anywhere below
+      // its top lands on a document that needs it.
+      isShownAbove: bottom => {
+        const top = readTopInWindow(boxRef.current);
+        return top !== null && top + window.scrollY < bottom;
+      },
       build: () => {
         stopWaiting();
         setBuilt(true);
@@ -553,18 +589,68 @@ const MountAfterPaint = ({
   }, []);
   return built ? children : null;
 };
+const MountNear = ({
+  boxRef,
+  children
+}) => {
+  const [built, setBuilt] = useState(false);
+  useLayoutEffect(() => {
+    // Found with the first frame's reads, or by an arrival coming before it.
+    let root;
+    const getRoot = () => {
+      if (root === undefined) {
+        root = readNearRoot(boxRef.current);
+      }
+      return root;
+    };
+    let stopObserving = null;
+    const stopWaiting = () => {
+      deferredBoxes.delete(deferredBox);
+      stopLooking();
+      if (stopObserving) {
+        stopObserving();
+        stopObserving = null;
+      }
+    };
+    // The first of the three that come — the offset of an arrival, the first
+    // frame finding it shown, the observer finding it within reach — builds it
+    // and cancels the others.
+    const deferredBox = {
+      getElement: () => boxRef.current,
+      // Only the document's offset can show it, and the box holds its room:
+      // nothing below it moves when it is built.
+      isShownAbove: bottom => {
+        return getRoot() === null && isOnScreenEndingAt(boxRef.current, bottom);
+      },
+      isShownNow: () => isShownBy(boxRef.current, getRoot()),
+      observe: () => {
+        stopObserving = observeNear(boxRef.current, getRoot(), deferredBox.build);
+      },
+      build: () => {
+        stopWaiting();
+        setBuilt(true);
+      }
+    };
+    deferredBoxes.add(deferredBox);
+    const stopLooking = lookInFirstFrame(deferredBox);
+    return stopWaiting;
+  }, []);
+  return built ? children : null;
+};
 
 /**
- * Builds, now, every box still waiting whose top is above `bottom` (in the
- * document's coordinates): what the document will show once scrolled so that
- * `bottom` is the bottom of the screen.
+ * Builds, now, every box still waiting that the document shows once scrolled so
+ * that `bottom` (in the document's coordinates) is the bottom of the screen: an
+ * after-paint box whose top is above `bottom`, a near box the document scrolls
+ * and that screen shows. A near box in a scroller of its own is not the
+ * document's offset's to build.
  *
- * Each box is read once those before it have their height. A box has no height
- * until it is built, so read together they would all stand at the end of what
- * is built, above `bottom` as soon as the offset is worth a screen: a page of
- * sections would be built whole before its first frame. A box found below
- * `bottom` waits: a build only pushes it further down, and where it stands
- * already makes the document tall enough for the offset.
+ * Each box is read once those before it have their height. An after-paint box
+ * has no height until it is built, so read together they would all stand at
+ * the end of what is built, above `bottom` as soon as the offset is worth a
+ * screen: a page of sections would be built whole before its first frame. A box
+ * found below `bottom` waits: a build only pushes it further down, and where it
+ * stands already makes the document tall enough for the offset.
  *
  * The walk follows the set live, in mount order: a box mounted by a build is
  * read too. One standing higher than boxes built before it (mounted later) can
@@ -576,8 +662,7 @@ const MountAfterPaint = ({
  */
 const buildDeferredBoxesAbove = bottom => {
   for (const deferredBox of deferredBoxes) {
-    const top = readTopInWindow(deferredBox.getElement());
-    if (top === null || top + window.scrollY >= bottom) {
+    if (!deferredBox.isShownAbove(bottom)) {
       continue;
     }
     flushSyncRendering(() => {
@@ -607,13 +692,139 @@ const buildDeferredBoxesUntil = isFound => {
   }
 };
 
+// The near boxes mounted since the last frame, looked at in the next one, each
+// read before any is built: the frame lays the page out once for all of them.
+// Their scrollers are found there too, with the other reads, and not in the
+// commit that inserted them: a computed style read in the middle of that commit
+// restyles all it built, before the layout effects that follow write again.
+const firstFrameBoxes = new Set();
+let firstFrame = null;
+const lookInFirstFrame = deferredBox => {
+  firstFrameBoxes.add(deferredBox);
+  if (firstFrame === null) {
+    firstFrame = requestAnimationFrame(lookAtFirstFrameBoxes);
+  }
+  return () => {
+    firstFrameBoxes.delete(deferredBox);
+  };
+};
+const lookAtFirstFrameBoxes = () => {
+  firstFrame = null;
+  const shown = [];
+  const notShown = [];
+  for (const deferredBox of firstFrameBoxes) {
+    if (deferredBox.isShownNow()) {
+      shown.push(deferredBox);
+    } else {
+      notShown.push(deferredBox);
+    }
+  }
+  firstFrameBoxes.clear();
+  for (const deferredBox of notShown) {
+    deferredBox.observe();
+  }
+  for (const deferredBox of shown) {
+    deferredBox.build();
+  }
+};
+
+// The box that scrolls it, as the root of its observer. `hidden` counts:
+// scrollLeft brings what it clips into view all the same.
+const readNearRoot = element => {
+  const scroller = getScrollContainer(element, {
+    includeHidden: true
+  });
+  // The document is scrolled in the viewport, the observer's implicit root.
+  if (!scroller || scroller === document.scrollingElement) {
+    return null;
+  }
+  return scroller;
+};
+
+// Past every edge of what the scroller shows, in its own size.
+const NEAR_MARGIN = "50%";
+// One observer per scroller, for every near box it holds.
+const nearObservers = new Map();
+const observeNear = (element, root, build) => {
+  let near = nearObservers.get(root);
+  if (!near) {
+    const builds = new Map();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) {
+          continue;
+        }
+        // Unobserving leaves the entries already queued: a box built since
+        // (in its first frame, by an arrival) has no build left here.
+        const buildEntry = builds.get(entry.target);
+        if (buildEntry) {
+          buildEntry();
+        }
+      }
+    }, {
+      root,
+      rootMargin: NEAR_MARGIN
+    });
+    near = {
+      observer,
+      builds
+    };
+    nearObservers.set(root, near);
+  }
+  near.builds.set(element, build);
+  near.observer.observe(element);
+  return () => {
+    near.builds.delete(element);
+    near.observer.unobserve(element);
+    if (near.builds.size === 0) {
+      near.observer.disconnect();
+      nearObservers.delete(root);
+    }
+  };
+};
+
+// Whether what `root` shows (the viewport for null) meets the box.
+const isShownBy = (element, root) => {
+  const rect = readRect(element);
+  if (!rect) {
+    return false;
+  }
+  let viewLeft = 0;
+  let viewTop = 0;
+  let viewRight = window.innerWidth;
+  let viewBottom = window.innerHeight;
+  if (root) {
+    const rootRect = root.getBoundingClientRect();
+    viewLeft = rootRect.left + root.clientLeft;
+    viewTop = rootRect.top + root.clientTop;
+    viewRight = viewLeft + root.clientWidth;
+    viewBottom = viewTop + root.clientHeight;
+  }
+  return rect.right > viewLeft && rect.left < viewRight && rect.bottom > viewTop && rect.top < viewBottom;
+};
+
+// Whether the screen ending at `bottom` (in the document's coordinates) meets
+// the box.
+const isOnScreenEndingAt = (element, bottom) => {
+  const rect = readRect(element);
+  if (!rect) {
+    return false;
+  }
+  const top = rect.top + window.scrollY;
+  return top < bottom && top + rect.height > bottom - window.innerHeight;
+};
+
 // null for a box nothing draws (a closed popup, a hidden tab): no frame shows
 // it, wherever the document is.
-const readTopInWindow = element => {
+const readRect = element => {
   if (!element || element.getClientRects().length === 0) {
     return null;
   }
-  return element.getBoundingClientRect().top;
+  return element.getBoundingClientRect();
+};
+const readTopInWindow = element => {
+  const rect = readRect(element);
+  return rect ? rect.top : null;
 };
 
 /**
@@ -1520,6 +1731,284 @@ const getDebouncedSignal = (signalToDebounce, delay) => {
   return debouncedSignal;
 };
 
+/*
+ * `carries`: which objects of an answer are rows of a resource. Declared on an
+ * action (createAction's `carries`, read over each answer it lands with) or on
+ * a resource (resource()'s `carries`, read over each of its rows, as a
+ * relation reads its property), every object found at a path is written into
+ * that resource's store. The answer keeps the object as it came.
+ *
+ * No facade in place of the object, unlike `.one()`: a facade reads an empty
+ * object, truthy, where the answer said `null`, and every `club.place ? …` of
+ * an app drawing a composite answer would have to learn it. The row the store
+ * holds is a `useById(object.id)` away.
+ *
+ * Kept alive as a relation's child is: a write outside a range answer pins
+ * the row (see `pinned` in array_signal_store.js), which is every answer an
+ * action lands with — so an action holds nothing and lets go of nothing. A
+ * resource's row may come from a range answer, so it holds what it carries,
+ * as `.one()` holds its child, and lets go of it when it carries something
+ * else or leaves its store.
+ */
+
+
+const EACH = {};
+
+/**
+ * @param {Object} carries - `{ [path]: resource }`
+ * @param {string} label - who declared it, for errors and warnings
+ * @param {{ fromRow?: boolean }} [options] - `fromRow`: the paths start at a
+ *   row's property (resource()'s `carries`), never at the answer itself
+ * @returns {Array<{ path: string, steps: Array, resource: Object, warned: boolean }>}
+ */
+const parseCarries = (carries, label, { fromRow = false } = {}) => {
+  if (carries === null || typeof carries !== "object") {
+    throw new TypeError(
+      `${label}: carries must be an object of { path: resource }, got ${carries}`,
+    );
+  }
+  const carriedArray = [];
+  for (const path of Object.keys(carries)) {
+    const resource = carries[path];
+    if (!resource || !resource.store || typeof resource.idKey !== "string") {
+      throw new TypeError(
+        `${label}: carries["${path}"] must be a resource (made by resource()), got ${resource}`,
+      );
+    }
+    const steps = parseCarriedPath(path, label);
+    if (fromRow && steps[0] === EACH) {
+      throw new TypeError(
+        `${label}: carries["${path}"] starts at the row, which is an object: begin the path with one of its properties`,
+      );
+    }
+    carriedArray.push({ path, steps, resource, warned: false });
+  }
+  return carriedArray;
+};
+
+// "clubs[].place": a property, `[]` for each entry of an array, `.` between.
+// A path may start with `[]` (an answer that is an array), and may end on
+// `[]` (the entries are the rows).
+const PATH_SEGMENT_REGEX = /^([^.[\]]*)((?:\[\])*)$/;
+const parseCarriedPath = (path, label) => {
+  const steps = [];
+  const segments = path.split(".");
+  for (let i = 0; i < segments.length; i++) {
+    const match = PATH_SEGMENT_REGEX.exec(segments[i]);
+    const key = match ? match[1] : "";
+    const eachCount = match ? match[2].length / 2 : 0;
+    if (!match || (key === "" && (i > 0 || eachCount === 0))) {
+      throw new TypeError(
+        `${label}: carries["${path}"] is not a path: write properties joined by "." and "[]" after an array ("clubs[].place", "[].owner")`,
+      );
+    }
+    if (key) {
+      steps.push(key);
+    }
+    for (let j = 0; j < eachCount; j++) {
+      steps.push(EACH);
+    }
+  }
+  return steps;
+};
+
+/**
+ * Writes the rows `value` carries at each path into their store.
+ * @returns {Array<Array<any>>} the ids written, per entry of `carriedArray`
+ */
+const writeCarriedRows = (carriedArray, value, { answer, label }) => {
+  const idsArray = [];
+  for (const carried of carriedArray) {
+    const { resource } = carried;
+    const { store, idKey } = resource;
+    const ids = [];
+    collectCarried(
+      value,
+      carried.steps,
+      0,
+      (object) => {
+        if (object === null || object === undefined) {
+          return;
+        }
+        if (typeof object !== "object" || Array.isArray(object)) {
+          warnBrokenContract(
+            carried,
+            label,
+            `a "${resource.name}" row`,
+            object,
+          );
+          return;
+        }
+        if (object[idKey] === undefined) {
+          warnBrokenContract(
+            carried,
+            label,
+            `a "${resource.name}" row, with its "${idKey}"`,
+            object,
+          );
+          return;
+        }
+        const row = answer ? store.upsertAnswer(object) : store.upsert(object);
+        ids.push(row[idKey]);
+      },
+      (expected, received) => {
+        warnBrokenContract(carried, label, expected, received);
+      },
+    );
+    idsArray.push(ids);
+  }
+  return idsArray;
+};
+
+// `null` or `undefined` on the way is an answer saying "nothing here"; any
+// other shape than the path names is the server breaking it.
+const collectCarried = (value, steps, index, onRow, onMismatch) => {
+  if (index === steps.length) {
+    onRow(value);
+    return;
+  }
+  if (value === null || value === undefined) {
+    return;
+  }
+  const step = steps[index];
+  if (step === EACH) {
+    if (!Array.isArray(value)) {
+      onMismatch("an array", value);
+      return;
+    }
+    for (const entry of value) {
+      collectCarried(entry, steps, index + 1, onRow, onMismatch);
+    }
+    return;
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    onMismatch(`an object with "${step}"`, value);
+    return;
+  }
+  collectCarried(value[step], steps, index + 1, onRow, onMismatch);
+};
+
+// Once per path: an answer breaking the contract breaks it for every row.
+const warnBrokenContract = (carried, label, expected, received) => {
+  if (carried.warned) {
+    return;
+  }
+  carried.warned = true;
+  console.warn(
+    `${label}: carries["${carried.path}"] expects ${expected} there, got ${describe(received)}; it is skipped (and warned once).`,
+  );
+};
+const describe = (value) => {
+  if (Array.isArray(value)) {
+    return "an array";
+  }
+  if (value !== null && typeof value === "object") {
+    return `{ ${Object.keys(value).join(", ")} }`;
+  }
+  return String(value);
+};
+
+/**
+ * Sets up, on a resource's row, the properties its `carries` paths start
+ * with: each is read as the plain value it holds, and writing it writes the
+ * rows found under it into their stores and holds them there.
+ * Called from the row's item setup, so the copies a write makes of the row
+ * share what it holds (see setUpItem in resource_graph.js).
+ * @returns {() => void} lets go of every row it holds
+ */
+const setUpCarryingProperties = (
+  item,
+  carriedByKey,
+  { answer, label },
+) => {
+  const leaveArray = [];
+  for (const [key, carriedArray] of carriedByKey) {
+    leaveArray.push(
+      setUpCarryingProperty(item, key, carriedArray, { answer, label }),
+    );
+  }
+  return () => {
+    for (const leave of leaveArray) {
+      leave();
+    }
+  };
+};
+const groupCarriesByKey = (carriedArray) => {
+  const carriedByKey = new Map();
+  for (const carried of carriedArray) {
+    const [key] = carried.steps;
+    const carriedRest = { ...carried, steps: carried.steps.slice(1) };
+    const group = carriedByKey.get(key);
+    if (group) {
+      group.push(carriedRest);
+    } else {
+      carriedByKey.set(key, [carriedRest]);
+    }
+  }
+  return carriedByKey;
+};
+
+const setUpCarryingProperty = (item, key, carriedArray, { answer, label }) => {
+  // The value lives on each copy of the row, as a data property does: the
+  // copy a write makes holds the new value, the row it replaced the old one.
+  const valueSymbol = Symbol(`carrying ${key}`);
+  let heldIdsArray = carriedArray.map(() => []);
+  const carry = (value, answer) => {
+    const idsArray = writeCarriedRows(carriedArray, value, { answer, label });
+    // The rows of this write are held before those of the previous one are
+    // let go of: a row in both never counts as let go of.
+    for (let i = 0; i < carriedArray.length; i++) {
+      const { store } = carriedArray[i].resource;
+      for (const id of idsArray[i]) {
+        store.hold(id);
+      }
+      for (const id of heldIdsArray[i]) {
+        store.release(id);
+      }
+    }
+    heldIdsArray = idsArray;
+  };
+  const initialValue = item[key];
+  carry(initialValue, answer);
+  Object.defineProperty(item, valueSymbol, {
+    value: initialValue,
+    writable: true,
+  });
+  Object.defineProperty(item, key, {
+    enumerable: true,
+    get() {
+      return this[valueSymbol];
+    },
+    // Called by the store's write with `answer`, which reads what it returns
+    // (see assign in array_signal_store.js): the rows are written on every
+    // write, the server's word being the latest, and the row counts as
+    // written only when the value moved, compared as that write compares.
+    /* eslint-disable no-setter-return -- the store's write reads it, as it reads a relation's setter */
+    set(value, answer) {
+      carry(value, answer);
+      const valueBefore = this[valueSymbol];
+      if (value === valueBefore) {
+        return false;
+      }
+      if (answer && compareTwoJsValues(value, valueBefore)) {
+        return false;
+      }
+      this[valueSymbol] = value;
+      return true;
+    },
+    /* eslint-enable no-setter-return */
+  });
+  return () => {
+    for (let i = 0; i < carriedArray.length; i++) {
+      const { store } = carriedArray[i].resource;
+      for (const id of heldIdsArray[i]) {
+        store.release(id);
+      }
+    }
+    heldIdsArray = carriedArray.map(() => []);
+  };
+};
+
 /**
  * Runs `write` in one batch, where an effect it wakes up that throws is not
  * the writer's failure.
@@ -2160,6 +2649,11 @@ const buttonI18n = /*#__PURE__*/ defineNaviMessages({
   "button.copy_refused": {
     en: "Could not copy.",
     fr: "Impossible de copier.",
+  },
+  // The eye of a password field: one name, pressed or not (aria-pressed).
+  "button.show_password": {
+    en: "Show password",
+    fr: "Afficher le mot de passe",
   },
 });
 
@@ -3919,8 +4413,15 @@ const prerunProtectionRegistry = (() => {
  * Age is read when someone looks an answer up, never on a timer. A screen
  * nobody is on must not talk to the network, and an answer expiring under a
  * screen someone IS on would empty it mid-read.
+ *
+ * An expired answer stands in by default: it stays the instance's data, and
+ * the next run or prerun asks again over it (updateActions), the way a rerun
+ * does. It is the same question, only older, so it is drawn while the newer
+ * answer comes rather than a blank. `standIn: false` resets it as soon as
+ * someone looks it up: an answer worth nothing once old (a signed URL) must
+ * not be read by a screen that only reads.
  */
-const createKeptAnswerRegistry = ({ ms, max }) => {
+const createKeptAnswerRegistry = ({ ms, max, standIn = true }) => {
   // insertion order is recency order: looking an answer up re-inserts it, so
   // the first key is always the least recently used one
   const answeredAtMap = new Map();
@@ -3948,7 +4449,7 @@ const createKeptAnswerRegistry = ({ ms, max }) => {
         return;
       }
       answeredAtMap.delete(action);
-      if (ms !== undefined && Date.now() - answeredAt > ms) {
+      if (!standIn && ms !== undefined && Date.now() - answeredAt > ms) {
         // reset rather than drop the instance: equal params must keep giving
         // the same action, otherwise whoever still holds this one would be
         // reading a different instance than whoever asks for it next.
@@ -3956,6 +4457,19 @@ const createKeptAnswerRegistry = ({ ms, max }) => {
         return;
       }
       answeredAtMap.set(action, answeredAt);
+    },
+
+    // Whether a run on this answer asks again over it. Under `standIn: false`
+    // expiry is the lookup's business alone, which resets it.
+    isExpired: (action) => {
+      if (!standIn || ms === undefined) {
+        return false;
+      }
+      const answeredAt = answeredAtMap.get(action);
+      if (answeredAt === undefined) {
+        return false;
+      }
+      return Date.now() - answeredAt > ms;
     },
   };
 };
@@ -4166,8 +4680,13 @@ ${lines.join("\n")}`,
       requestType, // "prerun", "run", or "rerun"
     ) => {
       const isPrerun = requestType === "prerun";
-      const isRerun = requestType === "rerun";
       const runningState = action.runningStateSignal.peek();
+      // A kept answer past its `ms` stands in: whoever runs it asks again over
+      // it, as a rerun would (see createKeptAnswerRegistry).
+      const isRerun =
+        requestType === "rerun" ||
+        (runningState === COMPLETED &&
+          getActionPrivateProperties(action).answerExpired());
 
       if (
         isRerun &&
@@ -4584,6 +5103,7 @@ const mergeActionParams = (currentParams, newParams) => {
 // does not read would be accepted and do nothing.
 const OPTIONS_CREATE_ACTION_READS = new Set([
   "keep",
+  "carries",
   "dependencies",
   "name",
   "params",
@@ -4622,17 +5142,20 @@ const actionWeakMap = new WeakMap();
  *   that would say something false about the new params (a profile, drawn under
  *   the next person's name). A resource declares it for each of its reads:
  *   docs/resource.md, "What a read shows while its params move".
- * @param {{ ms?: number, max?: number }} [rootOptions.keep] - how long an
- *   answer stays good once it has landed. Without it an answer lives exactly as
- *   long as something references it: the screen that asked goes away, and
- *   coming back asks the same question again at a moment nothing in the code
- *   decides.
+ * @param {{ ms?: number, max?: number, standIn?: boolean }} [rootOptions.keep] -
+ *   how long an answer stays good once it has landed. Without it an answer
+ *   lives exactly as long as something references it: the screen that asked
+ *   goes away, and coming back asks the same question again at a moment
+ *   nothing in the code decides.
  *
  *   `ms` counts from the moment the answer landed; `max` caps how many answers
  *   are held at once, the least recently looked-at going first. Age is read
  *   when someone looks, never on a timer — a screen nobody is on must not talk
- *   to the network — and an expired answer is `reset()`, so the question goes
- *   back out through whoever asks for it next.
+ *   to the network. An expired answer stands in: the next `run()` or
+ *   `prerun()` asks again as `rerun()` does, `data` still drawn while `loading`,
+ *   and a failure leaves it there beside `error`. `standIn: false` is for an
+ *   answer worth nothing once old (a signed URL): it is `reset()` as soon as
+ *   someone looks it up, so a screen that only reads it never draws it.
  *
  *   It is declared here rather than on each binding because the answer to "how
  *   long is this still true?" belongs to the question: a court list is good for
@@ -4649,6 +5172,15 @@ const actionWeakMap = new WeakMap();
  *   returning that list is called once, before the first request of any
  *   resource leaves. `reads` throws: an action is one question, asked again
  *   whole.
+ * @param {Object<string, Object>} [rootOptions.carries] - which objects of the
+ *   answer are rows of a resource, by path: `{ "clubs[].place": PLACE }` (a
+ *   property, `[]` for each entry of an array, `.` between; `"[]"` alone for an
+ *   answer that is a list of rows). Each answer writes them into that resource's
+ *   store as a `.one()` child of it would be: a screen opening one of them draws
+ *   the row at once (docs/resource.md, "An answer carrying rows of a resource").
+ *   The answer keeps them as it came, plain objects. `null` or `undefined` on
+ *   the way is skipped; an object without the resource's `idKey` is skipped with
+ *   a warning. Writing those rows later reruns nothing: `dependencies` does.
  * @param {{ verb?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" }} [rootOptions.meta] -
  *   `verb` puts the action under the network policy (docs/network_policy.md).
  */
@@ -4668,6 +5200,10 @@ const createAction = (callback, rootOptions = {}) => {
 
   const keptAnswerRegistry = rootOptions.keep
     ? createKeptAnswerRegistry(rootOptions.keep)
+    : null;
+  const carriesLabel = `createAction(${callback.name || "anonymous"})`;
+  const carriedArray = rootOptions.carries
+    ? parseCarries(rootOptions.carries, carriesLabel)
     : null;
   let rootAction;
 
@@ -5326,6 +5862,12 @@ const createAction = (callback, rootOptions = {}) => {
            */
 
           writeActionState(() => {
+            if (carriedArray) {
+              writeCarriedRows(carriedArray, runResult, {
+                answer: true,
+                label: carriesLabel,
+              });
+            }
             const value = resultToValue
               ? resultToValue(runResult, action)
               : runResult;
@@ -5496,6 +6038,8 @@ const createAction = (callback, rootOptions = {}) => {
         provisionalValue,
         inheritData,
         keepsAnswers: keptAnswerRegistry !== null,
+        answerExpired: () =>
+          keptAnswerRegistry ? keptAnswerRegistry.isExpired(action) : false,
         // Whether the last run answered with a promise, written by
         // updateActions: the tense a run joining this instance answers in.
         answeredAsync: false,
@@ -5951,7 +6495,43 @@ const isPlainObject$3 = (obj) => {
 // `write` throws (resultToValue, onComplete…) is the run's, and goes on.
 const writeActionState = batchWithEffectErrorsApart;
 
+// Code is told by an action's answer: nothing but code is a function or a
+// module namespace, and data that came over the network never holds one. A
+// plain object or array holding one is code too: a page and the module of the
+// package it draws with, imported together (`{ Page, maplibre }`).
+const isCode = (value) => {
+  if (isCodeValue(value)) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.some(isCodeValue);
+  }
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    return false;
+  }
+  return Object.values(value).some(isCodeValue);
+};
+
+const isCodeValue = (value) => {
+  if (typeof value === "function") {
+    return true;
+  }
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    value[Symbol.toStringTag] === "Module"
+  );
+};
+
 const askerByBindingWeakMap = new WeakMap();
+// Code, once answered, for the life of the document: the module stays in the
+// document's module map whatever happens to the action, so holding what the
+// action made of it costs nothing more.
+const codeInstanceSet = new Set();
 
 /**
  * Reactively runs an action whenever the params derived from signals change.
@@ -5985,6 +6565,8 @@ const askerByBindingWeakMap = new WeakMap();
  *   the next one lands. By default what the action declares (see `inheritData` on createAction).
  * @returns {object} the instance bound to the derived params: the one to read
  *   (`useAsyncData`), since the answer lands there and never on `action` itself.
+ *   An answer that is code (an `import()`, see docs/dynamic_import.md) is held
+ *   for the life of the document: the callback runs once, unless it fails.
  */
 // The run is not awaited here, and a rejection nobody waits for is an unhandled
 // one — in dev, an error overlay thrown over a page that is already saying what
@@ -6066,14 +6648,15 @@ const actionRunEffect = (
           actionTarget.isPrerunSignal.peek() ||
           actionTarget.runningStateSignal.peek() === RUNNING
         ) {
-          // The lookup that moved the binding here already reset an answer
-          // older than its `keep`: what the instance holds is still good, and
-          // a prerun still out is joined rather than asked again. So is an
-          // answer only a prerun asked for, kept or not: asked ahead for this
-          // very arrival (a <RouteTravel prefetch> neighbour), nothing has read
-          // it yet, and the run promotes it. And so is a run already out for
-          // these params — another binding asked them first: asked again, it
-          // would be called off and sent a second time.
+          // An answer older than its `keep` is asked again by this run, drawn
+          // meanwhile (or reset by the lookup, under `standIn: false`); any
+          // other is still good, and a prerun still out is joined rather than
+          // asked again. So is an answer only a prerun asked for, kept or not:
+          // asked ahead for this very arrival (a <RouteTravel prefetch>
+          // neighbour), nothing has read it yet, and the run promotes it. And
+          // so is a run already out for these params — another binding asked
+          // them first: asked again, it would be called off and sent a second
+          // time.
           runUnwatched(() => actionTarget.run({ reason: "params modified" }));
         } else {
           runUnwatched(() => actionTarget.rerun({ reason: "params modified" }));
@@ -6081,6 +6664,18 @@ const actionRunEffect = (
       }
     },
     ...options,
+  });
+  // Held from the moment it answers: once the getter asks nothing, the binding
+  // holds its instance weakly, and a collection would run the callback again
+  // when it asks again — for an import, a wait drawn while the module map
+  // answers, and whatever the callback does besides importing done twice.
+  effect(() => {
+    if (!isCode(actionRunnedByThisEffect.valueSignal.value)) {
+      return;
+    }
+    codeInstanceSet.add(
+      getActionPrivateProperties(actionRunnedByThisEffect).currentAction,
+    );
   });
   // Held by the binding, as long as it lives: askers are held weakly.
   askerByBindingWeakMap.set(
@@ -8182,7 +8777,10 @@ const createRoutePattern = (
    * the value extracted by a matching family pattern that carries the
    * connection, or the connection's default when no matching pattern does.
    */
-  const verifyUrl = (url, intended) => {
+  const verifyUrl = (relativeUrl, intended) => {
+    // The candidate is spelled from the routes' root ("/places?q=a"): read it
+    // below the base url, where buildUrl puts it, not from the origin's root.
+    const url = resolveRouteUrl(relativeUrl);
     const ownMatch = applyOn(url);
     if (!ownMatch) {
       return false; // whatever this url is, it is not one of OUR urls
@@ -11483,6 +12081,37 @@ const findMostSpecificMatchingRoute = (route, routeSet) => {
 
 const routeTransitionPlayingSignal = signal(false);
 
+/**
+ * How many travels asked of a row are playing: a tab pressed under a
+ * SlideContainer or a RouteTravel, the back button, whatever plays in its
+ * `duration`. The page is not at rest while one plays (whenPageAtRest): what is
+ * asked on behalf of another page would build or fetch in the middle of the
+ * movement. A hand moving a row is not counted: it can pause between two screens
+ * for as long as it likes.
+ *
+ * Apart from the rows so that whatever waits for the page to be at rest reads it
+ * without bringing them along.
+ */
+
+
+const rowTravelsPlayingSignal = signal(0);
+
+/**
+ * @returns {() => void} the travel is over, whatever ended it. Told once: a
+ *   second call does nothing.
+ */
+const holdPageForRowTravel = () => {
+  rowTravelsPlayingSignal.value++;
+  let over = false;
+  return () => {
+    if (over) {
+      return;
+    }
+    over = true;
+    rowTravelsPlayingSignal.value--;
+  };
+};
+
 // Every route action, with whether it asks something of the address at the
 // moment: its route matches and its params getter returns something.
 const routeActionEntriesSignal = signal([]);
@@ -11525,19 +12154,21 @@ const activeRouteActionsSignal = computed(() => {
 /**
  * Calls back once the page on screen is at rest: every route action asking
  * something for it has answered, none running and none about to, no route
- * transition is playing, and the browser has painted it. What is asked on
- * behalf of another page waits for that moment, and never competes with the
- * page's own reads or movement — `<RouteTravel prefetch>` asks its neighbours
- * then, and an app asks its other destinations the same way:
+ * transition is playing, no travel asked of a row either (a tab pressed under a
+ * SlideContainer or a RouteTravel, see row_travel_playing.js), and the browser
+ * has painted it. What is asked on behalf of another page waits for that moment,
+ * and never competes with the page's own reads or movement — `<RouteTravel
+ * prefetch>` asks its neighbours then, and an app asks its other destinations the
+ * same way:
  *
  *   whenPageAtRest(() => TOURNAMENTS_PAGE.preload({}));
  *
- * Called back once; a read or a transition starting before the paint makes it
- * wait again. A read reset under the page — a DELETE of what it reads — is not
- * waited for: nothing asks it again while the page stays. A row of routes
- * moving under a hand is not watched: `<RouteTravel>`
- * checks its own. Neither is the connection: whether it is worth spending is the
- * caller's decision.
+ * Called back once; a read, a transition or a travel starting before the paint
+ * makes it wait again. A read reset under the page — a DELETE of what it reads — is not
+ * waited for: nothing asks it again while the page stays. A row moving under a
+ * hand is not watched: it can pause between two screens for as long as it
+ * likes, and `<RouteTravel>` checks its own. Neither is the connection: whether
+ * it is worth spending is the caller's decision.
  *
  * @param {() => void} callback
  * @returns {() => void} cancel
@@ -11574,6 +12205,9 @@ const whenPageAtRest = (callback) => {
 
 const pageIsArriving = () => {
   if (routeTransitionPlayingSignal.value) {
+    return true;
+  }
+  if (rowTravelsPlayingSignal.value) {
     return true;
   }
   for (const routeAction of activeRouteActionsSignal.value) {
@@ -11624,9 +12258,10 @@ let activeRouteReadsPrevious = new Set();
  * deploy — and rerunning it is not free: a page reading its code the delegated
  * way (`useAsyncData(CODE)` under a `<Loading>`) leaves the document for the
  * frame the import takes, and its lists lose their scroll position. Code is
- * told by its answer: a function (the page component) or a module namespace.
- * An import that failed has none and stays in the set; rerun, it fails again
- * at once, since the document refuses a module it failed to fetch.
+ * told by its answer: a function (the page component), a module namespace, or
+ * a plain object or array holding one (`{ Page, maplibre }`). An import that
+ * failed has none and stays in the set; rerun, it fails again at once, since
+ * the document refuses a module it failed to fetch.
  *
  * @type {import("@preact/signals").ReadonlySignal<Set<object>>}
  */
@@ -11667,6 +12302,10 @@ const ROUTE_ACTION_BINDING_OPTIONS = new Set(["debounce", "inheritData"]);
  *   import("./game_page.jsx").then((m) => m.GamePage),
  * );
  * ```
+ *
+ * An answer that is code is held for the life of the document, and neither a
+ * `reload()` nor `activeRouteReadsSignal` asks it again: the callback runs
+ * once per document, unless the import fails (see docs/dynamic_import.md).
  *
  * @param {object | object[]} routeOrRoutes - the route, or the routes, this
  *   action belongs to.
@@ -11758,10 +12397,17 @@ const routeAction = (
     },
   ];
   for (const route of routes) {
-    // Asked of the route's params as they are, like the effect asks them.
-    registerRouteReload(route, () =>
-      untracked(readParamsAsked) ? actionBoundToRoute : null,
-    );
+    // Asked of the route's params as they are, like the effect asks them. A
+    // page's code is not asked again (see activeRouteReadsSignal).
+    registerRouteReload(route, () => {
+      if (!untracked(readParamsAsked)) {
+        return null;
+      }
+      if (isCode(actionBoundToRoute.valueSignal.peek())) {
+        return null;
+      }
+      return actionBoundToRoute;
+    });
   }
   if (prefetch) {
     for (const route of routes) {
@@ -11835,17 +12481,6 @@ const anyMatchingRouteSignal = (routes) => {
     return someMatching;
   });
   return anyMatchingSignal;
-};
-
-const isCode = (value) => {
-  if (typeof value === "function") {
-    return true;
-  }
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    value[Symbol.toStringTag] === "Module"
-  );
 };
 
 const rootActionOf = (action) => {
@@ -11942,7 +12577,7 @@ const [publishRouteRender, observeRouteRender] = createPubSub();
  * So it is written into what is there, as far as that goes, and written again
  * once the page is whole (see putBackMeanwhile). What navi knows a first render
  * left out, it waits for: a `<Box mount="after-paint">` is built before the
- * offset that shows it is written (see mount_after_paint.jsx), and a reload or
+ * offset that shows it is written (see box_mount.jsx), and a reload or
  * a return waits for the route actions the page has nothing to draw for — its
  * code among them — including one whose `when` lets it ask after the position
  * is written (see stayForLateAsks). Anything else only the page knows, and it
@@ -11960,7 +12595,7 @@ const [publishRouteRender, observeRouteRender] = createPubSub();
  * Net: tests/list_reload_held_on_an_item (a named scroller after a reload, a
  * tab discarded in the background). Nothing exercises the document's position
  * after a back, and this module does not load in node: it imports
- * box/mount_after_paint.jsx.
+ * box/box_mount.jsx.
  */
 
 
@@ -12627,9 +13262,10 @@ const startAtTop = (url, { from } = {}) => {
   // position to come back to — the return would keep the offset of the page
   // being left.
   writeLatest(positionByUrl, href, { x: 0, y: 0 });
-  // A list holding the document on the page arriving has placed it already: a
-  // navigation holding the rendering gets here after that render, and nothing
-  // owes the list another commit to put it back (see holdDocumentScroll).
+  // A list holding the document is placing it itself (see holdDocumentScroll).
+  // Called before the page arriving renders (see whenRenderingResumes), so not
+  // one of its lists: one on a page the arrival carries over, or outside every
+  // route container.
   if (isDocumentHeld()) {
     return;
   }
@@ -12739,7 +13375,7 @@ const forgetScrollersOnArrival = (url, { from } = {}) => {
 //
 // Called outside a Preact commit only, like scrollTo: a row of tabs measures
 // its window right after, so what the top shows is built first here rather
-// than in the frame (see mount_after_paint.jsx).
+// than in the frame (see box_mount.jsx).
 const arriveAtScrollPosition = (url) => {
   if (restoreScrollPosition(url)) {
     return;
@@ -12757,7 +13393,7 @@ const landingOffsetOf = (url) => {
 };
 
 // What the offset shows is built first: written into a document still missing
-// a deferred box, the offset is clamped (see mount_after_paint.jsx). That build
+// a deferred box, the offset is clamped (see box_mount.jsx). That build
 // is a render of its own, so this is never called from inside a commit — a
 // caller that learns the page is there from a layout effect (observeRouteRender)
 // writes once that commit has ended.
@@ -16926,7 +17562,7 @@ const prepareFocusTransfer = (prepareEvent, debugFocus) => {
       // of the screen, and an arrival with no pointer in it at all — a popup
       // opened by the page loading, a travel asked for by code — is precisely
       // the one that must not be answered "no keyboard here".
-      const skipFirstFocusable = coarsePointerSignal.value;
+      const skipFirstFocusable = touchScreenSignal.value;
       let target;
       let reason;
       if (isContainer) {
@@ -17184,7 +17820,7 @@ installImportMetaCssBuild(import.meta);
 const URL_TARGET_ATTRIBUTE = "data-url-target";
 const URL_TARGET_BLOCK_ATTRIBUTE = "data-url-target-block";
 
-const css$1c = /* css */ `@layer navi {
+const css$1d = /* css */ `@layer navi {
   [data-url-target] {
     animation: navi_url_target var(--navi-url-target-duration, 2s)
         ease-out;
@@ -17202,7 +17838,7 @@ const css$1c = /* css */ `@layer navi {
   }
 }
 `;
-import.meta.css = [css$1c, "@jsenv/navi/src/nav/url_target/url_target.js"];
+import.meta.css = [css$1d, "@jsenv/navi/src/nav/url_target/url_target.js"];
 
 let urlTargetOptions = {
   block: "start",
@@ -17801,7 +18437,7 @@ const useActionStatus = (action) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$1b = /* css */`.action_error {
+const css$1c = /* css */`.action_error {
   background: #fdd;
   border: 1px solid red;
   margin-top: 0;
@@ -17842,7 +18478,7 @@ const ActionRenderer = ({
   children,
   disabled
 }) => {
-  import.meta.css = [css$1b, "@jsenv/navi/src/action/action_renderer.jsx"];
+  import.meta.css = [css$1c, "@jsenv/navi/src/action/action_renderer.jsx"];
   if (action === undefined) {
     throw new Error("ActionRenderer requires an action to render, but none was provided.");
   }
@@ -23160,7 +23796,7 @@ installImportMetaCssBuild(import.meta);
  * (see calloutTemplate in callout.js).
  */
 
-const css$1a = /* css */`.navi_callout_status_icon {
+const css$1b = /* css */`.navi_callout_status_icon {
   --x-callout-status-icon-color: var(--navi-callout-neutral-color);
   box-sizing: border-box;
   aspect-ratio: 1;
@@ -23231,7 +23867,7 @@ const CalloutStatusIcon = ({
   status = "info",
   shape = "square"
 }) => {
-  import.meta.css = [css$1a, "@jsenv/navi/src/control/rules/callout/callout_status_icon.jsx"];
+  import.meta.css = [css$1b, "@jsenv/navi/src/control/rules/callout/callout_status_icon.jsx"];
   return jsx("span", {
     className: "navi_callout_status_icon",
     "data-status": status === "none" ? undefined : status,
@@ -23278,7 +23914,7 @@ const SPENT_PRESS_EVENT_TYPES = [
 const LAYER_SELECTOR =
   '[popover], dialog:not([navi-popup-group]:not(:modal)), [navi-control="popover"], [navi-control="dialog"]';
 
-const css$19 = /* css */ `
+const css$1a = /* css */ `
   /* jsenv-css-opaque: same as dialog.jsx, cascade order. */
   @layer navi {
     .navi_callout {
@@ -23651,7 +24287,7 @@ const openCallout = (
     debug = () => {},
   } = {},
 ) => {
-  import.meta.css = [css$19, "@jsenv/navi/src/control/rules/callout/callout.js"];
+  import.meta.css = [css$1a, "@jsenv/navi/src/control/rules/callout/callout.js"];
   if (debug === true) {
     debug = (e, ...args) => console.debug(`"${e.type}" -> `, ...args);
   }
@@ -33876,6 +34512,7 @@ const RESOURCE_OPTIONS = new Set([
   "keep",
   "dependencies",
   "persist",
+  "carries",
   "writes",
   "GET",
   "GET_MANY",
@@ -33969,7 +34606,7 @@ const SCOPED_MANY_OPTIONS = new Set([
  * "What a read shows while its params move").
  *
  * @param {string} name - resource name, used in action names and error messages
- * @param {Object} restCallbacks - `{ idKey, uniqueKeys, rerunOn, keep, dependencies, persist, writes, GET, GET_MANY, GET_RANGE, POST, POST_MANY, PUT, PUT_MANY, PATCH, PATCH_MANY, DELETE, DELETE_MANY }`
+ * @param {Object} restCallbacks - `{ idKey, uniqueKeys, rerunOn, keep, dependencies, persist, carries, writes, GET, GET_MANY, GET_RANGE, POST, POST_MANY, PUT, PUT_MANY, PATCH, PATCH_MANY, DELETE, DELETE_MANY }`
  * @param {string} [restCallbacks.idKey] - primary key property, defaults to `"id"`
  * @param {string[]} [restCallbacks.uniqueKeys] - alternate keys the store can find an item by (e.g. `"username"`)
  * @param {{ GET?: false | Array<"POST" | "PUT" | "PATCH" | "DELETE" | "*">, GET_MANY?: false | Array<"POST" | "PUT" | "PATCH" | "DELETE" | "*">, GET_RANGE?: false | Array<"POST" | "PUT" | "PATCH" | "DELETE" | "*"> }} [restCallbacks.rerunOn] -
@@ -34036,6 +34673,14 @@ const SCOPED_MANY_OPTIONS = new Set([
  *   the copy until a `GET` lands again. One row is kept per params the GET was
  *   asked with, so it is meant for a singleton or a handful of rows, not for a
  *   resource whose GET is asked for every id.
+ * @param {Object<string, Object>} [restCallbacks.carries] - which objects inside
+ *   each row are rows of another resource, by path from the row:
+ *   `{ "my_profile.clubs[].place": PLACE }` (a property, `[]` for each entry of an
+ *   array, `.` between). Every write of a row writes them into that resource's
+ *   store and holds them there while the row carries them, as `.one()` holds its
+ *   child; the row keeps them as plain objects. A property of the row that is
+ *   itself a row is a relation (`.one()`), not a path here (docs/resource.md, "An
+ *   answer carrying rows of a resource").
  * @see docs/resource.md — relationships, callback return contracts, decision table
  *
  * @example
@@ -34065,6 +34710,7 @@ const resource = (name, restCallbacks = {}) => {
     keep,
     dependencies,
     persist,
+    carries,
     writes,
 
     GET,
@@ -34090,6 +34736,18 @@ const resource = (name, restCallbacks = {}) => {
   const addItemSetup = (callback) => {
     setupCallbackSet.add(callback);
   };
+  if (carries) {
+    const carriesLabel = `resource(${name})`;
+    const carriedByKey = groupCarriesByKey(
+      parseCarries(carries, carriesLabel, { fromRow: true }),
+    );
+    addItemSetup((item, answer) =>
+      setUpCarryingProperties(item, carriedByKey, {
+        answer,
+        label: carriesLabel,
+      }),
+    );
+  }
   const itemPrototype = {
     [Symbol.toStringTag]: name,
     toString() {
@@ -35107,7 +35765,10 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
    *
    * `ownerId` may also be `{ [uniqueKey]: value }` when the owner is known by an alternate key.
    * The property is `undefined` until an answer speaks for the owner (its row, or a
-   * callback), `null` when that answer holds none; setting it to `null` clears it.
+   * callback), `null` when that answer holds none; setting it to `null` clears it, and the
+   * next child starts from what it receives alone. An owner answer embedding the property
+   * is the whole child (a field it lacks becomes `undefined`); a callback's answer, or an
+   * app write through the owner, merges into it. A changed child is a new object.
    * Mutations apply directly to the owner's signal, so the parent GET is never rerun; an
    * owner the store does not hold yet is left alone, its child comes with its next read.
    * An action's data is that child, read on its owner (`user.profile`): it follows every
@@ -35156,70 +35817,93 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
     const childName = `${name}.${propertyName}`;
 
     // Callbacks added by chained .one()/.many() on the child resource,
-    // applied to each per-owner child object when it is first created.
+    // applied to each child object as it is created.
     const childSetupCallbackSet = new Set();
     const childAddItemSetup = (callback) => childSetupCallbackSet.add(callback);
     const applyPropsMap = new Map(); // ownerId → applyProps(props | null)
     addItemSetup((ownerItem, answer) => {
       const ownerId = ownerItem[idKey];
-      // A stable child object, mutated in place: reactive getters/setters from
-      // chained .one() etc. are defined on it once and survive prop updates.
-      const childItem = {};
-      setUpItem(childItem, childSetupCallbackSet);
-      // `undefined` until something answers for this owner, `null` once an
-      // answer says it holds none: a screen tells « not read yet » from
-      // « nothing » as it does with an action's data.
+      // The child held: `undefined` until something answers for this owner,
+      // `null` once an answer says it holds none — a screen tells « not read
+      // yet » from « nothing » as it does with an action's data.
       const childSignal = signal(undefined);
-      // The child keeps its identity while its props change, so the owner's
-      // getter also reads this version, bumped by each change in place:
-      // whichever way the props came in — the owner's row, a write of this
-      // relation, `owner[propertyName] = …` — whoever reads the child sees it.
-      const childVersionSignal = signal(0);
       // Returns whether the child changed — what the store asks a relation
       // (see assign in array_signal_store.js). `answer`: the props come from
       // an answer, and a value equal in depth to the one held is no change
-      // (see upsertAnswer).
-      const applyProps = (props, answer) => {
+      // (see upsertAnswer). `whole`: the props are the whole child (see
+      // toWholeScopedChild), merged into it otherwise.
+      const applyProps = (props, { answer, whole }) => {
         if (props === undefined) {
           return false;
         }
+        const childItem = childSignal.peek();
         if (props === null) {
-          if (childSignal.peek() === null) {
+          if (childItem === null) {
             return false;
+          }
+          // The owner holds none: the child leaves, letting go of what its
+          // relations hold, and the next one starts from its own props alone,
+          // as a row created again after a delete does.
+          if (childItem) {
+            leaveItem(childItem);
           }
           childSignal.value = null;
           return true;
         }
+        if (!childItem) {
+          const newChildItem = {};
+          Object.assign(newChildItem, props);
+          setUpItem(newChildItem, childSetupCallbackSet, answer);
+          childSignal.value = newChildItem;
+          return true;
+        }
+        // A changed child is another object, as a changed row is in the store
+        // (assign in array_signal_store.js): a component handed the child as
+        // a prop receives a new value, and renders. A copy of the descriptors
+        // carries the getters/setters of the relations chained on it, and its
+        // leave callbacks.
+        const nextChildItem = Object.create(
+          Object.getPrototypeOf(childItem),
+          Object.getOwnPropertyDescriptors(childItem),
+        );
+        const propsToApply = whole
+          ? toWholeScopedChild(childItem, props)
+          : props;
         let changed = false;
-        // Assign each prop in place. Reactive setters (from chained .one()
-        // etc.) fire, and say whether their relation changed.
-        for (const [key, value] of Object.entries(props)) {
-          const descriptor = Object.getOwnPropertyDescriptor(childItem, key);
+        // Reactive setters (from chained .one() etc.) fire, and say whether
+        // their relation changed.
+        for (const [key, value] of Object.entries(propsToApply)) {
+          const descriptor = Object.getOwnPropertyDescriptor(
+            nextChildItem,
+            key,
+          );
           if (descriptor && descriptor.set) {
-            if (descriptor.set.call(childItem, value, answer)) {
+            if (descriptor.set.call(nextChildItem, value, answer)) {
               changed = true;
             }
             continue;
           }
-          const held = childItem[key];
+          const held = nextChildItem[key];
           if (held === value) {
             continue;
           }
           if (answer && compareTwoJsValues(held, value)) {
             continue;
           }
-          childItem[key] = value;
+          nextChildItem[key] = value;
           changed = true;
         }
-        if (childSignal.peek() !== childItem) {
-          childSignal.value = childItem; // first activation
-          return true;
+        if (!changed) {
+          return false;
         }
-        if (changed) {
-          childVersionSignal.value = childVersionSignal.peek() + 1;
-        }
-        return changed;
+        childSignal.value = nextChildItem;
+        return true;
       };
+      // What the owner's row brings: in an answer, the whole child, as its
+      // collection is to a scopedMany child; written by the app, the part it
+      // sets, merged as a write of a row is.
+      const applyOwnerProps = (props, answer) =>
+        applyProps(props, { answer, whole: answer });
       if (!ownerName) {
         // Declared on a scoped child, an owner id is only unique inside its
         // own owner and no callback addresses it (see
@@ -35227,16 +35911,12 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         applyPropsMap.set(ownerId, applyProps);
       }
 
-      applyProps(ownerItem[propertyName], answer);
+      applyOwnerProps(ownerItem[propertyName], answer);
 
       Object.defineProperty(ownerItem, propertyName, {
         enumerable: true,
-        get: () => {
-          // eslint-disable-next-line no-unused-expressions
-          childVersionSignal.value;
-          return childSignal.value;
-        },
-        set: applyProps,
+        get: () => childSignal.value,
+        set: applyOwnerProps,
       });
       // The child lives inside its owner: it leaves with it, and a write for
       // that owner id finds no child to update, as for an owner not loaded.
@@ -35244,7 +35924,10 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         if (applyPropsMap.get(ownerId) === applyProps) {
           applyPropsMap.delete(ownerId);
         }
-        leaveItem(childItem);
+        const childItem = childSignal.peek();
+        if (childItem) {
+          leaveItem(childItem);
+        }
       };
     });
     const createRestActionForScopedOne = (
@@ -35277,9 +35960,11 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
           // An owner the store does not hold yet is left alone, as `.many()`
           // leaves a parent: the server wrote, and the owner's next read
           // brings its child.
+          // Merged: a write may answer only the part it wrote, and the child
+          // keeps the rest.
           const applyProps = applyPropsMap.get(ownerId);
           if (applyProps) {
-            applyProps(props, true);
+            applyProps(props, { answer: true });
           }
           return [ownerId, props];
         },
@@ -35705,7 +36390,11 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
             const itemArray = childStore.upsertAnswer(
               rest[0].map((childProps) =>
                 isProps(childProps)
-                  ? toWholeScopedChild(childStore, childIdKey, childProps)
+                  ? toWholeScopedChildInStore(
+                      childStore,
+                      childIdKey,
+                      childProps,
+                    )
                   : childProps,
               ),
             );
@@ -36051,6 +36740,11 @@ const createRestActionFactoryForRoot = (
 // and nothing is asked. A relationship GET has no row of its own to answer
 // with and settles with the same error. A completed GET asked to rerun never
 // gets here (actions.js holds it).
+//
+// Whatever answers in place of a callback answers as the request it stands
+// for: with a promise. A value or a throw would break `run().catch()`, and
+// would settle the action inside the statement that ran it — a listener
+// declared further down the same module would find the read already done.
 const applyNetworkPolicy = (
   restCallback,
   { verb, isMany, findItemInStore },
@@ -36067,17 +36761,17 @@ const applyNetworkPolicy = (
       if (isKeepableRead(context.action)) {
         const dataHeld = context.action.dataSignal.peek();
         if (dataHeld !== undefined) {
-          return dataHeld;
+          return Promise.resolve(dataHeld);
         }
       }
       if (!isMany && findItemInStore) {
         const item = findItemInStore(params, context.action);
         if (item) {
-          return item;
+          return Promise.resolve(item);
         }
       }
     }
-    throw new NetworkPolicyError(policy.reason);
+    return Promise.reject(new NetworkPolicyError(policy.reason));
   };
 };
 
@@ -36333,7 +37027,7 @@ const createChildIdArrayUpdater = (
       let childItemProps;
       if (isProps(value)) {
         childItemProps = wholeChildren
-          ? toWholeScopedChild(childStore, childIdKey, value)
+          ? toWholeScopedChildInStore(childStore, childIdKey, value)
           : value;
       } else if (primitiveCanBeId(value)) {
         childItemProps = { [childIdKey]: value };
@@ -36358,15 +37052,14 @@ const createChildIdArrayUpdater = (
 };
 
 // A scoped child has no identity outside its owner, so nothing else holds a
-// part of it: received in its collection it is the whole child, and a field
-// the held one has and the props lack is gone (written undefined) — a slot
-// changing hands keeps nothing of whoever sat there. The store merges
-// otherwise, which is right for a shared entity (a list row and a profile
-// carry different parts of one person). A relation on the child (an accessor)
-// absent from the props is left alone, as an owner's is: it has reads of its
-// own.
-const toWholeScopedChild = (childStore, childIdKey, props) => {
-  const heldChild = untracked(() => childStore.select(props[childIdKey]));
+// part of it: received where it lives — its collection, its owner's answer —
+// it is the whole child, and a field the held one has and the props lack is
+// gone (written undefined) — a slot changing hands keeps nothing of whoever
+// sat there. The store merges otherwise, which is right for a shared entity
+// (a list row and a profile carry different parts of one person). A relation
+// on the child (an accessor) absent from the props is left alone, as an
+// owner's is: it has reads of its own.
+const toWholeScopedChild = (heldChild, props) => {
   if (!heldChild) {
     return props;
   }
@@ -36385,6 +37078,10 @@ const toWholeScopedChild = (childStore, childIdKey, props) => {
     wholeProps[key] = undefined;
   }
   return wholeProps;
+};
+const toWholeScopedChildInStore = (childStore, childIdKey, props) => {
+  const heldChild = untracked(() => childStore.select(props[childIdKey]));
+  return toWholeScopedChild(heldChild, props);
 };
 
 const isProps = (value) => {
@@ -37029,14 +37726,14 @@ const useActionAsyncData = (action, {
   // no-op — which is what makes starting it while rendering sound. From there
   // the wait is the ordinary one: suspended into <Loading>, or drawn by the
   // component under `loading: true`, exactly as for data someone else ran.
-  if (run && action.paramsSignal.peek() !== undefined && (runIsOwed(action) || backOnFailure || calledOffBeforeThisReader)) {
+  if (run && action.paramsSignal.peek() !== undefined && (runIsOwed(action, instance) || backOnFailure || calledOffBeforeThisReader)) {
     // Nothing waits on this run: the failure is held by the action, and this
     // hook is what reads it back.
     runUnwatched(() => action.run({
       reason: "useAsyncData({ run: true })"
     }));
   }
-  if (prerun && action.runningStateSignal.peek() === IDLE && action.paramsSignal.peek() !== undefined) {
+  if (prerun && (action.runningStateSignal.peek() === IDLE || getActionPrivateProperties(instance).answerExpired()) && action.paramsSignal.peek() !== undefined) {
     prerunUnwatched(() => action.prerun({
       reason: "useAsyncData({ prerun: true })"
     }));
@@ -37348,14 +38045,18 @@ const readActionAsyncData = (action, {
   throw pendingPromise;
 };
 
-// What `run: true` starts from: an action nobody ran, or one a prerun failed.
-// Any other failure stays — a render retrying it would loop while the network
-// is down — but nothing on screen asked for a prerun, so its failure is asked
-// again, once: the mark is taken here, and the run started fails as its own.
-const runIsOwed = action => {
+// What `run: true` starts from: an action nobody ran, a kept answer past its
+// `ms` (asked again while it stands in), or one a prerun failed. Any other
+// failure stays — a render retrying it would loop while the network is down —
+// but nothing on screen asked for a prerun, so its failure is asked again,
+// once: the mark is taken here, and the run started fails as its own.
+const runIsOwed = (action, instance) => {
   const runningState = action.runningStateSignal.peek();
   if (runningState === IDLE) {
     return true;
+  }
+  if (runningState === COMPLETED) {
+    return getActionPrivateProperties(instance).answerExpired();
   }
   if (runningState === FAILED) {
     return takePrerunFailure(action.errorSignal.peek());
@@ -39182,7 +39883,7 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   footer?: boolean,
  *   body?: boolean,
  *   sticky?: boolean,
- *   mount?: "always" | "after-paint",
+ *   mount?: "always" | "after-paint" | "near",
  *   children?: import("preact").ComponentChildren,
  *   [key: string]: any,
  * }>}
@@ -39234,16 +39935,27 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   (see docs/interactions.md). A plain box has no wiring of its own: it does
  *   nothing with `action` (that is a control's prop), so a click on it is
  *   declared here like any other interaction: `interactions={{ click: fn }}`.
- * @param {"always"|"after-paint"} [mount="always"] When `children` are built.
- *   `"after-paint"` leaves the box empty in the render that first mounts it and
- *   builds them right after the first frame that shows the page, then keeps
- *   them: for the sections of a page that lie below its first screen. navi
+ * @param {"always"|"after-paint"|"near"} [mount="always"] When `children` are
+ *   built. The other two leave the box empty in the render that first mounts
+ *   it, build its children later, then keep them.
+ *   `"after-paint"` builds them right after the first frame that shows the
+ *   page: for the sections of a page that lie below its first screen. navi
  *   measures where the box stands before that frame, and one the frame would
  *   show (or where the document is put back, on a return) is built before the
- *   paint all the same. Until built, what is inside is not in the document:
- *   no id there is found, no named control there is there to hear its own
- *   `signal` (see docs/control_object.md). Only for content nothing reaches
- *   before the first frame (see docs/scroll.md).
+ *   paint all the same.
+ *   `"near"` builds them once the box that scrolls this one shows it, or has
+ *   it less than half its own size past an edge: for the columns of a grid that
+ *   scrolls sideways, where what is never scrolled to is never built. What the
+ *   first frame shows is built before it paints; a fling past that margin may
+ *   show the box empty for a frame. The box is laid out before its children:
+ *   it holds its room without them (a grid track, a size of its own), or what
+ *   follows it moves when they come. Its own attributes are there from the
+ *   start (`data-droppable`, say); what must be there unbuilt goes beside it.
+ *   Until built, what is inside is not in the document: no id there is found,
+ *   no named control there is there to hear its own `signal` (see
+ *   docs/control_object.md), the keyboard walks past it (Tab, the arrows of a
+ *   radio group) and a screen reader does not read it. Only for content
+ *   nothing reaches before the first frame (see docs/scroll.md).
  */
 const Box = props => {
   const {
@@ -39346,6 +40058,11 @@ const Box = props => {
   }
   if (mount === "after-paint") {
     innerChildren = jsx(MountAfterPaint, {
+      boxRef: finalRef,
+      children: innerChildren
+    });
+  } else if (mount === "near") {
+    innerChildren = jsx(MountNear, {
       boxRef: finalRef,
       children: innerChildren
     });
@@ -42368,7 +43085,7 @@ const keepLeavingPages = () => {
   };
 };
 const LEAVING_ATTRIBUTE = "data-navi-route-leaving";
-const css$18 = /* css */`[data-navi-route-leaving] {
+const css$19 = /* css */`[data-navi-route-leaving] {
   display: none !important;
 }
 `;
@@ -42765,16 +43482,19 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
     // as it is open, and one in a page kept while leaving stays open for the
     // whole movement. The page is then taken down at once, as without one.
     shown.page.left = true;
-    leavingRef.current.push({
+    const entry = {
       vnode: shown.vnode,
       page: shown.page,
       key: `navi-route-leaving-${++leavingKeyCount}`,
       hold: leavingPagesHold,
       startRef: createRef(),
-      endRef: createRef(),
-      hidden: false,
+      endRef: null,
       observer: null
-    });
+    };
+    entry.endRef = end => {
+      hideLeavingPage(entry, end);
+    };
+    leavingRef.current.push(entry);
     leavingPagesHold.containers.add(rerender);
     // Keyed apart from the page it takes the place of, which is still there.
     key = `navi-route-${++leavingKeyCount}`;
@@ -42809,35 +43529,6 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   const leaving = leavingRef.current.filter(entry => !entry.hold.released);
   leavingRef.current = leaving;
 
-  // Hidden as soon as it is in the DOM next to the page arriving: this runs in
-  // the update callback's render, before the second picture is taken.
-  useLayoutEffect(() => {
-    for (const entry of leavingRef.current) {
-      const start = entry.startRef.current;
-      const end = entry.endRef.current;
-      if (entry.hidden || !start || !end) {
-        continue;
-      }
-      entry.hidden = true;
-      entry.page.ownLeavingSignal.value = true;
-      // The page renders on its own while kept (a component reading a signal
-      // the address moved), never through this container: a top node it
-      // replaces lands between the markers unmarked, a text it writes shows
-      // again. Both are heard before the next frame.
-      const observer = new MutationObserver(() => {
-        if (entry.hold.released) {
-          observer.disconnect();
-          return;
-        }
-        hideNodesBetween(start, end, observer);
-      });
-      hideNodesBetween(start, end, observer);
-      observer.observe(start.parentNode, {
-        childList: true
-      });
-      entry.observer = observer;
-    }
-  });
   // A page this container did not show at its last commit is on screen: the
   // keyboard may have to be handed to it (see route_focus.js). Its first page
   // too, which is how a container mounting with the page around it is found
@@ -42863,7 +43554,6 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
     return () => {
       for (const entry of leavingRef.current) {
         entry.hold.containers.delete(rerender);
-        entry.observer?.disconnect();
       }
       leavingRef.current = [];
     };
@@ -42874,7 +43564,7 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       page
     };
   }
-  import.meta.css = [css$18, "@jsenv/navi/src/nav/route.jsx"];
+  import.meta.css = [css$19, "@jsenv/navi/src/nav/route.jsx"];
   const children = vnode ? [vnode] : [];
   for (const entry of leaving) {
     children.push(h("template", {
@@ -42891,6 +43581,35 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   };
 };
 const countRenders = count => count + 1;
+// From the end marker's ref, which Preact applies before running any layout
+// effect of the commit — the start marker's first, siblings in order. The page
+// arriving measures the document in its layout effects: with the page being
+// left still laid out below it, the browser anchors the scroll to what the
+// reader was looking at down there, and moves the document by the height of
+// the page arriving. It also runs in the update callback's render, before the
+// second picture is taken.
+const hideLeavingPage = (entry, end) => {
+  if (!end) {
+    entry.observer.disconnect();
+    entry.observer = null;
+    return;
+  }
+  const start = entry.startRef.current;
+  // The page renders on its own while kept (a component reading a signal the
+  // address moved), never through this container: a top node it replaces lands
+  // between the markers unmarked, a text it writes shows again. Both are heard
+  // before the next frame.
+  const observer = new MutationObserver(() => {
+    hideNodesBetween(start, end, observer);
+  });
+  hideNodesBetween(start, end, observer);
+  observer.observe(start.parentNode, {
+    childList: true
+  });
+  entry.observer = observer;
+  // Said once hidden: what listens measures nothing of it any more.
+  entry.page.ownLeavingSignal.value = true;
+};
 const hideNodesBetween = (start, end, observer) => {
   const focusedElement = document.activeElement;
   let node = start.nextSibling;
@@ -45054,7 +45773,7 @@ const LEAD_NAMES = [AREA_NAME, "root"];
 // the root pictures must NOT move (they carry the whole viewport, blank bands
 // included).
 
-const css$17 = /* css */`@property --navi-route-transition-leave {
+const css$18 = /* css */`@property --navi-route-transition-leave {
   syntax: "*";
   inherits: false
 }
@@ -47002,7 +47721,7 @@ const describePage = ({
 // is the application's element as often as <RouteTransitionArea>, and is
 // only found as a movement starts.
 const installRouteTransitionCss = () => {
-  import.meta.css = [css$17, "@jsenv/navi/src/nav/route_transition.jsx"];
+  import.meta.css = [css$18, "@jsenv/navi/src/nav/route_transition.jsx"];
   installTransitionWindowCss();
   installTransitionFurnitureCss();
 };
@@ -47146,14 +47865,16 @@ const readHeldLinkCurrent = (route, params) => {
  * remains is reading where the row stands and when it has come to rest.
  *
  * Rows are measured off their pages rather than by rank and width: a row that
- * ends early because a page is held leaves what lies beyond out (`data-off-row`),
- * and ranks would then lie about where the others are. An `offsetLeft` is rounded,
+ * ends early (a page held, a SlideContainer's row ending at the neighbours of its
+ * current slide) leaves what lies beyond out (`data-off-row`), and ranks would
+ * then lie about where the others are. An `offsetLeft` is rounded,
  * but by half a pixel at most whatever the rank, which a rank multiplied by a
  * rounded width is not. It also ignores a transform: a row inside a popup still
  * growing into place measures as it will stand.
  *
  * Each scroller must be the offsetParent of its pages.
  */
+
 
 // What the rest of a scroll is worth while a page sits a rounding away from it.
 const AT_REST_DISTANCE = 1;
@@ -47166,8 +47887,10 @@ const STOPPED_SILENCE = 150;
 const isOnRow = (page) =>
   page.offsetWidth > 0 && !page.hasAttribute("data-off-row");
 
-// `sideways`: see readRowStretch.
+// A page off the row is stacked under the one at rest, at its offsets: they
+// cannot say the row rests on it. `sideways`: see readRowStretch.
 const restsOn = (scroller, page, { sideways } = {}) =>
+  !page.hasAttribute("data-off-row") &&
   Math.abs(page.offsetLeft - scroller.scrollLeft) <= AT_REST_DISTANCE &&
   (sideways ||
     Math.abs(page.offsetTop - scroller.scrollTop) <= AT_REST_DISTANCE);
@@ -47243,16 +47966,25 @@ const readRowStretch = (scroller, pages, page, { sideways } = {}) => {
  *   and the row moves: snapping plays out what the browser has decided and does not
  *   turn round, so this is where it is going. Heard once per lift, after `onScroll`.
  *   A trackpad has no lift, and never says this.
+ * @param {() => void} [options.onFingerTakes] - a finger scrolls the row from here:
+ *   the browser has taken its touch for a pan (pointercancel), along an axis the row
+ *   scrolls on, and nothing inside the row has room that way. What the row was
+ *   playing stops there, a snap a lift left running included, and a scroll position
+ *   written now is kept. Before, the browser carries that snap on through a write
+ *   and overwrites it; a touch alone does not stop it. Heard once per touch at most.
  * @returns {() => void} stop listening.
  */
 const watchRowScroll = (
   scroller,
-  { onScroll, onLand, onLeftToSnap },
+  { onScroll, onLand, onLeftToSnap, onFingerTakes },
 ) => {
   let stoppedTimeout = null;
   let touching = false;
   let touchedSinceStop = false;
   let liftedAt = null;
+  // Where the touch landed and where it last was, for the way it pans.
+  let touchStart = null;
+  let touchAt = null;
   const landOnSilence = () => {
     liftedAt = null;
     // A finger holding the row still: nothing has stopped.
@@ -47299,31 +48031,590 @@ const watchRowScroll = (
     touchedSinceStop = true;
     liftedAt = null;
     clearTimeout(stoppedTimeout);
+    const [touch] = touchEvent.touches;
+    touchStart = touchAt = touch && { x: touch.clientX, y: touch.clientY };
     // Listened for on what the finger landed on, where the end of a touch is always
     // told: a page changing under the finger may have taken it out of the document by
     // then, and nothing comes up to the row from there.
     const { target } = touchEvent;
+    const onMove = (moveEvent) => {
+      const [movedTouch] = moveEvent.touches;
+      if (movedTouch) {
+        touchAt = { x: movedTouch.clientX, y: movedTouch.clientY };
+      }
+    };
     const onEnd = (endEvent) => {
+      target.removeEventListener("touchmove", onMove);
       target.removeEventListener("touchend", onEnd);
       target.removeEventListener("touchcancel", onEnd);
       onTouchEnd(endEvent);
     };
+    target.addEventListener("touchmove", onMove, { passive: true });
     target.addEventListener("touchend", onEnd, { passive: true });
     target.addEventListener("touchcancel", onEnd, { passive: true });
+  };
+  // Told after the move that set the pan off, which says its way.
+  const onPointerCancel = (pointerEvent) => {
+    if (pointerEvent.pointerType !== "touch" || !touchStart) {
+      return;
+    }
+    const dx = touchAt.x - touchStart.x;
+    const dy = touchAt.y - touchStart.y;
+    touchStart = null;
+    const axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+    const { overflowX, overflowY } = getComputedStyle(scroller);
+    const overflow = axis === "x" ? overflowX : overflowY;
+    if (
+      (overflow !== "auto" && overflow !== "scroll") ||
+      scrollRoomTowards(
+        pointerEvent.target,
+        scroller,
+        axis,
+        Math.sign(axis === "x" ? dx : dy),
+      )
+    ) {
+      return;
+    }
+    onFingerTakes?.();
   };
   scroller.addEventListener("scroll", onScrollEvent, { passive: true });
   scroller.addEventListener("scrollend", onScrollEnd);
   scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+  scroller.addEventListener("pointercancel", onPointerCancel);
   return () => {
     clearTimeout(stoppedTimeout);
     scroller.removeEventListener("scroll", onScrollEvent);
     scroller.removeEventListener("scrollend", onScrollEnd);
     scroller.removeEventListener("touchstart", onTouchStart);
+    scroller.removeEventListener("pointercancel", onPointerCancel);
   };
 };
 
+/*
+ * Moves a scroll by what the content moved under the user, unless the write
+ * would cost them the scroll in progress. A write is an instant scroll, and
+ * the browser abandons for it any scroll it is playing on its own, short of
+ * where that one was going: a key (Home, PageDown, Space), a smooth `scrollTo`
+ * or `scrollIntoView`, the status bar tap on iOS. A scroll following a hand is
+ * not abandoned: the wheel's next turn carries on, and on most engines a
+ * finger keeps dragging from wherever the write left it, and the fling it
+ * leaves behind once it lifts carries on from there too (Chrome under
+ * DevTools' touch emulation: flings written to at every move of a list's
+ * window went as far as flings never written to).
+ *
+ * A fling must not be taken for a scroll the browser plays on its own. A list
+ * then leaves uncorrected, for the whole fling, the room its fillers lose above
+ * the screen as its window slides: in wematch, cards jumping half a screen
+ * several times per fling.
+ *
+ * Not on iOS. Its finger places the content from where the drag began, so a
+ * write under it is undone at the finger's next move — or, when the finger
+ * lifts first, lands after the lift and stops the fling dead. And a fling
+ * stops on any write during its momentum, as the status bar's scroll to the
+ * top does (Safari 26.5 on the simulator: flings of 1700px stopped 130 to 340px
+ * after the lift, 3 in 3; a write 50ms before the lift stopped 2 flings in 3).
+ * No finger there is a hand a write could hold to, nor the fling it leaves.
+ *
+ * A scroll is followed from its first "scroll" event to its "scrollend". It is
+ * a finger's while a finger is down, and still once the finger lifts if a
+ * finger moved it around the time it started or since: the fling goes on in
+ * the drag's own scroll, or in a scroll of its own that Chrome starts right
+ * after the drag's "scrollend". What counts is a scroll the finger moved, not
+ * a lift: a tap on a button calling a smooth `scrollTo` lifts a finger that
+ * moved nothing. A scroll is a wheel's when a wheel turned around the time it
+ * started or since. A finger is down from its touchstart to its touchend,
+ * heard on what it touched: a list removes the items scrolled out of its window
+ * while the finger is still on one of them, and the touchend of a removed
+ * element never reaches the document.
+ *
+ * Chrome ends a scroll at every write, a finger's fling included: "scrollend"
+ * a frame after the write, and the fling goes on a frame later as a scroll of
+ * its own, as far as it was going (a bare page written to every 120ms of a
+ * fling: 9 "scrollend" for 8 writes, the fling as long). Taken for a new
+ * scroll, it is nobody's once it starts far enough from the finger's last
+ * move, and the list's corrections are refused for the rest of the fling: in
+ * wematch, cards drawn above the screen pushing it down at every window slide.
+ * So a scroll starting right after the "scrollend" of a scroll written to here
+ * goes on as that scroll: same start, same hand. Only a written one: a scroll
+ * starting right after one that ended on its own is a new one, a key or a
+ * smooth `scrollTo` must not pass for the fling before it.
+ *
+ * A press asks about the flights too: a finger landing on a fling stops it,
+ * and Chrome for Android keeps the click of that touch (see
+ * layout/fixed_bar/fling_press.js). So the flights are kept in maps that can
+ * be walked, and the scrollers taken out of the document mid-flight, whose
+ * "scrollend" never comes, are forgotten when the next flight starts. And a
+ * scroll a press asks for asks which scroller the wheel is moving: a
+ * trackpad's momentum goes on after the press (see wheel_tail.js).
+ *
+ * In a browser without "scrollend", no write is said to interrupt anything: a
+ * scroll would never be seen ending. Nor is any press said to land on a fling.
+ */
+
+// The scroll a wheel turn causes starts in the frame the turn is read, or the
+// next one. A turn further from it moved nothing (a wheel at an edge) and is no
+// hand on a scroll that came from elsewhere.
+const WHEEL_REACH = 100;
+// The fling Chrome plays as a scroll of its own starts a frame or two after the
+// "scrollend" of the drag, or of a write (DevTools' touch emulation, 4× CPU:
+// 12ms after the drag's, 24 to 40ms after a write's in wematch).
+const FLING_REACH = 150;
+// iOS's touch handling, the one engine whose finger drops writes (see above).
+const FINGER_KEEPS_WRITES = !window.CSS.supports(
+  "-webkit-touch-callout",
+  "none",
+);
+
+const flightMap = new Map();
+// Scrollers written to since their last "scrollend": that "scrollend" may be
+// the write's.
+const writtenScrollerSet = new WeakSet();
+// The flight of a written scroller, from its "scrollend" until a scroll goes on
+// with it.
+const writtenFlightEndMap = new Map();
+let fingersDown = 0;
+let wheelTimeStamp = -Infinity;
+let wheelTarget = null;
+// The scroller a wheel moved last: what it was over, or what that chained to.
+let wheelScroller = null;
+let fingerScrollTimeStamp = -Infinity;
+
+/**
+ * Answers whether it wrote.
+ *
+ * @param {Element} scrollerEl
+ * @param {number} delta
+ * @param {{ horizontal?: boolean }} [options]
+ * @returns {boolean}
+ */
+const scrollByUnlessInterrupting = (
+  scrollerEl,
+  delta,
+  { horizontal } = {},
+) => {
+  if (wouldInterruptScroll(scrollerEl)) {
+    return false;
+  }
+  writtenScrollerSet.add(scrollerEl);
+  if (horizontal) {
+    scrollerEl.scrollLeft += delta;
+  } else {
+    scrollerEl.scrollTop += delta;
+  }
+  return true;
+};
+
+const wouldInterruptScroll = (scrollerEl) => {
+  if (!scrollFlightsFollowed) {
+    return false;
+  }
+  const flight = flightMap.get(scrollerEl);
+  if (!flight) {
+    return false;
+  }
+  if (fingersDown > 0 || isFingersFlight(flight)) {
+    return !FINGER_KEEPS_WRITES;
+  }
+  if (wheelTimeStamp > flight.timeStamp - WHEEL_REACH) {
+    return false;
+  }
+  return true;
+};
+
+/**
+ * The scrollers a lifted finger left moving: flings, played by the browser on
+ * its own once the finger is gone. Asked at the `pointerdown` of a primary
+ * pointer, when no other finger is down: a finger's scroll still in flight then
+ * is one its finger has left.
+ *
+ * @param {number} timeStamp When the press began.
+ * @returns {Element[]}
+ */
+const findFlingsInFlight = (timeStamp) => {
+  if (!scrollFlightsFollowed) {
+    return [];
+  }
+  const flingingScrollers = [];
+  for (const [scroller, flight] of flightMap) {
+    if (isFingersFlight(flight)) {
+      flingingScrollers.push(scroller);
+    }
+  }
+  // Between a write's "scrollend" and the scroll the fling goes on as, the
+  // fling is still the browser's: Chrome never stopped playing it.
+  for (const [scroller, writtenFlightEnd] of writtenFlightEndMap) {
+    if (
+      timeStamp - writtenFlightEnd.timeStamp < FLING_REACH &&
+      isFingersFlight(writtenFlightEnd.flight)
+    ) {
+      flingingScrollers.push(scroller);
+    }
+  }
+  return flingingScrollers;
+};
+
+/**
+ * Whether a lifted finger left this scroller moving: a fling, the snap it ends
+ * on included, which the browser plays on its own. Not while a finger is still
+ * down: the scroll is that finger's.
+ *
+ * @param {Element} scrollerEl
+ * @returns {boolean}
+ */
+const isLeftMovingByFinger = (scrollerEl) => {
+  if (fingersDown > 0) {
+    return false;
+  }
+  return findFlingsInFlight(performance.now()).includes(scrollerEl);
+};
+
+/**
+ * Said by what ended a scroller's flight itself: a box that stopped being a
+ * scroller ended what the browser was playing on it, and a "scrollend" for it
+ * is not something to wait for.
+ *
+ * @param {Element} scrollerEl
+ */
+const forgetFlight = (scrollerEl) => {
+  flightMap.delete(scrollerEl);
+  writtenFlightEndMap.delete(scrollerEl);
+  writtenScrollerSet.delete(scrollerEl);
+};
+
+/**
+ * The scroller the wheel moved last, and when the wheel last turned. A wheel
+ * gesture scrolls the scroller it started on until it ends, a trackpad's
+ * momentum included: while it goes on, its next event moves that one.
+ *
+ * @returns {{ scroller: Element, timeStamp: number } | null}
+ */
+const readWheelHand = () => {
+  if (!scrollFlightsFollowed || !wheelScroller) {
+    return null;
+  }
+  return { scroller: wheelScroller, timeStamp: wheelTimeStamp };
+};
+
+// A finger moved it around the time it started or since (see the top of this
+// file).
+const isFingersFlight = (flight) =>
+  fingerScrollTimeStamp > flight.timeStamp - FLING_REACH;
+
+// The page scroll is dispatched on the document; the scroller asked about is
+// document.scrollingElement.
+const asScroller$1 = (eventTarget) => {
+  if (eventTarget === document || eventTarget === window) {
+    return document.scrollingElement;
+  }
+  return eventTarget;
+};
+
+const onTouchEnd = (e) => {
+  fingersDown = e.touches.length;
+};
+
+const forgetDetachedScrollers = () => {
+  for (const scroller of flightMap.keys()) {
+    if (!scroller.isConnected) {
+      flightMap.delete(scroller);
+    }
+  }
+  for (const scroller of writtenFlightEndMap.keys()) {
+    if (!scroller.isConnected) {
+      writtenFlightEndMap.delete(scroller);
+    }
+  }
+};
+
+// Listening from the moment the module runs, as a scroll can start before
+// anything asks about it — through a call annotated pure, which
+// wouldInterruptScroll, findFlingsInFlight and readWheelHand read: a bundler
+// drops it with its readers, from an app that has neither a List nor a
+// FixedBar.
+const followScrollFlights = () => {
+  if (!("onscrollend" in window)) {
+    return false;
+  }
+  // Capturing: "scroll" and "scrollend" do not bubble from an element.
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      if (fingersDown > 0) {
+        fingerScrollTimeStamp = e.timeStamp;
+      }
+      const scroller = asScroller$1(e.target);
+      if (
+        e.timeStamp - wheelTimeStamp < WHEEL_REACH &&
+        scroller.contains(wheelTarget)
+      ) {
+        wheelScroller = scroller;
+      }
+      if (flightMap.has(scroller)) {
+        return;
+      }
+      forgetDetachedScrollers();
+      const writtenFlightEnd = writtenFlightEndMap.get(scroller);
+      writtenFlightEndMap.delete(scroller);
+      if (
+        writtenFlightEnd &&
+        e.timeStamp - writtenFlightEnd.timeStamp < FLING_REACH
+      ) {
+        flightMap.set(scroller, writtenFlightEnd.flight);
+        return;
+      }
+      flightMap.set(scroller, { timeStamp: e.timeStamp });
+    },
+    { capture: true, passive: true },
+  );
+  document.addEventListener(
+    "scrollend",
+    (e) => {
+      const scroller = asScroller$1(e.target);
+      const flight = flightMap.get(scroller);
+      flightMap.delete(scroller);
+      if (flight && writtenScrollerSet.has(scroller)) {
+        writtenFlightEndMap.set(scroller, { flight, timeStamp: e.timeStamp });
+      }
+      writtenScrollerSet.delete(scroller);
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      wheelTimeStamp = e.timeStamp;
+      wheelTarget = e.target;
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener(
+    "touchstart",
+    (e) => {
+      fingersDown = e.touches.length;
+      const touchedEl = e.composedPath()[0];
+      touchedEl.addEventListener("touchend", onTouchEnd, { passive: true });
+      touchedEl.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    },
+    { capture: true, passive: true },
+  );
+  return true;
+};
+const scrollFlightsFollowed = /*#__PURE__*/ followScrollFlights();
+
+/**
+ * Writes inline styles that win over any stylesheet (`!important`), and returns
+ * what puts back the ones they replaced.
+ *
+ * @param {HTMLElement} element
+ * @param {{ [property: string]: string }} values css property names, as
+ *   `style.setProperty` takes them
+ * @returns {() => void}
+ */
+const writeStyles = (element, values) => {
+  const { style } = element;
+  const saved = [];
+  for (const name of Object.keys(values)) {
+    saved.push([
+      name,
+      style.getPropertyValue(name),
+      style.getPropertyPriority(name),
+    ]);
+    style.setProperty(name, values[name], "important");
+  }
+  return () => {
+    for (const [name, value, priority] of saved) {
+      if (value === "") {
+        style.removeProperty(name);
+      } else {
+        style.setProperty(name, value, priority);
+      }
+    }
+  };
+};
+
+/**
+ * The snap a hand left running on a scroller, ended before a scroll asked for
+ * is written or played.
+ *
+ * A scroller with a `scroll-snap-type` goes on moving once the hand has let go
+ * (a fling, then the snap it ends on: about 600ms in Chrome), and the browser
+ * plays that movement off the main thread. Chrome ignores an instant write
+ * meanwhile and overwrites it, carries on through `scroll-snap-type: none` and
+ * `overflow: hidden`, and a smooth write loses to the snap on a short trip (see
+ * docs/mobile_touch.md, "A snap keeps running after the finger"). What ends it
+ * in every engine is a box that is no scroller for two frames, `overflow: clip`:
+ * the compositor has nothing left to play it on. Given back, the scroller
+ * stands where it stood with nothing written, but WebKit still reads it at 0
+ * for the rest of that task: a position is written a frame later.
+ *
+ * Two levels:
+ * - `takeScrollerFromSnap` / `giveScrollerBack`, for whoever decides itself
+ *   that a hand left its row moving, holds what the row shows still meanwhile,
+ *   and gives it back when it is done (SlideContainer at the end of the travel
+ *   it plays instead, RouteTravel once the snap is over). The scroller wears
+ *   `navi-taken-from-snap` while taken, for the css holding its content;
+ * - `endSnapLeftRunning`, which does all of it for a scroller a lifted finger
+ *   left moving (a List sent somewhere): its content held by offsets, given
+ *   back after two frames, what was asked run a frame later.
+ *
+ * A box that is no scroller draws its content from its start, so its content is
+ * held where the scroll position had it: by offsets rather than a transform,
+ * which would capture what it holds in `position: fixed`. A sticky element in it
+ * has no scroller to stick to meanwhile. And a finger landing meanwhile starts
+ * no scroll in Safari, since the scroll view does not exist when it lands.
+ */
+
+
+const TAKEN_FROM_SNAP_ATTRIBUTE = "navi-taken-from-snap";
+
+const takenMap = new WeakMap();
+const endingMap = new Map();
+
+/**
+ * Makes `scrollerEl` no scroller until it is given back, which ends whatever
+ * the browser plays on it once the compositor hears it (see afterSnapEnded).
+ * Its content is the caller's to hold where it stands.
+ *
+ * @param {HTMLElement} scrollerEl
+ */
+const takeScrollerFromSnap = (scrollerEl) => {
+  if (takenMap.has(scrollerEl)) {
+    return;
+  }
+  const restoreStyles = writeStyles(scrollerEl, {
+    "overflow-x": "clip",
+    "overflow-y": "clip",
+  });
+  scrollerEl.setAttribute(TAKEN_FROM_SNAP_ATTRIBUTE, "");
+  takenMap.set(scrollerEl, restoreStyles);
+};
+
+/**
+ * A scroller again, standing where it stood when taken. Does nothing when it
+ * is not taken.
+ *
+ * @param {HTMLElement} scrollerEl
+ */
+const giveScrollerBack = (scrollerEl) => {
+  const restoreStyles = takenMap.get(scrollerEl);
+  if (!restoreStyles) {
+    return;
+  }
+  takenMap.delete(scrollerEl);
+  scrollerEl.removeAttribute(TAKEN_FROM_SNAP_ATTRIBUTE);
+  restoreStyles();
+  // What the browser was playing on it is over, whether or not a "scrollend"
+  // comes to say so.
+  forgetFlight(scrollerEl);
+};
+
+/**
+ * Whether `scrollerEl` is taken: its overflow and its scroll position say
+ * nothing of where it stands.
+ *
+ * @param {Element} scrollerEl
+ * @returns {boolean}
+ */
+const isTakenFromSnap = (scrollerEl) => takenMap.has(scrollerEl);
+
+/**
+ * Calls back once a scroller taken now can be given back: the snap is over.
+ *
+ * @param {() => void} callback
+ */
+const afterSnapEnded = (callback) => {
+  afterFrames(2, callback);
+};
+
+/**
+ * Calls back once a scroller given back now keeps a position written to it.
+ *
+ * @param {() => void} callback
+ */
+const afterGivenBack = (callback) => {
+  afterFrames(1, callback);
+};
+
+/**
+ * Ends the snap a lifted finger left running on `scrollerEl`, and calls `then`
+ * once a position written to it is kept. Answers whether it is ending one:
+ * when it is not, `then` is not called, and the scroll is the caller's to write
+ * at once. Asked again while it ends, it calls this `then` too; asked from a
+ * `then`, the snap is over.
+ *
+ * @param {HTMLElement} scrollerEl
+ * @param {HTMLElement} contentEl what the scroller shows, held where it stands
+ *   while the scroller is none
+ * @param {() => void} then
+ * @returns {boolean}
+ */
+const endSnapLeftRunning = (scrollerEl, contentEl, then) => {
+  const ending = endingMap.get(scrollerEl);
+  if (ending) {
+    if (ending.over) {
+      return false;
+    }
+    ending.callbacks.push(then);
+    return true;
+  }
+  if (isTakenFromSnap(scrollerEl) || !isLeftMovingByFinger(scrollerEl)) {
+    return false;
+  }
+  if (window.getComputedStyle(scrollerEl).scrollSnapType === "none") {
+    return false;
+  }
+  // Physical on purpose: in a right-to-left scroller scrollLeft is negative,
+  // and the content then stood that far to the right of where it is drawn
+  // unscrolled.
+  const restoreContent = writeStyles(contentEl, {
+    position: "relative",
+    left: `${-scrollerEl.scrollLeft}px`,
+    top: `${-scrollerEl.scrollTop}px`,
+  });
+  takeScrollerFromSnap(scrollerEl);
+  const endingNow = { callbacks: [then], over: false };
+  endingMap.set(scrollerEl, endingNow);
+  afterSnapEnded(() => {
+    giveScrollerBack(scrollerEl);
+    restoreContent();
+    afterGivenBack(() => {
+      endingNow.over = true;
+      try {
+        for (const callback of endingNow.callbacks) {
+          callback();
+        }
+      } finally {
+        endingMap.delete(scrollerEl);
+      }
+    });
+  });
+  return true;
+};
+
+/**
+ * Whether `endSnapLeftRunning` is at work on `scrollerEl`, the frame after it
+ * is given back included: what it says meanwhile is not where it stands.
+ *
+ * @param {Element} scrollerEl
+ * @returns {boolean}
+ */
+const isEndingSnap = (scrollerEl) => {
+  const ending = endingMap.get(scrollerEl);
+  return Boolean(ending) && !ending.over;
+};
+
+const afterFrames = (count, callback) => {
+  if (count === 0) {
+    callback();
+    return;
+  }
+  requestAnimationFrame(() => {
+    afterFrames(count - 1, callback);
+  });
+};
+
 installImportMetaCssBuild(import.meta);
-const css$16 = /* css */`@property --navi-route-row-pin {
+const css$17 = /* css */`@property --navi-route-row-pin {
   syntax: "*";
   inherits: false
 }
@@ -47385,9 +48676,7 @@ const css$16 = /* css */`@property --navi-route-row-pin {
     scroll-snap-type: none;
   }
 
-  &[data-route-row-taken] {
-    overflow: clip;
-
+  &[navi-taken-from-snap] {
     & > [data-route-row-pane], & > [data-route-row-live], & > [data-route-row-pictures] > * {
       left: var(--navi-route-row-stand);
       position: relative;
@@ -47406,6 +48695,10 @@ const css$16 = /* css */`@property --navi-route-row-pin {
     min-width: 0;
     min-height: 0;
     display: flex;
+  }
+
+  & > [data-route-row-pane][data-off-row] {
+    opacity: 0;
   }
 
   & > [data-route-row-pane][inert]:not([data-route-row-held]), &[data-route-row-holding] > [data-route-row-pane]:not([data-route-row-held]) {
@@ -47458,7 +48751,7 @@ const ROW_READING = {
 };
 // How far a scroll position written can read back from what was written: rounded to
 // the device's pixels.
-const WRITE_ROUNDING = 1;
+const WRITE_ROUNDING$1 = 1;
 // The most one frame of a travel plays: a frame of a 30fps screen, which is what a
 // browser saving power gives (an iPhone in Low Power Mode, Chrome's Energy Saver).
 // A frame later than that is a main thread busy elsewhere (the page arriving builds,
@@ -47532,7 +48825,7 @@ const RouteTravel = ({
   children,
   ...rest
 }) => {
-  import.meta.css = [css$16, "@jsenv/navi/src/nav/route_travel.jsx"];
+  import.meta.css = [css$17, "@jsenv/navi/src/nav/route_travel.jsx"];
   const rowRef = useRef();
   const liveRef = useRef();
   const picturesRef = useRef();
@@ -47579,6 +48872,16 @@ const RouteTravel = ({
   // changing the address it would send the row where the hand already is.
   const askedPageRef = useRef(null);
   const panesOf = row => Array.from(row.children).filter(child => child.hasAttribute("data-route-row-pane"));
+
+  // Held while a travel asked for plays: the page is not at rest meanwhile (see
+  // row_travel_playing.js).
+  const travelHoldRef = useRef(null);
+  const releaseTravelHold = () => {
+    if (travelHoldRef.current) {
+      travelHoldRef.current();
+      travelHoldRef.current = null;
+    }
+  };
 
   // The pane laid out as the page on screen for the length of a movement, let go of
   // when the row rests. Not what readers are told the page held is
@@ -47688,8 +48991,9 @@ const RouteTravel = ({
     picture.removeAttribute("data-route-row-live");
     picture.setAttribute("inert", "");
     picture.setAttribute("aria-hidden", "true");
-    picture.style.setProperty("--navi-route-row-column", String(index + 1));
-    standWithPane(picture, panesOf(rowRef.current)[index], movement);
+    const pane = panesOf(rowRef.current)[index];
+    writeColumn(picture, pane ? pane.style.getPropertyValue(REST_COLUMN) : "");
+    standWithPane(picture, pane, movement);
     movement.pictures.get(index)?.remove();
     movement.pictures.set(index, picture);
     // After the live page in the document: an id it holds still finds the page.
@@ -47792,14 +49096,56 @@ const RouteTravel = ({
     });
   };
 
+  // A pane brought on the row for the rest of a movement, in the column next to
+  // `beside` (panes on the row, side by side), on the side it stands in the order
+  // of the pages; endMovement takes those columns away (putRowBack). Set before
+  // `beside`, it moves them by a column, and the scroll position follows in the
+  // same go: nothing moves on screen. Columns rather than offsets: every page on
+  // the row stays a place to snap to. Written on a property of the travel's own
+  // (see the CSS): the address may move a window's page meanwhile.
+  const bringOnRow = (pane, beside, movement) => {
+    const row = rowRef.current;
+    const panes = panesOf(row);
+    // In a window, what the window put in a column moves with its pane.
+    const standingIn = paneIndex => {
+      const standing = [panes[paneIndex]];
+      if (windowed) {
+        const picture = movement.pictures.get(paneIndex);
+        if (picture) {
+          standing.push(picture);
+        }
+        if (paneIndex === latestRef.current.liveIndex) {
+          standing.push(liveRef.current);
+        }
+      }
+      return standing;
+    };
+    const columns = panes.filter(eachPane => eachPane !== pane && !eachPane.hasAttribute("data-off-row")).sort((a, b) => a.offsetLeft - b.offsetLeft);
+    const first = columns.indexOf(beside[0]);
+    const last = columns.indexOf(beside[beside.length - 1]);
+    // Read off the order of the pages: a page off the row stands under the one at
+    // rest, on no side.
+    const before = panes.indexOf(pane) < panes.indexOf(beside[0]);
+    columns.splice(before ? first : last + 1, 0, pane);
+    const besideLeft = beside[0].offsetLeft;
+    pane.removeAttribute("data-off-row");
+    movement.placed ||= new Set();
+    columns.forEach((eachPane, column) => {
+      for (const element of standingIn(panes.indexOf(eachPane))) {
+        movement.placed.add(element);
+        element.style.setProperty(TRAVEL_COLUMN, String(column + 1));
+      }
+    });
+    const besideMoved = beside[0].offsetLeft - besideLeft;
+    if (besideMoved) {
+      row.scrollLeft += besideMoved;
+    }
+  };
+
   // A travel no hand set off is one box long however far the page is, as in a
   // SlideContainer: a scroll to where the page stands would fly past every page in
-  // between. So the page asked for takes the column next to what is in the frame, on
-  // the side it already stands, which moves nothing on screen, and endMovement takes
-  // those columns away (putRowBack). Columns rather than offsets: every page stays a
-  // place to snap to, and none has to be hidden. Written on a property of the
-  // travel's own (see the CSS): the render goes on writing where each page belongs,
-  // and the address may move a window's page meanwhile.
+  // between. So the page asked for comes on the row (off it, past the neighbours of
+  // the page at rest) next to what is in the frame.
   const travelRowTo = (index, movement) => {
     const row = rowRef.current;
     const panes = panesOf(row);
@@ -47814,35 +49160,77 @@ const RouteTravel = ({
     } = readRowFrame(row, panes);
     const inFrame = toward && fraction > 0 ? [base, toward] : [base];
     if (!inFrame.includes(pane)) {
-      // In a window, what the window put in a column moves with its pane.
-      const standingIn = paneIndex => {
-        const standing = [panes[paneIndex]];
-        if (windowed) {
-          const picture = movement.pictures.get(paneIndex);
-          if (picture) {
-            standing.push(picture);
-          }
-          if (paneIndex === latestRef.current.liveIndex) {
-            standing.push(liveRef.current);
-          }
-        }
-        return standing;
-      };
-      const columns = [...panes].sort((a, b) => a.offsetLeft - b.offsetLeft);
-      const first = columns.indexOf(inFrame[0]);
-      const last = columns.indexOf(inFrame[inFrame.length - 1]);
-      const from = columns.indexOf(pane);
-      columns.splice(from, 1);
-      columns.splice(from < first ? first - 1 : last + 1, 0, pane);
-      movement.placed ||= new Set();
-      columns.forEach((eachPane, column) => {
-        for (const element of standingIn(panes.indexOf(eachPane))) {
-          movement.placed.add(element);
-          element.style.setProperty(TRAVEL_COLUMN, String(column + 1));
-        }
-      });
+      // Before anything moves: snapped, the row would be sent to a page by the read
+      // that follows.
+      row.setAttribute("data-route-row-travelling", "");
+      bringOnRow(pane, inFrame, movement);
     }
     playTravel(pane, movement);
+  };
+
+  // A finger taking a row a hand has left moving starts a stroke of its own, one
+  // page from where the last one goes: the page asked for, or the address. The row
+  // is still set out around the page it rested on (writeRowAtRest waits for the
+  // movement to end), so a neighbour of that page off the row comes beside it. When
+  // the finger takes the row, not at the touch: a column coming before the others
+  // moves them all, and the scroll position written for it is overwritten by a snap
+  // still playing, which only a pan stops (see onFingerTakes). Nor at the lift: the
+  // snap would run on into a column appearing under it.
+  const reachOnFromHeading = movement => {
+    const {
+      pages,
+      currentIndex
+    } = latestRef.current;
+    const heading = askedPageRef.current || pages[currentIndex];
+    const headingIndex = pages.findIndex(page => samePage(page, heading));
+    if (headingIndex === -1) {
+      return;
+    }
+    const row = rowRef.current;
+    const panes = panesOf(row);
+    const headingPane = panes[headingIndex];
+    for (const index of [headingIndex - 1, headingIndex + 1]) {
+      const pane = panes[index];
+      if (!pane || !pane.hasAttribute("data-off-row")) {
+        continue;
+      }
+      if (index > headingIndex) {
+        bringOnRow(pane, [headingPane], movement);
+        continue;
+      }
+      // Every column moves, and Chrome snaps the row again to the page it was
+      // snapping to, where that page stands now, over the scroll position bringOnRow
+      // writes: the stroke would start from there. It leaves a row the finger has
+      // scrolled alone: snapping is off until then, or until the finger lifts.
+      movement.giveSnappingBack?.();
+      row.setAttribute("data-route-row-travelling", "");
+      bringOnRow(pane, [headingPane], movement);
+      const written = row.scrollLeft;
+      const onScroll = () => {
+        if (Math.abs(row.scrollLeft - written) > WRITE_ROUNDING$1) {
+          giveSnappingBack();
+        }
+      };
+      const giveSnappingBack = () => {
+        movement.giveSnappingBack = null;
+        row.removeEventListener("scroll", onScroll);
+        row.removeEventListener("touchend", giveSnappingBack);
+        row.removeEventListener("touchcancel", giveSnappingBack);
+        if (movementRef.current === movement && !movement.playing) {
+          row.removeAttribute("data-route-row-travelling");
+        }
+      };
+      movement.giveSnappingBack = giveSnappingBack;
+      row.addEventListener("scroll", onScroll, {
+        passive: true
+      });
+      row.addEventListener("touchend", giveSnappingBack, {
+        passive: true
+      });
+      row.addEventListener("touchcancel", giveSnappingBack, {
+        passive: true
+      });
+    }
   };
 
   // A travel asked for, in `duration`, on SlideContainer's curve. Not the browser's
@@ -47928,6 +49316,9 @@ const RouteTravel = ({
       landRow();
     };
     movement.playing = playing;
+    // The page is not at rest while it plays (see row_travel_playing.js). A travel
+    // replacing another goes on with its hold.
+    travelHoldRef.current ||= holdPageForRowTravel();
     frame = requestAnimationFrame(step);
   };
 
@@ -47938,11 +49329,38 @@ const RouteTravel = ({
       movement.playing.cancel();
       movement.playing = null;
     }
+    releaseTravelHold();
     rowRef.current.removeAttribute("data-route-row-travelling");
   };
 
-  // Every page back in the column the render gives it, and the row on the page of the
-  // address, in one go: that page stands at the same place on screen either way.
+  // Every pane in a column of its own, in order, except what one stroke must not
+  // reach from the page of the address: past its neighbours, stacked under it, so
+  // the row ends there. The row starts at the first neighbour, since a scroll range
+  // starts at 0 and what lies before could not be scrolled to. Never while the row
+  // moves: what the hand pushes would move under it. An address the row has no page
+  // for counts from where a window's page stands; a row of <Route> children then
+  // shows none of its pages, and every pane is on it.
+  const writeRowAtRest = row => {
+    const {
+      currentIndex,
+      liveIndex
+    } = latestRef.current;
+    const restIndex = currentIndex !== -1 ? currentIndex : windowed ? liveIndex : -1;
+    const first = restIndex > 0 ? restIndex - 1 : 0;
+    const isOffRow = index => restIndex !== -1 && (index < first || index > restIndex + 1);
+    const columnAtRest = index => isOffRow(index) ? restIndex - first + 1 : index - first + 1;
+    panesOf(row).forEach((pane, index) => {
+      pane.toggleAttribute("data-off-row", isOffRow(index));
+      writeColumn(pane, columnAtRest(index));
+    });
+    if (windowed) {
+      writeColumn(liveRef.current, columnAtRest(liveIndex));
+    }
+  };
+
+  // Every page back in the column the row at rest gives it, and the row on the page
+  // of the address, in one go: that page stands at the same place on screen either
+  // way.
   const putRowBack = movement => {
     const row = rowRef.current;
     if (movement.placed) {
@@ -47951,6 +49369,7 @@ const RouteTravel = ({
       }
       movement.placed = null;
     }
+    writeRowAtRest(row);
     const pane = panesOf(row)[latestRef.current.currentIndex];
     if (pane && !restsOn(row, pane, ROW_READING)) {
       row.scrollTo({
@@ -47961,9 +49380,9 @@ const RouteTravel = ({
   };
 
   // A tab pressed over a row a hand has left moving, which the browser plays on and
-  // overwrites a travel with once that travel is over: the snap is ended first. Given
-  // back, the row stands where it stood. The travel a frame later, because until then
-  // WebKit still has the row where a box that is no scroller stood, at 0.
+  // overwrites a travel with once that travel is over: the snap is ended first (see
+  // snap_left_running.js). Given back, the row stands where it stood, and the travel
+  // plays once a position written to it is kept.
   const takeRowFromHand = movement => {
     const row = rowRef.current;
     const position = row.scrollLeft;
@@ -47971,14 +49390,14 @@ const RouteTravel = ({
     // A travel no hand set off holds nothing: it goes where it goes.
     releaseHeldPage(row);
     holdRowAt(row, position);
-    afterFrames(2, () => {
+    afterSnapEnded(() => {
       if (movementRef.current !== movement) {
         return;
       }
       // A scroller again, standing where no page does: not snapped meanwhile.
       row.setAttribute("data-route-row-travelling", "");
       releaseTakenRow(row);
-      afterFrames(1, () => {
+      afterGivenBack(() => {
         if (movementRef.current === movement) {
           travelRowTo(latestRef.current.currentIndex, movement);
         }
@@ -47995,6 +49414,7 @@ const RouteTravel = ({
       return;
     }
     movementRef.current = null;
+    movement.giveSnappingBack?.();
     letRowGo(movement);
     putRowBack(movement);
     releaseTakenRow(row);
@@ -48088,22 +49508,32 @@ const RouteTravel = ({
   const answeredPageRef = useRef(null);
   useLayoutEffect(() => {
     const row = rowRef.current;
-    // A window's page stands with its pane for the length of a movement: a travel
-    // may have given the panes other columns, and the address moves the page from
-    // one pane to the next meanwhile.
+    // A window's page stands with its pane: the address moves it from one pane to
+    // the next, and a travel may have given the panes other columns meanwhile.
     const movementNow = movementRef.current;
-    if (windowed && movementNow?.placed) {
-      standWithPane(liveRef.current, panesOf(row)[liveIndex], movementNow);
+    if (windowed) {
+      const livePane = panesOf(row)[liveIndex];
+      if (livePane) {
+        writeColumn(liveRef.current, livePane.style.getPropertyValue(REST_COLUMN));
+      }
+      if (movementNow?.placed) {
+        standWithPane(liveRef.current, livePane, movementNow);
+      }
     }
     const page = currentIndex === -1 ? null : pages[currentIndex];
     const pane = panesOf(row)[currentIndex];
     const answered = answeredPageRef.current;
     if (samePage(answered, page)) {
-      if (pane && !movementRef.current && !restsOn(row, pane, ROW_READING)) {
-        row.scrollTo({
-          left: pane.offsetLeft,
-          behavior: "instant"
-        });
+      // At rest: a window given again around the page on screen sets its panes out
+      // anew.
+      if (pane && !movementRef.current) {
+        writeRowAtRest(row);
+        if (!restsOn(row, pane, ROW_READING)) {
+          row.scrollTo({
+            left: pane.offsetLeft,
+            behavior: "instant"
+          });
+        }
       }
       return;
     }
@@ -48128,6 +49558,9 @@ const RouteTravel = ({
       return;
     }
     if (!answered || restsOn(row, pane, ROW_READING)) {
+      if (!movementRef.current) {
+        writeRowAtRest(row);
+      }
       if (!restsOn(row, pane, ROW_READING)) {
         row.scrollTo({
           left: pane.offsetLeft,
@@ -48137,9 +49570,9 @@ const RouteTravel = ({
       return;
     }
     const movementBefore = movementRef.current;
-    // The row still rests on the page answered before. Held in the commit that moves
-    // the address, before its pane goes out of reach (see RouteRowContainer), so no
-    // frame paints it contained.
+    // The row still rests on the page answered before, and stays set out around it
+    // for the movement. Held in the commit that moves the address, before its pane
+    // goes out of reach (see RouteRowContainer), so no frame paints it contained.
     const movement = beginMovement({
       travelling: true
     }, panesOf(row)[pages.findIndex(each => samePage(each, answered))]);
@@ -48148,7 +49581,7 @@ const RouteTravel = ({
       takeRowFromHand(movement);
       return;
     }
-    if (!row.hasAttribute("data-route-row-taken")) {
+    if (!isRowTaken(row)) {
       travelRowTo(currentIndex, movement);
     }
     // In this very commit: the tab pressed already wears its bar, and the first
@@ -48204,7 +49637,7 @@ const RouteTravel = ({
       const moving = movementRef.current;
       // Not where the travel put it: a hand has taken the row (a trackpad, a wheel),
       // and the travel lets it go, snapping included, as the browser's own scroll does.
-      if (moving?.playing && Math.abs(row.scrollLeft - moving.playing.written) > WRITE_ROUNDING) {
+      if (moving?.playing && Math.abs(row.scrollLeft - moving.playing.written) > WRITE_ROUNDING$1) {
         letRowGo(moving);
       }
       const pane = panes[currentIndex];
@@ -48321,16 +49754,27 @@ const RouteTravel = ({
     const stopWatching = watchRowScroll(row, {
       onScroll,
       onLand: landRow,
-      onLeftToSnap
+      onLeftToSnap,
+      onFingerTakes: () => onFingerTakes()
     });
     // A finger on a travel still playing: the row is the finger's from here, and it
     // stands where the travel was going, as in a SlideContainer. Not a wheel: a page
     // scrolled vertically over the row is no hand on it, and one scrolling it sideways
     // is told apart by the travel itself (onScroll).
     const onTouchOnTravel = () => {
-      if (movementRef.current?.travelling && !isRowTaken(row)) {
-        endMovement();
+      const movement = movementRef.current;
+      if (!movement || isRowTaken(row) || !movement.travelling) {
+        return;
       }
+      endMovement();
+    };
+    // On a snap a hand left running, a finger scrolling the row is the next stroke.
+    const onFingerTakes = () => {
+      const movement = movementRef.current;
+      if (!movement || movement.travelling || isRowTaken(row)) {
+        return;
+      }
+      reachOnFromHeading(movement);
     };
     // A press for the page the address is already on changes nothing the router can
     // tell, and a stroke no lift ends leaves the address where it was: it is heard here,
@@ -48369,6 +49813,7 @@ const RouteTravel = ({
         movement.playing?.cancel();
         movement.resumeScrollRecording?.();
       }
+      releaseTravelHold();
       row.removeAttribute("data-route-row-travelling");
       movementRef.current = null;
       publishRouteRowMove(row, null);
@@ -48499,9 +49944,6 @@ const RouteTravel = ({
           return jsx("div", {
             "data-route-row-pane": "",
             inert: holdsNeighbour,
-            style: {
-              "--navi-route-row-column": index + 1
-            },
             children: holdsNeighbour && jsx(RouteRowNeighbour, {
               renderNeighbour: renderNeighbour,
               page: page
@@ -48510,9 +49952,6 @@ const RouteTravel = ({
         }), jsx("div", {
           ref: liveRef,
           "data-route-row-live": "",
-          style: {
-            "--navi-route-row-column": liveIndex + 1
-          },
           children: children
         }), jsx("div", {
           ref: picturesRef,
@@ -48564,8 +50003,16 @@ const copyScrollPositions = (from, to) => {
   }
 };
 
-// Where a travel stands a page for the length of a movement (see travelRowTo).
+// Where a page stands at rest (see writeRowAtRest), and where a travel stands it
+// for the length of a movement (see travelRowTo).
+const REST_COLUMN = "--navi-route-row-column";
 const TRAVEL_COLUMN = "--navi-route-row-travel-column";
+const writeColumn = (element, column) => {
+  const value = String(column);
+  if (element.style.getPropertyValue(REST_COLUMN) !== value) {
+    element.style.setProperty(REST_COLUMN, value);
+  }
+};
 // What the window puts in the column of a pane — its page, a picture of it — stands
 // where a travel stood that pane, if it did.
 const standWithPane = (element, pane, movement) => {
@@ -48581,7 +50028,7 @@ const standWithPane = (element, pane, movement) => {
 
 // A tab pressed over a row a hand has left moving holds it still (takeRowFromHand):
 // what the row says meanwhile is not a hand moving it.
-const isRowTaken = row => row.hasAttribute("data-route-row-taken");
+const isRowTaken = row => isTakenFromSnap(row);
 
 // What the CSS offsets while the row is taken. A picture left meanwhile is a clone
 // of the live page, and takes its offset along.
@@ -48590,22 +50037,13 @@ const holdRowAt = (row, position) => {
   for (const element of row.querySelectorAll(STANDING_IN_ROW)) {
     element.style.setProperty("--navi-route-row-stand", `${-position}px`);
   }
-  row.setAttribute("data-route-row-taken", "");
+  takeScrollerFromSnap(row);
 };
 const releaseTakenRow = row => {
-  row.removeAttribute("data-route-row-taken");
+  giveScrollerBack(row);
   for (const element of row.querySelectorAll(STANDING_IN_ROW)) {
     element.style.removeProperty("--navi-route-row-stand");
   }
-};
-const afterFrames = (count, callback) => {
-  if (count === 0) {
-    callback();
-    return;
-  }
-  requestAnimationFrame(() => {
-    afterFrames(count - 1, callback);
-  });
 };
 
 // What the CSS pins (see the pin above): a pane not on screen, and while a
@@ -48622,29 +50060,31 @@ const readRowFrame = (row, panes) => {
 // there is in the column the scroll position falls in or the next one: read among
 // those, and one more on each side for what a rounding puts there, rather than
 // among every page of a window over a long list at each scroll event. A column is
-// read where it is written — the render's, a travel's — which lays nothing out; a
-// row whose panes say none (<Route> children, placed in the order they are
-// written) is a row of a few tabs, read whole.
+// read where it is written — the row's at rest, a travel's — which lays nothing
+// out; a row whose panes say none yet is read whole. Never one off the row: it
+// stands under the page at rest, and a reading starting from it would start
+// nowhere on the row.
 const panesNear = (row, panes) => {
+  const onRow = panes.filter(pane => !pane.hasAttribute("data-off-row"));
   const width = row.clientWidth;
   if (!width) {
-    return panes;
+    return onRow;
   }
   const column = Math.floor(row.scrollLeft / width) + 1;
   const near = [];
-  for (const pane of panes) {
+  for (const pane of onRow) {
     const paneColumn = columnOf(pane);
     if (paneColumn === null) {
-      return panes;
+      return onRow;
     }
     if (paneColumn >= column - 1 && paneColumn <= column + 2) {
       near.push(pane);
     }
   }
-  return near.length === 0 ? panes : near;
+  return near.length === 0 ? onRow : near;
 };
 const columnOf = pane => {
-  const column = pane.style.getPropertyValue(TRAVEL_COLUMN) || pane.style.getPropertyValue("--navi-route-row-column");
+  const column = pane.style.getPropertyValue(TRAVEL_COLUMN) || pane.style.getPropertyValue(REST_COLUMN);
   return column ? Number(column) : null;
 };
 
@@ -49351,7 +50791,7 @@ const BORDER_RADIUS_PROPERTY = "--navi-popup-lift-border-radius";
 // way the movement goes, the band being the anchor's.
 const SCENE_CUT_PROPERTY = "--navi-popup-lift-scene-cut";
 
-const css$15 = /* css */ `:root[data-navi-popup-lift] {
+const css$16 = /* css */ `:root[data-navi-popup-lift] {
   &::view-transition-group(navi-popup-lift), &::view-transition-old(navi-popup-lift), &::view-transition-new(navi-popup-lift), &::view-transition-group(root), &::view-transition-old(root), &::view-transition-new(root) {
     animation-duration: var(--navi-popup-lift-duration, .25s);
   }
@@ -49414,7 +50854,7 @@ const css$15 = /* css */ `:root[data-navi-popup-lift] {
 
 // Shared by Dialog and Popover, which both lift (a popover on its close only).
 const installPopupLiftCss = () => {
-  import.meta.css = [css$15, "@jsenv/navi/src/layout/popup_lift.js"];
+  import.meta.css = [css$16, "@jsenv/navi/src/layout/popup_lift.js"];
 };
 
 let releaseLiftInProgress = null;
@@ -58785,7 +60225,11 @@ const useControlProps = (props, {
       };
     }, [isTypedField, actionEvent, actionAfterChange, actionDebounce, hasNaviChangeEventReaction, ref]);
     const refComposed = useComposeElementRef(refCallback, ref);
-    const onPaste = e => {
+    // A paste is spliced into the text of the field it lands in, and only a
+    // typed field holds text. Any other host (a Details holding fields, a
+    // select, a button) has nothing to splice it into: the caller's listener
+    // is all it calls.
+    const onPaste = isTypedField ? e => {
       props.onPaste?.(e);
       dispatchRequestInteraction(ref.current, {
         event: e,
@@ -58812,7 +60256,7 @@ const useControlProps = (props, {
           // valid — let the browser paste; the input event will sync UI state
         }
       });
-    };
+    } : props.onPaste;
     Object.assign(controlHostProps, {
       ref: refComposed,
       onMouseDown,
@@ -58931,10 +60375,15 @@ const createControlInfo = (props, {
         if (Object.hasOwn(props, "defaultChecked")) {
           // resolveInputProps may seed defaultChecked from a bound signal's
           // default — `false` included: the control stays uncontrolled and
-          // follows the signal through stateFromSignal.
+          // follows the signal through stateFromSignal. As in
+          // resolveValueState, a signal holding something wins over the
+          // default: one read from the url, or written before the mount,
+          // never changes after it, so starting on the default would show
+          // the default for good.
           hasStateProp = false;
-          stateInitial = props.defaultChecked ? value : undefined;
-          stateFromSignal = signal.value ? value : undefined;
+          const checked = signal.value !== undefined ? signal.value : props.defaultChecked;
+          stateInitial = checked ? value : undefined;
+          stateFromSignal = stateInitial;
         } else {
           // A bound signal with no resolved default: its live value seeds state.
           hasStateProp = true;
@@ -61573,7 +63022,7 @@ installImportMetaCssBuild(import.meta);
  * own.
  */
 
-const css$14 = /* css */`.navi_badge_mark {
+const css$15 = /* css */`.navi_badge_mark {
   z-index: 1;
   box-shadow: 0 0 0 var(--navi-badge-mark-ring-width, max(1px, .1em))
       var(--navi-badge-mark-ring-color, var(--navi-surface-color));
@@ -61620,7 +63069,7 @@ const BadgeMark = ({
   if (!badge) {
     return null;
   }
-  import.meta.css = [css$14, "@jsenv/navi/src/graphic/badge_mark.jsx"];
+  import.meta.css = [css$15, "@jsenv/navi/src/graphic/badge_mark.jsx"];
   const isDot = badge === true;
   return jsx("span", {
     className: "navi_badge_mark",
@@ -61633,7 +63082,7 @@ const BadgeMark = ({
 const BadgeMarkLabel = ({
   children
 }) => {
-  import.meta.css = [css$14, "@jsenv/navi/src/graphic/badge_mark.jsx"];
+  import.meta.css = [css$15, "@jsenv/navi/src/graphic/badge_mark.jsx"];
   // The leading space: it is read right after the host's own text.
   return jsxs("span", {
     className: "navi_badge_mark_label",
@@ -61899,7 +63348,7 @@ const startNetworkMonitoring = () => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$13 = /* css */`.navi_loading_indicator_fluid_container {
+const css$14 = /* css */`.navi_loading_indicator_fluid_container {
   border-radius: inherit;
   opacity: 1;
   width: 100%;
@@ -61930,7 +63379,7 @@ const LoadingIndicatorFluid = ({
   visuallyHidden,
   ...rest
 }) => {
-  import.meta.css = [css$13, "@jsenv/navi/src/graphic/loading/loading_indicator_fluid.jsx"];
+  import.meta.css = [css$14, "@jsenv/navi/src/graphic/loading/loading_indicator_fluid.jsx"];
   const ref = useRef(null);
   // The container dimensions can be deduced from the ref itself as the indicator is absolute inset 0
   const [containerWidth, setContainerWidth] = useState(0);
@@ -62132,7 +63581,7 @@ const LoadingRectangleSvg = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$12 = /* css */`.navi_loading_outline_wrapper {
+const css$13 = /* css */`.navi_loading_outline_wrapper {
   top: max(var(--loading-outline-min-inset, -100vh),
       var(--loading-rectangle-top, 0px));
   right: max(var(--loading-outline-min-inset, -100vh),
@@ -62153,7 +63602,7 @@ const css$12 = /* css */`.navi_loading_outline_wrapper {
 }
 `;
 const LoadingOutline = props => {
-  import.meta.css = [css$12, "@jsenv/navi/src/graphic/loading/loading_outline.jsx"];
+  import.meta.css = [css$13, "@jsenv/navi/src/graphic/loading/loading_outline.jsx"];
   if (props.containerRef) {
     const container = props.containerRef.current;
     if (!container) {
@@ -62164,6 +63613,14 @@ const LoadingOutline = props => {
       ...props,
       containerRef: undefined
     }), container);
+  }
+  // Nothing in the DOM until something actually loads: the box below is
+  // absolutely positioned slightly outside the control, which is enough to
+  // make an ancestor scrollable (a 1px scrollbar on a control sitting against
+  // the edge of a scrolling area). A control that never loads must not pay for
+  // a decoration it will never draw, nor for the hooks that time it.
+  if (!props.loading) {
+    return props.children;
   }
   return jsx(LoadingOutlineUI, {
     ...props
@@ -62194,15 +63651,6 @@ const LoadingOutlineUI = props => {
   } = props;
   const shouldShowSpinner = useDebounceTrue(loading, debounce);
   const rectangleRef = useRef(null);
-
-  // Nothing in the DOM until something actually loads: the box below is
-  // absolutely positioned slightly outside the control, which is enough to
-  // make an ancestor scrollable (a 1px scrollbar on a control sitting against
-  // the edge of a scrolling area). A control that never loads must not pay for
-  // a decoration it will never draw.
-  if (!loading) {
-    return children;
-  }
   let insetTop = inset + spacingTop + marginTop;
   let insetRight = inset + spacingRight + marginRight;
   let insetBottom = inset + spacingBottom + marginBottom;
@@ -62355,7 +63803,7 @@ const flush = () => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$11 = /* css */`.navi_text_anchor {
+const css$12 = /* css */`.navi_text_anchor {
   vertical-align: baseline;
   user-select: none;
   overflow: hidden;
@@ -62393,7 +63841,7 @@ const TextAnchor = ({
   textSize,
   lineLayout
 }) => {
-  import.meta.css = [css$11, "@jsenv/navi/src/text/text_anchor.jsx"];
+  import.meta.css = [css$12, "@jsenv/navi/src/text/text_anchor.jsx"];
   const fontArrival = fontArrivalSignal.value;
   const anchorRef = useRef();
   // The correction reads the layout, with the other reads of the commit (see
@@ -62662,7 +64110,7 @@ const selectByTextStrings = (element, range, startText, endText) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$10 = /* css */`@layer navi {
+const css$11 = /* css */`@layer navi {
   .navi_text {
     &[data-skeleton] {
       border-radius: .2em;
@@ -63386,7 +64834,7 @@ const TextReportingTruncation = ({
   });
 };
 const TextUI = props => {
-  import.meta.css = [css$10, "@jsenv/navi/src/text/text.jsx"];
+  import.meta.css = [css$11, "@jsenv/navi/src/text/text.jsx"];
   let {
     ref,
     spacing,
@@ -63643,7 +65091,7 @@ const Icon = ({
   badgeLabel,
   ...props
 }) => {
-  import.meta.css = [css$10, "@jsenv/navi/src/text/text.jsx"];
+  import.meta.css = [css$11, "@jsenv/navi/src/text/text.jsx"];
   const innerChildren = href ? jsx("svg", {
     width: "100%",
     height: "100%",
@@ -64017,7 +65465,7 @@ installImportMetaCssBuild(import.meta);
  *
  * This approach dims the content while preserving focus outline visibility.
  */
-const css$$ = /* css */`@layer navi {
+const css$10 = /* css */`@layer navi {
   .navi_link {
     --link-border-radius: unset;
     --link-outline-color: var(--navi-focus-outline-color);
@@ -64547,7 +65995,7 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  * @param {boolean} [props.readOnly]
  */
 const Link = props => {
-  import.meta.css = [css$$, "@jsenv/navi/src/nav/link/link.jsx"];
+  import.meta.css = [css$10, "@jsenv/navi/src/nav/link/link.jsx"];
   if (props.route) {
     return jsx(LinkWithRoute, {
       ...props
@@ -65028,8 +66476,8 @@ const SlideContainerContext = createContext(null);
 const SLIDE_CURRENT_ATTRIBUTE = "data-slide-current";
 const SLIDE_TOWARD_ATTRIBUTE = "data-slide-travel-toward";
 // The slide --slide-travel-progress counts from, when that is not the current
-// one: a hand on a row the browser scrolls can carry it past several slides, and
-// what follows it goes on between the two it is standing between.
+// one: a hand on a row the browser scrolls can carry it onto a neighbour before it
+// lands there, and what follows it counts from where the row stands.
 const SLIDE_BASE_ATTRIBUTE = "data-slide-travel-base";
 // The slide the row is on its way to while the current one has not changed yet,
 // because that only happens at rest: nothing is rendered and no address is written
@@ -65238,7 +66686,7 @@ const rememberProgressAnimation = (navElement, travel) => {
   travel.progressAnimation = animation;
   travel.progressFrom = animation ? parseFloat(animation.effect.getKeyframes()[0]["--slide-travel-progress"]) || 0 : 0;
 };
-const css$_ = /* css */`@layer navi {
+const css$$ = /* css */`@layer navi {
   .navi_nav {
     --nav-width: fit-content;
     --nav-border: none;
@@ -65586,7 +67034,7 @@ const Nav = ({
   slideContainer,
   ...props
 }) => {
-  import.meta.css = [css$_, "@jsenv/navi/src/nav/link/nav.jsx"];
+  import.meta.css = [css$$, "@jsenv/navi/src/nav/link/nav.jsx"];
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
   const navRef = props.ref;
@@ -66627,7 +68075,7 @@ const buildBinderCenterlinePathBelow = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$Z = /* css */`@layer navi {
+const css$_ = /* css */`@layer navi {
   .navi_binder {
     --binder-border-width: var(--navi-control-border-width);
     --binder-border-radius: var(--navi-control-border-radius);
@@ -66914,7 +68362,7 @@ const Binder = ({
   pagePadding,
   ...props
 }) => {
-  import.meta.css = [css$Z, "@jsenv/navi/src/nav/binder/binder.jsx"];
+  import.meta.css = [css$_, "@jsenv/navi/src/nav/binder/binder.jsx"];
   const items = toChildArray(children).map((child, index) => {
     const {
       value: itemValue,
@@ -67430,289 +68878,6 @@ const writeSpace = (area) => {
   return true;
 };
 
-/*
- * Moves a scroll by what the content moved under the user, unless the write
- * would cost them the scroll in progress. A write is an instant scroll, and
- * the browser abandons for it any scroll it is playing on its own, short of
- * where that one was going: a key (Home, PageDown, Space), a smooth `scrollTo`
- * or `scrollIntoView`, the status bar tap on iOS. A scroll following a hand is
- * not abandoned: the wheel's next turn carries on, and on most engines a
- * finger keeps dragging from wherever the write left it, and the fling it
- * leaves behind once it lifts carries on from there too (Chrome under
- * DevTools' touch emulation: flings written to at every move of a list's
- * window went as far as flings never written to).
- *
- * A fling must not be taken for a scroll the browser plays on its own. A list
- * then leaves uncorrected, for the whole fling, the room its fillers lose above
- * the screen as its window slides: in wematch, cards jumping half a screen
- * several times per fling.
- *
- * Not on iOS. Its finger places the content from where the drag began, so a
- * write under it is undone at the finger's next move — or, when the finger
- * lifts first, lands after the lift and stops the fling dead. And a fling
- * stops on any write during its momentum, as the status bar's scroll to the
- * top does (Safari 26.5 on the simulator: flings of 1700px stopped 130 to 340px
- * after the lift, 3 in 3; a write 50ms before the lift stopped 2 flings in 3).
- * No finger there is a hand a write could hold to, nor the fling it leaves.
- *
- * A scroll is followed from its first "scroll" event to its "scrollend". It is
- * a finger's while a finger is down, and still once the finger lifts if a
- * finger moved it around the time it started or since: the fling goes on in
- * the drag's own scroll, or in a scroll of its own that Chrome starts right
- * after the drag's "scrollend". What counts is a scroll the finger moved, not
- * a lift: a tap on a button calling a smooth `scrollTo` lifts a finger that
- * moved nothing. A scroll is a wheel's when a wheel turned around the time it
- * started or since. A finger is down from its touchstart to its touchend,
- * heard on what it touched: a list removes the items scrolled out of its window
- * while the finger is still on one of them, and the touchend of a removed
- * element never reaches the document.
- *
- * Chrome ends a scroll at every write, a finger's fling included: "scrollend"
- * a frame after the write, and the fling goes on a frame later as a scroll of
- * its own, as far as it was going (a bare page written to every 120ms of a
- * fling: 9 "scrollend" for 8 writes, the fling as long). Taken for a new
- * scroll, it is nobody's once it starts far enough from the finger's last
- * move, and the list's corrections are refused for the rest of the fling: in
- * wematch, cards drawn above the screen pushing it down at every window slide.
- * So a scroll starting right after the "scrollend" of a scroll written to here
- * goes on as that scroll: same start, same hand. Only a written one: a scroll
- * starting right after one that ended on its own is a new one, a key or a
- * smooth `scrollTo` must not pass for the fling before it.
- *
- * A press asks about the flights too: a finger landing on a fling stops it,
- * and Chrome for Android keeps the click of that touch (see
- * layout/fixed_bar/fling_press.js). So the flights are kept in maps that can
- * be walked, and the scrollers taken out of the document mid-flight, whose
- * "scrollend" never comes, are forgotten when the next flight starts. And a
- * scroll a press asks for asks which scroller the wheel is moving: a
- * trackpad's momentum goes on after the press (see wheel_tail.js).
- *
- * In a browser without "scrollend", no write is said to interrupt anything: a
- * scroll would never be seen ending. Nor is any press said to land on a fling.
- */
-
-// The scroll a wheel turn causes starts in the frame the turn is read, or the
-// next one. A turn further from it moved nothing (a wheel at an edge) and is no
-// hand on a scroll that came from elsewhere.
-const WHEEL_REACH = 100;
-// The fling Chrome plays as a scroll of its own starts a frame or two after the
-// "scrollend" of the drag, or of a write (DevTools' touch emulation, 4× CPU:
-// 12ms after the drag's, 24 to 40ms after a write's in wematch).
-const FLING_REACH = 150;
-// iOS's touch handling, the one engine whose finger drops writes (see above).
-const FINGER_KEEPS_WRITES = !window.CSS.supports(
-  "-webkit-touch-callout",
-  "none",
-);
-
-const flightMap = new Map();
-// Scrollers written to since their last "scrollend": that "scrollend" may be
-// the write's.
-const writtenScrollerSet = new WeakSet();
-// The flight of a written scroller, from its "scrollend" until a scroll goes on
-// with it.
-const writtenFlightEndMap = new Map();
-let fingersDown = 0;
-let wheelTimeStamp = -Infinity;
-let wheelTarget = null;
-// The scroller a wheel moved last: what it was over, or what that chained to.
-let wheelScroller = null;
-let fingerScrollTimeStamp = -Infinity;
-
-/**
- * Answers whether it wrote.
- *
- * @param {Element} scrollerEl
- * @param {number} delta
- * @param {{ horizontal?: boolean }} [options]
- * @returns {boolean}
- */
-const scrollByUnlessInterrupting = (
-  scrollerEl,
-  delta,
-  { horizontal } = {},
-) => {
-  if (wouldInterruptScroll(scrollerEl)) {
-    return false;
-  }
-  writtenScrollerSet.add(scrollerEl);
-  if (horizontal) {
-    scrollerEl.scrollLeft += delta;
-  } else {
-    scrollerEl.scrollTop += delta;
-  }
-  return true;
-};
-
-const wouldInterruptScroll = (scrollerEl) => {
-  if (!scrollFlightsFollowed) {
-    return false;
-  }
-  const flight = flightMap.get(scrollerEl);
-  if (!flight) {
-    return false;
-  }
-  if (fingersDown > 0 || isFingersFlight(flight)) {
-    return !FINGER_KEEPS_WRITES;
-  }
-  if (wheelTimeStamp > flight.timeStamp - WHEEL_REACH) {
-    return false;
-  }
-  return true;
-};
-
-/**
- * The scrollers a lifted finger left moving: flings, played by the browser on
- * its own once the finger is gone. Asked at the `pointerdown` of a primary
- * pointer, when no other finger is down: a finger's scroll still in flight then
- * is one its finger has left.
- *
- * @param {number} timeStamp When the press began.
- * @returns {Element[]}
- */
-const findFlingsInFlight = (timeStamp) => {
-  if (!scrollFlightsFollowed) {
-    return [];
-  }
-  const flingingScrollers = [];
-  for (const [scroller, flight] of flightMap) {
-    if (isFingersFlight(flight)) {
-      flingingScrollers.push(scroller);
-    }
-  }
-  // Between a write's "scrollend" and the scroll the fling goes on as, the
-  // fling is still the browser's: Chrome never stopped playing it.
-  for (const [scroller, writtenFlightEnd] of writtenFlightEndMap) {
-    if (
-      timeStamp - writtenFlightEnd.timeStamp < FLING_REACH &&
-      isFingersFlight(writtenFlightEnd.flight)
-    ) {
-      flingingScrollers.push(scroller);
-    }
-  }
-  return flingingScrollers;
-};
-
-/**
- * The scroller the wheel moved last, and when the wheel last turned. A wheel
- * gesture scrolls the scroller it started on until it ends, a trackpad's
- * momentum included: while it goes on, its next event moves that one.
- *
- * @returns {{ scroller: Element, timeStamp: number } | null}
- */
-const readWheelHand = () => {
-  if (!scrollFlightsFollowed || !wheelScroller) {
-    return null;
-  }
-  return { scroller: wheelScroller, timeStamp: wheelTimeStamp };
-};
-
-// A finger moved it around the time it started or since (see the top of this
-// file).
-const isFingersFlight = (flight) =>
-  fingerScrollTimeStamp > flight.timeStamp - FLING_REACH;
-
-// The page scroll is dispatched on the document; the scroller asked about is
-// document.scrollingElement.
-const asScroller$1 = (eventTarget) => {
-  if (eventTarget === document || eventTarget === window) {
-    return document.scrollingElement;
-  }
-  return eventTarget;
-};
-
-const onTouchEnd = (e) => {
-  fingersDown = e.touches.length;
-};
-
-const forgetDetachedScrollers = () => {
-  for (const scroller of flightMap.keys()) {
-    if (!scroller.isConnected) {
-      flightMap.delete(scroller);
-    }
-  }
-  for (const scroller of writtenFlightEndMap.keys()) {
-    if (!scroller.isConnected) {
-      writtenFlightEndMap.delete(scroller);
-    }
-  }
-};
-
-// Listening from the moment the module runs, as a scroll can start before
-// anything asks about it — through a call annotated pure, which
-// wouldInterruptScroll, findFlingsInFlight and readWheelHand read: a bundler
-// drops it with its readers, from an app that has neither a List nor a
-// FixedBar.
-const followScrollFlights = () => {
-  if (!("onscrollend" in window)) {
-    return false;
-  }
-  // Capturing: "scroll" and "scrollend" do not bubble from an element.
-  document.addEventListener(
-    "scroll",
-    (e) => {
-      if (fingersDown > 0) {
-        fingerScrollTimeStamp = e.timeStamp;
-      }
-      const scroller = asScroller$1(e.target);
-      if (
-        e.timeStamp - wheelTimeStamp < WHEEL_REACH &&
-        scroller.contains(wheelTarget)
-      ) {
-        wheelScroller = scroller;
-      }
-      if (flightMap.has(scroller)) {
-        return;
-      }
-      forgetDetachedScrollers();
-      const writtenFlightEnd = writtenFlightEndMap.get(scroller);
-      writtenFlightEndMap.delete(scroller);
-      if (
-        writtenFlightEnd &&
-        e.timeStamp - writtenFlightEnd.timeStamp < FLING_REACH
-      ) {
-        flightMap.set(scroller, writtenFlightEnd.flight);
-        return;
-      }
-      flightMap.set(scroller, { timeStamp: e.timeStamp });
-    },
-    { capture: true, passive: true },
-  );
-  document.addEventListener(
-    "scrollend",
-    (e) => {
-      const scroller = asScroller$1(e.target);
-      const flight = flightMap.get(scroller);
-      flightMap.delete(scroller);
-      if (flight && writtenScrollerSet.has(scroller)) {
-        writtenFlightEndMap.set(scroller, { flight, timeStamp: e.timeStamp });
-      }
-      writtenScrollerSet.delete(scroller);
-    },
-    { capture: true, passive: true },
-  );
-  window.addEventListener(
-    "wheel",
-    (e) => {
-      wheelTimeStamp = e.timeStamp;
-      wheelTarget = e.target;
-    },
-    { capture: true, passive: true },
-  );
-  window.addEventListener(
-    "touchstart",
-    (e) => {
-      fingersDown = e.touches.length;
-      const touchedEl = e.composedPath()[0];
-      touchedEl.addEventListener("touchend", onTouchEnd, { passive: true });
-      touchedEl.addEventListener("touchcancel", onTouchEnd, { passive: true });
-    },
-    { capture: true, passive: true },
-  );
-  return true;
-};
-const scrollFlightsFollowed = /*#__PURE__*/ followScrollFlights();
-
 /**
  * The press that stops a fling, on what the fling does not move.
  *
@@ -67838,7 +69003,7 @@ const answerPress = (pressedElement, pointerUpEvent) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$Y = /* css */`@layer navi {
+const css$Z = /* css */`@layer navi {
   :root {
     --navi-fixed-bar-width: 56px;
     --navi-fixed-bar-height: 56px;
@@ -68019,7 +69184,7 @@ const FixedBar = ({
   border = true,
   ...props
 }) => {
-  import.meta.css = [css$Y, "@jsenv/navi/src/layout/fixed_bar/fixed_bar.jsx"];
+  import.meta.css = [css$Z, "@jsenv/navi/src/layout/fixed_bar/fixed_bar.jsx"];
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
   // Said with the width the border rule reads rather than with an attribute of
@@ -68056,14 +69221,46 @@ const FixedBar = ({
   const awayRef = useRef(away);
   awayRef.current = away;
 
-  // Anything a render can change — a size prop, the children, a theme variable
-  // — is measured in that same commit, before paint: no frame where the
+  // What a render did to the bar, taken by the measure below. The callback only
+  // gets what no measure took: a change made outside a render, which is the
+  // ResizeObserver's.
+  const barChangesRef = useRef(null);
+  useLayoutEffect(() => {
+    const barElement = ref.current;
+    if (!barElement) {
+      return undefined;
+    }
+    const barChanges = new MutationObserver(() => {});
+    barChanges.observe(barElement, {
+      attributes: true,
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+    barChangesRef.current = barChanges;
+    return () => {
+      barChanges.disconnect();
+    };
+  }, []);
+
+  // A render that changed the bar — a size prop, the children, a variable set
+  // on it — is measured in that same commit, before paint: no frame where the
   // content sits under the bar, and nothing written from inside an observer.
+  // A render that left the bar as it was cannot have changed its size, and
+  // measuring would force the layout of all that commit built around it. A
+  // size changed from outside the bar (a theme variable on an ancestor) is the
+  // ResizeObserver's, a frame later.
+  const measuredAwayRef = useRef(null);
   useLayoutEffect(() => {
     const barElement = ref.current;
     if (!barElement) {
       return;
     }
+    const changed = barChangesRef.current.takeRecords().length > 0;
+    if (!changed && measuredAwayRef.current === away) {
+      return;
+    }
+    measuredAwayRef.current = away;
     setFixedBarSpace(area, barElement, away ? null : measureSpace(barElement));
   });
 
@@ -68137,7 +69334,7 @@ const FixedBar = ({
 // Subpixel layout rounds rectangles up on boxes that fit exactly.
 const OVERFLOW_TOLERANCE = 1;
 
-const css$X = /* css */ `
+const css$Y = /* css */ `
   [data-navi-overflow-x] {
     outline: 2px dashed #e74c3c;
     outline-offset: -2px;
@@ -68168,7 +69365,7 @@ const detectHorizontalOverflow = ({
   let styleEl = null;
   if (highlight) {
     styleEl = document.createElement("style");
-    styleEl.textContent = css$X;
+    styleEl.textContent = css$Y;
     document.head.appendChild(styleEl);
   }
 
@@ -68471,7 +69668,7 @@ const useFocusGroup = (
 
 installImportMetaCssBuild(import.meta);
 const rightArrowPath = "M680-480L360-160l-80-80 240-240-240-240 80-80 320 320z";
-const css$W = /* css */`.navi_summary_marker {
+const css$X = /* css */`.navi_summary_marker {
   flex-shrink: 0;
   width: 1em;
   height: 1em;
@@ -68563,7 +69760,7 @@ const SummaryMarker = ({
   loading,
   openDirection = "down"
 }) => {
-  import.meta.css = [css$W, "@jsenv/navi/src/control/details/summary_marker.jsx"];
+  import.meta.css = [css$X, "@jsenv/navi/src/control/details/summary_marker.jsx"];
   const showLoading = useDebounceTrue(loading, 300);
   return jsx("span", {
     className: "navi_summary_marker",
@@ -68609,7 +69806,7 @@ const SummaryMarker = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$V = /* css */`.navi_details {
+const css$W = /* css */`.navi_details {
   z-index: 1;
   flex-direction: column;
   flex-shrink: 0;
@@ -68654,7 +69851,7 @@ const Details = props => {
   return details;
 };
 const DetailsField = props => {
-  import.meta.css = [css$V, "@jsenv/navi/src/control/details/details.jsx"];
+  import.meta.css = [css$W, "@jsenv/navi/src/control/details/details.jsx"];
   const {
     ref,
     label = "Summary",
@@ -68825,7 +70022,7 @@ const DetailsFieldContent = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$U = /* css */`.navi_expandable {
+const css$V = /* css */`.navi_expandable {
   flex-direction: column;
   flex-shrink: 0;
   display: flex;
@@ -69075,7 +70272,7 @@ const useExpandableContext = partName => {
  *   around them (docs/control_object.md, "A control that is not there").
  */
 const Expandable = props => {
-  import.meta.css = [css$U, "@jsenv/navi/src/control/expandable/expandable.jsx"];
+  import.meta.css = [css$V, "@jsenv/navi/src/control/expandable/expandable.jsx"];
   /* The open props are read from `props` by the open controller below; they
      are named here only to keep them out of `rest`, and so out of the DOM. */
   /* eslint-disable no-unused-vars */
@@ -69993,107 +71190,6 @@ const shallowDiffers = (a, b) => {
   return false;
 };
 
-const LIGHT_ACCENT_ATTRIBUTE = "data-accent-light";
-const VERY_LIGHT_ACCENT_ATTRIBUTE = "data-accent-very-light";
-const DARK_CONTRAST_ATTRIBUTE = "data-accent-needs-dark-fg";
-const LIGHT_LUMINANCE_THRESHOLD = 0.5;
-const VERY_LIGHT_LUMINANCE_THRESHOLD = 0.92;
-const DARK_CONTRAST_LIGHTNESS_THRESHOLD = 0.65;
-
-/**
- * Sets data attributes on an element based on the OKLCH lightness and contrast
- * of a CSS color (typically an accent/brand color). All thresholds use OKLCH L
- * (0–1, perceptually uniform scale).
- *
- * Three boolean attributes are managed independently:
- *
- * ## `data-accent-light` (set when OKLCH L > 0.5)
- *   The accent color is perceptually light (orange, green, pink, yellow…).
- *   Use to adjust color-mix direction so hover/active effects darken toward
- *   black instead of lightening toward white.
- *
- * ## `data-accent-very-light` (set when OKLCH L > 0.92)
- *   The accent color is near-white or white. Use to show a grey background on
- *   unchecked state so the component boundary remains visible against white
- *   page backgrounds.
- *
- * ## `data-accent-needs-dark-fg` (set when OKLCH L > 0.65)
- *   The best contrasting foreground color against the accent is dark (black).
- *   Use to render checkmarks, icons, or text in a dark color instead of white.
- *
- * @param {import("preact").RefObject} ref - Ref to the root element that receives the attributes.
- * @param {string} accentColor - The accent color value. When it changes, attributes are recomputed.
- * @param {object} [options]
- * @param {string} [options.elementSelector] - CSS selector to find the element whose computed color is read.
- *   Defaults to the root's own `data-visual-selector` attribute, else the root element itself.
- *   Useful when the color is applied to a probe/child element.
- * @param {string} [options.colorProperty="backgroundColor"] - Computed style property to read (e.g. "color", "borderColor").
- */
-const useAccentColorAttributes = (
-  ref,
-  accentColor,
-  { elementSelector, colorProperty = "backgroundColor" } = {},
-) => {
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) {
-      return undefined;
-    }
-    let elementToCheck = el;
-    elementSelector =
-      elementSelector || el.getAttribute("data-visual-selector");
-    if (elementSelector) {
-      elementToCheck = el.querySelector(elementSelector);
-      if (!elementToCheck) {
-        return undefined;
-      }
-    }
-    // Read with the other layout reads of the commit (see layout_batch.js): a
-    // computed color per control, each read between two writes, is a style
-    // recalculation per control.
-    let cancelRead = null;
-    const updateAttributes = () => {
-      cancelRead?.();
-      cancelRead = scheduleLayoutRead(() => {
-        const computedStyle = getComputedStyle(elementToCheck);
-        const color = computedStyle[colorProperty];
-        if (!color) {
-          return () => {
-            el.removeAttribute(LIGHT_ACCENT_ATTRIBUTE);
-            el.removeAttribute(VERY_LIGHT_ACCENT_ATTRIBUTE);
-            el.removeAttribute(DARK_CONTRAST_ATTRIBUTE);
-          };
-        }
-        const luminance = resolveOklchLightness(color, el);
-        const light =
-          luminance !== null && luminance > LIGHT_LUMINANCE_THRESHOLD;
-        const veryLight =
-          luminance !== null && luminance > VERY_LIGHT_LUMINANCE_THRESHOLD;
-        const needsDarkForeground =
-          contrastColor(color, el, DARK_CONTRAST_LIGHTNESS_THRESHOLD) ===
-          "black";
-        return () => {
-          el.toggleAttribute(LIGHT_ACCENT_ATTRIBUTE, light);
-          el.toggleAttribute(VERY_LIGHT_ACCENT_ATTRIBUTE, veryLight);
-          el.toggleAttribute(DARK_CONTRAST_ATTRIBUTE, needsDarkForeground);
-        };
-      });
-    };
-    updateAttributes();
-    const unsubscribeFromPseudoState = subscribeToPseudoState(
-      el,
-      updateAttributes,
-    );
-    return () => {
-      cancelRead?.();
-      unsubscribeFromPseudoState();
-      el.removeAttribute(LIGHT_ACCENT_ATTRIBUTE);
-      el.removeAttribute(VERY_LIGHT_ACCENT_ATTRIBUTE);
-      el.removeAttribute(DARK_CONTRAST_ATTRIBUTE);
-    };
-  }, [ref, accentColor, elementSelector, colorProperty]);
-};
-
 installImportMetaCssBuild(import.meta);
 /**
  * We need the content to visually shrink (scale down) but the button interactive area MUST remain intact
@@ -70105,7 +71201,7 @@ installImportMetaCssBuild(import.meta);
  * rgb(0, 0, 0) while being visually grey in chrome
  * So we redefine chrome styles so that loader can keep up with the actual color visible to the user
  */
-const css$T = /* css */`@layer navi {
+const css$U = /* css */`@layer navi {
   .navi_button {
     --button-border-radius: var(--navi-control-border-radius);
     --button-border-width: var(--navi-control-border-width);
@@ -70444,7 +71540,7 @@ a.navi_button {
 }
 `;
 const ButtonUI = props => {
-  import.meta.css = [css$T, "@jsenv/navi/src/control/input/button_ui.jsx"];
+  import.meta.css = [css$U, "@jsenv/navi/src/control/input/button_ui.jsx"];
   const {
     ref,
     // href/link
@@ -70530,9 +71626,6 @@ const ButtonUI = props => {
   // A press the button refuses opens nothing: nothing to ask ahead for.
   const refusesPress = basePseudoState[":read-only"] || basePseudoState[":disabled"] || loading;
   usePreloadOpeningOnPress(ref, props.command, prefetch && !refusesPress);
-  useAccentColorAttributes(ref, null, {
-    elementSelector: visualSelector
-  });
   return jsxs(Box, {
     inline: true,
     block: true
@@ -70728,7 +71821,7 @@ const ButtonShadow = () => {
 markAsOutsideTextFlow(ButtonShadow);
 
 installImportMetaCssBuild(import.meta);
-const css$S = /* css */`.navi_button_confirm {
+const css$T = /* css */`.navi_button_confirm {
   align-items: center;
   gap: var(--navi-s);
   flex-wrap: wrap;
@@ -70756,7 +71849,7 @@ const ButtonConfirm = ({
   cancelTestId,
   ...props
 }) => {
-  import.meta.css = [css$S, "@jsenv/navi/src/control/input/button_confirm.jsx"];
+  import.meta.css = [css$T, "@jsenv/navi/src/control/input/button_confirm.jsx"];
   const [asking, setAsking] = useState(false);
   const askingRef = useRef(null);
   const cancelRef = useRef(null);
@@ -71467,7 +72560,7 @@ provideBusyAbortMessage((message, abort) => jsx(BusyAbortMessage, {
 }));
 
 installImportMetaCssBuild(import.meta);
-const css$R = /* css */`.navi_control_swap {
+const css$S = /* css */`.navi_control_swap {
   font-size: var(--navi-control-font-size);
   --x-control-swap-size: var(--navi-control-swap-size, calc(var(--navi-control-line-height) + 2 * var(--navi-s) + 2 *
           var(--navi-control-border-width)));
@@ -71615,7 +72708,7 @@ const css$R = /* css */`.navi_control_swap {
  * it and the other cap.
  */
 const ControlSwap = props => {
-  import.meta.css = [css$R, "@jsenv/navi/src/control/control_swap/control_swap.jsx"];
+  import.meta.css = [css$S, "@jsenv/navi/src/control/control_swap/control_swap.jsx"];
   const {
     value,
     defaultValue,
@@ -72051,8 +73144,112 @@ const ControlGroup = props => {
 };
 const CONTROL_GROUP_PSEUDO_CLASSES = [":hover", ":focus", ":focus-visible", ":read-only", ":disabled", ":-navi-loading"];
 
+const LIGHT_ACCENT_ATTRIBUTE = "data-accent-light";
+const VERY_LIGHT_ACCENT_ATTRIBUTE = "data-accent-very-light";
+const DARK_CONTRAST_ATTRIBUTE = "data-accent-needs-dark-fg";
+const LIGHT_LUMINANCE_THRESHOLD = 0.5;
+const VERY_LIGHT_LUMINANCE_THRESHOLD = 0.92;
+const DARK_CONTRAST_LIGHTNESS_THRESHOLD = 0.65;
+
+/**
+ * Sets data attributes on an element based on the OKLCH lightness and contrast
+ * of a CSS color (typically an accent/brand color). All thresholds use OKLCH L
+ * (0–1, perceptually uniform scale).
+ *
+ * Three boolean attributes are managed independently:
+ *
+ * ## `data-accent-light` (set when OKLCH L > 0.5)
+ *   The accent color is perceptually light (orange, green, pink, yellow…).
+ *   Use to adjust color-mix direction so hover/active effects darken toward
+ *   black instead of lightening toward white.
+ *
+ * ## `data-accent-very-light` (set when OKLCH L > 0.92)
+ *   The accent color is near-white or white. Use to show a grey background on
+ *   unchecked state so the component boundary remains visible against white
+ *   page backgrounds.
+ *
+ * ## `data-accent-needs-dark-fg` (set when OKLCH L > 0.65)
+ *   The best contrasting foreground color against the accent is dark (black).
+ *   Use to render checkmarks, icons, or text in a dark color instead of white.
+ *
+ * @param {import("preact").RefObject} ref - Ref to the root element that receives the attributes.
+ * @param {string} accentColor - The accent color value. When it changes, attributes are recomputed.
+ * @param {object} [options]
+ * @param {string} [options.elementSelector] - CSS selector to find the element whose computed color is read.
+ *   Defaults to the root's own `data-visual-selector` attribute, else the root element itself.
+ *   Useful when the color is applied to a probe/child element.
+ * @param {string} [options.colorProperty="backgroundColor"] - Computed style property to read (e.g. "color", "borderColor").
+ * @param {boolean} [options.enabled=true] - `false` when nothing the element
+ *   draws is painted with the accent (a control showing the app's icon): no
+ *   attribute, and no computed style read at mount.
+ */
+const useAccentColorAttributes = (
+  ref,
+  accentColor,
+  { elementSelector, colorProperty = "backgroundColor", enabled = true } = {},
+) => {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) {
+      return undefined;
+    }
+    let elementToCheck = el;
+    elementSelector =
+      elementSelector || el.getAttribute("data-visual-selector");
+    if (elementSelector) {
+      elementToCheck = el.querySelector(elementSelector);
+      if (!elementToCheck) {
+        return undefined;
+      }
+    }
+    // Read with the other layout reads of the commit (see layout_batch.js): a
+    // computed color per control, each read between two writes, is a style
+    // recalculation per control.
+    let cancelRead = null;
+    const updateAttributes = () => {
+      cancelRead?.();
+      cancelRead = scheduleLayoutRead(() => {
+        const computedStyle = getComputedStyle(elementToCheck);
+        const color = computedStyle[colorProperty];
+        if (!color) {
+          return () => {
+            el.removeAttribute(LIGHT_ACCENT_ATTRIBUTE);
+            el.removeAttribute(VERY_LIGHT_ACCENT_ATTRIBUTE);
+            el.removeAttribute(DARK_CONTRAST_ATTRIBUTE);
+          };
+        }
+        const luminance = resolveOklchLightness(color, el);
+        const light =
+          luminance !== null && luminance > LIGHT_LUMINANCE_THRESHOLD;
+        const veryLight =
+          luminance !== null && luminance > VERY_LIGHT_LUMINANCE_THRESHOLD;
+        const needsDarkForeground =
+          contrastColor(color, el, DARK_CONTRAST_LIGHTNESS_THRESHOLD) ===
+          "black";
+        return () => {
+          el.toggleAttribute(LIGHT_ACCENT_ATTRIBUTE, light);
+          el.toggleAttribute(VERY_LIGHT_ACCENT_ATTRIBUTE, veryLight);
+          el.toggleAttribute(DARK_CONTRAST_ATTRIBUTE, needsDarkForeground);
+        };
+      });
+    };
+    updateAttributes();
+    const unsubscribeFromPseudoState = subscribeToPseudoState(
+      el,
+      updateAttributes,
+    );
+    return () => {
+      cancelRead?.();
+      unsubscribeFromPseudoState();
+      el.removeAttribute(LIGHT_ACCENT_ATTRIBUTE);
+      el.removeAttribute(VERY_LIGHT_ACCENT_ATTRIBUTE);
+      el.removeAttribute(DARK_CONTRAST_ATTRIBUTE);
+    };
+  }, [ref, accentColor, elementSelector, colorProperty, enabled]);
+};
+
 installImportMetaCssBuild(import.meta);
-const css$Q = /* css */`@layer navi {
+const css$R = /* css */`@layer navi {
   .navi_checkbox {
     --switch-margin: 0;
     --switch-padding: 2px;
@@ -72117,7 +73314,7 @@ const css$Q = /* css */`@layer navi {
 }
 `;
 const SwitchUI = () => {
-  import.meta.css = [css$Q, "@jsenv/navi/src/control/input/switch_ui.jsx"];
+  import.meta.css = [css$R, "@jsenv/navi/src/control/input/switch_ui.jsx"];
   return jsx(Box, {
     className: "navi_switch",
     as: "svg",
@@ -72160,7 +73357,7 @@ const useCheckableProps = (props, options) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$P = /* css */`@layer navi {
+const css$Q = /* css */`@layer navi {
   .navi_checkbox {
     --border-radius: var(--navi-checkbox-border-radius);
     --border-width: var(--navi-control-border-width);
@@ -72504,7 +73701,7 @@ const InputCheckboxHeadless = props => {
   });
 };
 const InputCheckboxFieldInterface = props => {
-  import.meta.css = [css$P, "@jsenv/navi/src/control/input/input_checkbox.jsx"];
+  import.meta.css = [css$Q, "@jsenv/navi/src/control/input/input_checkbox.jsx"];
   const [checkboxRootProps, checkboxHostProps] = useCheckableProps(props);
   const {
     icon,
@@ -72526,8 +73723,12 @@ const InputCheckboxFieldInterface = props => {
   const hasLabel = variant === "button" && children !== undefined && children !== null && children !== false;
   const labelId = useGeneratedId();
   const boxRef = useRef();
+  // The icon is the app's drawing, with no box around it: the checkbox paints
+  // nothing with the accent.
+  const accentPainted = variant !== "icon";
   useAccentColorAttributes(boxRef, accentColor, {
-    elementSelector: ".navi_checkbox_accent_probe"
+    elementSelector: ".navi_checkbox_accent_probe",
+    enabled: accentPainted
   });
   let visualVnode;
   if (variant === "icon" || icon) {
@@ -72575,10 +73776,10 @@ const InputCheckboxFieldInterface = props => {
     basePseudoState: basePseudoState,
     pseudoClasses: CheckboxPseudoClasses,
     pseudoElements: CheckboxPseudoElements,
-    children: [jsx("span", {
+    children: [accentPainted ? jsx("span", {
       className: "navi_checkbox_accent_probe",
       "aria-hidden": "true"
-    }), jsx(LoadingOutline, {
+    }) : null, jsx(LoadingOutline, {
       loading: loading,
       inset: -1,
       color: "var(--loader-color)"
@@ -72647,7 +73848,7 @@ const CheckboxPseudoClasses = [":hover", ":active", ":focus", ":focus-visible", 
 const CheckboxPseudoElements = ["::-navi-loader", "::-navi-checkmark"];
 
 installImportMetaCssBuild(import.meta);
-const css$O = /* css */`@layer navi {
+const css$P = /* css */`@layer navi {
   .navi_label {
     --label-required-indicator-color: var(--navi-color-danger, #b42318);
 
@@ -72735,7 +73936,7 @@ const css$O = /* css */`@layer navi {
  * </Field>
  */
 const Field = props => {
-  import.meta.css = [css$O, "@jsenv/navi/src/control/field.jsx"];
+  import.meta.css = [css$P, "@jsenv/navi/src/control/field.jsx"];
   const refDefault = useRef();
   props.ref = props.ref || refDefault;
   const {
@@ -72770,7 +73971,7 @@ const FieldCSSVars = {
   spacingWithControl: ["--spacing-with-control", "padding"]
 };
 const FieldAsContainer = props => {
-  import.meta.css = [css$O, "@jsenv/navi/src/control/field.jsx"];
+  import.meta.css = [css$P, "@jsenv/navi/src/control/field.jsx"];
   const {
     children
   } = props;
@@ -72822,7 +74023,7 @@ const FIELD_PSEUDO_CLASSES = [":hover", ":active", ":focus", ":focus-visible", "
  *   points at, as on a `Field`.
  */
 const Label = props => {
-  import.meta.css = [css$O, "@jsenv/navi/src/control/field.jsx"];
+  import.meta.css = [css$P, "@jsenv/navi/src/control/field.jsx"];
   const {
     children,
     requiredIndicator
@@ -73022,7 +74223,7 @@ const InputSlot = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$N = /* css */`@layer navi {
+const css$O = /* css */`@layer navi {
   .navi_radio {
     --margin: 3px 3px 3px 5px;
     --outline-offset: 1px;
@@ -73334,7 +74535,7 @@ const InputRadioHeadless = props => {
 };
 const VARIANT_SET = new Set(["icon", "button", "radio"]);
 const InputRadioFieldInterface = props => {
-  import.meta.css = [css$N, "@jsenv/navi/src/control/input/input_radio.jsx"];
+  import.meta.css = [css$O, "@jsenv/navi/src/control/input/input_radio.jsx"];
   const [radioRootProps, radioHostProps] = useCheckableProps(props);
   const {
     icon,
@@ -73351,8 +74552,11 @@ const InputRadioFieldInterface = props => {
   } = radioHostProps;
   const loading = basePseudoState[":-navi-loading"];
   const boxRef = useRef();
+  // The icon is the app's drawing: the radio paints nothing with the accent.
+  const accentPainted = variantResolved !== "icon";
   useAccentColorAttributes(boxRef, props.accentColor, {
-    elementSelector: ".navi_radio_accent_probe"
+    elementSelector: ".navi_radio_accent_probe",
+    enabled: accentPainted
   });
   let visualVNode;
   if (variantResolved === "icon" || icon) {
@@ -73378,10 +74582,10 @@ const InputRadioFieldInterface = props => {
     styleCSSVars: variantResolved === "button" ? RadioButtonStyleCSSVars : RadioStyleCSSVars,
     pseudoClasses: RadioPseudoClasses,
     pseudoElements: RadioPseudoElements,
-    children: [jsx("span", {
+    children: [accentPainted ? jsx("span", {
       className: "navi_radio_accent_probe",
       "aria-hidden": "true"
-    }), jsx(LoadingOutline, {
+    }) : null, jsx(LoadingOutline, {
       loading: loading,
       inset: -1,
       color: "var(--loader-color)"
@@ -73480,7 +74684,7 @@ const RadioPseudoClasses = [":hover", ":active", ":focus", ":focus-visible", ":r
 const RadioPseudoElements = ["::-navi-loader", "::-navi-radiomark"];
 
 installImportMetaCssBuild(import.meta);
-const css$M = /* css */`@layer navi {
+const css$N = /* css */`@layer navi {
   .navi_input_range {
     --border-radius: 6px;
     --border-width: var(--navi-control-border-width);
@@ -73733,7 +74937,7 @@ const InputRange = props => {
   });
 };
 const InputRangeFieldInterface = props => {
-  import.meta.css = [css$M, "@jsenv/navi/src/control/input/input_range.jsx"];
+  import.meta.css = [css$N, "@jsenv/navi/src/control/input/input_range.jsx"];
   const {
     ref
   } = props;
@@ -74007,6 +75211,10 @@ const inputCss = /* css */ `@layer navi {
       &::-webkit-search-cancel-button {
         display: none;
       }
+    }
+
+    &[type="password"]::-ms-reveal {
+      display: none;
     }
   }
 
@@ -74358,6 +75566,36 @@ const CloseSvg = () => {
   });
 };
 
+const EyeClosedSvg = () => {
+  return jsx("svg", {
+    viewBox: "0 0 24 24",
+    xmlns: "http://www.w3.org/2000/svg",
+    children: jsx("path", {
+      "fill-rule": "evenodd",
+      "clip-rule": "evenodd",
+      d: "M22.2954 6.31083C22.6761 6.474 22.8524 6.91491 22.6893 7.29563L21.9999 7.00019C22.6893 7.29563 22.6894 7.29546 22.6893 7.29563L22.6886 7.29731L22.6875 7.2998L22.6843 7.30716L22.6736 7.33123C22.6646 7.35137 22.6518 7.37958 22.6352 7.41527C22.6019 7.48662 22.5533 7.58794 22.4888 7.71435C22.3599 7.967 22.1675 8.32087 21.9084 8.73666C21.4828 9.4197 20.8724 10.2778 20.0619 11.1304L21.0303 12.0987C21.3231 12.3916 21.3231 12.8665 21.0303 13.1594C20.7374 13.4523 20.2625 13.4523 19.9696 13.1594L18.969 12.1588C18.3093 12.7115 17.5528 13.2302 16.695 13.6564L17.6286 15.0912C17.8545 15.4383 17.7562 15.9029 17.409 16.1288C17.0618 16.3547 16.5972 16.2564 16.3713 15.9092L15.2821 14.2353C14.5028 14.4898 13.659 14.6628 12.7499 14.7248V16.5002C12.7499 16.9144 12.4141 17.2502 11.9999 17.2502C11.5857 17.2502 11.2499 16.9144 11.2499 16.5002V14.7248C10.3689 14.6647 9.54909 14.5004 8.78982 14.2586L7.71575 15.9093C7.48984 16.2565 7.02526 16.3548 6.67807 16.1289C6.33089 15.903 6.23257 15.4384 6.45847 15.0912L7.37089 13.689C6.5065 13.2668 5.74381 12.7504 5.07842 12.1984L4.11744 13.1594C3.82455 13.4523 3.34968 13.4523 3.05678 13.1594C2.76389 12.8665 2.76389 12.3917 3.05678 12.0988L3.98055 11.175C3.15599 10.3153 2.53525 9.44675 2.10277 8.75486C1.83984 8.33423 1.6446 7.97584 1.51388 7.71988C1.44848 7.59182 1.3991 7.48914 1.36537 7.41683C1.3485 7.38067 1.33553 7.35207 1.32641 7.33167L1.31562 7.30729L1.31238 7.29984L1.31129 7.29733L1.31088 7.29638C1.31081 7.2962 1.31056 7.29563 1.99992 7.00019L1.31088 7.29638C1.14772 6.91565 1.32376 6.474 1.70448 6.31083C2.08489 6.1478 2.52539 6.32374 2.68888 6.70381C2.68882 6.70368 2.68894 6.70394 2.68888 6.70381L2.68983 6.706L2.69591 6.71972C2.7018 6.73291 2.7114 6.7541 2.72472 6.78267C2.75139 6.83983 2.79296 6.92644 2.84976 7.03767C2.96345 7.26029 3.13762 7.58046 3.37472 7.95979C3.85033 8.72067 4.57157 9.70728 5.55561 10.6218C6.42151 11.4265 7.48259 12.1678 8.75165 12.656C9.70614 13.0232 10.7854 13.2502 11.9999 13.2502C13.2416 13.2502 14.342 13.013 15.3124 12.631C16.5738 12.1345 17.6277 11.3884 18.4866 10.5822C19.4562 9.67216 20.1668 8.69535 20.6354 7.9434C20.869 7.5685 21.0405 7.25246 21.1525 7.03286C21.2085 6.92315 21.2494 6.83776 21.2757 6.78144C21.2888 6.75328 21.2983 6.73242 21.3041 6.71943L21.31 6.70595L21.3106 6.70475C21.3105 6.70485 21.3106 6.70466 21.3106 6.70475M22.2954 6.31083C21.9147 6.14771 21.4738 6.32423 21.3106 6.70475L22.2954 6.31083ZM2.68888 6.70381C2.68882 6.70368 2.68894 6.70394 2.68888 6.70381V6.70381Z",
+      fill: "currentColor"
+    })
+  });
+};
+
+const EyeSvg = () => {
+  return jsxs("svg", {
+    viewBox: "0 0 24 24",
+    children: [jsx("path", {
+      "fill-rule": "evenodd",
+      "clip-rule": "evenodd",
+      d: "M12 8.25C9.92893 8.25 8.25 9.92893 8.25 12C8.25 14.0711 9.92893 15.75 12 15.75C14.0711 15.75 15.75 14.0711 15.75 12C15.75 9.92893 14.0711 8.25 12 8.25ZM9.75 12C9.75 10.7574 10.7574 9.75 12 9.75C13.2426 9.75 14.25 10.7574 14.25 12C14.25 13.2426 13.2426 14.25 12 14.25C10.7574 14.25 9.75 13.2426 9.75 12Z",
+      fill: "currentColor"
+    }), jsx("path", {
+      "fill-rule": "evenodd",
+      "clip-rule": "evenodd",
+      d: "M12 3.25C7.48587 3.25 4.44529 5.9542 2.68057 8.24686L2.64874 8.2882C2.24964 8.80653 1.88206 9.28392 1.63269 9.8484C1.36564 10.4529 1.25 11.1117 1.25 12C1.25 12.8883 1.36564 13.5471 1.63269 14.1516C1.88206 14.7161 2.24964 15.1935 2.64875 15.7118L2.68057 15.7531C4.44529 18.0458 7.48587 20.75 12 20.75C16.5141 20.75 19.5547 18.0458 21.3194 15.7531L21.3512 15.7118C21.7504 15.1935 22.1179 14.7161 22.3673 14.1516C22.6344 13.5471 22.75 12.8883 22.75 12C22.75 11.1117 22.6344 10.4529 22.3673 9.8484C22.1179 9.28391 21.7504 8.80652 21.3512 8.28818L21.3194 8.24686C19.5547 5.9542 16.5141 3.25 12 3.25ZM3.86922 9.1618C5.49864 7.04492 8.15036 4.75 12 4.75C15.8496 4.75 18.5014 7.04492 20.1308 9.1618C20.5694 9.73159 20.8263 10.0721 20.9952 10.4545C21.1532 10.812 21.25 11.2489 21.25 12C21.25 12.7511 21.1532 13.188 20.9952 13.5455C20.8263 13.9279 20.5694 14.2684 20.1308 14.8382C18.5014 16.9551 15.8496 19.25 12 19.25C8.15036 19.25 5.49864 16.9551 3.86922 14.8382C3.43064 14.2684 3.17374 13.9279 3.00476 13.5455C2.84684 13.188 2.75 12.7511 2.75 12C2.75 11.2489 2.84684 10.812 3.00476 10.4545C3.17374 10.0721 3.43063 9.73159 3.86922 9.1618Z",
+      fill: "currentColor"
+    })]
+  });
+};
+
 // Drawn 0.7 off the corner rather than centered on its bounding box: the ring
 // carries nearly all the ink and sits up in the top-left, the tail is thin and
 // runs down-right, so the mass lands around 11.3 of the 24 box while the box
@@ -74383,6 +75621,9 @@ const InputTypeResolver = props => {
   }
   if (props.type === "search") {
     return renderResolver(InputSearch, props);
+  }
+  if (props.type === "password" && props.revealable !== false) {
+    return renderResolver(InputPassword, props);
   }
   if (props.type === "email") {
     return renderResolver(InputEmail, props);
@@ -74450,6 +75691,70 @@ const InputSearchUI = ({
       children: jsx(Icon, {
         fillLine: true,
         children: jsx(CloseSvg, {})
+      })
+    })
+  });
+};
+// The eye shows the value in clear and hides it again. Only `type` moves: the
+// value, its validation and `autoComplete` stay those of a password field.
+// Leaving the field masks it again, so a password shown to be checked is not
+// left on screen. This resolver is picked from the app's `type`, which stays
+// "password": only the type handed down changes, so the state survives it.
+const InputPassword = props => {
+  const Next = useNextResolver();
+  const [revealed, setRevealed] = useState(false);
+  const {
+    onBlur
+  } = props;
+  return jsx(Next, {
+    ui: jsx(InputPasswordUI, {
+      revealed: revealed,
+      onToggle: () => {
+        setRevealed(value => !value);
+      }
+    }),
+    ...props,
+    revealable: undefined,
+    type: revealed ? "text" : "password",
+    onBlur: e => {
+      onBlur?.(e);
+      // Another window taking the keyboard blurs the field without the
+      // person leaving it: comparing against a password manager keeps the
+      // value shown.
+      if (!document.hasFocus()) {
+        return;
+      }
+      setRevealed(false);
+    }
+  });
+};
+// A Button with aria-pressed, where Button's `uiAction` doc asks a show/hide to
+// be a checkbox drawn as a button: the slot is drawn and measured for a Button
+// (its font, its 1lh line box, its hit area over the slot spacing — see
+// input_css.js), and the state is navi's own, never bound by an app.
+const InputPasswordUI = ({
+  revealed,
+  onToggle
+}) => {
+  const {
+    id
+  } = useContext(InputTextualContext);
+  return jsx(InputRightSlot, {
+    children: jsx(Button, {
+      tabIndex: "-1",
+      "navi-focus-delegate": id,
+      icon: true,
+      variant: "discrete"
+      // Writes nothing to the field: a read-only or busy form around it does
+      // not keep anyone from checking what was typed.
+      ,
+      whenSelfInteractionsBlocked: "ignore",
+      uiAction: onToggle,
+      "aria-label": buttonI18n("button.show_password"),
+      "aria-pressed": revealed ? "true" : "false",
+      children: jsx(Icon, {
+        fillLine: true,
+        children: revealed ? jsx(EyeClosedSvg, {}) : jsx(EyeSvg, {})
       })
     })
   });
@@ -75373,6 +76678,7 @@ const InputPseudoElements = ["::-navi-loader"];
  *   type?: string,
  *   icon?: import("preact").ComponentChildren | null,
  *   clearable?: boolean,
+ *   revealable?: boolean,
  *   value?: any,
  *   signal?: import("@preact/signals").Signal,
  *   defaultValue?: any,
@@ -75464,6 +76770,9 @@ const InputPseudoElements = ["::-navi-loader"];
  * @param {boolean} [clearable] Gives any other type the same slot: the icon
  *   while empty (none, unless `icon` says otherwise), the clear cross once
  *   filled.
+ * @param {boolean} [revealable] A `password` field carries an eye that shows
+ *   the value in clear and hides it again; leaving the field hides it too.
+ *   `false` takes the eye away. A `ui` passed by the app takes its slot.
  * @param {boolean} [selectOnPress] For a textual field whose value is usually
  *   replaced rather than edited, like a browser's address bar: the first press
  *   after the field took the focus selects its whole text once released, with a
@@ -75530,7 +76839,7 @@ Input.UI = {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$L = /* css */`.navi_textarea {
+const css$M = /* css */`.navi_textarea {
   & textarea {
     min-height: calc(var(--textarea-min-rows, 1.5) * 1lh);
     max-height: calc(var(--textarea-max-rows, 99999) * 1lh);
@@ -75617,7 +76926,7 @@ const Textarea = ({
   ...props
 }) => {
   installInputCss();
-  import.meta.css = [css$L, "@jsenv/navi/src/control/input/textarea.jsx"];
+  import.meta.css = [css$M, "@jsenv/navi/src/control/input/textarea.jsx"];
   const defaultRef = useRef(null);
   props.ref = props.ref || defaultRef;
   usePlaceholderHeight(props.ref, props.placeholder);
@@ -75705,7 +77014,7 @@ const TextareaCharCount = ({
   maxLength,
   ...rest
 }) => {
-  import.meta.css = [css$L, "@jsenv/navi/src/control/input/textarea.jsx"];
+  import.meta.css = [css$M, "@jsenv/navi/src/control/input/textarea.jsx"];
   const [controlText, controlMaxLength] = useTextOfControl(controlId);
   const resolvedValue = controlId ? controlText : signal ? signal.value : value;
   const length = typeof resolvedValue === "string" ? resolvedValue.length : 0;
@@ -75834,7 +77143,7 @@ const RealTextarea = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$K = /* css */`.navi_editable_wrapper {
+const css$L = /* css */`.navi_editable_wrapper {
   --inset-top: 0px;
   --inset-right: 0px;
   --inset-bottom: 0px;
@@ -76004,7 +77313,7 @@ const useEditionController = () => {
  *   Every other unknown prop goes to the field itself, styling props included.
  */
 const Editable = props => {
-  import.meta.css = [css$K, "@jsenv/navi/src/control/edition/editable.jsx"];
+  import.meta.css = [css$L, "@jsenv/navi/src/control/edition/editable.jsx"];
   let {
     children,
     action,
@@ -76894,7 +78203,7 @@ const useRequestSubmitThroughGates = ref => {
 // };
 
 installImportMetaCssBuild(import.meta);
-const css$J = /* css */`@layer navi {
+const css$K = /* css */`@layer navi {
   .navi_group:not([data-vertical]) > :not([navi-out-of-flow]) ~ :not([navi-out-of-flow]) {
     box-shadow: calc(var(--group-seam-width, 0px) * -1) 0 0 0
         var(--group-seam-color, transparent);
@@ -76990,7 +78299,7 @@ const Group = ({
   seamWidth = seamColor === undefined ? undefined : 1,
   ...props
 }) => {
-  import.meta.css = [css$J, "@jsenv/navi/src/control/group.jsx"];
+  import.meta.css = [css$K, "@jsenv/navi/src/control/group.jsx"];
   return jsx(Box, {
     baseClassName: "navi_group",
     styleCSSVars: GROUP_STYLE_CSS_VARS,
@@ -77125,7 +78434,7 @@ const unfreezeSize = (el) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$I = /* css */`@property --slide-travel-progress {
+const css$J = /* css */`@property --slide-travel-progress {
   syntax: "<number>";
   inherits: true;
   initial-value: 0;
@@ -77147,7 +78456,7 @@ const css$I = /* css */`@property --slide-travel-progress {
     display: none;
   }
 
-  &[data-slide-travelling] {
+  &[data-slide-travelling], &[data-slide-row-shifted] {
     scroll-snap-type: none;
   }
 
@@ -77159,10 +78468,6 @@ const css$I = /* css */`@property --slide-travel-progress {
   &[data-slide-hand*="y"] {
     overscroll-behavior-y: contain;
     overflow-y: auto;
-  }
-
-  &[data-slide-row-taken] {
-    overflow: clip;
   }
 
   &:focus {
@@ -77201,6 +78506,7 @@ const css$I = /* css */`@property --slide-travel-progress {
       left: var(--slide-left, 0);
       scroll-snap-align: start;
       scroll-snap-stop: always;
+      --slide-travel-progress: 0;
       border-radius: 0;
       outline: none;
       grid-area: 1 / 1;
@@ -77210,11 +78516,15 @@ const css$I = /* css */`@property --slide-travel-progress {
     }
 
     & > [data-slide][data-slide-offstage], & > [data-slide][data-off-row] {
-      visibility: hidden;
+      opacity: 0;
     }
   }
 }
 `;
+
+// How far a scroll position written can read back from what was written: rounded to
+// the device's pixels.
+const WRITE_ROUNDING = 1;
 
 // What a row left moving shows when a travel is asked for over it, read before the
 // slides are written: the one or two slides in the frame, and how far the track has
@@ -77486,6 +78796,30 @@ const parseAreas = areas => {
 const lineAreas = (slideElements, layout) => {
   const names = slideElements.map(readArea);
   return parseAreas(layout === "column" ? names : [names.join(" ")]);
+};
+
+// The area one step from `area` on the map, past its own cells, so a spanning area
+// leaves by its far edge. Nothing past an edge, nor on a hole: a step landing there
+// is not offered (see `layout`).
+const areaNextTo = (areaAt, placeOf, area, dx, dy) => {
+  let {
+    x,
+    y
+  } = placeOf.get(area) || {
+    x: 0,
+    y: 0
+  };
+  while (true) {
+    x += dx;
+    y += dy;
+    if (x < 0 || y < 0) {
+      return undefined;
+    }
+    const nextArea = areaAt.get(`${x},${y}`);
+    if (nextArea !== area) {
+      return nextArea;
+    }
+  }
 };
 
 // What asked for a travel, read off the event that carried it: the hand said
@@ -77796,7 +79130,7 @@ const SlideContainer = ({
   children,
   ...rest
 }) => {
-  import.meta.css = [css$I, "@jsenv/navi/src/layout/slide_container.jsx"];
+  import.meta.css = [css$J, "@jsenv/navi/src/layout/slide_container.jsx"];
   const debugFocus = useDebugFocus();
   const trackRef = useRef();
   // The box itself: it is what takes the keyboard when what is on screen holds
@@ -77861,6 +79195,19 @@ const SlideContainer = ({
   // not in this map is off stage for the duration. Null at rest, when the map
   // is the whole truth again (see settleTravel).
   const stageRef = useRef(null);
+  // The page is not at rest while a stage stands (see row_travel_playing.js):
+  // what an app asks on behalf of another page would build in the middle of it.
+  const travelHoldRef = useRef(null);
+  const holdPageWhileTravelling = travelling => {
+    if (travelling) {
+      travelHoldRef.current ||= holdPageForRowTravel();
+      return;
+    }
+    if (travelHoldRef.current) {
+      travelHoldRef.current();
+      travelHoldRef.current = null;
+    }
+  };
   // Which slide the last drawing put on screen: the current one at rest, the
   // one being travelled TO while the track moves. What the next travel departs
   // from, because it is what one is looking at.
@@ -77909,6 +79256,11 @@ const SlideContainer = ({
     x: 0,
     y: 0
   });
+  // The slides a hand's strokes have headed for, which the row reaches from as
+  // well as from the current slide until the hand lands (see reachFromHeading), and
+  // what gives snapping back once the row has moved under the finger.
+  const rowReachRef = useRef(null);
+  const snapBackRef = useRef(null);
   // What the caller holds, however they hold it: a `current` they re-render
   // themselves, or a `signal` this container also writes (see tellCurrentChange).
   if (currentSignal && currentProp !== undefined) {
@@ -78238,39 +79590,66 @@ const SlideContainer = ({
     slideElement.style.setProperty("--slide-left", `${x * 100}%`);
     slideElement.style.setProperty("--slide-top", `${y * 100}%`);
   };
-  // Every slide where the map says it is, except what the slide on screen holds
-  // the user from: stacked under it, so the row ends there on that side. The same
-  // rule as the gate in goToArea. The row starts at its first reachable slide,
-  // since a scroll range starts at 0 and what lies before cannot be scrolled to.
-  const writeRowAtRest = (slideElements, placeOf, currentElement) => {
-    const currentPlace = placeOf.get(readArea(currentElement)) || {
-      x: 0,
-      y: 0
-    };
-    const holdsNext = currentElement.hasAttribute("data-prevent-nav-next");
-    const holdsPrevious = currentElement.hasAttribute("data-prevent-nav-previous");
-    const isOutOfReach = ({
-      x,
-      y
-    }) => {
-      if (x === currentPlace.x && y === currentPlace.y) {
-        return false;
+  // What one stroke reaches from the slide on screen: its neighbours, but one it holds
+  // the user from (the same rule as the gate in goToArea). Under a hand, from the
+  // slides its strokes head for as well (see reachFromHeading). The row starts at its
+  // first reachable slide, since a scroll range starts at 0 and what lies before
+  // cannot be scrolled to.
+  const readRowAtRest = ({
+    slideElements,
+    areaAt,
+    placeOf
+  }, currentElement) => {
+    const reachable = new Set();
+    const reachFrom = area => {
+      const element = slideElements.find(slideElement => readArea(slideElement) === area);
+      if (!element) {
+        return;
       }
-      const forward = y === currentPlace.y ? x > currentPlace.x : y > currentPlace.y;
-      return forward ? holdsNext : holdsPrevious;
-    };
-    const origin = {
-      x: currentPlace.x,
-      y: currentPlace.y
-    };
-    for (const slideElement of slideElements) {
-      const place = placeOf.get(readArea(slideElement)) || {
+      reachable.add(area);
+      const {
+        x,
+        y
+      } = placeOf.get(area) || {
         x: 0,
         y: 0
       };
-      if (isOutOfReach(place)) {
+      // Never round a loop's ends: the other end is at the far end of the row, and
+      // everything between would be empty boxes to scroll through.
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const neighbour = areaNextTo(areaAt, placeOf, area, dx, dy);
+        if (neighbour === undefined) {
+          continue;
+        }
+        const place = placeOf.get(neighbour) || {
+          x: 0,
+          y: 0
+        };
+        const forward = place.y === y ? place.x > x : place.y > y;
+        if (!element.hasAttribute(forward ? "data-prevent-nav-next" : "data-prevent-nav-previous")) {
+          reachable.add(neighbour);
+        }
+      }
+    };
+    reachFrom(readArea(currentElement));
+    for (const area of rowReachRef.current || []) {
+      reachFrom(area);
+    }
+    const origin = {
+      ...(placeOf.get(readArea(currentElement)) || {
+        x: 0,
+        y: 0
+      })
+    };
+    for (const slideElement of slideElements) {
+      const area = readArea(slideElement);
+      if (!reachable.has(area)) {
         continue;
       }
+      const place = placeOf.get(area) || {
+        x: 0,
+        y: 0
+      };
       if (place.x < origin.x) {
         origin.x = place.x;
       }
@@ -78278,16 +79657,36 @@ const SlideContainer = ({
         origin.y = place.y;
       }
     }
+    return {
+      reachable,
+      origin
+    };
+  };
+  // Every slide where the map says it is, except what one stroke must not reach:
+  // stacked under the slide on screen, so the row ends there on that side.
+  const writeRowAtRest = (map, currentElement, {
+    reachable,
+    origin
+  } = readRowAtRest(map, currentElement)) => {
+    const {
+      slideElements,
+      placeOf
+    } = map;
+    const currentPlace = placeOf.get(readArea(currentElement)) || {
+      x: 0,
+      y: 0
+    };
     const rest = {
       x: currentPlace.x - origin.x,
       y: currentPlace.y - origin.y
     };
     for (const slideElement of slideElements) {
-      const place = placeOf.get(readArea(slideElement)) || {
+      const area = readArea(slideElement);
+      const place = placeOf.get(area) || {
         x: 0,
         y: 0
       };
-      const outOfReach = isOutOfReach(place);
+      const outOfReach = !reachable.has(area);
       slideElement.toggleAttribute("data-off-row", outOfReach);
       writeSlidePlace(slideElement, outOfReach ? rest : {
         x: place.x - origin.x,
@@ -78296,6 +79695,89 @@ const SlideContainer = ({
     }
     originRef.current = origin;
     restPlaceRef.current = rest;
+  };
+  // A finger taking a row a hand has left snapping starts a stroke of its own, one
+  // slide from where the last one goes. The row is still set out around the current
+  // slide (the hand has not landed), so it is set out around that one too: a
+  // neighbour of it off the row comes on. When the finger takes the row, not at the
+  // touch: a slide coming on before the others moves them all by a box, and the
+  // scroll position written for it is overwritten by a snap still playing, which
+  // only a pan stops (see onFingerTakes). Nor at the lift: the snap would run on
+  // onto a slide appearing under it.
+  const reachFromHeading = () => {
+    const containerEl = containerRef.current;
+    const heading = containerEl.getAttribute(SLIDE_HEADING_ATTRIBUTE);
+    if (!handMovingRef.current || heading === null || rowReachRef.current?.has(heading) || isTakenFromSnap(containerEl)) {
+      return;
+    }
+    const map = readMap();
+    const currentElement = map.slideElements.find(slideElement => slideElement.hasAttribute("data-current"));
+    if (!currentElement) {
+      return;
+    }
+    rowReachRef.current = new Set(rowReachRef.current).add(heading);
+    const row = readRowAtRest(map, currentElement);
+    const {
+      offsetLeft,
+      offsetTop
+    } = currentElement;
+    if (row.origin.x === originRef.current.x && row.origin.y === originRef.current.y) {
+      writeRowAtRest(map, currentElement, row);
+      renderNear(heading, {
+        alongside: true
+      });
+      return;
+    }
+    // Every slide moves by a box, and Chrome would snap the row again to the slide it
+    // was snapping to, where that slide stands now, over the scroll position written
+    // with it: the stroke would start from there. So snapping is off until the
+    // finger has scrolled the row, which Chrome then leaves alone, or has lifted.
+    // Only the axis that moved is written: a position written is the one this thread
+    // knows, behind the one the finger has.
+    giveSnappingBack();
+    containerEl.setAttribute("data-slide-row-shifted", "");
+    writeRowAtRest(map, currentElement, row);
+    const movedX = currentElement.offsetLeft - offsetLeft;
+    const movedY = currentElement.offsetTop - offsetTop;
+    if (movedX) {
+      containerEl.scrollLeft += movedX;
+    }
+    if (movedY) {
+      containerEl.scrollTop += movedY;
+    }
+    const written = {
+      left: containerEl.scrollLeft,
+      top: containerEl.scrollTop
+    };
+    const onScroll = () => {
+      if (Math.abs(containerEl.scrollLeft - written.left) + Math.abs(containerEl.scrollTop - written.top) > WRITE_ROUNDING) {
+        giveSnappingBack();
+      }
+    };
+    containerEl.addEventListener("scroll", onScroll, {
+      passive: true
+    });
+    containerEl.addEventListener("touchend", giveSnappingBack, {
+      passive: true
+    });
+    containerEl.addEventListener("touchcancel", giveSnappingBack, {
+      passive: true
+    });
+    snapBackRef.current = () => {
+      containerEl.removeEventListener("scroll", onScroll);
+      containerEl.removeEventListener("touchend", giveSnappingBack);
+      containerEl.removeEventListener("touchcancel", giveSnappingBack);
+      containerEl.removeAttribute("data-slide-row-shifted");
+    };
+    renderNear(heading, {
+      alongside: true
+    });
+  };
+  // Also when the row lands.
+  const giveSnappingBack = () => {
+    const snapBack = snapBackRef.current;
+    snapBackRef.current = null;
+    snapBack?.();
   };
   const sendRowToRest = currentElement => {
     const containerEl = containerRef.current;
@@ -78317,10 +79799,10 @@ const SlideContainer = ({
     if (!track) {
       return;
     }
+    const map = readMap();
     const {
-      slideElements,
-      placeOf
-    } = readMap();
+      slideElements
+    } = map;
     const currentElement = slideElements.find(slideElement => slideElement.hasAttribute("data-current"));
     if (!currentElement) {
       return;
@@ -78330,7 +79812,9 @@ const SlideContainer = ({
     // At rest the picture IS the current slide, whatever the last gesture wrote
     // there: an indicator has nothing left to lean towards.
     paintTravelProgress();
-    writeRowAtRest(slideElements, placeOf, currentElement);
+    rowReachRef.current = null;
+    giveSnappingBack();
+    writeRowAtRest(map, currentElement);
     for (const slideElement of slideElements) {
       slideElement.removeAttribute("data-slide-offstage");
     }
@@ -78348,7 +79832,8 @@ const SlideContainer = ({
     void track.offsetWidth;
     track.style.minWidth = "";
     containerRef.current.removeAttribute("data-slide-travelling");
-    containerRef.current.removeAttribute("data-slide-row-taken");
+    holdPageWhileTravelling(false);
+    giveScrollerBack(containerRef.current);
     sendRowToRest(currentElement);
     renderNear(currentArea, {
       alongside: true
@@ -78376,10 +79861,11 @@ const SlideContainer = ({
     // follows in the DOM, and the render that mounted one is the render this
     // runs after.
     followerElementsRef.current = readFollowerElements(containerRef.current);
+    const map = readMap();
     const {
       slideElements,
       placeOf
-    } = readMap();
+    } = map;
     if (slideElements.length === 0) {
       return;
     }
@@ -78413,6 +79899,11 @@ const SlideContainer = ({
     }
     const handLanded = handLandedRef.current === currentArea;
     handLandedRef.current = null;
+    // Landed: the row is set out around the slide it landed on alone.
+    if (handLanded) {
+      rowReachRef.current = null;
+      giveSnappingBack();
+    }
     const still = noTravel || landsWithPage || handLanded;
     // Nothing is travelling, so nothing is staged: the picture to paint is the
     // map itself, and a stage left over from a travel that has just been given
@@ -78499,7 +79990,7 @@ const SlideContainer = ({
     const focusIsLeaving = !focusHandOverRef.current && slideElements.some(slideElement => slideElement !== currentElement && slideElement.contains(document.activeElement));
     // Read before the row is written: what the slide holds decides where it ends.
     if (!stage) {
-      writeRowAtRest(slideElements, placeOf, currentElement);
+      writeRowAtRest(map, currentElement);
     }
     const onRow = ({
       x,
@@ -78529,13 +80020,17 @@ const SlideContainer = ({
     }
     const track = trackRef.current;
     containerRef.current.toggleAttribute("data-slide-travelling", Boolean(stage));
+    holdPageWhileTravelling(Boolean(stage));
+    // No scroller for as long as the travel plays (see snap_left_running.js), not
+    // only until the snap is over: given back with the track still displaced,
+    // Chrome snaps the next write to places the slides do not stand at.
     if (rowTaken) {
-      containerRef.current.setAttribute("data-slide-row-taken", "");
+      takeScrollerFromSnap(containerRef.current);
     }
     // How far the track stands from where the scroll position rests: none at rest. A
     // box that is no scroller has no position, and the track says it all.
     const rowPlace = onRow(currentPlace);
-    const restPlace = containerRef.current.hasAttribute("data-slide-row-taken") ? {
+    const restPlace = isTakenFromSnap(containerRef.current) ? {
       x: 0,
       y: 0
     } : restPlaceRef.current;
@@ -78630,13 +80125,11 @@ const SlideContainer = ({
     }
     // The row taken with nothing playing to give it back (no duration, a page change
     // carrying the slide): no scroller for as long as the compositor takes to hear it.
-    if (!stageRef.current && containerRef.current.hasAttribute("data-slide-row-taken")) {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (trackAnimationRef.current?.playState !== "running") {
-            settleTravel();
-          }
-        });
+    if (!stageRef.current && isTakenFromSnap(containerRef.current)) {
+      afterSnapEnded(() => {
+        if (trackAnimationRef.current?.playState !== "running") {
+          settleTravel();
+        }
       });
     }
     // A window waiting for its travel to be over (see goToArea's own loop
@@ -79142,6 +80635,9 @@ const SlideContainer = ({
     } = readMap();
     const currentElement = slideElements.find(slideElement => slideElement.hasAttribute("data-current")) || slideElements[0];
     const currentArea = fromArea ?? readArea(currentElement);
+    if (!loop) {
+      return areaNextTo(areaAt, placeOf, currentArea, dx, dy);
+    }
     let {
       x,
       y
@@ -79149,30 +80645,26 @@ const SlideContainer = ({
       x: 0,
       y: 0
     };
-    // How far the line being walked goes, needed only by a window: stepping off
-    // one of its ends comes back on the other, since a window has no ends.
-    const line = loop ? [...areaAt.keys()].map(key => key.split(",").map(Number)).filter(([cellX, cellY]) => dx ? cellY === y : cellX === x).map(([cellX, cellY]) => dx ? cellX : cellY) : null;
-    const first = line ? Math.min(...line) : 0;
-    const last = line ? Math.max(...line) : 0;
+    // How far the line being walked goes: stepping off one of a window's ends
+    // comes back on the other, since a window has no ends.
+    const line = [...areaAt.keys()].map(key => key.split(",").map(Number)).filter(([cellX, cellY]) => dx ? cellY === y : cellX === x).map(([cellX, cellY]) => dx ? cellX : cellY);
+    const first = Math.min(...line);
+    const last = Math.max(...line);
     let steps = 0;
     while (true) {
       x += dx;
       y += dy;
-      if (loop) {
-        if (dx) {
-          x = x < first ? last : x > last ? first : x;
-        } else {
-          y = y < first ? last : y > last ? first : y;
-        }
-      } else if (x < 0 || y < 0) {
-        return undefined;
+      if (dx) {
+        x = x < first ? last : x > last ? first : x;
+      } else {
+        y = y < first ? last : y > last ? first : y;
       }
       const area = areaAt.get(`${x},${y}`);
-      if (area === currentArea || loop && area === undefined) {
+      if (area === currentArea || area === undefined) {
         // A hole, or a cell of the area one is already on: keep walking — and
         // give up once the whole line has been walked, which only happens when
         // there is nowhere else on it to go.
-        if (loop && (steps += 1) > line.length) {
+        if ((steps += 1) > line.length) {
           return undefined;
         }
         continue;
@@ -79265,7 +80757,7 @@ const SlideContainer = ({
     finger
   }) => {
     const containerEl = containerRef.current;
-    if (trackAnimationRef.current?.playState === "running" || containerEl.hasAttribute("data-slide-row-taken")) {
+    if (trackAnimationRef.current?.playState === "running" || isTakenFromSnap(containerEl)) {
       return;
     }
     const slideElements = Array.from(trackRef.current.children);
@@ -79305,11 +80797,6 @@ const SlideContainer = ({
       writeHeading(fraction >= 0.5 && toward ? toward : base);
     }
     paintTravelToward(toward ? readArea(toward) : null);
-    // What the hand reaches ahead of the neighbours built at rest is asked for on
-    // the way: an empty slide goes by otherwise.
-    renderNear(baseArea, {
-      alongside: true
-    });
   };
 
   // A finger has lifted and the row moves: on past the slide it stands after, or
@@ -79402,13 +80889,15 @@ const SlideContainer = ({
   nativeRowHandlersRef.current = {
     paintNativeRow,
     headNativeRow,
-    landNativeRow
+    landNativeRow,
+    reachFromHeading
   };
   useLayoutEffect(() => {
     return watchRowScroll(containerRef.current, {
       onScroll: move => nativeRowHandlersRef.current.paintNativeRow(move),
       onLeftToSnap: forward => nativeRowHandlersRef.current.headNativeRow(forward),
-      onLand: event => nativeRowHandlersRef.current.landNativeRow(event)
+      onLand: event => nativeRowHandlersRef.current.landNativeRow(event),
+      onFingerTakes: () => nativeRowHandlersRef.current.reachFromHeading()
     });
   }, []);
 
@@ -79570,11 +81059,11 @@ const SlideContainer = ({
 
   // Where the picture stands relative to the slide that is CURRENT, in boxes:
   // 0 on it, +1 one whole box before it, -1 one box after. Written on the
-  // container so an indicator drawn inside the box — a tab bar, a dot row, a
+  // container and on its followers so an indicator — a tab bar, a dot row, a
   // trait — follows the finger in CSS alone, with nothing measured and no
-  // render per frame. Said about the current slide rather than about the
-  // gesture, so the number stays continuous when the travel commits and the
-  // current slide changes under it.
+  // render per frame. It does not reach into the slides (see the CSS). Said
+  // about the current slide rather than about the gesture, so the number stays
+  // continuous when the travel commits and the current slide changes under it.
   const paintTravelProgress = (progress, area) => {
     for (const element of travelPainters()) {
       {
@@ -79627,6 +81116,7 @@ const SlideContainer = ({
   useLayoutEffect(() => {
     return () => {
       cancelTravelProgressAnimation();
+      holdPageWhileTravelling(false);
     };
   }, []);
 
@@ -81428,6 +82918,119 @@ const getPickerInput = pickerEl => {
   return pickerEl.querySelector(".navi_picker_input");
 };
 
+/**
+ * A surface that stays seen and usable over whatever modal is open (Popover's
+ * `aboveModals`): a toast, a snackbar. It says that something just happened,
+ * and the user wants to know wherever they are.
+ *
+ * Drawn on top is not enough. A modal makes everything that is not its DOM
+ * descendant inert, a popover shown after it included: painted above it, and
+ * no press reaches it (measured in Chromium and WebKit). So the surface is
+ * rendered into a box navi owns, the host, and the host goes where the topmost
+ * modal is: appended to it while it is open, back where the surface is
+ * declared once nothing modal is left. Taking the host out of the document
+ * hides what it holds in the top layer, so whatever was shown is shown again,
+ * which puts it above the modal it moved into.
+ *
+ * The host moves, the surface does not: Preact renders into the host through a
+ * portal whose container never changes, so a move is a DOM move it never sees.
+ * Nothing remounts, no entrance replays, a timer the content holds keeps
+ * running. Not to be swapped for a portal into the modal itself, nor for a move
+ * of a node Preact rendered: Preact remounts a portal whose container changes,
+ * and its next diff puts a node it rendered back where it rendered it.
+ *
+ * A modal is counted when it is shown: Dialog and PopupGroup call
+ * enterModalStack once their showModal() has run. Top-layer order is the order
+ * things were shown in, so the last one in is the one on top.
+ */
+
+
+/**
+ * Dispatched on each top-layer element of a host that moved, once it is shown
+ * again: what the popup holding it has to redo for the layer it is now in.
+ */
+const ABOVE_MODALS_MOVE_EVENT = "navi_above_modals_move";
+
+const modalStack = [];
+const hostSet = new Set();
+
+/**
+ * @param {HTMLDialogElement} modalEl - A dialog its showModal() just showed.
+ * @returns {() => void} To call when it closes.
+ */
+const enterModalStack = (modalEl) => {
+  modalStack.push(modalEl);
+  placeHosts();
+  return () => {
+    modalStack.splice(modalStack.indexOf(modalEl), 1);
+    placeHosts();
+  };
+};
+
+/**
+ * The host a surface above the modals renders into, and a ref for the element
+ * that stands where the surface is declared: the host goes back there when no
+ * modal is open.
+ *
+ * @returns {[HTMLElement, { current: HTMLElement }]}
+ */
+const useAboveModalsHost = () => {
+  const homeRef = useRef();
+  const [host] = useState(createHost);
+  useLayoutEffect(() => {
+    host.homeEl = homeRef.current;
+    hostSet.add(host);
+    placeHost(host);
+    return () => {
+      hostSet.delete(host);
+      host.element.remove();
+    };
+  }, []);
+  return [host.element, homeRef];
+};
+
+const createHost = () => {
+  const element = document.createElement("div");
+  element.className = "navi_above_modals_host";
+  // It lands among a dialog's own children: see "Counting children" in
+  // css_architecture.md.
+  element.setAttribute("navi-out-of-flow", "");
+  return { element, homeEl: null };
+};
+
+const placeHosts = () => {
+  for (const host of hostSet) {
+    placeHost(host);
+  }
+};
+
+const placeHost = (host) => {
+  const { element, homeEl } = host;
+  const topModalEl = modalStack[modalStack.length - 1];
+  // A modal the surface opened from inside itself is the one on top: the
+  // surface is already its ancestor, and moving it would take that modal out
+  // of the document.
+  if (topModalEl && element.contains(topModalEl)) {
+    return;
+  }
+  const placeEl = topModalEl || homeEl;
+  if (element.parentNode === placeEl) {
+    return;
+  }
+  // Read before the move: out of the document, a shown popover is hidden,
+  // and no event says so.
+  const shownEls = element.querySelectorAll(":popover-open");
+  placeEl.appendChild(element);
+  // In document order, the order they were shown in: a wall before its
+  // popover, a popover before what it holds.
+  for (const shownEl of shownEls) {
+    shownEl.showPopover();
+  }
+  for (const shownEl of shownEls) {
+    shownEl.dispatchEvent(new CustomEvent(ABOVE_MODALS_MOVE_EVENT));
+  }
+};
+
 installImportMetaCssBuild(import.meta);
 /**
  * The group a popup opens in, or null: what a Popover or a Dialog reads to know
@@ -81469,7 +83072,7 @@ const closePopupGroupsInside = (popupElement, closeEvent) => {
     }
   }
 };
-const css$H = /* css */`@property --x-popup-group-top {
+const css$I = /* css */`@property --x-popup-group-top {
   syntax: "*";
   inherits: false
 }
@@ -81620,7 +83223,7 @@ const css$H = /* css */`@property --x-popup-group-top {
  *   element is a `<dialog>` for its modality alone.
  */
 const PopupGroup = props => {
-  import.meta.css = [css$H, "@jsenv/navi/src/layout/popup_group.jsx"];
+  import.meta.css = [css$I, "@jsenv/navi/src/layout/popup_group.jsx"];
   const {
     backdropVariant = "auto",
     backdropColor,
@@ -81961,6 +83564,9 @@ const engageGroup = (groupEl, group, {
     topLayerEl.showPopover();
   }
   const [cleanups, addCleanup] = createCleanupList();
+  // After the popups shown again above: a surface above the modals moves in
+  // and shows itself again, last.
+  addCleanup(enterModalStack(groupEl));
   const engagement = {
     // From a press's pointerdown to its click (or its pointercancel).
     pressInFlight: false,
@@ -84389,7 +85995,7 @@ const WarningSvg = () => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$G = /* css */`@layer navi {
+const css$H = /* css */`@layer navi {
   .navi_message_box {
     --background-color-info: var(--navi-info-color-light);
     --color-info: var(--navi-info-color);
@@ -84447,7 +86053,7 @@ const MessageBox = ({
   onClose,
   ...rest
 }) => {
-  import.meta.css = [css$G, "@jsenv/navi/src/text/message_box.jsx"];
+  import.meta.css = [css$H, "@jsenv/navi/src/text/message_box.jsx"];
   const [hasTitleChild, setHasTitleChild] = useState(false);
   const innerLeftStripe = leftStripe === undefined ? hasTitleChild : leftStripe;
   if (icon === true) {
@@ -84521,7 +86127,7 @@ const MessageBoxStatusContext = createContext();
 const MessageBoxReportTitleChildContext = createContext();
 
 installImportMetaCssBuild(import.meta);
-const css$F = /* css */`.navi_message_box {
+const css$G = /* css */`.navi_message_box {
   & .navi_title {
     margin-top: 0;
     margin-bottom: var(--navi-s);
@@ -84551,7 +86157,7 @@ const css$F = /* css */`.navi_message_box {
  *   section titled `as="h3"` that should read larger, or smaller.
  */
 const Title = props => {
-  import.meta.css = [css$F, "@jsenv/navi/src/text/title.jsx"];
+  import.meta.css = [css$G, "@jsenv/navi/src/text/title.jsx"];
   if (Object.hasOwn(props, "level")) {
     console.warn(`Title: "level" is not a prop, the level is the tag. Write as="h${props.level}".`);
   }
@@ -84579,7 +86185,7 @@ const useTitleLevel = () => {
 const TitlePseudoClasses = [":hover"];
 
 installImportMetaCssBuild(import.meta);
-const css$E = /* css */`@layer navi {
+const css$F = /* css */`@layer navi {
   .navi_popup_title {
     font-size: inherit;
     margin-block: 0;
@@ -84608,7 +86214,7 @@ const PopupTitleContext = createContext(null);
  * } & Record<string, any>>}
  */
 const PopupTitle = props => {
-  import.meta.css = [css$E, "@jsenv/navi/src/layout/popup_title.jsx"];
+  import.meta.css = [css$F, "@jsenv/navi/src/layout/popup_title.jsx"];
   const registerTitle = useContext(PopupTitleContext);
   const idDefault = useGeneratedId();
   const id = props.id || `popup_title_${idDefault}`;
@@ -84697,7 +86303,7 @@ installImportMetaCssBuild(import.meta);
 // ever-growing counter, so the order stays small and resets once nothing is
 // open.
 let openLocalDialogCount = 0;
-const css$D = /* css */`
+const css$E = /* css */`
   /* jsenv-css-opaque: popupCss overlaps these rules, own sheet = cascade
      order depending on which popup renders first. */
 
@@ -85693,7 +87299,7 @@ const css$D = /* css */`
  */
 const Dialog = props => {
   installPopupLiftCss();
-  import.meta.css = [css$D, "@jsenv/navi/src/layout/dialog.jsx"];
+  import.meta.css = [css$E, "@jsenv/navi/src/layout/dialog.jsx"];
   if (props.openController) {
     return jsx(ControlledDialog, {
       ...props
@@ -86588,6 +88194,9 @@ const useDialogProps = props => {
           keepFocusedElementVisible(dialogEl);
         }
       }));
+      // After its own cover entry: a surface above the modals moves in here
+      // and enters the cover stack again, above this dialog, held by nothing.
+      addCleanup(enterModalStack(dialogEl));
     }
     // Content that sizes itself once on screen (a shrink-wrapped BadgeList)
     // says so, after the placement read it: placed again on the spot, where
@@ -87114,7 +88723,7 @@ installImportMetaCssBuild(import.meta);
 // renderer. A live count (not an ever-growing counter) so the assigned
 // order stays small and resets to 0 once nothing is open.
 let openLocalPopoverCount = 0;
-const css$C = /* css */`
+const css$D = /* css */`
   /* jsenv-css-opaque: popupCss overlaps these rules, own sheet = cascade
      order depending on which popup renders first. */
 
@@ -87193,6 +88802,15 @@ const css$C = /* css */`
       --popover-outline-color: var(--navi-focus-outline-color);
       --popover-background-color: var(--navi-popup-background-color);
     }
+  }
+
+  /* aboveModals (see popup_above_modals.js): the element standing where the
+     popover is declared, and the host it is rendered in, which goes from there
+     into the topmost modal and back. Neither draws: what they hold is in the
+     top layer, or hidden. */
+  .navi_above_modals_home,
+  .navi_above_modals_host {
+    display: contents;
   }
 
   /* Custom renderer only (see this file's top comment) — a plain,
@@ -87579,6 +89197,15 @@ const css$C = /* css */`
  *   something docked over the page that must leave the bars uncovered, a
  *   toast. Followed live as a bar comes or goes. Still in the top layer, so
  *   above what the page holds. See docs/safe_area.md.
+ * @param {boolean} [props.aboveModals] - Seen and usable over whatever modal
+ *   is open, for a surface that says what just happened wherever the user is:
+ *   a toast. A modal leaves everything outside it inert, a popover drawn above
+ *   it included, so while one is open this popover lives in the topmost one, in
+ *   the DOM too (it inherits from it), and goes back where it is declared once
+ *   no modal is left — whether it opened before the modal or during it. Its
+ *   content is not remounted by the move. Over a modal, `container="safe-area"`
+ *   leaves the bars out: they are behind the wall. `layer="top"` only. See
+ *   docs/z_index.md.
  * @param {boolean} [props.backdrop=true] - Whether anything is laid between
  *   the popover and the page at all — asked before what an outside press does
  *   and before how the backdrop is painted. `false` leaves the page
@@ -87818,7 +89445,7 @@ const css$C = /* css */`
  * @param {import("preact").ComponentChildren} props.children
  */
 const Popover = props => {
-  import.meta.css = [css$C, "@jsenv/navi/src/layout/popover.jsx"];
+  import.meta.css = [css$D, "@jsenv/navi/src/layout/popover.jsx"];
   if (props.openController) {
     return jsx(ControlledPopover, {
       ...props
@@ -87958,7 +89585,15 @@ const UncontrolledPopover = props => {
 // still applies regardless).
 const ControlledPopover = props => {
   if (props.layer === "local") {
+    if (props.aboveModals) {
+      console.warn(`Popover: aboveModals is ignored with layer="local". A local popover is under the top layer, so under any modal: leave layer at "top" (container="safe-area" keeps it clear of the bars).`);
+    }
     return jsx(PopoverCustom, {
+      ...props
+    });
+  }
+  if (props.aboveModals) {
+    return jsx(PopoverAboveModals, {
       ...props
     });
   }
@@ -87978,6 +89613,29 @@ const PopoverViaAttribute = props => {
     }), jsx(Box, {
       ...contentProps
     })]
+  });
+};
+
+// Rendered into a host that goes into the topmost modal while one is open,
+// and stands in the home element otherwise (see popup_above_modals.js). The
+// host first: its layout effect has it placed before the popover's own run.
+const PopoverAboveModals = props => {
+  const [hostEl, homeRef] = useAboveModalsHost();
+  const [backdropProps, contentProps] = usePopoverProps(props);
+  return jsxs(Fragment, {
+    children: [jsx("div", {
+      ref: homeRef,
+      className: "navi_above_modals_home"
+      // eslint-disable-next-line react/no-unknown-property
+      ,
+      "navi-out-of-flow": ""
+    }), createPortal$1(jsxs(Fragment, {
+      children: [backdropProps && jsx(Box, {
+        ...backdropProps
+      }), jsx(Box, {
+        ...contentProps
+      })]
+    }), hostEl)]
   });
 };
 const PopoverCustom = props => {
@@ -88033,6 +89691,9 @@ const usePopoverProps = props => {
     positionAreaWhenAnchorIsInvalid,
     marginWithContainer = 0,
     container = "app",
+    // Read by ControlledPopover, which renders it into a host that follows
+    // the modals, and by openEffect for what a move asks of an open popover.
+    aboveModals,
     closeByDrag = false,
     // What a push out by closeByDrag means: keep, or cancel.
     dragEffect = "close",
@@ -88457,7 +90118,8 @@ const usePopoverProps = props => {
         placesInSafeArea
       } = positionPropsRef.current;
       // undefined keeps the app's own screen (setPlacementViewportInsets).
-      const viewportInsets = placesInSafeArea ? getSafeAreaInsets() : undefined;
+      // Read on the popover: inside a modal the band leaves the bars out.
+      const viewportInsets = placesInSafeArea ? getSafeAreaInsets(popoverEl) : undefined;
       let position;
       if (hasAnchorElement) {
         const {
@@ -88683,7 +90345,7 @@ const usePopoverProps = props => {
     // inert, a popover without a wall included. layer="local" is left out, its
     // ceiling answers to its container.
     if (isTopLayer) {
-      addCleanup(enterCoverStack(popoverEl, {
+      const enterCover = () => enterCoverStack(popoverEl, {
         ceiling: "--popover-maxmax-height",
         holdsBelow: false,
         // "resize": see Dialog's own.
@@ -88692,7 +90354,26 @@ const usePopoverProps = props => {
             keepFocusedElementVisible(popoverEl);
           }
         }
-      }));
+      });
+      let leaveCover = enterCover();
+      addCleanup(() => {
+        leaveCover();
+      });
+      if (aboveModals) {
+        // Moved into a modal, or out of one, and shown again there (see
+        // popup_above_modals.js): it is above that modal, which holds nothing
+        // of it, so it goes back on top of the stack too. Placed again in the
+        // band of the layer it is in, gliding there ("resize").
+        const onAboveModalsMove = () => {
+          leaveCover();
+          leaveCover = enterCover();
+          placeUnlessAnchorOutOfView(new CustomEvent("resize"));
+        };
+        popoverEl.addEventListener(ABOVE_MODALS_MOVE_EVENT, onAboveModalsMove);
+        addCleanup(() => {
+          popoverEl.removeEventListener(ABOVE_MODALS_MOVE_EVENT, onAboveModalsMove);
+        });
+      }
     }
     // Content that sizes itself once on screen (a shrink-wrapped BadgeList)
     // says so, after the placement read it: placed again on the spot, where
@@ -89233,7 +90914,7 @@ const resolveMarginInPixels = (margin, name) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$B = /* css */`@layer navi {
+const css$C = /* css */`@layer navi {
   .navi_popup {
     --popup-border-radius: var(--navi-popup-border-radius);
     --popup-border-width: 1px;
@@ -89404,7 +91085,7 @@ const css$B = /* css */`@layer navi {
  * @param {import("preact").ComponentChildren} props.children
  */
 const Popup = props => {
-  import.meta.css = [css$B, "@jsenv/navi/src/layout/popup.jsx"];
+  import.meta.css = [css$C, "@jsenv/navi/src/layout/popup.jsx"];
   const {
     mode: modeProp,
     maxWidth,
@@ -89531,7 +91212,7 @@ const createBadgeRegistry = () => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$A = /* css */`@layer navi {
+const css$B = /* css */`@layer navi {
   .navi_badge {
     --font-size: .7em;
     --badge-padding-x-default: .8em;
@@ -89635,7 +91316,7 @@ const BadgeUI = ({
   className,
   ...props
 }) => {
-  import.meta.css = [css$A, "@jsenv/navi/src/text/badge.jsx"];
+  import.meta.css = [css$B, "@jsenv/navi/src/text/badge.jsx"];
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
   const {
@@ -89742,7 +91423,7 @@ const wrapLabels = childArray => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$z = /* css */`@layer navi;
+const css$A = /* css */`@layer navi;
 
 .navi_badge_list {
   flex-wrap: wrap;
@@ -89877,7 +91558,7 @@ const useBadgeRegistry = (children, enabled) => {
  *   component grants (a <Picker>, see max_lines_context.js).
  */
 const BadgeList = props => {
-  import.meta.css = [css$z, "@jsenv/navi/src/text/badge_list.jsx"];
+  import.meta.css = [css$A, "@jsenv/navi/src/text/badge_list.jsx"];
   const {
     maxLines,
     max,
@@ -90245,7 +91926,7 @@ const BadgeListContent = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$y = /* css */`.navi_color {
+const css$z = /* css */`.navi_color {
   aspect-ratio: 1;
   background-color: currentColor;
   border: 1px solid #0003;
@@ -90265,7 +91946,7 @@ const Color = ({
   children,
   ...rest
 }) => {
-  import.meta.css = [css$y, "@jsenv/navi/src/text/color.jsx"];
+  import.meta.css = [css$z, "@jsenv/navi/src/text/color.jsx"];
   const color = children || undefined;
   return jsx(Box, {
     as: "span",
@@ -90816,7 +92497,7 @@ const PickerFileUI = /*#__PURE__*/asPickerOwnUI(() => {
 const PICKER_TYPE_RESOLVER_MAP$1 = new Map([["color", PickerColor], ["datetime", PickerDatetime], ["date", PickerDate], ["month", PickerMonth], ["week", PickerWeek], ["time", PickerTime], ["duration", PickerDuration], ["file", PickerFile], ["text", PickerText], ["array", PickerArray], ["object", PickerObject]]);
 
 installImportMetaCssBuild(import.meta);
-const css$x = /* css */`.navi_picker_callout_dock > [data-picker-content] {
+const css$y = /* css */`.navi_picker_callout_dock > [data-picker-content] {
   display: none;
 }
 
@@ -90837,7 +92518,7 @@ const css$x = /* css */`.navi_picker_callout_dock > [data-picker-content] {
     overflow: visible;
   }
 
-  & .navi_list_container {
+  & > .navi_list_container {
     --list-border-radius: max(0px,
         var(--popover-border-radius) - var(--popover-border-width));
     overscroll-behavior: none;
@@ -90864,7 +92545,7 @@ const css$x = /* css */`.navi_picker_callout_dock > [data-picker-content] {
     overflow: visible;
   }
 
-  & .navi_list_container {
+  & > .navi_list_container {
     --list-border-radius: max(0px,
         var(--dialog-border-radius) - var(--dialog-border-width));
     overscroll-behavior: none;
@@ -90880,7 +92561,7 @@ const css$x = /* css */`.navi_picker_callout_dock > [data-picker-content] {
 // pickers would otherwise render one more component per picker, at every
 // render, for a decision that is a branch.
 const renderPickerCustomOrNative = props => {
-  import.meta.css = [css$x, "@jsenv/navi/src/control/picker/picker_custom.jsx"];
+  import.meta.css = [css$y, "@jsenv/navi/src/control/picker/picker_custom.jsx"];
   if (props.children === undefined) {
     return renderResolver(PickerNative, props);
   }
@@ -92416,7 +94097,7 @@ const showNativePicker = (pickerInput, event) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$w = /* css */`.navi_picker_confirm_body {
+const css$x = /* css */`.navi_picker_confirm_body {
   min-width: 180px;
   max-width: 320px;
   padding: var(--navi-m);
@@ -92434,7 +94115,7 @@ const css$w = /* css */`.navi_picker_confirm_body {
 
 // Reached for type="confirm" only (see PickerFirstResolver in picker.jsx).
 const PickerConfirmResolver = props => {
-  import.meta.css = [css$w, "@jsenv/navi/src/control/picker/picker_confirm.jsx"];
+  import.meta.css = [css$x, "@jsenv/navi/src/control/picker/picker_confirm.jsx"];
   const {
     ref,
     action,
@@ -92823,28 +94504,6 @@ const release = (scrollerEl) => {
   }
 };
 
-const writeStyles = (element, values) => {
-  const { style } = element;
-  const saved = [];
-  for (const name of Object.keys(values)) {
-    saved.push([
-      name,
-      style.getPropertyValue(name),
-      style.getPropertyPriority(name),
-    ]);
-    style.setProperty(name, values[name], "important");
-  }
-  return () => {
-    for (const [name, value, priority] of saved) {
-      if (value === "") {
-        style.removeProperty(name);
-      } else {
-        style.setProperty(name, value, priority);
-      }
-    }
-  };
-};
-
 const LoadingDotsSvg = () => {
   return jsxs("svg", {
     viewBox: "0 0 200 200",
@@ -92934,7 +94593,7 @@ const LoadingIndicator = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$v = /* css */`@layer navi {
+const css$w = /* css */`@layer navi {
   .navi_separator {
     --size: 1px;
     --color: var(--navi-separator-color-default);
@@ -93061,7 +94720,7 @@ const Separator = ({
   children,
   ...props
 }) => {
-  import.meta.css = [css$v, "@jsenv/navi/src/layout/separator.jsx"];
+  import.meta.css = [css$w, "@jsenv/navi/src/layout/separator.jsx"];
 
   // Written straight into style rather than declared through Box's own
   // styleCSSVars: `spacing` is a name Box owns, and on a box that is neither
@@ -93636,6 +95295,9 @@ const createListItems = () => {
     // the one before has nothing to ask for it (see useRequestMissing).
     windowOnItsWay: () => false,
     horizontal: false,
+    // The list snaps its own scroll box: its fillers stand for each item they
+    // hold the room of (see VirtualFiller).
+    snaps: false,
     virtualItemSizeSignal: null,
     // Asked by a filler drawn before there was an item size (see
     // VirtualFiller); set by the list, which owns the measure.
@@ -94044,7 +95706,7 @@ const listItemBlockedMessage = (loading, props) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$u = /* css */`@layer navi {
+const css$v = /* css */`@layer navi {
   .navi_list_container[navi-selectable] {
     --list-item-outline-width: var(--navi-focus-outline-width);
     --list-item-outline-offset: calc(-1 * var(--list-item-outline-width));
@@ -94267,7 +95929,7 @@ const ListSelectableResolver = props => {
 };
 const ListSelectable = props => {
   const Next = useNextResolver();
-  import.meta.css = [css$u, "@jsenv/navi/src/control/list/list_selectable.jsx"];
+  import.meta.css = [css$v, "@jsenv/navi/src/control/list/list_selectable.jsx"];
   // we allow ourselves to auto-generate a name
   const defaultName = useGeneratedId();
   props.name = props.name || `listbox_${defaultName}`;
@@ -95236,7 +96898,7 @@ const ListRunItemContext = createContext(null);
 // item takes its place in the collection by slot: the place is then the list's
 // to move, and the item's to follow — see list_items.js.
 const ListSlotContext = createContext(null);
-const css$t = /* css */`@property --list-group-label-height {
+const css$u = /* css */`@property --list-group-label-height {
   syntax: "<length>";
   inherits: false;
   initial-value: 0;
@@ -95311,6 +96973,7 @@ const css$t = /* css */`@property --list-group-label-height {
   --x-list-scroll-spacing-bottom: calc(var(--list-footer-height, 0px) + var(--list-scroll-padding-bottom, 0px));
   --x-list-scroll-spacing-left: calc(var(--list-header-width, 0px) + var(--list-scroll-padding-left, 0px));
   --x-list-scroll-spacing-right: calc(var(--list-footer-width, 0px) + var(--list-scroll-padding-right, 0px));
+  --x-list-snap-align: none;
   min-width: 0;
   max-width: var(--list-max-width, 100%);
   background-color: var(--x-list-background-color);
@@ -95349,11 +97012,19 @@ const css$t = /* css */`@property --list-group-label-height {
     --x-corner-top-right-radius: initial;
     --x-corner-bottom-right-radius: initial;
     --x-corner-bottom-left-radius: initial;
+    --x-list-padding-top: 0px;
+    --x-list-padding-right: 0px;
+    --x-list-padding-bottom: 0px;
+    --x-list-padding-left: 0px;
     box-sizing: border-box;
     width: inherit;
     min-width: inherit;
     max-width: var(--list-max-width, inherit);
     max-height: var(--list-max-height, inherit);
+    padding-top: var(--x-list-padding-top);
+    padding-right: var(--x-list-padding-right);
+    padding-bottom: var(--x-list-padding-bottom);
+    padding-left: var(--x-list-padding-left);
     overflow-anchor: none;
     overscroll-behavior: inherit;
     scrollbar-width: inherit;
@@ -95368,6 +97039,46 @@ const css$t = /* css */`@property --list-group-label-height {
       max-height: none;
       overflow: visible;
     }
+  }
+
+  &[data-snap]:not([data-scroller]) {
+    & > .navi_list_scroll_container {
+      --x-list-scroll-spacing-top: calc(var(--list-header-height, 0px) + var(--x-list-padding-top) +
+            var(--list-scroll-padding-top, 0px));
+      --x-list-scroll-spacing-bottom: calc(var(--list-footer-height, 0px) + var(--x-list-padding-bottom) +
+            var(--list-scroll-padding-bottom, 0px));
+      --x-list-scroll-spacing-left: calc(var(--list-header-width, 0px) + var(--x-list-padding-left) +
+            var(--list-scroll-padding-left, 0px));
+      --x-list-scroll-spacing-right: calc(var(--list-footer-width, 0px) + var(--x-list-padding-right) +
+            var(--list-scroll-padding-right, 0px));
+
+      &:dir(rtl) {
+        --x-list-scroll-spacing-left: calc(var(--list-footer-width, 0px) + var(--x-list-padding-left) +
+              var(--list-scroll-padding-left, 0px));
+        --x-list-scroll-spacing-right: calc(var(--list-header-width, 0px) + var(--x-list-padding-right) +
+              var(--list-scroll-padding-right, 0px));
+      }
+
+      &:not([navi-list-gliding]) {
+        scroll-snap-type: y mandatory;
+      }
+    }
+
+    &[data-horizontal] > .navi_list_scroll_container:not([navi-list-gliding]) {
+      scroll-snap-type: x mandatory;
+    }
+  }
+
+  &[data-snap="start"]:not([data-scroller]) {
+    --x-list-snap-align: start;
+  }
+
+  &[data-snap="center"]:not([data-scroller]) {
+    --x-list-snap-align: center;
+  }
+
+  &[data-snap="end"]:not([data-scroller]) {
+    --x-list-snap-align: end;
   }
 
   [navi-scrolling] &:not([navi-hover-while-scrolling]) > .navi_list_scroll_container > .navi_list, &[navi-scrolling]:not([navi-hover-while-scrolling]) > .navi_list_scroll_container > .navi_list, &:not([navi-hover-while-scrolling]) > .navi_list_scroll_container[navi-scrolling] > .navi_list {
@@ -95505,6 +97216,37 @@ const css$t = /* css */`@property --list-group-label-height {
   flex-shrink: 0;
   list-style: none;
   display: inline-block;
+  position: relative;
+}
+
+.navi_list_item:is([navi-list-item-real], .navi_list_item_skeleton), .navi_list_snap_stand_in {
+  scroll-snap-align: var(--x-list-snap-align);
+}
+
+.navi_list_snap_stand_ins {
+  pointer-events: none;
+  flex-direction: column;
+  display: flex;
+  position: absolute;
+  inset: 0;
+}
+
+.navi_list_snap_stand_in {
+  --x-snap-gap-before: 0px;
+  --x-snap-gap-after: 0px;
+  flex: 0 0 var(--x-snap-room);
+  scroll-margin-top: calc(var(--x-list-scroll-spacing-top) - var(--x-snap-gap-before));
+  scroll-margin-right: var(--x-list-scroll-spacing-right);
+  scroll-margin-bottom: calc(var(--x-list-scroll-spacing-bottom) - var(--x-snap-gap-after));
+  scroll-margin-left: var(--x-list-scroll-spacing-left);
+}
+
+.navi_list_virtual_filler[navi-virtual-filler="before"] .navi_list_snap_stand_in:not([navi-list-first]) {
+  --x-snap-gap-before: var(--x-list-item-between);
+}
+
+.navi_list_virtual_filler[navi-virtual-filler="after"] .navi_list_snap_stand_in {
+  --x-snap-gap-after: var(--x-list-item-between);
 }
 
 .navi_list_find_stand_in {
@@ -95533,6 +97275,22 @@ const css$t = /* css */`@property --list-group-label-height {
       writing-mode: vertical-lr;
       flex-shrink: 0;
       height: auto;
+    }
+
+    & > .navi_list_snap_stand_ins {
+      flex-direction: row;
+
+      & > .navi_list_snap_stand_in {
+        scroll-margin-top: var(--x-list-scroll-spacing-top);
+        scroll-margin-right: calc(var(--x-list-scroll-spacing-right) - var(--x-snap-gap-after));
+        scroll-margin-bottom: var(--x-list-scroll-spacing-bottom);
+        scroll-margin-left: calc(var(--x-list-scroll-spacing-left) - var(--x-snap-gap-before));
+
+        &:dir(rtl) {
+          scroll-margin-right: calc(var(--x-list-scroll-spacing-right) - var(--x-snap-gap-before));
+          scroll-margin-left: calc(var(--x-list-scroll-spacing-left) - var(--x-snap-gap-after));
+        }
+      }
     }
   }
 }
@@ -95770,6 +97528,15 @@ const css$t = /* css */`@property --list-group-label-height {
    middle of the padding. On the scroll box the scrollbar stays against the
    border and the padding is what separates the items from it. */
 const LIST_PADDING_PROP_SET = new Set(["padding", "paddingX", "paddingY", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]);
+// Written as variables rather than inline, so that a list that snaps can add
+// its padding to where its items land (see data-snap in the css).
+const LIST_SCROLL_BOX_CSS_VARS = {
+  paddingTop: "--x-list-padding-top",
+  paddingRight: "--x-list-padding-right",
+  paddingBottom: "--x-list-padding-bottom",
+  paddingLeft: "--x-list-padding-left"
+};
+const SNAP_SET = new Set(["start", "center", "end"]);
 
 // "100item", "300px", "150%", or a number of items. A bare numeric string
 // counts items too (renderBudget="50" from an HTML attribute): the arithmetic
@@ -95815,7 +97582,7 @@ const resolveRenderBudget = renderBudget => {
   };
 };
 const ListUI = props => {
-  import.meta.css = [css$t, "@jsenv/navi/src/control/list/list.jsx"];
+  import.meta.css = [css$u, "@jsenv/navi/src/control/list/list.jsx"];
   const {
     ref,
     renderBudget: renderBudgetProp,
@@ -95849,6 +97616,7 @@ const ListUI = props => {
     renderSkeleton,
     error,
     horizontal,
+    snap,
     spacing,
     overflow,
     overflowX,
@@ -95856,6 +97624,9 @@ const ListUI = props => {
     listItems,
     ...rest
   } = props;
+  if (snap !== undefined && !SNAP_SET.has(snap)) {
+    console.warn(`List: snap ${JSON.stringify(snap)} is not an alignment; it takes "start", "center" or "end".`);
+  }
   // Remembered by name, and a name made up at render (see ListFirstResolver)
   // names no list a later mount would recognize.
   const rememberScroll = !scrollResetOnNavigation && !isGeneratedId(rest.id);
@@ -95996,6 +97767,9 @@ const ListUI = props => {
   listItems.captureAnchor = captureAnchor;
   listItems.virtualItemSizeSignal = virtualItemSizeSignal;
   listItems.horizontal = Boolean(horizontal);
+  // Its own scroll box only (see data-snap in the css): what a run's fillers
+  // put snap stand-ins in for.
+  listItems.snaps = Boolean(snap) && scroller === "self";
   listItems.renderSkeleton = renderSkeleton;
 
   // An item is addressed by its name from outside (--navi-scroll, the item the
@@ -96120,6 +97894,7 @@ const ListUI = props => {
     "data-item-transition": itemTransition ? "" : undefined,
     popover: popover,
     "data-horizontal": horizontal ? "" : undefined,
+    "data-snap": snap,
     "data-borderless": isBorderless(rest) ? "" : undefined,
     "data-scroller": scrollerAttribute,
     "data-overflow-visible": overflowVisibleAttribute,
@@ -96316,6 +98091,7 @@ const ListContent = ({
         overflow: overflow,
         overflowX: overflowX,
         overflowY: overflowY,
+        styleCSSVars: LIST_SCROLL_BOX_CSS_VARS,
         ...scrollBoxPaddingProps,
         children: jsx(UnorderedList, {
           role: role,
@@ -96598,6 +98374,11 @@ const useListScrollSync = ({
   const holdAt = (wanted, {
     smooth = false
   } = {}) => {
+    if (endSnapLeftRunningThen(() => holdAt(wanted, {
+      smooth
+    }))) {
+      return;
+    }
     armPlace(wanted, {
       smooth
     });
@@ -96653,13 +98434,29 @@ const useListScrollSync = ({
   });
   const getScroller = () => getScrollerEl(ref.current, scroller, horizontal);
   const getListEl = () => ref.current.querySelector(".navi_list");
+  // What sends the list somewhere waits for a snap a lifted finger left
+  // running on its own scroll box to be ended, which would otherwise overwrite
+  // the place written meanwhile (see snap_left_running.js), and is asked again
+  // once it is. Answers whether it waits. The box only: the list holds its own
+  // items still while it ends, not a page it does not own.
+  const endSnapLeftRunningThen = callback => {
+    const scrollerEl = getScroller();
+    if (!scrollerEl.classList.contains("navi_list_scroll_container")) {
+      return false;
+    }
+    return endSnapLeftRunning(scrollerEl, getListEl(), () => {
+      if (ref.current) {
+        callback();
+      }
+    });
+  };
   // Which box scrolls is measured (see getScrollerEl), so the answer holds
   // only for the geometry it was taken on: an ancestor that is bounded but
   // still waiting for its first items looks like it will never scroll. It is
   // taken again on every commit of the list, on every commit of a filler,
-  // which resizes in one of its own (see fillerResized), and on every resize;
-  // the state exists so the effects below reattach their listeners to
-  // whatever it lands on.
+  // which resizes in one of its own (see fillerResized), on every resize, and
+  // when an ancestor opens or closes (below); the state exists so the effects
+  // below reattach their listeners to whatever it lands on.
   const [scrollerElResolved, setScrollerElResolved] = useState(null);
   const resolveScroller = () => {
     if (!ref.current) {
@@ -96670,6 +98467,32 @@ const useListScrollSync = ({
     setScrollerElResolved(current => current === scrollerElNow ? current : scrollerElNow);
   };
   useLayoutEffect(resolveScroller);
+  // An ancestor opening or closing is a change of geometry nothing above
+  // reports: the list neither commits nor resizes, and neither does the box
+  // it scrolls. Yet a box that scrolls only while open — a BottomSheet,
+  // overflow hidden while collapsed — becomes the list's scroller as it opens,
+  // and stops being it as it closes. Every openable ancestor is heard: the
+  // walk may land on any of them.
+  const resolveScrollerRef = useRef();
+  resolveScrollerRef.current = resolveScroller;
+  useLayoutEffect(() => {
+    if (!ref.current) {
+      return undefined;
+    }
+    const stops = [];
+    let ancestor = closestOpenableAncestor(ref.current);
+    while (ancestor) {
+      stops.push(observeAncestorOpenState(ancestor, () => {
+        resolveScrollerRef.current();
+      }));
+      ancestor = closestOpenableAncestor(ancestor);
+    }
+    return () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
+  }, []);
   useStickyScrollportWarning(ref, scroller, getScroller, horizontal);
   useDuplicateHeaderWarning(ref);
   useStuckWindowWarning({
@@ -97039,6 +98862,14 @@ const useListScrollSync = ({
     if (index === undefined) {
       return;
     }
+    if (endSnapLeftRunningThen(() => scrollToItem(item, {
+      event,
+      reason,
+      block: blockRequested,
+      onRevealed
+    }))) {
+      return;
+    }
     // The list going somewhere on purpose — the best matches of a search, the
     // item the keyboard moved to — is the one thing moving it: a place it was
     // held at gives way, or the hold would put it back at its next commit (see
@@ -97396,6 +99227,13 @@ const useListScrollSync = ({
       // ancestor opening says so (see the display effect).
       return;
     }
+    // Held somewhere while a lifted finger's snap still plays (a `scrolled` a
+    // press changed): placed once it is ended.
+    if (endSnapLeftRunningThen(() => {
+      setHoldRequestCount(count => count + 1);
+    })) {
+      return;
+    }
     if (scrolledWanted === "back_to_start") {
       placeBackAtStart();
       return;
@@ -97606,10 +99444,27 @@ const useListScrollSync = ({
   // scroll, and crossed slowly enough to be read, they are a wait. Where it
   // goes is estimated from the room the fillers hold, again at every frame of
   // the arrival; once there, the hold measures the item and places it exactly.
+  // A list that snaps snaps every position written to it: the glide's steps
+  // are no places to stop (see data-snap in the css). Its own scroll box only,
+  // which is the one it snaps.
+  const markGliding = gliding => {
+    if (!ref.current) {
+      return;
+    }
+    const scrollerEl = getScroller();
+    if (scrollerEl.classList.contains("navi_list_scroll_container")) {
+      scrollerEl.toggleAttribute("navi-list-gliding", gliding);
+    }
+  };
   const glideStepRef = useRef(null);
   glideStepRef.current = (glide, now) => {
     const place = startPlaceRef.current;
     if (place.glide !== glide) {
+      // Ended by whatever let it go (a hand, another place asked for): the step
+      // it had asked for is the first to hear it.
+      if (!place.glide) {
+        markGliding(false);
+      }
       return;
     }
     if (!ref.current) {
@@ -97633,6 +99488,7 @@ const useListScrollSync = ({
       const scrollNow = getAxis().readScroll(scrollerEl);
       if ((scrollNow < glide.written - 1 || scrollNow > glide.written + 1) && !isWheelTailHeld(scrollerEl)) {
         letGo();
+        markGliding(false);
         return;
       }
     }
@@ -97684,6 +99540,7 @@ const useListScrollSync = ({
       const left = glide.shown - way;
       position = goingForward ? glide.target - left : glide.target + left;
     }
+    markGliding(t < 1);
     scrollerEl.scrollTo({
       ...getAxis().scrollToOptions(position),
       behavior: "instant"
@@ -97749,14 +99606,14 @@ const useListScrollSync = ({
       return null;
     }
     const listEl = getListEl();
-    const geometry = readWindowGeometry(scrollerEl, listEl, axis);
-    if (!geometry) {
-      return null;
-    }
     const roomOf = itemIndex => {
       const room = listItems.roomAt(itemIndex);
       return room === undefined ? itemSize : room;
     };
+    const geometry = readWindowGeometry(scrollerEl, listEl, axis, roomOf);
+    if (!geometry) {
+      return null;
+    }
     const itemStart = estimateItemStart(geometry.items, index, roomOf);
     const itemEl = findItemElementAt(listEl, index);
     let itemRoom = roomOf(index);
@@ -98416,7 +100273,17 @@ const useListScrollSync = ({
     if (!scrollerEl || !listEl) {
       return false;
     }
-    const geometry = readWindowGeometry(scrollerEl, listEl, getAxis());
+    // What an item not drawn weighs: its share of a line, which the items side
+    // by side on it take together.
+    const itemsPerLineNow = itemsPerLineRef.current;
+    const itemSize = virtualItemSizeSignal.peek() / itemsPerLineNow;
+    // In the room a filler holds, an item is counted at what the filler gives
+    // it.
+    const fillerSizeOf = itemSize > 0 ? index => {
+      const room = listItems.roomAt(index);
+      return room === undefined ? itemSize : room;
+    } : null;
+    const geometry = readWindowGeometry(scrollerEl, listEl, getAxis(), fillerSizeOf);
     if (!geometry) {
       return false;
     }
@@ -98430,10 +100297,6 @@ const useListScrollSync = ({
       start,
       end
     } = renderWindowRef.current;
-    // What an item not drawn weighs: its share of a line, which the items side
-    // by side on it take together.
-    const itemsPerLineNow = itemsPerLineRef.current;
-    const itemSize = virtualItemSizeSignal.peek() / itemsPerLineNow;
     const pixelsOf = createItemSizeReader(items, start, end, itemSize);
     const walkBefore = (from, sizeWanted, sizeOf) => {
       let index = from;
@@ -98479,12 +100342,6 @@ const useListScrollSync = ({
       bandEnd = walkAfter(hold.index, screenSize - hold.above, pixelsOf).index;
       forward = true;
     } else {
-      // In the room a filler holds, an item is counted at what the filler
-      // gives it.
-      const fillerSizeOf = itemSize > 0 ? index => {
-        const room = listItems.roomAt(index);
-        return room === undefined ? itemSize : room;
-      } : null;
       bandStart = findBandStart(items, bandFrom, fillerSizeOf, total);
       bandEnd = bandTo > bandFrom ? findBandEnd(items, bandTo, fillerSizeOf, total) : bandStart;
       forward = scrollDirectionRef.current > 0;
@@ -98571,13 +100428,19 @@ const useListScrollSync = ({
       } else if (forward) {
         const bandFirst = hold ? null : items.find(item => item.index === bandStart);
         const cut = !countsItems && bandFirst && bandFirst.from < bandFrom ? bandFrom - bandFirst.from : 0;
-        newStart = bandStart;
-        newEnd = walkAfter(bandStart, budget + cut, sizeOf).index;
+        const after = walkAfter(bandStart, budget + cut, sizeOf);
+        newEnd = after.index;
+        // What the collection's end leaves of the budget is drawn before the
+        // band. A band at that end — a list off screen above it, met at its
+        // last item (see readWindowGeometry) — would frame no item at all.
+        newStart = after.sizeLeft > 0 ? walkBefore(bandStart, after.sizeLeft, sizeOf).index : bandStart;
       } else {
         const bandLast = hold ? null : items.find(item => item.index === bandEnd - 1);
         const cut = !countsItems && bandLast && bandLast.to > bandTo ? bandLast.to - bandTo : 0;
-        newEnd = bandEnd;
-        newStart = walkBefore(bandEnd, budget + cut, sizeOf).index;
+        const before = walkBefore(bandEnd, budget + cut, sizeOf);
+        newStart = before.index;
+        // The same at the collection's start, for a list off screen below it.
+        newEnd = before.sizeLeft > 0 ? walkAfter(bandEnd, before.sizeLeft, sizeOf).index : bandEnd;
       }
     } else {
       const before = walkBefore(bandStart, forward ? behindSize : aheadSize, sizeOf);
@@ -98697,6 +100560,11 @@ const useListScrollSync = ({
     const scrollerEl = getScroller();
     const onScroll = () => {
       if (outOfDocument()) {
+        return;
+      }
+      // What the box says while a snap is ended is not where it stands (see
+      // endSnapLeftRunningThen).
+      if (isEndingSnap(scrollerEl)) {
         return;
       }
       // Which way the user is going, read before the position is stored: what
@@ -99004,6 +100872,13 @@ const useStuckWindowWarning = ({
         // Not on screen — a list inside a closed popup, a parked subtree.
         return;
       }
+      if (isUnderClosedAncestor(ref.current)) {
+        // Closed with part of it still on screen — a collapsed BottomSheet
+        // showing its head: what keeps the items out of view is the ancestor,
+        // and its opening resolves the scroller again (see resolveScroller).
+        // A list still stuck once it is open warns at its next commit.
+        return;
+      }
       if (canScrollerScroll(scrollerEl, axis.name)) {
         return;
       }
@@ -99038,6 +100913,19 @@ const useStuckWindowWarning = ({
       cancelAnimationFrame(frame);
     };
   });
+};
+const isUnderClosedAncestor = element => {
+  let ancestor = closestOpenableAncestor(element);
+  while (ancestor) {
+    // A trigger (a picker's root) names in aria-controls the popup its
+    // aria-expanded speaks for: closed, it keeps its own subtree on screen
+    // (see isDisplayedDespiteClosedAncestor).
+    if (!isAncestorOpen(ancestor) && !ancestor.hasAttribute("aria-controls")) {
+      return true;
+    }
+    ancestor = closestOpenableAncestor(ancestor);
+  }
+  return false;
 };
 // canScroll reads the declared overflow, which the root element answers
 // "visible" to however much the page scrolls.
@@ -99377,8 +101265,9 @@ const getScrollerEl = (listContainerEl, scroller, horizontal) => {
     const ownScrollBoxEl = listContainerEl.querySelector(`:scope > .navi_list_scroll_container`);
     if (!ownScrollBoxEl ||
     // Its overflow reads hidden while a wheel's tail is kept off it
-    // (wheel_tail.js): it still is the box that scrolls.
-    isWheelTailHeld(ownScrollBoxEl) || canScroll(ownScrollBoxEl, axis)) {
+    // (wheel_tail.js), clip while a snap is ended (snap_left_running.js): it
+    // still is the box that scrolls.
+    isWheelTailHeld(ownScrollBoxEl) || isTakenFromSnap(ownScrollBoxEl) || canScroll(ownScrollBoxEl, axis)) {
       return ownScrollBoxEl;
     }
     const outerScrollerEl = getOuterScrollerEl(listContainerEl, axis);
@@ -99395,6 +101284,11 @@ const getScrollerEl = (listContainerEl, scroller, horizontal) => {
   }
   return getOuterScrollerEl(listContainerEl, axis);
 };
+// A row of pages (route_travel.jsx, slide_container.jsx) scrolls between its
+// pages: moving it shows another page, never more of the one holding the list.
+// Taken for the list's scroller, the scroll a list makes when first shown
+// travels the row, and a hand snapping onto a page goes one page further.
+const PAGE_ROW_SELECTOR = "[data-route-travel-row], [data-slide-container]";
 // The scroll box the list is inside of, measured: the nearest ancestor whose
 // content actually overflows it.
 const getOuterScrollerEl = (listContainerEl, axis) => {
@@ -99404,6 +101298,10 @@ const getOuterScrollerEl = (listContainerEl, axis) => {
     const scrollContainer = getScrollContainer(element);
     if (!scrollContainer || scrollContainer === element || scrollContainer === document.documentElement || scrollContainer === document.scrollingElement) {
       break;
+    }
+    if (scrollContainer.matches(PAGE_ROW_SELECTOR)) {
+      element = scrollContainer;
+      continue;
     }
     // A scroll container that declares an overflow it does not have is not the
     // one to listen to (see canScroll): the box that scrolls is above it.
@@ -99779,8 +101677,11 @@ const readWindowScreen = (scrollerEl, axis) => {
 // the scroll axis (see VERTICAL_AXIS) and in viewport coordinates: the size of the screen (see
 // readWindowScreen), the part of the list on it (the band), and the items
 // drawn, in the order they stand. A list off screen is met at its edge nearest
-// to the screen, where it comes in.
-const readWindowGeometry = (scrollerEl, listEl, axis) => {
+// to the screen, where it comes in. A window drawing no item — a collection
+// shrunk under it, items rendering nothing — is read off its fillers' edges,
+// each item there at the room `roomOf` gives it: without them it would have
+// nothing to be moved from, and no scroll would ever draw an item again.
+const readWindowGeometry = (scrollerEl, listEl, axis, roomOf) => {
   const {
     from: screenFrom,
     to: screenTo
@@ -99841,6 +101742,9 @@ const readWindowGeometry = (scrollerEl, listEl, axis) => {
       to
     });
   }
+  if (items.length === 0 && roomOf) {
+    items.push(...readFillerEdgeItems(listEl, axis, roomOf));
+  }
   if (items.length === 0) {
     return null;
   }
@@ -99850,6 +101754,42 @@ const readWindowGeometry = (scrollerEl, listEl, axis) => {
     bandTo,
     items
   };
+};
+// The items next to the window, standing where its fillers end: the last item
+// a filler before it holds, at that filler's end, and the first one a filler
+// after it holds, at its start. Each is given its whole room, so that
+// findBandStart walks on from it as it walks across a filler from an item
+// drawn — a zero-size stand-in would put the band an item off past it.
+const readFillerEdgeItems = (listEl, axis, roomOf) => {
+  const items = [];
+  for (const fillerEl of listEl.querySelectorAll("[navi-virtual-filler]")) {
+    if (!isOwnItem(fillerEl, listEl)) {
+      continue;
+    }
+    const rect = fillerEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      continue;
+    }
+    const itemFrom = Number(fillerEl.getAttribute("navi-virtual-filler-from"));
+    const itemCount = Number(fillerEl.getAttribute("navi-virtual-filler-count"));
+    if (fillerEl.getAttribute("navi-virtual-filler") === "before") {
+      const index = itemFrom + itemCount - 1;
+      const to = axis.end(rect);
+      items.push({
+        index,
+        from: to - roomOf(index),
+        to
+      });
+    } else {
+      const from = axis.start(rect);
+      items.push({
+        index: itemFrom,
+        from,
+        to: from + roomOf(itemFrom)
+      });
+    }
+  }
+  return items;
 };
 // The room each item drawn takes along the scroll axis (see
 // rememberItemRooms): from where the item before it ends to where it ends, so
@@ -100681,11 +102621,13 @@ const Fallback = ({
 // rememberItemRooms), or the one its run is given (see List.Items' itemSize).
 const VirtualFiller = ({
   edge,
+  itemFrom,
   itemCount,
   itemsPerLine,
   itemsKnown,
   roomKnown,
-  findChunks
+  findChunks,
+  snapRooms
 }) => {
   const listItems = useContext(ListItemsContext);
   const lineSize = listItems.virtualItemSizeSignal.value;
@@ -100711,16 +102653,24 @@ const VirtualFiller = ({
     return null;
   }
   const lineShare = lineSize ? `${lineSize / itemsPerLine}px` : `calc(var(--x-item-line-size) / ${itemsPerLine})`;
-  return jsx("li", {
+  return jsxs("li", {
     className: "navi_list_virtual_filler"
     // eslint-disable-next-line react/no-unknown-property
     ,
-    "navi-virtual-filler": edge,
+    "navi-virtual-filler": edge
+    // The items it holds the room of, where the window reads a list drawing
+    // none (see readFillerEdgeItems).
+    // eslint-disable-next-line react/no-unknown-property
+    ,
+    "navi-virtual-filler-from": itemFrom
+    // eslint-disable-next-line react/no-unknown-property
+    ,
+    "navi-virtual-filler-count": itemCount,
     "aria-hidden": true,
     style: {
       "--size-to-fill": linesUnsized > 0 ? `calc(${linesUnsized} * var(--x-item-line-size) + ${roomKnown}px)` : `${sizeToFill}px`
     },
-    children: findChunks && findChunks.map(chunk => jsx("div", {
+    children: [findChunks && findChunks.map(chunk => jsx("div", {
       className: "navi_list_find_stand_in",
       hidden: "until-found",
       style: {
@@ -100728,7 +102678,18 @@ const VirtualFiller = ({
         "--x-find-line-size": chunk.itemsKnown === 0 ? lineShare : `calc((${chunk.to - chunk.from - chunk.itemsKnown} * ${lineShare} + ${chunk.roomKnown}px) / ${chunk.to - chunk.from})`
       },
       children: chunk.text
-    }, `${chunk.from}_${chunk.to}`))
+    }, `${chunk.from}_${chunk.to}`)), snapRooms && jsx("div", {
+      className: "navi_list_snap_stand_ins",
+      children: snapRooms.map((room, index) => jsx("div", {
+        className: "navi_list_snap_stand_in"
+        // eslint-disable-next-line react/no-unknown-property
+        ,
+        "navi-list-first": edge === "before" && itemFrom === 0 && index === 0 ? "" : undefined,
+        style: {
+          "--x-snap-room": room === undefined ? lineSize ? `${lineSize}px` : "var(--x-item-line-size)" : `${room}px`
+        }
+      }, index))
+    })]
   });
 };
 
@@ -102373,6 +104334,23 @@ const useRunItems = (store, {
     }
     return chunks;
   };
+  // The room of each item a filler holds, or of each line in a grid, for a
+  // list that snaps (see VirtualFiller): undefined where nothing is known,
+  // which the filler holds at the line size. One read per item left out, which
+  // only a list that snaps pays.
+  const getSnapRooms = (from, to) => {
+    if (!listItems.snaps) {
+      return null;
+    }
+    if (itemsPerLine !== 1) {
+      return new Array(Math.ceil((to - from) / itemsPerLine)).fill(undefined);
+    }
+    const rooms = [];
+    for (let index = from; index < to; index++) {
+      rooms.push(roomOf(index));
+    }
+    return rooms;
+  };
   // The room held for this run's own items that the window leaves out. It
   // belongs to the run and not to the list: a list is not necessarily made of
   // one run, and what sits before or after it (a header, items given one by
@@ -102381,11 +104359,13 @@ const useRunItems = (store, {
     const known = readKnownRooms(runStart, windowFrom);
     nodes.push(jsx(VirtualFiller, {
       edge: "before",
+      itemFrom: runStart,
       itemCount: windowFrom - runStart,
       itemsPerLine: itemsPerLine,
       itemsKnown: known.count,
       roomKnown: known.room,
-      findChunks: getFindChunks(runStart, windowFrom)
+      findChunks: getFindChunks(runStart, windowFrom),
+      snapRooms: getSnapRooms(runStart, windowFrom)
     }, "navi-list-filler-before"));
   }
   const renderItemState = {
@@ -102503,11 +104483,13 @@ const useRunItems = (store, {
     const known = readKnownRooms(windowTo, runEnd);
     nodes.push(jsx(VirtualFiller, {
       edge: "after",
+      itemFrom: windowTo,
       itemCount: runEnd - windowTo,
       itemsPerLine: itemsPerLine,
       itemsKnown: known.count,
       roomKnown: known.room,
-      findChunks: getFindChunks(windowTo, runEnd)
+      findChunks: getFindChunks(windowTo, runEnd),
+      snapRooms: getSnapRooms(windowTo, runEnd)
     }, "navi-list-filler-after"));
   }
   return nodes;
@@ -103699,6 +105681,7 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   itemTransition?: boolean,
  *   lockSize?: boolean,
  *   horizontal?: boolean,
+ *   snap?: "start" | "center" | "end",
  *   spacing?: string,
  *   columns?: string,
  *   itemColumns?: string,
@@ -103746,6 +105729,19 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   past the edge — a row of choices under a `maxWidth`, say. A wrapped line
  *   holding several items is not virtualizable: a long collection laid several
  *   to a line goes in `columns`.
+ * @param {"start"|"center"|"end"} [props.snap]
+ *   Where an item lands in the list's scroll box once the hand lets go: a row of
+ *   cards whose card at the edge is never left cut in half (`<List horizontal
+ *   snap="start">`). Lands past the list's padding and its sticky header or
+ *   footer, where the list puts an item it scrolls to itself (`scrolled`,
+ *   `--navi-scroll`, the keyboard), so a place asked for with the same
+ *   alignment is one the snap keeps. Asked for while a finger that lifted
+ *   still has the list snapping, it ends that snap first, and the list moves
+ *   three frames later. Along the axis the list scrolls, on its
+ *   own scroll box only (`scroller="self"`). A run's fillers stand for each item
+ *   they hold the room of, so a fling crossing items not drawn lands on one:
+ *   a cost per item left out, made for rows of tens or hundreds of items rather
+ *   than for a long feed.
  * @param {string} [props.overflow]
  *   `"visible"` lets the items paint outside the list — a check in an item's
  *   corner, a badge crossing the edge. A list's scroll box clips by default,
@@ -103929,7 +105925,9 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   yet, the nearest one declaring an overflow stands in — the box that will
  *   scroll once it fills up — and the page when there is none. The answer is
  *   taken again as the geometry moves, so an ancestor that starts to scroll
- *   once it fills up is picked up then. When that is still not the box
+ *   once it fills up is picked up then. A row of pages (`RouteTravel`,
+ *   `SlideContainer`) is never that ancestor: it scrolls between pages, not
+ *   inside one. When that is still not the box
  *   you mean, say so: `"document"`, or the element itself (a ref works) —
  *   nothing is guessed then.
  * @param {boolean} [props.hoverWhileScrolling=false]
@@ -104088,7 +106086,7 @@ const generateTimeSlots = (min, max, stepSeconds) => {
 const PICKER_PRESET_RESOLVER_MAP = new Map([["navi_time", PickerNaviTime], ["navi_minute", PickerNaviMinute]]);
 
 installImportMetaCssBuild(import.meta);
-const css$s = /* css */`@property --navi-picker-container-font-size {
+const css$t = /* css */`@property --navi-picker-container-font-size {
   syntax: "<length>";
   inherits: true;
   initial-value: 16px;
@@ -104649,7 +106647,7 @@ const css$s = /* css */`@property --navi-picker-container-font-size {
 }
 `;
 const PickerButton = props => {
-  import.meta.css = [css$s, "@jsenv/navi/src/control/picker/picker.jsx"];
+  import.meta.css = [css$t, "@jsenv/navi/src/control/picker/picker.jsx"];
   warnOnUnknownPickerType(props);
   warnOnUIDrawnByNobody(props);
   warnOnMaxLinesNotClamped(props);
@@ -106246,7 +108244,7 @@ const Picker = /*#__PURE__*/Object.assign(PickerResolved, {
 });
 
 installImportMetaCssBuild(import.meta);
-const css$r = /* css */`@layer navi {
+const css$s = /* css */`@layer navi {
   .navi_picker_spin {
     --picker-spin-padding-x-default: var(--navi-picker-padding-x-default);
     --picker-spin-padding-y-default: var(--navi-picker-padding-y-default);
@@ -106626,7 +108624,7 @@ const Spin = ({
   nextTestId,
   ...rest
 }) => {
-  import.meta.css = [css$r, "@jsenv/navi/src/control/picker/picker_spin.jsx"];
+  import.meta.css = [css$s, "@jsenv/navi/src/control/picker/picker_spin.jsx"];
   if (options) {
     valueAtStep ??= (value, count) => optionAtStep(options, value, count, loop);
     compareValues ??= (a, b) => options.indexOf(a) - options.indexOf(b);
@@ -107384,7 +109382,7 @@ const optionAtStep = (options, value, count, loop) => {
  * are passed on to the spins sitting in them.
  */
 const SpinGroup = props => {
-  import.meta.css = [css$r, "@jsenv/navi/src/control/picker/picker_spin.jsx"];
+  import.meta.css = [css$s, "@jsenv/navi/src/control/picker/picker_spin.jsx"];
   const {
     size
   } = props;
@@ -107893,7 +109891,7 @@ const TimeRangeSpin = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$q = /* css */`.navi_checkbox_group {
+const css$r = /* css */`.navi_checkbox_group {
   border-style: solid;
 
   &[data-callout] {
@@ -107953,7 +109951,7 @@ const CheckboxGroup = props => {
   return checkboxGroup;
 };
 const CheckboxGroupInterface = props => {
-  import.meta.css = [css$q, "@jsenv/navi/src/control/input/checkbox_group.jsx"];
+  import.meta.css = [css$r, "@jsenv/navi/src/control/input/checkbox_group.jsx"];
   const {
     ref
   } = props;
@@ -108103,7 +110101,7 @@ const formatIntlUnit = (unit, {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$p = /* css */`.navi_input_duration {
+const css$q = /* css */`.navi_input_duration {
   --duration-separator-spacing: 4px;
   --loader-color: var(--navi-loader-color);
   position: relative;
@@ -108168,7 +110166,7 @@ const css$p = /* css */`.navi_input_duration {
  *   "auto" aligns each field toward its neighbouring separator (first→right, last→left, middle/solo→center).
  */
 const InputDuration = props => {
-  import.meta.css = [css$p, "@jsenv/navi/src/control/input/input_duration.jsx"];
+  import.meta.css = [css$q, "@jsenv/navi/src/control/input/input_duration.jsx"];
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
   props.max = props.max || "23h59";
@@ -108678,7 +110676,7 @@ const InputDurationPart = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$o = /* css */`.navi_radio_group {
+const css$p = /* css */`.navi_radio_group {
   border-style: solid;
 
   &[data-callout] {
@@ -108718,7 +110716,7 @@ const RadioGroup = props => {
   return radioGroup;
 };
 const RadioGroupInterface = props => {
-  import.meta.css = [css$o, "@jsenv/navi/src/control/input/radio_group.jsx"];
+  import.meta.css = [css$p, "@jsenv/navi/src/control/input/radio_group.jsx"];
   const {
     ref
   } = props;
@@ -108748,7 +110746,7 @@ const RadioGroupInterface = props => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$n = /* css */`.navi_input.navi_select {
+const css$o = /* css */`.navi_input.navi_select {
   & .navi_control_input {
     padding-right: calc(var(--x-padding-right) + 1em);
     line-height: var(--navi-control-line-height);
@@ -108795,7 +110793,7 @@ const Select = ({
   ...props
 }) => {
   installInputCss();
-  import.meta.css = [css$n, "@jsenv/navi/src/control/input/select.jsx"];
+  import.meta.css = [css$o, "@jsenv/navi/src/control/input/select.jsx"];
   const defaultRef = useRef(null);
   props.ref = props.ref || defaultRef;
   seedDefaultValueFromSignal(props);
@@ -108847,7 +110845,7 @@ const Select = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$m = /* css */`.navi_split_button {
+const css$n = /* css */`.navi_split_button {
   border-radius: var(--navi-control-border-radius);
   display: inline-flex;
   position: relative;
@@ -108993,7 +110991,7 @@ const css$m = /* css */`.navi_split_button {
  * lands on the split button's own box.
  */
 const SplitButton = props => {
-  import.meta.css = [css$m, "@jsenv/navi/src/control/input/split_button.jsx"];
+  import.meta.css = [css$n, "@jsenv/navi/src/control/input/split_button.jsx"];
   const {
     options = [],
     value,
@@ -109231,7 +111229,7 @@ const sortRestProps = props => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$l = /* css */`.navi_sort_header {
+const css$m = /* css */`.navi_sort_header {
   & > .navi_button {
     width: 100%;
   }
@@ -109297,7 +111295,7 @@ const SortHeader = ({
   children,
   ...props
 }) => {
-  import.meta.css = [css$l, "@jsenv/navi/src/control/sort_header.jsx"];
+  import.meta.css = [css$m, "@jsenv/navi/src/control/sort_header.jsx"];
   const sort = signal.value;
   const direction = sort && sort.column === column ? sort.direction : undefined;
   const isHeaderCell = as === "th" || role === "columnheader" || role === "rowheader";
@@ -110463,7 +112461,7 @@ const createItemTracker = (onChange) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$k = /* css */`.navi_wheel_container {
+const css$l = /* css */`.navi_wheel_container {
   --wheel-item-height: round(1.8em, 1px);
   --wheel-emphasis-size: round(1.5em, 1px);
   --wheel-item-width: 3.5ch;
@@ -111436,7 +113434,7 @@ const useWheelKeyboard = ({
   }, [isHorizontal, interactive, isLoop]);
 };
 function WheelUI(props) {
-  import.meta.css = [css$k, "@jsenv/navi/src/control/wheel/wheel.jsx"];
+  import.meta.css = [css$l, "@jsenv/navi/src/control/wheel/wheel.jsx"];
   const {
     ref,
     visibleCount = 3,
@@ -112487,7 +114485,7 @@ Wheel.Item = WheelItem;
  * @param {boolean|number} [props.zoom] - Enlarge the centered value of every wheel (see Wheel's zoom prop) with one prop for the whole group.
  */
 const WheelGroup = props => {
-  import.meta.css = [css$k, "@jsenv/navi/src/control/wheel/wheel.jsx"];
+  import.meta.css = [css$l, "@jsenv/navi/src/control/wheel/wheel.jsx"];
   // WheelGroup IS a control group: it aggregates its named wheels ("hours",
   // "minutes"…) into one object value, so it can sit directly inside a Form or a
   // Picker with no extra <ControlGroup> wrapper. The wheel-specific presentation
@@ -112799,7 +114797,7 @@ const comparePartsWithBound = (parts, bound, names) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$j = /* css */`.navi_time_range_label {
+const css$k = /* css */`.navi_time_range_label {
   --wheel-item-height: round(1.8em, 1px);
   color: var(--wheel-color, light-dark(#111, #eee));
   line-height: var(--wheel-item-height);
@@ -113038,7 +115036,7 @@ const TimeRangeWheel = ({
   endTimeProps,
   ...rest
 }) => {
-  import.meta.css = [css$j, "@jsenv/navi/src/control/wheel/wheel_time.jsx"];
+  import.meta.css = [css$k, "@jsenv/navi/src/control/wheel/wheel_time.jsx"];
   const startId = useGeneratedId();
   const startRef = useRef(null);
   const endRef = useRef(null);
@@ -113656,7 +115654,7 @@ const Z_INDEX_DROP_PREVIEW = Z_INDEX_STICKY_CORNER + 1;
 const Z_INDEX_TABLE_UI = Z_INDEX_STICKY_CORNER + 1;
 
 installImportMetaCssBuild(import.meta);
-const css$i = /* css */`.navi_table_drag_clone_container {
+const css$j = /* css */`.navi_table_drag_clone_container {
   top: var(--table-visual-top);
   left: var(--table-visual-left);
   width: var(--table-visual-width);
@@ -113811,7 +115809,7 @@ const useTableDragContextValue = ({
   }, [grabTarget, canChangeColumnOrder]);
 };
 const TableDragCloneContainer = /*#__PURE__*/forwardRef((props, ref) => {
-  import.meta.css = [css$i, "@jsenv/navi/src/control/table/drag/table_drag.jsx"];
+  import.meta.css = [css$j, "@jsenv/navi/src/control/table/drag/table_drag.jsx"];
   const {
     tableId
   } = props;
@@ -114110,7 +116108,7 @@ const ROW_MIN_HEIGHT = 30;
 const ROW_MAX_HEIGHT = 100;
 const COLUMN_MIN_WIDTH = 50;
 const COLUMN_MAX_WIDTH = 500;
-const css$h = /* css */`@layer navi {
+const css$i = /* css */`@layer navi {
   .navi_table {
     --table-resizer-handle-color: #063b7c;
     --table-resizer-color: #387ec9;
@@ -114279,7 +116277,7 @@ const css$h = /* css */`@layer navi {
 
 // Column resize components
 const TableColumnResizer = props => {
-  import.meta.css = [css$h, "@jsenv/navi/src/control/table/resize/table_resize.jsx"];
+  import.meta.css = [css$i, "@jsenv/navi/src/control/table/resize/table_resize.jsx"];
   const defaultRef = useRef();
   const ref = props.ref || defaultRef;
   return jsxs("div", {
@@ -114751,7 +116749,7 @@ const findPreviousTableRow = currentRow => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$g = /* css */`@layer navi {
+const css$h = /* css */`@layer navi {
   .navi_table {
     --selection-border-color: var(--navi-selection-border-color, #0078d4);
     --selection-background-color: var(--navi-selection-background-color, #eaf1fd);
@@ -114845,7 +116843,7 @@ const useTableSelectionController = ({
   onSelectionChange,
   selectionColor
 }) => {
-  import.meta.css = [css$g, "@jsenv/navi/src/control/table/selection/table_selection.jsx"];
+  import.meta.css = [css$h, "@jsenv/navi/src/control/table/selection/table_selection.jsx"];
   const selectionController = useSelectionController({
     elementRef: tableRef,
     layout: "grid",
@@ -115316,7 +117314,7 @@ const useTableStickyContextValue = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$f = /* css */`@layer navi {
+const css$g = /* css */`@layer navi {
   .navi_table {
     --sticky-frontier-color: silver;
     --sticky-frontier-size: 12px;
@@ -115489,7 +117487,7 @@ const css$f = /* css */`@layer navi {
 const TableStickyFrontier = ({
   tableRef
 }) => {
-  import.meta.css = [css$f, "@jsenv/navi/src/control/table/sticky/table_sticky.jsx"];
+  import.meta.css = [css$g, "@jsenv/navi/src/control/table/sticky/table_sticky.jsx"];
   const stickyLeftFrontierGhostRef = useRef();
   const stickyLeftFrontierPreviewRef = useRef();
   const stickyTopFrontierGhostRef = useRef();
@@ -115720,7 +117718,7 @@ installImportMetaCssBuild(import.meta);
  *   inset 0 -1px 0 0 color;   // Bottom border
  */
 
-const css$e = /* css */ `.navi_table_root {
+const css$f = /* css */ `.navi_table_root {
   max-width: var(--table-max-width, none);
   max-height: var(--table-max-height, none);
   position: relative;
@@ -115905,11 +117903,11 @@ const css$e = /* css */ `.navi_table_root {
 // table must not carry this sheet, and a build that sees no caller drops the
 // css with the function.
 const installTableCss = () => {
-  import.meta.css = [css$e, "@jsenv/navi/src/control/table/table_css.js"];
+  import.meta.css = [css$f, "@jsenv/navi/src/control/table/table_css.js"];
 };
 
 installImportMetaCssBuild(import.meta);
-const css$d = /* css */`.navi_table_ui {
+const css$e = /* css */`.navi_table_ui {
   z-index: ${Z_INDEX_TABLE_UI};
   pointer-events: none;
   position: fixed;
@@ -115918,7 +117916,7 @@ const css$d = /* css */`.navi_table_ui {
 }
 `;
 const TableUI = /*#__PURE__*/forwardRef((props, ref) => {
-  import.meta.css = [css$d, "@jsenv/navi/src/control/table/table_ui.jsx"];
+  import.meta.css = [css$e, "@jsenv/navi/src/control/table/table_ui.jsx"];
   const {
     tableRef,
     tableId,
@@ -116840,7 +118838,7 @@ const normalizeKey = (key) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$c = /* css */`.navi_shortcut_container[data-visually-hidden], .navi_shortcut_button[data-visually-hidden] {
+const css$d = /* css */`.navi_shortcut_container[data-visually-hidden], .navi_shortcut_button[data-visually-hidden] {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   opacity: 0;
@@ -116857,7 +118855,7 @@ const css$c = /* css */`.navi_shortcut_container[data-visually-hidden], .navi_sh
 const ActiveKeyboardShortcuts = ({
   visible
 }) => {
-  import.meta.css = [css$c, "@jsenv/navi/src/keyboard/active_keyboard_shortcuts.jsx"];
+  import.meta.css = [css$d, "@jsenv/navi/src/keyboard/active_keyboard_shortcuts.jsx"];
   const activeShortcuts = activeShortcutsSignal.value;
   return jsx("div", {
     className: "navi_shortcut_container",
@@ -116975,7 +118973,7 @@ const writeValueToClipboard = async (value) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$b = /* css */`@layer navi {
+const css$c = /* css */`@layer navi {
   .navi_clipboard_container {
     --height: 1.5em;
     --notif-spacing: .5em;
@@ -117028,7 +119026,7 @@ const ButtonCopyToClipboard = ({
   whenSelfInteractionsBlocked,
   ...props
 }) => {
-  import.meta.css = [css$b, "@jsenv/navi/src/control/input/button_copy_to_clipboard.jsx"];
+  import.meta.css = [css$c, "@jsenv/navi/src/control/input/button_copy_to_clipboard.jsx"];
   const [copied, copy] = useCopyToClipboard(children);
   return jsxs(Box, {
     baseClassName: "navi_clipboard_container",
@@ -117090,7 +119088,7 @@ const Address = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$a = /* css */`@layer navi {
+const css$b = /* css */`@layer navi {
   .navi_text.navi_badge_count {
     --font-size: .7em;
     --badge-count-padding-x-default: .5em;
@@ -117228,7 +119226,7 @@ const BadgeCount = ({
   lineLayout,
   ...props
 }) => {
-  import.meta.css = [css$a, "@jsenv/navi/src/text/badge_count.jsx"];
+  import.meta.css = [css$b, "@jsenv/navi/src/text/badge_count.jsx"];
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
   const {
@@ -117373,7 +119371,7 @@ const BadgeCountCircle = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$9 = /* css */`@layer navi {
+const css$a = /* css */`@layer navi {
   .navi_caption {
     --color: #6b7280;
   }
@@ -117393,7 +119391,7 @@ const Caption = ({
   className,
   ...rest
 }) => {
-  import.meta.css = [css$9, "@jsenv/navi/src/text/caption.jsx"];
+  import.meta.css = [css$a, "@jsenv/navi/src/text/caption.jsx"];
   return jsx(Text, {
     as: "small",
     size: "0.8em" // We use em to be relative to the parent (we want to be smaller than the surrounding text)
@@ -117792,7 +119790,7 @@ const Interpolate = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$8 = /* css */`@layer navi;
+const css$9 = /* css */`@layer navi;
 
 .navi_quantity {
   flex-direction: column;
@@ -117913,7 +119911,7 @@ const Quantity = ({
   bold = true,
   ...props
 }) => {
-  import.meta.css = [css$8, "@jsenv/navi/src/text/quantity.jsx"];
+  import.meta.css = [css$9, "@jsenv/navi/src/text/quantity.jsx"];
   const value = parseQuantityValue(children);
   const valueRounded = integer && typeof value === "number" ? Math.round(value) : value;
   const valueFormatted = typeof valueRounded === "number" ? formatNumber(valueRounded, {
@@ -117979,7 +119977,7 @@ const parseQuantityValue = children => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$7 = /* css */`@layer navi {
+const css$8 = /* css */`@layer navi {
   .navi_meter {
     --loader-color: var(--navi-loader-color);
     --track-color: #efefef;
@@ -118164,7 +120162,7 @@ const Meter = ({
   style,
   ...rest
 }) => {
-  import.meta.css = [css$7, "@jsenv/navi/src/text/meter.jsx"];
+  import.meta.css = [css$8, "@jsenv/navi/src/text/meter.jsx"];
   const defaultRef = useRef();
   const ref = rest.ref || defaultRef;
   value = Number(value);
@@ -118279,7 +120277,7 @@ const Paragraph = props => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$6 = /* css */`.navi_text_box {
+const css$7 = /* css */`.navi_text_box {
   align-items: flex-start;
   min-width: 0;
 }
@@ -118321,7 +120319,7 @@ const TextBox = ({
   children,
   ...rest
 }) => {
-  import.meta.css = [css$6, "@jsenv/navi/src/text/text_box.jsx"];
+  import.meta.css = [css$7, "@jsenv/navi/src/text/text_box.jsx"];
   const boxRef = useRef(null);
   const contentRef = useRef(null);
   useLayoutEffect(() => {
@@ -118368,7 +120366,7 @@ const adjustWidth = (boxEl, contentEl) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$5 = /* css */`@keyframes navi_image_shimmer {
+const css$6 = /* css */`@keyframes navi_image_shimmer {
   0% {
     background-position: -200% 0;
   }
@@ -118432,7 +120430,7 @@ const Image = ({
   src,
   ...rest
 }) => {
-  import.meta.css = [css$5, "@jsenv/navi/src/graphic/image.jsx"];
+  import.meta.css = [css$6, "@jsenv/navi/src/graphic/image.jsx"];
   const loadedRef = useRef();
   let resolvedPlaceholder = placeholderColor;
   if (resolvedPlaceholder === undefined) {
@@ -118473,7 +120471,7 @@ const Svg = props => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$4 = /* css */`.svg_mask_content * {
+const css$5 = /* css */`.svg_mask_content * {
   color: #000 !important;
   opacity: 1 !important;
   fill: #000 !important;
@@ -118521,7 +120519,7 @@ const SVGMaskOverlay = ({
   viewBox,
   children
 }) => {
-  import.meta.css = [css$4, "@jsenv/navi/src/graphic/svg_mask_overlay.jsx"];
+  import.meta.css = [css$5, "@jsenv/navi/src/graphic/svg_mask_overlay.jsx"];
   if (!Array.isArray(children)) {
     return children;
   }
@@ -118575,7 +120573,7 @@ const SVGMaskOverlay = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$3 = /* css */`@layer navi {
+const css$4 = /* css */`@layer navi {
   .navi_card_layout {
     --layout-margin: 30px;
     --layout-padding: 20px;
@@ -118663,7 +120661,7 @@ const CardLayout = ({
   backgroundColor,
   ...props
 }) => {
-  import.meta.css = [css$3, "@jsenv/navi/src/layout/card_layout.jsx"];
+  import.meta.css = [css$4, "@jsenv/navi/src/layout/card_layout.jsx"];
   return jsx(Box, {
     flex: true
     // The card's place in the area; alignX/alignY below are its content's.
@@ -118686,7 +120684,7 @@ const CardLayout = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$2 = /* css */`.navi_step_list {
+const css$3 = /* css */`.navi_step_list {
   --x-step-list-accent: var(--step-list-accent, #4f8ef7);
   --x-step-list-on-accent: var(--step-list-on-accent, white);
   --x-step-list-muted: var(--step-list-muted, light-dark(#8a93a8, #8b99b8));
@@ -118947,7 +120945,7 @@ const StepList = ({
   children,
   ...rest
 }) => {
-  import.meta.css = [css$2, "@jsenv/navi/src/layout/step_list.jsx"];
+  import.meta.css = [css$3, "@jsenv/navi/src/layout/step_list.jsx"];
   const plain = variant === "plain";
   const rootRef = useRef();
   // The dots spread over whatever width the component is given, so the
@@ -119329,7 +121327,7 @@ const Step = ({
 StepList.Item = Step;
 
 installImportMetaCssBuild(import.meta);
-const css$1 = /* css */`@layer navi {
+const css$2 = /* css */`@layer navi {
   .navi_viewport_layout {
     --layout-padding: 40px;
     --layout-background: var(--navi-surface-color);
@@ -119375,7 +121373,7 @@ const ViewportLayoutStyleCSSVars = {
  * @param {string} [props.background] - Painted behind everything inside it.
  */
 const ViewportLayout = props => {
-  import.meta.css = [css$1, "@jsenv/navi/src/layout/viewport_layout.jsx"];
+  import.meta.css = [css$2, "@jsenv/navi/src/layout/viewport_layout.jsx"];
   return jsx(Box, {
     row: true,
     width: "100%",
@@ -119385,6 +121383,624 @@ const ViewportLayout = props => {
     styleCSSVars: ViewportLayoutStyleCSSVars
   });
 };
+
+installImportMetaCssBuild(import.meta);
+const css$1 = /* css */`.navi_bottom_sheet {
+  --bottom-sheet-border-radius: 16px;
+  --bottom-sheet-box-shadow: 0 -2px 12px #00000024;
+  box-sizing: border-box;
+  height: clamp(var(--x-bottom-sheet-collapsed-height, 0px),
+      var(--x-bottom-sheet-height),
+      100%);
+  color: var(--navi-popup-color);
+  background-color: var(--navi-popup-background-color);
+  border-radius: var(--bottom-sheet-border-radius)
+      var(--bottom-sheet-border-radius) 0 0;
+  box-shadow: var(--bottom-sheet-box-shadow);
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+
+  &[data-collapsed] {
+    overflow: hidden;
+  }
+
+  &[data-collapsed]:not([data-moving]) > :not(.navi_bottom_sheet_head) {
+    visibility: hidden;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .navi_bottom_sheet:not(:has( > .navi_bottom_sheet_head[data-header])) {
+    animation: linear both navi_bottom_sheet_flatten scroll(self);
+    animation-range: 0px var(--x-bottom-sheet-collapsed-height, 0px);
+  }
+}
+
+@keyframes navi_bottom_sheet_flatten {
+  to {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+}
+
+.navi_bottom_sheet_head {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  flex-shrink: 0;
+
+  &:not([data-header]) {
+    position: relative;
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+    outline: 2px solid accentcolor;
+  }
+
+  &:not([data-grip="none"]) {
+    border-top: 20px solid #0000;
+  }
+
+  &:not([data-grip="none"]):before {
+    opacity: .25;
+    content: "";
+    background-color: currentColor;
+    border-radius: 999px;
+    width: 36px;
+    height: 4px;
+    position: absolute;
+    top: -12px;
+    left: 50%;
+    translate: -50%;
+  }
+}
+`;
+
+// What the sheet travels from its full container height down to nothing: a
+// shorter way takes proportionally less, so the sheet keeps the same speed
+// wherever it starts.
+const GLIDE_DURATION = 400;
+// Where a press always pulls the sheet, whatever scrolls under it.
+const GRIP_SELECTOR = "[data-swipe-grip]";
+const BottomSheetContext = createContext(null);
+
+/**
+ * A sheet resting at the bottom of its positioned ancestor, part of the page:
+ * collapsed it shows its `BottomSheet.Head`, pulled up it follows the finger
+ * and stays where it is let go, its head pressed it opens to `openHeight`.
+ * Its content scrolls inside it, the head included unless it is a `header`
+ * (sticky); a `header` + `body` pair scrolls only the body, as in any
+ * scrolling `Box`. Pushed up by a finger, the rows first grow the sheet to the
+ * full height of its container, and scroll from there.
+ *
+ * @example
+ * <BottomSheet id="slots_sheet" signal={listOpenSignal} openHeight="50%">
+ *   <BottomSheet.Head alignX="center">7 slots</BottomSheet.Head>
+ *   <List id="slots_list" scroller="parent">…</List>
+ * </BottomSheet>
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   open?: boolean,
+ *   defaultOpen?: boolean,
+ *   signal?: import("@preact/signals").Signal,
+ *   value?: any,
+ *   navState?: boolean | string | { id?: string, type?: "push" | "replace" },
+ *   onClose?: (event: Event) => void,
+ *   openHeight?: string | number,
+ *   id?: string,
+ *   children?: import("preact").ComponentChildren,
+ * }>}
+ * @param open - Open (resting above its head) or collapsed, for a caller
+ *   holding that state; `defaultOpen` for the first render only.
+ * @param signal - Two-way binding of the open state. A signal bound to the url
+ *   with `history: "push"` makes opening a history entry, and the back button
+ *   collapses the sheet; collapsing never adds one.
+ * @param navState - Keeps the open state in the history entry instead
+ *   (`{ type: "push" }` for the back button to collapse it). Exclusive with
+ *   `open`/`signal`.
+ * @param openHeight - Where an opening that is not a finger's takes the sheet:
+ *   its head pressed, `--navi-open`, the signal. A share of the container
+ *   (`"50%"`) or a length; a number is px. Defaults to `"50%"`. Let go by a
+ *   finger, the sheet rests where it was put instead, until it collapses.
+ * @param id - Also names the sheet in the memory of the page: given one, a
+ *   return to the page (back) finds the sheet open at the height a finger left
+ *   it at, as a `List` with an `id` comes back where it was scrolled.
+ */
+const BottomSheet = props => {
+  import.meta.css = [css$1, "@jsenv/navi/src/layout/bottom_sheet.jsx"];
+  /* The open props are read from `props` by the open controller below; they
+     are named here only to keep them out of `rest`, and so out of the DOM. */
+  /* eslint-disable no-unused-vars */
+  const {
+    ref,
+    open,
+    defaultOpen,
+    signal,
+    value,
+    navState,
+    ownSignals,
+    onClose,
+    openHeight = "50%",
+    children,
+    ...rest
+  } = props;
+  /* eslint-enable no-unused-vars */
+
+  const defaultRef = useRef();
+  const sheetRef = ref || defaultRef;
+  const headRef = useRef();
+  const unmountedRef = useRef(false);
+  // The glide under way, if any: what a new movement starts from, and cancels.
+  const glideRef = useRef(null);
+  // Where a finger let go of the sheet it opens, for the opening to rest it
+  // there rather than at `openHeight`.
+  const droppedOpeningRef = useRef(null);
+  // Whether the opening or the collapse under way carries on from a finger:
+  // the glide then continues a movement rather than setting off.
+  const afterHandRef = useRef(false);
+  useLayoutEffect(() => {
+    return () => {
+      unmountedRef.current = true;
+      glideRef.current?.cancel();
+    };
+  }, []);
+  const openController = useOpenControllerByProps(props, "bottom_sheet");
+  // What the controller decided, mirrored for the render. Written from
+  // `openEffect` and the cleanup it returns, synchronously, so the DOM holds
+  // the new height before the glide measures it.
+  const [opened, setOpened] = useState(false);
+  // Where a finger left the open sheet, as a share of its container; null
+  // rests it at `openHeight`. Forgotten when it collapses: pressed open again,
+  // it opens where it says it does.
+  const [dropped, setDropped] = useState(null);
+  // The name the dropped height is kept under: a caller's id alone names the
+  // same sheet in a later mount (see isGeneratedId).
+  const keptName = rest.id && !isGeneratedId(rest.id) ? rest.id : null;
+  const keptNameRef = useRef(keptName);
+  keptNameRef.current = keptName;
+  // Every height the open sheet rests at is said, `null` for `openHeight`:
+  // what is said last is what an address shown next carries (see
+  // carryScrollersOnceRendered), over anything an older visit left there.
+  const sayDropped = share => {
+    if (keptName) {
+      rememberScrollerPosition(keptName, share);
+    }
+  };
+  const heightOnScreen = () => sheetRef.current.getBoundingClientRect().height;
+  const collapsedHeight = () => {
+    const headEl = headRef.current;
+    return headEl ? headEl.offsetHeight : 0;
+  };
+  const containerHeight = () => getPositionedParent(sheetRef.current).clientHeight;
+
+  // From the height on screen to the one the render rests the sheet at. The
+  // rest is written first and the animation only covers the way to it: both
+  // end on the same number, so nothing changes when it hands the sheet back.
+  const glideFrom = (fromHeight, {
+    afterHand = false
+  } = {}) => {
+    const sheetEl = sheetRef.current;
+    glideRef.current?.cancel();
+    glideRef.current = null;
+    sheetEl.style.height = "";
+    const toHeight = heightOnScreen();
+    const covered = toHeight > fromHeight ? toHeight - fromHeight : fromHeight - toHeight;
+    const span = containerHeight();
+    if (covered < 1 || !span) {
+      sheetEl.removeAttribute("data-moving");
+      return;
+    }
+    sheetEl.setAttribute("data-moving", "");
+    const glide = sheetEl.animate([{
+      height: `${fromHeight}px`
+    }, {
+      height: `${toHeight}px`
+    }], {
+      duration: covered / span * GLIDE_DURATION,
+      // A sheet already moving under a finger carries on; one set off from
+      // rest starts gently.
+      easing: afterHand ? "ease-out" : "ease"
+    });
+    glideRef.current = glide;
+    glide.finished.then(() => {
+      if (glideRef.current !== glide) {
+        return;
+      }
+      glideRef.current = null;
+      sheetEl.removeAttribute("data-moving");
+    }, () => {});
+  };
+  openController.getElement = () => sheetRef.current;
+  openController.openEffect = openEvent => {
+    // `silent`: open as the page appeared (`open`/`defaultOpen` at mount, the
+    // url saying so): nothing was ever shown collapsed to move away from.
+    const silent = Boolean(openEvent.detail.silent);
+    const fromHeight = silent ? null : heightOnScreen();
+    let droppedOpening = droppedOpeningRef.current;
+    droppedOpeningRef.current = null;
+    if (silent && droppedOpening === null && keptName) {
+      // Open as the page appears: on a return to it, where it was left.
+      const kept = recallScrollerPosition(keptName);
+      if (typeof kept === "string") {
+        droppedOpening = kept;
+      }
+    }
+    flushSyncRendering(() => {
+      setOpened(true);
+      setDropped(droppedOpening);
+    });
+    sayDropped(droppedOpening);
+    if (silent) {
+      sheetRef.current.style.height = "";
+    } else {
+      glideFrom(fromHeight, {
+        afterHand: afterHandRef.current
+      });
+    }
+    return closeEvent => {
+      if (unmountedRef.current) {
+        return;
+      }
+      const sheetEl = sheetRef.current;
+      const headEl = headRef.current;
+      const silentClose = Boolean(closeEvent.detail.silent);
+      const fromHeight = heightOnScreen();
+      // What lies below the head is about to be out of reach: a focus in there
+      // comes back to the head rather than being dropped on the page.
+      const activeElement = document.activeElement;
+      if (activeElement && sheetEl.contains(activeElement) && !(headEl && headEl.contains(activeElement))) {
+        if (headEl) {
+          moveFocusTo(headEl);
+        } else {
+          activeElement.blur();
+        }
+      }
+      // The rows stay shown while the sheet folds over them.
+      sheetEl.setAttribute("data-moving", "");
+      flushSyncRendering(() => {
+        setOpened(false);
+        setDropped(null);
+      });
+      // Collapsed, it opens at `openHeight` again, a return to this address
+      // included.
+      if (keptName) {
+        forgetScrollerPosition(keptName);
+      }
+      // The strip shows the head, wherever the content was scrolled to: the
+      // head scrolls with the rows unless it is a sticky header.
+      sheetEl.scrollTop = 0;
+      if (silentClose) {
+        glideRef.current?.cancel();
+        glideRef.current = null;
+        sheetEl.style.height = "";
+        sheetEl.removeAttribute("data-moving");
+        return;
+      }
+      glideFrom(fromHeight, {
+        afterHand: afterHandRef.current
+      });
+    };
+  };
+  // The open controller runs the effects above synchronously: what a hand
+  // asked of it is known for exactly that call.
+  const askAfterHand = ask => {
+    afterHandRef.current = true;
+    try {
+      return ask();
+    } finally {
+      afterHandRef.current = false;
+    }
+  };
+  const toggle = event => {
+    if (openController.opened) {
+      openController.requestClose(event);
+    } else {
+      openController.open(event);
+    }
+  };
+
+  // Where the hand let the sheet go: its head alone is collapsed, anything
+  // above it is open there.
+  const restAt = (height, fromHeight, event) => {
+    if (height <= collapsedHeight() + 0.5) {
+      if (!openController.opened) {
+        glideFrom(fromHeight, {
+          afterHand: true
+        });
+        return;
+      }
+      const closing = askAfterHand(() => openController.requestClose(event));
+      if (!closing) {
+        // Refused: back to where it rested.
+        glideFrom(fromHeight, {
+          afterHand: true
+        });
+      }
+      return;
+    }
+    const share = `${height / containerHeight() * 100}%`;
+    if (!openController.opened) {
+      droppedOpeningRef.current = share;
+      askAfterHand(() => openController.open(event));
+      if (!openController.opened) {
+        droppedOpeningRef.current = null;
+        glideFrom(fromHeight, {
+          afterHand: true
+        });
+      }
+      return;
+    }
+    flushSyncRendering(() => {
+      setDropped(share);
+    });
+    sayDropped(share);
+    glideFrom(fromHeight, {
+      afterHand: true
+    });
+  };
+  const onPointerDown = pointerDownEvent => {
+    const sheetEl = sheetRef.current;
+    const gripEl = pointerDownEvent.target.closest?.(GRIP_SELECTOR);
+    const onGrip = Boolean(gripEl) && sheetEl.contains(gripEl);
+    // Where the gesture started from, in px: the sheet's height on screen when
+    // the finger took it, a glide included.
+    let startHeight;
+    let room;
+    // A wall leaned on gives way past the ends of the course: down to nothing
+    // under a collapsed strip, never above the container.
+    const heightAt = pulled => {
+      const height = startHeight - pulled;
+      if (height < 0) {
+        return 0;
+      }
+      if (height > room) {
+        return room;
+      }
+      return height;
+    };
+    startDragToTravel(pointerDownEvent, {
+      element: sheetEl,
+      axes: "y",
+      onStart: ({
+        sign,
+        target
+      }) => {
+        // A finger going up on a sheet below its full height grows it before
+        // the sheet's own scroll moves: the walk then stops at the sheet (it
+        // stops below the element it is given), and only a box scrolling
+        // inside the rows is asked. Otherwise the sheet is asked too.
+        const growing = sign < 0 && heightOnScreen() < containerHeight() - 0.5;
+        if (!onGrip && scrollRoomTowards(target, growing ? sheetEl : sheetEl.parentElement, "y", sign)) {
+          return false;
+        }
+        startHeight = heightOnScreen();
+        glideRef.current?.cancel();
+        glideRef.current = null;
+        sheetEl.style.height = `${startHeight}px`;
+        sheetEl.setAttribute("data-moving", "");
+        room = containerHeight();
+        return {
+          size: room,
+          // A finger going down shrinks it to its head, going up grows it to
+          // the top of its container.
+          travelBack: startHeight - collapsedHeight(),
+          travelOn: room - startHeight
+        };
+      },
+      onPull: ({
+        pulled
+      }) => {
+        sheetEl.style.height = `${heightAt(pulled)}px`;
+      },
+      onEnd: ({
+        pulled,
+        rest: restPulled,
+        event
+      }) => {
+        restAt(startHeight - restPulled, heightAt(pulled), event);
+      }
+    });
+  };
+
+  // The protocol every command target answers (see commands.js): a
+  // `--navi-toggle`/`--navi-open`/`--navi-close` lands as a navi_command whose
+  // implementation dispatches the requests below. Answered by the head too: a
+  // command from a control inside it resolves to the closest [aria-expanded],
+  // which is the head.
+  const onRequestOpen = e => {
+    openController.open(e);
+  };
+  const onRequestClose = e => {
+    const closing = openController.requestClose(e, {
+      isCancel: e.detail?.isCancel,
+      requester: e.detail?.source
+    });
+    if (!closing) {
+      // Said back to whoever asked: --navi-close:all stops climbing here.
+      e.preventDefault();
+    }
+  };
+  const sheetContextValue = {
+    opened,
+    sheetRef,
+    headRef,
+    toggle,
+    onRequestOpen,
+    onRequestClose
+  };
+  return jsxs(Box, {
+    ref: sheetRef,
+    baseClassName: "navi_bottom_sheet"
+    // Asking Box for the overflow is what gives the content its
+    // header/body/footer roles (see docs/scroll.md).
+    ,
+    overflow: "auto",
+    "aria-expanded": opened ? "true" : "false"
+    // Read by commands.js: open or not, this is no popup — a clear or a send
+    // pressed inside does not close it (see resolveClosestPopup).
+    ,
+    "data-in-flow": "",
+    "data-collapsed": opened ? undefined : ""
+    // The axis it travels, said to the shared gesture layer: it keeps the
+    // sheet's scroll from spilling onto the page, and it is what a box
+    // travelling inside the sheet reads to know this axis is taken (see
+    // @jsenv/dom's drag_to_travel).
+    ,
+    "data-drag-travel": "y",
+    "data-travel-by-drag": "y"
+    // A touch the sheet may take has to be refusable before the finger
+    // lands, or the browser cancels the pull by scrolling the content (see
+    // keepTouchRefusable).
+    ,
+    onTouchMove: keepTouchRefusable,
+    ...rest,
+    onPointerDown: e => {
+      rest.onPointerDown?.(e);
+      onPointerDown(e);
+    },
+    onnavi_command: e => {
+      rest.onnavi_command?.(e);
+      onNaviCommand(e);
+    },
+    onnavi_request_open: e => {
+      rest.onnavi_request_open?.(e);
+      onRequestOpen(e);
+    },
+    onnavi_request_close: e => {
+      rest.onnavi_request_close?.(e);
+      onRequestClose(e);
+    },
+    style: {
+      "--x-bottom-sheet-height": opened ? dropped ?? stringifyStyle$1(openHeight, "height") : "0px",
+      ...rest.style
+    },
+    children: [jsx(BottomSheetContext.Provider, {
+      value: sheetContextValue,
+      children: children
+    }), jsx(SheetLeaveWatcher, {
+      onLeave: () => {
+        const name = keptNameRef.current;
+        if (name) {
+          // It leaves with its page, the height kept for the way back, or
+          // alone, and nothing is to come back to (see
+          // forgetScrollerUnlessPageLeft).
+          forgetScrollerUnlessPageLeft(name);
+        }
+      }
+    })]
+  });
+};
+
+/**
+ * The strip a collapsed sheet shows, and the grip that pulls it whatever
+ * scrolls below: pressed, it opens the sheet to its `openHeight` or collapses
+ * it (role button, Space/Enter). Scrolls away with the content, unless given
+ * `header` (then it stays at the top). A grip bar is drawn at its top;
+ * `grip={false}` leaves it out. A Box, so it takes every Box prop. Controls
+ * inside it keep their own press.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   grip?: boolean,
+ *   children?: import("preact").ComponentChildren,
+ * }>}
+ */
+const BottomSheetHead = ({
+  grip = true,
+  ...rest
+}) => {
+  const {
+    opened,
+    sheetRef,
+    headRef,
+    toggle,
+    onRequestOpen,
+    onRequestClose
+  } = useContext(BottomSheetContext);
+
+  // The collapsed height is the head's, so the strip shows exactly the head and
+  // no number has to be kept in step with it. Written on the sheet rather than
+  // rendered: it follows the head's own layout, which no render knows about.
+  useLayoutEffect(() => {
+    const sheetEl = sheetRef.current;
+    const headEl = headRef.current;
+    const write = () => {
+      sheetEl.style.setProperty("--x-bottom-sheet-collapsed-height", `${headEl.offsetHeight}px`);
+    };
+    write();
+    const resizeObserver = new ResizeObserver(write);
+    resizeObserver.observe(headEl);
+    return () => {
+      resizeObserver.disconnect();
+      sheetEl.style.removeProperty("--x-bottom-sheet-collapsed-height");
+    };
+  }, []);
+  return jsx(Box, {
+    ref: headRef,
+    baseClassName: "navi_bottom_sheet_head",
+    role: "button",
+    tabIndex: 0,
+    "aria-expanded": opened ? "true" : "false"
+    // No popup either (see the sheet's own data-in-flow).
+    ,
+    "data-in-flow": "",
+    "data-swipe-grip": "",
+    "data-grip": grip ? undefined : "none"
+    // Spread as an object: eslint's known-DOM-property check does not apply
+    // to navi's own custom events.
+    ,
+
+    onnavi_command: onNaviCommand,
+    onnavi_request_open: onRequestOpen,
+    onnavi_request_close: onRequestClose,
+    ...rest,
+    onClick: clickEvent => {
+      rest.onClick?.(clickEvent);
+      // A navi control inside the head cancels the click it consumed.
+      if (clickEvent.defaultPrevented) {
+        return;
+      }
+      if (isPressOnControl(clickEvent, headRef.current)) {
+        return;
+      }
+      toggle(clickEvent);
+    },
+    onKeyDown: keyboardEvent => {
+      rest.onKeyDown?.(keyboardEvent);
+      if (keyboardEvent.defaultPrevented) {
+        return;
+      }
+      // A key pressed on a control inside the head is that control's.
+      if (keyboardEvent.target !== headRef.current) {
+        return;
+      }
+      const {
+        key
+      } = keyboardEvent;
+      if (key === " " || key === "Enter") {
+        keyboardEvent.preventDefault();
+        toggle(keyboardEvent);
+      }
+    }
+  });
+};
+BottomSheet.Head = BottomSheetHead;
+
+// What says the sheet is gone: its unmount, not an effect cleanup, which a
+// Suspense park runs too while it keeps the sheet (as ListLeaveWatcher in
+// list.jsx).
+class SheetLeaveWatcher extends Component {
+  componentWillUnmount() {
+    this.props.onLeave();
+  }
+  render() {
+    return null;
+  }
+}
 
 installImportMetaCssBuild(import.meta);
 const css = /* css */`.navi_side_panel {
@@ -120019,36 +122635,6 @@ const InfoSvg = () => {
   });
 };
 
-const EyeClosedSvg = () => {
-  return jsx("svg", {
-    viewBox: "0 0 24 24",
-    xmlns: "http://www.w3.org/2000/svg",
-    children: jsx("path", {
-      "fill-rule": "evenodd",
-      "clip-rule": "evenodd",
-      d: "M22.2954 6.31083C22.6761 6.474 22.8524 6.91491 22.6893 7.29563L21.9999 7.00019C22.6893 7.29563 22.6894 7.29546 22.6893 7.29563L22.6886 7.29731L22.6875 7.2998L22.6843 7.30716L22.6736 7.33123C22.6646 7.35137 22.6518 7.37958 22.6352 7.41527C22.6019 7.48662 22.5533 7.58794 22.4888 7.71435C22.3599 7.967 22.1675 8.32087 21.9084 8.73666C21.4828 9.4197 20.8724 10.2778 20.0619 11.1304L21.0303 12.0987C21.3231 12.3916 21.3231 12.8665 21.0303 13.1594C20.7374 13.4523 20.2625 13.4523 19.9696 13.1594L18.969 12.1588C18.3093 12.7115 17.5528 13.2302 16.695 13.6564L17.6286 15.0912C17.8545 15.4383 17.7562 15.9029 17.409 16.1288C17.0618 16.3547 16.5972 16.2564 16.3713 15.9092L15.2821 14.2353C14.5028 14.4898 13.659 14.6628 12.7499 14.7248V16.5002C12.7499 16.9144 12.4141 17.2502 11.9999 17.2502C11.5857 17.2502 11.2499 16.9144 11.2499 16.5002V14.7248C10.3689 14.6647 9.54909 14.5004 8.78982 14.2586L7.71575 15.9093C7.48984 16.2565 7.02526 16.3548 6.67807 16.1289C6.33089 15.903 6.23257 15.4384 6.45847 15.0912L7.37089 13.689C6.5065 13.2668 5.74381 12.7504 5.07842 12.1984L4.11744 13.1594C3.82455 13.4523 3.34968 13.4523 3.05678 13.1594C2.76389 12.8665 2.76389 12.3917 3.05678 12.0988L3.98055 11.175C3.15599 10.3153 2.53525 9.44675 2.10277 8.75486C1.83984 8.33423 1.6446 7.97584 1.51388 7.71988C1.44848 7.59182 1.3991 7.48914 1.36537 7.41683C1.3485 7.38067 1.33553 7.35207 1.32641 7.33167L1.31562 7.30729L1.31238 7.29984L1.31129 7.29733L1.31088 7.29638C1.31081 7.2962 1.31056 7.29563 1.99992 7.00019L1.31088 7.29638C1.14772 6.91565 1.32376 6.474 1.70448 6.31083C2.08489 6.1478 2.52539 6.32374 2.68888 6.70381C2.68882 6.70368 2.68894 6.70394 2.68888 6.70381L2.68983 6.706L2.69591 6.71972C2.7018 6.73291 2.7114 6.7541 2.72472 6.78267C2.75139 6.83983 2.79296 6.92644 2.84976 7.03767C2.96345 7.26029 3.13762 7.58046 3.37472 7.95979C3.85033 8.72067 4.57157 9.70728 5.55561 10.6218C6.42151 11.4265 7.48259 12.1678 8.75165 12.656C9.70614 13.0232 10.7854 13.2502 11.9999 13.2502C13.2416 13.2502 14.342 13.013 15.3124 12.631C16.5738 12.1345 17.6277 11.3884 18.4866 10.5822C19.4562 9.67216 20.1668 8.69535 20.6354 7.9434C20.869 7.5685 21.0405 7.25246 21.1525 7.03286C21.2085 6.92315 21.2494 6.83776 21.2757 6.78144C21.2888 6.75328 21.2983 6.73242 21.3041 6.71943L21.31 6.70595L21.3106 6.70475C21.3105 6.70485 21.3106 6.70466 21.3106 6.70475M22.2954 6.31083C21.9147 6.14771 21.4738 6.32423 21.3106 6.70475L22.2954 6.31083ZM2.68888 6.70381C2.68882 6.70368 2.68894 6.70394 2.68888 6.70381V6.70381Z",
-      fill: "currentColor"
-    })
-  });
-};
-
-const EyeSvg = () => {
-  return jsxs("svg", {
-    viewBox: "0 0 24 24",
-    children: [jsx("path", {
-      "fill-rule": "evenodd",
-      "clip-rule": "evenodd",
-      d: "M12 8.25C9.92893 8.25 8.25 9.92893 8.25 12C8.25 14.0711 9.92893 15.75 12 15.75C14.0711 15.75 15.75 14.0711 15.75 12C15.75 9.92893 14.0711 8.25 12 8.25ZM9.75 12C9.75 10.7574 10.7574 9.75 12 9.75C13.2426 9.75 14.25 10.7574 14.25 12C14.25 13.2426 13.2426 14.25 12 14.25C10.7574 14.25 9.75 13.2426 9.75 12Z",
-      fill: "currentColor"
-    }), jsx("path", {
-      "fill-rule": "evenodd",
-      "clip-rule": "evenodd",
-      d: "M12 3.25C7.48587 3.25 4.44529 5.9542 2.68057 8.24686L2.64874 8.2882C2.24964 8.80653 1.88206 9.28392 1.63269 9.8484C1.36564 10.4529 1.25 11.1117 1.25 12C1.25 12.8883 1.36564 13.5471 1.63269 14.1516C1.88206 14.7161 2.24964 15.1935 2.64875 15.7118L2.68057 15.7531C4.44529 18.0458 7.48587 20.75 12 20.75C16.5141 20.75 19.5547 18.0458 21.3194 15.7531L21.3512 15.7118C21.7504 15.1935 22.1179 14.7161 22.3673 14.1516C22.6344 13.5471 22.75 12.8883 22.75 12C22.75 11.1117 22.6344 10.4529 22.3673 9.8484C22.1179 9.28391 21.7504 8.80652 21.3512 8.28818L21.3194 8.24686C19.5547 5.9542 16.5141 3.25 12 3.25ZM3.86922 9.1618C5.49864 7.04492 8.15036 4.75 12 4.75C15.8496 4.75 18.5014 7.04492 20.1308 9.1618C20.5694 9.73159 20.8263 10.0721 20.9952 10.4545C21.1532 10.812 21.25 11.2489 21.25 12C21.25 12.7511 21.1532 13.188 20.9952 13.5455C20.8263 13.9279 20.5694 14.2684 20.1308 14.8382C18.5014 16.9551 15.8496 19.25 12 19.25C8.15036 19.25 5.49864 16.9551 3.86922 14.8382C3.43064 14.2684 3.17374 13.9279 3.00476 13.5455C2.84684 13.188 2.75 12.7511 2.75 12C2.75 11.2489 2.84684 10.812 3.00476 10.4545C3.17374 10.0721 3.43063 9.73159 3.86922 9.1618Z",
-      fill: "currentColor"
-    })]
-  });
-};
-
 const HeartSvg = () => jsx("svg", {
   viewBox: "0 0 24 24",
   xmlns: "http://www.w3.org/2000/svg",
@@ -120094,5 +122680,5 @@ const UserSvg = () => jsx("svg", {
   })
 });
 
-export { ActionRenderer, ActiveKeyboardShortcuts, Address, Badge, BadgeCount, BadgeList, Binder, Box, Button, ButtonCopyToClipboard, CalloutStatusIcon, Caption, CardLayout, CheckSvg, CheckboxGroup, CloseSvg, Code, Col, Colgroup, Color, ConstructionSvg, ControlGroup, ControlSwap, DaySpin, Details, Dialog, Editable, ErrorBoundary, ErrorBoundaryContext, ExclamationSvg, Expandable, EyeClosedSvg, EyeSvg, Field, FixedBar, Form, Group, Head, HeartSvg, HomeSvg, Icon, Image, InfoSvg, Input, InputDuration, Interpolate, Label, Link, LinkAnchorSvg, LinkBlankTargetSvg, LinkCurrentSvg, List, ListItem, ListItemGroup, ListItems, Loading, LoadingDotsSvg, LoadingIndicator, LoadingIndicatorFluid, LoadingOutline, MessageBox, Meter, Nav, NaviDebug, NetworkPolicyError, NumberSpin, Paragraph, Picker, Popover, Popup, PopupGroup, Quantity, RadioGroup, Route, RouteTransitionArea, RouteTravel, RowNumberCol, RowNumberTableCell, SVGMaskOverlay, SearchSvg, Select, SelectableInput, SelectionContext, Separator, SettingsSvg, SidePanel, Slide, SlideContainer, SortHeader, Spin, SpinGroup, SplitButton, StarSvg, Step, StepList, SummaryMarker, Svg, Table, TableCell, Tbody, Text, TextBox, Textarea, TextareaCharCount, Thead, Time, TimeRange, TimeRangeSpin, TimeRangeWheel, TimeSpin, TimeWheel, Title, Tr, UITransition, Unit, UserSvg, ViewportLayout, Wheel, WheelGroup, WheelItem, actionRunEffect, activeRouteActionsSignal, activeRouteReadsSignal, anyMatchingRouteSignal, applySearch, askPopup, canNavBackSignal, canNavForwardSignal, coarsePointerSignal, compareTwoJsValues, constraintFromValidityRule, createAction, createAvailableConstraint, createSearch, createSelectionKeyboardShortcuts, createSlot, defineInteractionDetector, defineRouteDefaultTransition, defineRouteTransition, detectHorizontalOverflow, dispatchRequestSetUIState, enableDebugActions, enableDebugOnDocumentLoading, enableNavigationApi, enableVirtualKeyboardOverlay, ensureDocumentStartViewTransition, errorIsDisplayed, filterTableSelection, forgetOwner, getNowHours, getNowHoursRoundedToStep, hourTickSignal, isCellSelected, isColumnSelected, isNetworkPolicyError, isPressOnControl, isRowSelected, isScrolling, isToday, keepPageOnScreen, languagesSignal, localStorageSignal, markAsOutsideTextFlow, markErrorAsDisplayedBy, minuteTickSignal, moveArrayItemByIndex, moveFocusTo, navBack, navForward, navIntegratedVia, navTo, naviI18n, openCallout, preloadUrl, rawUrlPart, registerGlobalConstraint, reload, renderedPageSignal, rerunActions, resource, route, routeAction, routeFallback, routeTravelSettledPageSignal, scrollActivitySignal, secondTickSignal, setBaseUrl, setNetworkPolicy, setPreferredLanguage, setSupportedLanguages, setUrlTargetOptions, setupRoutes, smallTouchScreenSignal, stateSignal, stateSignalGroup, stopLoad, stringifyTableSelectionValue, swapArrayItemByIndex, syncOwnedResourceToSignals, todaySignal, triggerNaviCommand, useActionStatus, useArraySignalMembership, useAsyncData, useCalloutElement, useCalloutRequestClose, useCanNavBack, useCanNavForward, useCellGridFromRows, useConstraintValidityState, useCopyToClipboard, useDependenciesDiff, useDisplayedLayoutEffect, useDocumentResource, useDocumentState, useDocumentUrl, useEditionController, useFocusGroup, useHoldScrollRestoration, useInputGroup, useKeyboardShortcuts, useListItemState, useNavState, useNetworkPolicyReason, useOrderedColumns, usePickerState, usePopupMode, usePopupValue, useRouteStatus, useSearchText, useSelectableElement, useSelectionController, useSignalSync, useSlideContainer, useSlideValue, useTitleLevel, useTransitionCover, useUrlSearchParam, useUrlTargetId, whenPageAtRest, windowWidthSignal };
+export { ActionRenderer, ActiveKeyboardShortcuts, Address, Badge, BadgeCount, BadgeList, Binder, BottomSheet, Box, Button, ButtonCopyToClipboard, CalloutStatusIcon, Caption, CardLayout, CheckSvg, CheckboxGroup, CloseSvg, Code, Col, Colgroup, Color, ConstructionSvg, ControlGroup, ControlSwap, DaySpin, Details, Dialog, Editable, ErrorBoundary, ErrorBoundaryContext, ExclamationSvg, Expandable, EyeClosedSvg, EyeSvg, Field, FixedBar, Form, Group, Head, HeartSvg, HomeSvg, Icon, Image, InfoSvg, Input, InputDuration, Interpolate, Label, Link, LinkAnchorSvg, LinkBlankTargetSvg, LinkCurrentSvg, List, ListItem, ListItemGroup, ListItems, Loading, LoadingDotsSvg, LoadingIndicator, LoadingIndicatorFluid, LoadingOutline, MessageBox, Meter, Nav, NaviDebug, NetworkPolicyError, NumberSpin, Paragraph, Picker, Popover, Popup, PopupGroup, Quantity, RadioGroup, Route, RouteTransitionArea, RouteTravel, RowNumberCol, RowNumberTableCell, SVGMaskOverlay, SearchSvg, Select, SelectableInput, SelectionContext, Separator, SettingsSvg, SidePanel, Slide, SlideContainer, SortHeader, Spin, SpinGroup, SplitButton, StarSvg, Step, StepList, SummaryMarker, Svg, Table, TableCell, Tbody, Text, TextBox, Textarea, TextareaCharCount, Thead, Time, TimeRange, TimeRangeSpin, TimeRangeWheel, TimeSpin, TimeWheel, Title, Tr, UITransition, Unit, UserSvg, ViewportLayout, Wheel, WheelGroup, WheelItem, actionRunEffect, activeRouteActionsSignal, activeRouteReadsSignal, anyMatchingRouteSignal, applySearch, askPopup, canNavBackSignal, canNavForwardSignal, compareTwoJsValues, constraintFromValidityRule, createAction, createAvailableConstraint, createSearch, createSelectionKeyboardShortcuts, createSlot, defineInteractionDetector, defineRouteDefaultTransition, defineRouteTransition, detectHorizontalOverflow, dispatchRequestSetUIState, enableDebugActions, enableDebugOnDocumentLoading, enableNavigationApi, enableVirtualKeyboardOverlay, ensureDocumentStartViewTransition, errorIsDisplayed, filterTableSelection, forgetOwner, getNowHours, getNowHoursRoundedToStep, hourTickSignal, isCellSelected, isColumnSelected, isNetworkPolicyError, isPressOnControl, isRowSelected, isScrolling, isToday, keepPageOnScreen, languagesSignal, localStorageSignal, markAsOutsideTextFlow, markErrorAsDisplayedBy, minuteTickSignal, moveArrayItemByIndex, moveFocusTo, navBack, navForward, navIntegratedVia, navTo, naviI18n, openCallout, preloadUrl, rawUrlPart, registerGlobalConstraint, reload, renderedPageSignal, rerunActions, resource, route, routeAction, routeFallback, routeTravelSettledPageSignal, scrollActivitySignal, secondTickSignal, setBaseUrl, setNetworkPolicy, setPreferredLanguage, setSupportedLanguages, setUrlTargetOptions, setupRoutes, smallTouchScreenSignal, stateSignal, stateSignalGroup, stopLoad, stringifyTableSelectionValue, swapArrayItemByIndex, syncOwnedResourceToSignals, todaySignal, touchScreenSignal, triggerNaviCommand, useActionStatus, useArraySignalMembership, useAsyncData, useCalloutElement, useCalloutRequestClose, useCanNavBack, useCanNavForward, useCellGridFromRows, useConstraintValidityState, useCopyToClipboard, useDependenciesDiff, useDisplayedLayoutEffect, useDocumentResource, useDocumentState, useDocumentUrl, useEditionController, useFocusGroup, useHoldScrollRestoration, useInputGroup, useKeyboardShortcuts, useListItemState, useNavState, useNetworkPolicyReason, useOrderedColumns, usePickerState, usePopupMode, usePopupValue, useRouteStatus, useSearchText, useSelectableElement, useSelectionController, useSignalSync, useSlideContainer, useSlideValue, useTitleLevel, useTransitionCover, useUrlSearchParam, useUrlTargetId, whenPageAtRest, windowWidthSignal };
 //# sourceMappingURL=jsenv_navi.js.map

@@ -16,7 +16,7 @@ import { SOURCEMAP, generateSourcemapDataUrl } from "@jsenv/sourcemap";
 import { injectSupervisorIntoHTML, supervisorFileUrl } from "@jsenv/plugin-supervisor";
 import { pidtree } from "pidtree";
 import { Worker, parentPort } from "node:worker_threads";
-import he from "he";
+import { encode } from "he";
 import "node:tty";
 
 const createCallbackListNotifiedOnce = () => {
@@ -4864,6 +4864,13 @@ const startMeasuringTotalCpuUsage = () => {
     let cpuArray = cpus();
     const ms = Date.now();
     const ellapsedMs = ms - previousMs;
+    // When the OS takes the thread for longer than the interval, the overdue
+    // timer fires again within the same ms: no time elapsed, so no ratio exists
+    // (0/0 would turn every average of this batch into NaN).
+    // The previous values are kept so the next sample covers this period.
+    if (ellapsedMs === 0) {
+      return;
+    }
     const cpuUsageSampleArray = [];
     let overallSystemMs = 0;
     let overallUserMs = 0;
@@ -11736,7 +11743,7 @@ const createXmlGenerator = ({
 
           let innerHTML = "";
           if (node.content) {
-            const contentEncoded = he.encode(node.content, { decimal: false });
+            const contentEncoded = encode(node.content, { decimal: false });
             innerHTML += contentEncoded;
           }
           {

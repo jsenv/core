@@ -1,4 +1,4 @@
-import { K, a, Z, M } from "../jsenv_core_node_modules.js";
+import { J, a, Z, $ } from "../jsenv_core_node_modules.js";
 
 const directoryIconUrl = new URL("../other/dir.png", import.meta.url).href;
 const fileIconUrl = new URL("../other/file.png", import.meta.url).href;
@@ -35,7 +35,7 @@ const DirectoryListing = () => {
   }, () => {
     return directoryContentItems;
   });
-  return a(M, {
+  return a($, {
     children: [enoentDetails ? a(ErrorMessage, {}) : null, a(Breadcrumb, {
       items: breadcrumb
     }), a(DirectoryContent, {
@@ -53,7 +53,7 @@ const ErrorMessage = () => {
   let errorSuggestion;
   let spaExplanation = null;
   if (spaFallbackFilePaths) {
-    spaExplanation = a(M, {
+    spaExplanation = a($, {
       children: [a("strong", {
         children: "SPA mode:"
       }), " a url without extension is a route, served with the closest html file. None of these exists:", a("ul", {
@@ -67,7 +67,7 @@ const ErrorMessage = () => {
       })]
     });
   }
-  errorText = a(M, {
+  errorText = a($, {
     children: [a("strong", {
       children: "File not found:"
     }), "\xA0", a(Overflow, {
@@ -82,7 +82,7 @@ const ErrorMessage = () => {
       }), " ", "does not exist on the server."]
     })]
   });
-  errorSuggestion = a(M, {
+  errorSuggestion = a($, {
     children: [a("span", {
       className: "icon",
       children: "🔍"
@@ -136,7 +136,7 @@ const Breadcrumb = ({
         isServerRootDirectory
       } = navItem;
       const isDirectory = new URL(url).pathname.endsWith("/");
-      return a(M, {
+      return a($, {
         children: [a(BreadcrumbItem, {
           url: urlRelativeToServer,
           isCurrent: isCurrent,
@@ -231,7 +231,7 @@ const DirectoryContentItem = ({
         className: "directory_content_item_text",
         children: [a(Overflow, {
           children: children
-        }), isDirectory ? a(M, {
+        }), isDirectory ? a($, {
           children: [a("span", {
             style: "flex:1"
           }), a("span", {
@@ -296,4 +296,4 @@ if (autoreload) {
     }
   };
 }
-K(a(DirectoryListing, {}), document.querySelector("#root"));
+J(a(DirectoryListing, {}), document.querySelector("#root"));

@@ -12952,6 +12952,12 @@ const DRAG_FLICK_REACH = 25;
 // at the lift. What UIScrollView's normal deceleration carries (Apple's
 // "Designing Fluid Interfaces": v * rate / (1 - rate) at 0.998).
 const DRAG_LANDING_MS = 500;
+// A box free to rest anywhere along its course goes to an end it would rest
+// closer to than this: what would be left between them is narrower than a
+// fingertip, so nothing in it could be touched (Material's 48dp touch target,
+// Apple's 44pt). A distance and not a fraction because a fingertip is the same
+// size on every screen.
+const DRAG_REST_END_REACH = 48;
 // Past this speed the hand has said where this goes whatever the box measures: a
 // thumb flicks no faster on a tablet than on a phone, and half a wide box is out
 // of reach of any landing. Android's pagers' bar (400dp/s), which is also about
@@ -13239,6 +13245,42 @@ const travelsAfter = ({
   return distance + speed * DRAG_LANDING_MS > asked;
 };
 
+// Where a box free to rest anywhere along its course comes to rest (a sheet let
+// go at any height): where the hand is about to put it, kept on the course, and
+// at an end it would land too close to. Thrown, it rests where it would have
+// coasted to; let go at rest, it stays where the finger left it.
+const restAfter = ({
+  pulled,
+  reach,
+  liftVelocity,
+  courseBack,
+  courseOn,
+  cancelled,
+}) => {
+  if (cancelled) {
+    return 0;
+  }
+  let landing = pulled;
+  if (reach > DRAG_FLICK_REACH) {
+    landing += liftVelocity * DRAG_LANDING_MS;
+  }
+  if (landing > courseBack) {
+    landing = courseBack;
+  } else if (landing < -courseOn) {
+    landing = -courseOn;
+  }
+  const fromBack = courseBack - landing;
+  const fromOn = landing + courseOn;
+  if (fromBack <= fromOn) {
+    if (fromBack < DRAG_REST_END_REACH) {
+      return courseBack;
+    }
+  } else if (fromOn < DRAG_REST_END_REACH) {
+    return -courseOn;
+  }
+  return landing;
+};
+
 /**
  * Read a press, and tell the caller what the hand is doing with it.
  *
@@ -13267,18 +13309,23 @@ const travelsAfter = ({
  *   fraction and never a distance, so the same gesture asks for the same thing
  *   on a phone and on a wide screen. A hand still moving is read by where it is
  *   about to land, against that same fraction (see travelsAfter).
- * @param {(detail: {axis: string, sign: number, target: Element, event: PointerEvent}) => false|{size: number, travelBack?: boolean, travelOn?: boolean}} options.onStart
+ * @param {(detail: {axis: string, sign: number, target: Element, event: PointerEvent}) => false|{size: number, travelBack?: boolean|number, travelOn?: boolean|number}} options.onStart
  *   - the finger has picked its axis. Answer `false` to give the gesture up, or
  *   with the geometry it walks: `size` (one box along that axis) and whether
  *   there is anywhere to go each way, `travelBack` towards the start of the axis,
  *   `travelOn` towards its end. A direction with nothing there is not refused, it
- *   resists.
+ *   resists. A box that may come to rest anywhere along its course (a sheet let
+ *   go at any height) answers each way with how far it can go, in px, rather
+ *   than one box, and reads `rest` at the end.
  * @param {(detail: {axis: string, pulled: number, size: number, progress: number, event: PointerEvent}) => void} options.onPull
  *   - the finger has moved. `pulled` is in px from the resting place, `progress`
  *   the same as a fraction of the box, signed the same way.
- * @param {(detail: {axis: string, pulled: number, size: number, sign: number, travels: boolean, cancelled: boolean, event: PointerEvent}) => void} options.onEnd
+ * @param {(detail: {axis: string, pulled: number, size: number, sign: number, travels: boolean, rest: number, cancelled: boolean, event: PointerEvent}) => void} options.onEnd
  *   - the finger is off. `travels` is the gesture's answer: carry on to what was
  *   being pulled in, or put things back. `sign` is the side `pulled` is on.
+ *   `rest` is the answer for a box free to rest anywhere along its course: where
+ *   it comes to rest, in px from where it rested before, on the course and at an
+ *   end it would land too close to (see restAfter).
  * @param {() => void} [options.onGiveUp] - the press is over without ever
  *   becoming a travel: it stayed still, leaned the wrong way, or `onStart`
  *   refused it. Nothing was painted and nothing has to be put back — this is
@@ -13454,8 +13501,10 @@ const startDragToTravel = (
       travel = {
         axis,
         size: started.size,
-        travelBack: Boolean(started.travelBack),
-        travelOn: Boolean(started.travelOn),
+        // How far it may go each way, 0 where there is nothing: one box, or
+        // the course the caller measured.
+        courseBack: courseOf(started.travelBack, started.size),
+        courseOn: courseOf(started.travelOn, started.size),
         // Only what the intent threshold cost is withheld, so what travels does
         // not jump those few pixels at the start, and nothing more: a fast gesture
         // arrives coalesced, and the first report can carry most of a flick.
@@ -13481,18 +13530,20 @@ const startDragToTravel = (
     let pulled = pullOf(gestureInfo);
     // Which side is being pulled in: dragging to the right brings in what is on
     // the left, which is what comes BEFORE.
-    const towardsSomething = pulled > 0 ? travel.travelBack : travel.travelOn;
-    if (!towardsSomething) {
+    const course = pulled > 0 ? travel.courseBack : travel.courseOn;
+    if (!course) {
       pulled *= DRAG_RESISTANCE;
     }
-    if (pulled > size || pulled < -size) {
-      pulled = pulled > 0 ? size : -size;
-      if (towardsSomething) {
-        // A box travels one box, and the hand can go further than that. Those
-        // extra pixels are not owed back: the gesture is measured from where the
-        // finger IS once it has reached the end, so turning around moves the
-        // picture at once instead of first walking back over the distance the
-        // hand went too far.
+    // Towards nothing the wall gives way by one box at most.
+    const reach = course || size;
+    if (pulled > reach || pulled < -reach) {
+      pulled = pulled > 0 ? reach : -reach;
+      if (course) {
+        // A box travels its course, and the hand can go further than that.
+        // Those extra pixels are not owed back: the gesture is measured from
+        // where the finger IS once it has reached the end, so turning around
+        // moves the picture at once instead of first walking back over the
+        // distance the hand went too far.
         travel.origin = coveredOn(axis, gestureInfo) - pulled;
       }
     }
@@ -13536,12 +13587,13 @@ const startDragToTravel = (
         return;
       }
       finish();
-      const { axis, size, pulled } = travel;
-      const towardsSomething = pulled > 0 ? travel.travelBack : travel.travelOn;
+      const { axis, size, pulled, courseBack, courseOn } = travel;
+      const towardsSomething = pulled > 0 ? courseBack > 0 : courseOn > 0;
       const liftVelocity =
         axis === "x" ? gestureInfo.liftVelocityX : gestureInfo.liftVelocityY;
       const releaseEvent = gestureInfo.releaseEvent || gestureInfo.dragEvent;
       const { cancelled } = gestureInfo;
+      const reach = Math.abs(coveredOn(axis, gestureInfo));
       onEnd({
         axis,
         pulled,
@@ -13549,12 +13601,20 @@ const startDragToTravel = (
         sign: pulled > 0 ? 1 : -1,
         travels: travelsAfter({
           pulled,
-          reach: Math.abs(coveredOn(axis, gestureInfo)),
+          reach,
           size,
           liftVelocity,
           towardsSomething,
           cancelled,
           commitRatio,
+        }),
+        rest: restAfter({
+          pulled,
+          reach,
+          liftVelocity,
+          courseBack,
+          courseOn,
+          cancelled,
         }),
         cancelled,
         event: releaseEvent,
@@ -13668,6 +13728,19 @@ const isPressDisputedByDrag = (element) => {
     return false;
   }
   return !isPressExcluded(element, dragged);
+};
+
+// What `onStart` says about one way, as the px a box may go that way: one box
+// for a plain "yes", the course the caller measured for a box that rests
+// anywhere along it, 0 where there is nothing.
+const courseOf = (answer, size) => {
+  if (answer === true) {
+    return size;
+  }
+  if (typeof answer === "number" && answer > 0) {
+    return answer;
+  }
+  return 0;
 };
 
 installImportMetaCssBuild(import.meta);
@@ -14051,6 +14124,12 @@ const installPanZoom = (
   // it (or another gesture taking it): that pointer is over for this one. After
   // a pointerup it has already been let go of, and this says nothing.
   const onLostPointerCapture = (event) => {
+    // Only the surface's own capture: the event bubbles, and a finger landing
+    // on something inside the surface is captured there by the browser, so
+    // taking the press moves that capture here and its loss arrives from below.
+    if (event.target !== element) {
+      return;
+    }
     if (active) {
       onPointerEnd(event);
     }
@@ -14456,10 +14535,6 @@ const css$1 = /* css */ `.navi_drop_hint {
   pointer-events: auto;
 }
 
-[data-drag-catchable] {
-  touch-action: pinch-zoom;
-}
-
 [navi-drag-clone-wrapper][data-tossed] {
   transition: translate ${TOSS_DURATION_MS}ms ease-out,
       opacity ${TOSS_DURATION_MS}ms ease-out;
@@ -14545,6 +14620,10 @@ const DRAG_IGNORED_SELECTOR =
  * @param {boolean} [options.stickyFrontiers=true]
  *   Shrinks the auto-scroll area at sticky boundaries (elements with `data-sticky-left` /
  *   `data-sticky-top`).
+ * @param {boolean} [options.autoScroll=true]
+ *   Whether the scroll container follows the element brought near its edge.
+ *   `false` for a board whose places are all on screen and whose way out (a bin,
+ *   a tray) lies past its edge: reaching for it would scroll the board instead.
  * @param {number} [options.autoScrollAreaPadding=0]
  *   Extra padding (px) subtracted from each edge of the auto-scroll trigger area.
  * @param {string|object|function} [options.areaConstraint="scroll"]
@@ -14594,6 +14673,7 @@ const DRAG_IGNORED_SELECTOR =
  */
 const createDragToMoveGestureController = ({
   stickyFrontiers = true,
+  autoScroll = true,
   autoScrollAreaPadding = 0,
   areaConstraint = "scroll",
   obstaclesContainer,
@@ -14794,11 +14874,14 @@ const createDragToMoveGestureController = ({
       const right = left + elementWidth;
       const bottom = top + elementHeight;
 
-      {
+      auto_scroll: {
         hasCrossedScrollportLeftOnce =
           hasCrossedScrollportLeftOnce || left < scrollport.left;
         hasCrossedScrollportTopOnce =
           hasCrossedScrollportTopOnce || top < scrollport.top;
+        if (!autoScroll) {
+          break auto_scroll;
+        }
 
         const getScrollMove = (axis) => {
           const isGoingPositive = axis === "x" ? isGoingRight : isGoingDown;
@@ -15074,8 +15157,10 @@ const addPixels = (length, pixels) => {
  *   what is carried; anything else has to be said — a palette beside the surface
  *   it fills, a piece drawn INSIDE the place it can be put back on.
  * @param {string} [options.itemSelector] What matches the items of the list.
- *   Left out, nothing is a place: no hint is drawn and no landing can be
- *   answered, which is what a drag that only ever throws the thing away asks for.
+ *   For a reorder, a match inside another match is an item of a list nested
+ *   in it, and not a place. Left out, nothing is a place: no hint is drawn and
+ *   no landing can be answered, which is what a drag that only ever throws the
+ *   thing away asks for.
  * @param {"column"|"row"|"wrap"} [options.itemFlow] How the items of a
  *   reordered list are laid out: one under the other, side by side on one line,
  *   or side by side over as many lines as it takes (inline-blocks, a flex-wrap,
@@ -15127,7 +15212,7 @@ const addPixels = (length, pixels) => {
  * just by being handed a press, and is not started.
  *
  * Everything else is forwarded to `createDragToMoveGestureController`
- * (`areaConstraint`, `autoScrollAreaPadding`, `direction`…) and to `dragAfterIntent`
+ * (`areaConstraint`, `autoScroll`, `autoScrollAreaPadding`, `direction`…) and to `dragAfterIntent`
  * (`threshold`, `longPress`, `longPressDelay`, `longPressSlop`, `onPressStart`,
  * `onPressCancel`, `onPress`).
  *
@@ -15605,6 +15690,16 @@ const startDragToCarryCopy = (
     return undefined;
   }
   const flowSaid = resolveItemFlow(itemFlow, containerElement);
+  // The container itself may be an item (a community holding its groups): it
+  // is what holds this list, not an item the list is nested in.
+  const isInsideAnotherItem = (item) => {
+    const around = item.parentElement.closest(itemSelector);
+    return (
+      Boolean(around) &&
+      around !== containerElement &&
+      containerElement.contains(around)
+    );
+  };
   // Where the hand is, for a press handed over: its `pointerdown` says where it
   // WAS, before the hold and whatever the hold opened. Let go of meanwhile, it
   // is not picked up after the fact.
@@ -15757,6 +15852,13 @@ const startDragToCarryCopy = (
             // clone, because a custom itemSelector (a class, a tag) would still
             // match it.
             if (cloneWrapper.contains(el)) {
+              continue;
+            }
+            // An item inside another item belongs to a list nested in it — the
+            // groups of a community, the carried element's own included — and a
+            // reorder takes a place among the items of ITS list. A board keeps
+            // them: a piece standing on a surface is a place of its own.
+            if (!canLand && isInsideAnotherItem(el)) {
               continue;
             }
             allItems.push(el);
@@ -16105,10 +16207,7 @@ const getRectInside = (element, containerElement) => {
 // The chevron is the one the table's column drop preview uses, rotated by the
 // CSS above so each cap points into the line.
 const dropHintTemplate = /* html */ `
-  <div
-    class="navi_drop_hint"
-    popover="manual"
-  >
+  <div class="navi_drop_hint" popover="manual">
     <span class="navi_drop_hint_cap" data-side="start">
       <svg fill="currentColor" viewBox="0 0 30.727 30.727">
         <path
@@ -16433,6 +16532,9 @@ const whenAnimationDone = (animation) => {
 const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   let caught = false;
   let pressIsOver = Promise.resolve();
+  // From a press on the copy to its end, or to the carry it became, which refuses
+  // its own moves from then on.
+  let pressOnCopy = false;
   const onPointerDown = (pointerDownEvent) => {
     const { left, right, top, bottom } = cloneWrapper.getBoundingClientRect();
     const { clientX, clientY } = pointerDownEvent;
@@ -16452,8 +16554,10 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
     const onPointerEnd = () => {
       window.removeEventListener("pointerup", onPointerEnd, true);
       window.removeEventListener("pointercancel", onPointerEnd, true);
+      pressOnCopy = false;
       pressIsOverResolve();
     };
+    pressOnCopy = true;
     window.addEventListener("pointerup", onPointerEnd, true);
     window.addEventListener("pointercancel", onPointerEnd, true);
     carryAgain(pointerDownEvent, () => {
@@ -16466,15 +16570,35 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   // gesture holds what it grabbed rather than whatever was behind.
   cloneWrapper.setAttribute("data-catchable", "");
   document.addEventListener("pointerdown", onPointerDown, true);
-  // The touch half of the same reach, said on the root because that is where a
-  // finger pressing through the pictures lands (see the stylesheet). Both go
-  // down before the copy sets off, since what a touch may do is settled when it
+  // The touch half of the same reach, on the root, because a finger pressing
+  // through the transition's pictures lands there as far as the browser is
+  // concerned. A finger on the copy must not pan the page while its press waits to
+  // become a carry: its moves are refused from the first, so the browser never
+  // takes the touch, and two fingers still zoom. A press anywhere else keeps its
+  // pan: this lasts as long as the answer, which may be a question asked in a
+  // dialog that scrolls. Refused from a listener rather than said with a
+  // touch-action on the root: Chrome resolves that into the style of every element
+  // of the page, and set then taken off around a landing it restyled the whole
+  // page twice (38ms each on 11 000 elements, CPU at 6x). Put down before the copy
+  // sets off, since whether a touchmove can be refused is settled when the touch
   // begins: put down later, the press is still read, the carry still starts, and
   // the browser cancels the pointer one move afterwards — a copy that cannot be
-  // caught with a finger and can with a mouse.
+  // caught with a finger and can with a mouse. In capture, so nothing below stops
+  // it on its way.
+  const refusePanOfCopyPress = (touchMoveEvent) => {
+    if (
+      pressOnCopy &&
+      touchMoveEvent.touches.length === 1 &&
+      touchMoveEvent.cancelable
+    ) {
+      touchMoveEvent.preventDefault();
+    }
+  };
   const root = document.documentElement;
-  root.setAttribute("data-drag-catchable", "");
-  root.addEventListener("touchmove", keepTouchRefusable, { passive: false });
+  root.addEventListener("touchmove", refusePanOfCopyPress, {
+    passive: false,
+    capture: true,
+  });
 
   return {
     settled: async () => {
@@ -16487,8 +16611,9 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
       }
       cloneWrapper.removeAttribute("data-catchable");
       document.removeEventListener("pointerdown", onPointerDown, true);
-      root.removeAttribute("data-drag-catchable");
-      root.removeEventListener("touchmove", keepTouchRefusable);
+      root.removeEventListener("touchmove", refusePanOfCopyPress, {
+        capture: true,
+      });
       return caught;
     },
   };
@@ -16606,12 +16731,16 @@ const createDragClone = (element, grabPoint, reach) => {
 // The nearest word about the press wins: an opted-out area INSIDE the dragged
 // element takes the press away from it, one AROUND it does not — a list
 // reordered inside a dialog, or a dialog carried by its own handle, is itself the
-// last thing said before the finger.
+// last thing said before the finger. Another drag source inside it is such a
+// word too: the press bubbles to both, and the one under the finger is the thing
+// the hand took — a group reordered inside a community, carried or refused,
+// never carries the community with it.
+const PRESS_TAKEN_SELECTOR = `${DRAG_IGNORED_SELECTOR},[data-drag-source]`;
 const isPressIgnored = (target, draggedElement) => {
   if (!target.closest) {
     return false;
   }
-  const ignored = target.closest(DRAG_IGNORED_SELECTOR);
+  const ignored = target.closest(PRESS_TAKEN_SELECTOR);
   return Boolean(ignored) && !ignored.contains(draggedElement);
 };
 
@@ -18541,6 +18670,11 @@ const toContainerAlignedPosition = (value) => {
  *   by CSS). Its box is then derived from the container rather than measured: reading
  *   offsetWidth/offsetHeight forces a layout of everything the element holds, for a number
  *   the caller already knows. Only meaningful without an `anchor`.
+ * @param {{ left: number, top: number, right: number, bottom: number }} [options.viewportInsets]
+ *   - Insets from the window's edges (px) of the rectangle this one call places
+ *   against, in place of the embedder's (`setPlacementViewportInsets`). For an
+ *   element that keeps to a smaller rectangle than everything else the embedder
+ *   places — one kept clear of the app's own fixed bars, say.
  * @param {HTMLElement|null} [options.container] - The container `element` is genuinely
  *   `position: absolute` relative to (its own containing block) — decoupled from whether
  *   there's a real `anchor`, since `element` can be container-relative either way (e.g. the
@@ -18582,6 +18716,7 @@ const pickPositionRelativeTo = (
     alignToAnchorBox = "border-box",
     marginWithContainer = 0,
     fill = false,
+    viewportInsets,
     container,
   } = {},
 ) => {
@@ -18592,13 +18727,15 @@ const pickPositionRelativeTo = (
     width: viewportWidth,
     height: viewportHeight,
   } = getVisibleViewportRect();
-  // Narrowed to the embedder's own rectangle (see setPlacementViewportInsets)
-  // before anything reads it: the available area, the flip decisions, the
-  // clamps and the viewport-as-anchor rect below all follow, so an element
-  // docked to an edge lands flush against the app's edge rather than the
-  // window's.
-  if (getPlacementViewportInsets) {
-    const placementInsets = getPlacementViewportInsets();
+  // Narrowed to the embedder's own rectangle (see setPlacementViewportInsets),
+  // or to the one this call was given, before anything reads it: the
+  // available area, the flip decisions, the clamps and the viewport-as-anchor
+  // rect below all follow, so an element docked to an edge lands flush against
+  // the app's edge rather than the window's.
+  const placementInsets =
+    viewportInsets ||
+    (getPlacementViewportInsets ? getPlacementViewportInsets() : null);
+  if (placementInsets) {
     viewportLeft += placementInsets.left;
     viewportTop += placementInsets.top;
     viewportWidth -= placementInsets.left + placementInsets.right;

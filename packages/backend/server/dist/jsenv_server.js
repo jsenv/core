@@ -4211,7 +4211,7 @@ const serverPluginOpenFile = () => {
         description: "Can be used to open a given file in your editor.",
         declarationSource: import.meta.url,
         fetch: (request) => {
-          let file = decodeURIComponent(request.params[0]);
+          const file = request.params[0];
           if (!file) {
             return {
               status: 400,
@@ -5918,7 +5918,14 @@ const createResourcePattern = (pattern) => {
     matchesEveryResource,
     match: (resource) => {
       const [pathname, search, hash] = resourceToParts(resource);
-      let decodedPathname = decodeURIComponent(pathname);
+      let decodedPathname;
+      try {
+        decodedPathname = decodeURIComponent(pathname);
+      } catch {
+        // the path comes from the client: one that cannot be decoded (/%c0)
+        // names no resource, it is not an internal error
+        return null;
+      }
       let result = pathnamePattern.match(decodedPathname);
       if (!result && directoryPattern) {
         result = directoryPattern.match(

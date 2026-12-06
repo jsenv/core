@@ -127,8 +127,8 @@ if (vv) {
 // and placing itself, which already read far more of the DOM than this, and
 // nothing then has to be invalidated when the value changes.
 const readAppInsets = () => readInsets("--navi-app-inset");
-const readInsets = (prefix) => {
-  const computedStyle = getComputedStyle(document.documentElement);
+const readInsets = (prefix, element = document.documentElement) => {
+  const computedStyle = getComputedStyle(element);
   return {
     top: readInset(computedStyle, prefix, "top"),
     right: readInset(computedStyle, prefix, "right"),
@@ -160,9 +160,11 @@ const getAppInsets = () => {
 // The same for the safe area (--navi-safe-area-inset-*: the app's screen less
 // its fixed bars and the device's own bands), for a popup that keeps clear of
 // the bars rather than covering them. The keyboard comes off for the same
-// reason: the safe area's bottom band counts it through the app's.
-const getSafeAreaInsets = () => {
-  const insets = readInsets("--navi-safe-area-inset");
+// reason: the safe area's bottom band counts it through the app's. Read on the
+// element placed: inside a modal dialog the band leaves the bars out (see
+// safe_area.js).
+const getSafeAreaInsets = (element) => {
+  const insets = readInsets("--navi-safe-area-inset", element);
   insets.bottom -= getVirtualKeyboardOverlayHeight();
   return insets;
 };
@@ -177,11 +179,17 @@ const getAppHeight = () => {
   return height;
 };
 
-// Whether the primary input is a finger rather than a mouse. A pointer type is
-// not a size: a narrow desktop window is still a mouse, and a large tablet is
-// still a finger — so anything sized for the on-screen keyboard must key off
-// this, never off windowWidthSignal. Thumb reach needs both, which is what
-// smallTouchScreenSignal below answers.
+// Whether the screen behaves as a touch screen: a finger rather than a mouse,
+// and a platform for which focusing an element may raise a keyboard or draw
+// chrome over it. A touch screen is not a size: a narrow desktop window is
+// still a mouse, and a large tablet is still a finger — so anything sized for
+// the on-screen keyboard must key off this, never off windowWidthSignal. Thumb
+// reach needs both, which is what smallTouchScreenSignal below answers.
+//
+// `pointer: coarse` answers unless the app said otherwise (setTouchScreen):
+// an iPhone app running on an Apple-silicon Mac has a mouse, yet iOS still
+// draws what it focuses as on the phone. Once the app has answered, the media
+// query's changes are not followed — the app knows what the query cannot see.
 const coarsePointerQuery = window.matchMedia
   ? window.matchMedia("(pointer: coarse)")
   : null;
@@ -193,6 +201,34 @@ if (coarsePointerQuery) {
     coarsePointerSignal.value = coarsePointerQuery.matches;
   });
 }
+const touchScreenDeclaredSignal = signal(undefined);
+const touchScreenSignal = computed(() => {
+  const declared = touchScreenDeclaredSignal.value;
+  const coarsePointer = coarsePointerSignal.value;
+  if (declared !== undefined) {
+    return declared;
+  }
+  return coarsePointer;
+});
+/**
+ * Says whether the screen behaves as a touch screen, in place of
+ * `pointer: coarse`. For an app that knows better than the media query: an
+ * iPhone app on an Apple-silicon Mac (iOS runs it with a mouse, and still draws
+ * a focused element as on the phone).
+ *
+ * It decides what an arrival focuses (docs/autofocus.md) and, with the
+ * screen's shape, whether a dialog docks as a sheet (`smallTouchScreenSignal`).
+ * CSS `@media (pointer: coarse)` rules keep following the real pointer: they
+ * size targets for its precision.
+ *
+ * Call it once, before the first render, so nothing renders for the other
+ * answer first.
+ *
+ * @param {boolean} value
+ */
+const setTouchScreen = (value) => {
+  touchScreenDeclaredSignal.value = value;
+};
 
 // Whether the screen is one a bottom sheet actually suits: a finger *and* a
 // screen whose bottom edge stays where the thumb already is. Touch alone is not
@@ -222,7 +258,7 @@ const HANDHELD_MAX_SHORT_SIDE = 600;
 // past it (1.7 and up) in either orientation.
 const HANDHELD_MIN_RATIO = 1.2;
 const smallTouchScreenSignal = computed(() => {
-  if (!coarsePointerSignal.value) {
+  if (!touchScreenSignal.value) {
     return false;
   }
   const width = windowWidthSignal.value;
@@ -272,7 +308,8 @@ installImportMetaCssBuild(import.meta);
  * (layout/responsive.js) reads these same bands back off the computed style,
  * and hands them to pickPositionRelativeTo via setPlacementViewportInsets (see
  * navi_css_vars.js). A Popover with container="safe-area" is placed in level 2
- * instead (getSafeAreaInsets, passed per placement).
+ * instead (getSafeAreaInsets, passed per placement), read on the popover
+ * itself: a modal dialog redeclares level 2 for what it holds.
  */
 
 const SAFE_AREA_CSS = /* css */ `@property --navi-app-inset-top {
@@ -364,6 +401,13 @@ const SAFE_AREA_CSS = /* css */ `@property --navi-app-inset-top {
     scroll-padding-bottom: calc(var(--navi-safe-area-inset-bottom) +
           var(--navi-keyboard-strip-allowance));
     scroll-padding-left: var(--navi-safe-area-inset-left);
+  }
+
+  .navi_dialog:modal {
+    --navi-safe-area-inset-top: calc(var(--navi-app-inset-top) + env(safe-area-inset-top, 0px));
+    --navi-safe-area-inset-right: calc(var(--navi-app-inset-right) + env(safe-area-inset-right, 0px));
+    --navi-safe-area-inset-bottom: calc(var(--navi-app-inset-bottom) + env(safe-area-inset-bottom, 0px));
+    --navi-safe-area-inset-left: calc(var(--navi-app-inset-left) + env(safe-area-inset-left, 0px));
   }
 
   :root:not(:has([data-navi-safe-area])):after {
@@ -549,5 +593,5 @@ effect(() => {
 // those.
 setPlacementViewportInsets(getAppInsets);
 
-export { coarsePointerSignal, getAppHeight, getAppWidth, getSafeAreaInsets, installImportMetaCssBuild, smallTouchScreenSignal, visualViewportHeightSignal, visualViewportWidthSignal, windowHeightSignal, windowWidthSignal };
+export { getAppHeight, getAppWidth, getSafeAreaInsets, installImportMetaCssBuild, setTouchScreen, smallTouchScreenSignal, touchScreenSignal, visualViewportHeightSignal, visualViewportWidthSignal, windowHeightSignal, windowWidthSignal };
 //# sourceMappingURL=jsenv_navi_side_effects.js.map
