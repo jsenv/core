@@ -4,9 +4,9 @@
 run({ browserLauncher: chromium })
 ```
 
-# 1/2 write 6 files into "./.jsenv/chrome@156.0.0/"
+# 1/2 write 6 files into "./.jsenv/chrome@159.0.0/"
 
-see [./.jsenv/chrome@156.0.0/](./.jsenv/chrome@156.0.0/)
+see [./.jsenv/chrome@159.0.0/](./.jsenv/chrome@159.0.0/)
 
 # 2/2 resolve
 
