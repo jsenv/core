@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@jsenv/humanize": "1.8.11",
-    "@jsenv/server": "17.7.3",
+    "@jsenv/server": "17.7.4",
     "@jsenv/terminal-text-size": "0.0.5",
     "@playwright/browser-chromium": "1.65.2",
     "ansi-regex": "6.6.0",

@@ -28,7 +28,7 @@
   "scripts": {},
   "dependencies": {
     "@babel/eslint-parser": "8.0.1",
-    "@jsenv/eslint-import-resolver": "8.4.7",
+    "@jsenv/eslint-import-resolver": "8.4.8",
     "@jsenv/eslint-plugin": "1.5.0",
     "@jsenv/urls": "2.9.22",
     "@preact/eslint-plugin-signals": "0.3.0",

@@ -52,6 +52,7 @@
 import { getScrollContainer } from "@jsenv/dom";
 import { useLayoutEffect, useState } from "preact/hooks";
 
+import { addAfterPaintBoxWaiting } from "../nav/after_paint_boxes.js";
 import { afterPaint } from "../utils/after_paint.js";
 import { flushSyncRendering } from "../utils/flush_sync_rendering.js";
 
@@ -62,10 +63,13 @@ export const MountAfterPaint = ({ boxRef, children }) => {
   useLayoutEffect(() => {
     let frame;
     let cancelAfterPaint;
+    // The page is not at rest before what it holds is built.
+    const stopHoldingThePage = addAfterPaintBoxWaiting();
     const stopWaiting = () => {
       deferredBoxes.delete(deferredBox);
       cancelAnimationFrame(frame);
       cancelAfterPaint();
+      stopHoldingThePage();
     };
     // The first of the three that come — the offset of an arrival, the frame
     // finding the box on screen, the paint — builds it and cancels the others.

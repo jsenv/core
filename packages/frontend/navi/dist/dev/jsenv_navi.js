@@ -6,7 +6,7 @@ import { installImportMetaCssBuild, touchScreenSignal, windowHeightSignal, windo
 export { setTouchScreen } from "./jsenv_navi_side_effects.js";
 import { getScrollContainer, createPubSub, createIterableWeakSet, dispatchInternalCustomEvent, dispatchCustomEvent, mergeOneStyle, findFocusable, getElementSignature, findEvent, elementIsFocusable, createEventGroupLogger, clickIsSuppressed, chainEvent, isTouchDrivenEvent, getKeyboardEventDefaultAction, isPressDrivenClick, getVisuallyVisibleInfo, getFirstVisuallyVisibleAncestor, createValueEffect, findFocusDelegateTarget, scrollIntoViewThroughScrollables, allowWheelThrough, dispatchPublicCustomEvent, resolveCSSColor, getScrollContainerSet, ELEMENT_SIZE_CHANGE, findSelfOrAncestorFixedPosition, visibleRectEffect, pickPositionRelativeTo, getBorderSizes, getPaddingSizes, applyNewPosition, measureLongestVisualLineWidth, keepTouchRefusable, waitForTap, waitForPressHeld, suppressClickAfterGesture, startDragToTravel, dragSourceThatStoodDown, markDragSource, refuseDragTo, startDragTo, installPanZoom, createInternalCustomEvent, activeElementSignal, normalizeStyle, getPositionedParent, normalizeStyles, createGroupTransitionController, getBorderRadius, preventIntermediateScrollbar, createOpacityTransition, scrollRoomTowards, trapScrollInside, scrollIntoViewScoped, isPressDisputedByDrag, closestOpenableAncestor, isAncestorOpen, isDisplayedDespiteClosedAncestor, observeAncestorOpenState, getAncestorOpenType, findBefore, findAfter, resolveCSSSize, hasCSSSizeUnit, releaseWheelGesture, getScrollIntoViewScopedOffsets, wheelGestureIsTakenFrom, claimWheelGesture, initFocusGroup, stringifyStyle as stringifyStyle$1, isScrollable, resolveOklchLightness, contrastColor, overflowGoesToViewport, getVirtualKeyboardOverlayHeight, subscribeVisualViewportResizeSettled, subscribeVirtualKeyboardGeometryChange, parsePositionArea, snapToPixel, trapFocusInside, onAncestorReopen, measureWidestChildRow, preventFocusNav, canScroll, performTabNavigation, mergeTwoStyles, dragAfterIntent, stickyAsRelativeCoords, createDragToMoveGestureController, getDropTargetInfo, setStyles, useActiveElement, setVirtualKeyboardOverlaysContent } from "@jsenv/dom";
 export { chainEvent, clickIsSuppressed, contrastColor, createDragGestureController, dragAfterIntent, findEvent, markDragSource, startDragTo } from "@jsenv/dom";
-import { computed, signal, effect, batch, untracked, useComputed, useSignal } from "@preact/signals";
+import { signal, computed, effect, batch, untracked, useComputed, useSignal } from "@preact/signals";
 import { useState, useLayoutEffect, useContext, useErrorBoundary, useMemo, useRef, useEffect, useReducer, useCallback } from "preact/hooks";
 import { Component, options, createContext, isValidElement, render as render$1, h, toChildArray, createRef, cloneElement, createElement, createPortal as createPortal$1, Fragment as Fragment$1 } from "preact";
 import { humanizeI18n, prefixFirstAndIndentRemainingLines, setRuntimeLangSource, formatDuration, formatMonth, formatDay, resolveTimeRangePrecision, formatDatePlaceholder, toDate, getRelativeDay, formatDayRelative, formatMonthPlaceholder, formatWeekPlaceholder, formatDatetimePlaceholder, formatDatetime, toTimeOfDay, formatTimeOfDay, formatMinuteDuration, formatTime, formatSecondDuration, formatHourDuration, formatTimeRelative, pluralCategory, formatNumber, interpolateText, installInterpolateJsx } from "@jsenv/humanize";
@@ -94,6 +94,40 @@ const css$1e = /* css */ `@layer navi {
 }
 `;
 import.meta.css = [css$1e, "@jsenv/navi/src/navi_z_indexes.js"];
+
+/**
+ * How many `<Box mount="after-paint">` still wait for the paint to build what
+ * they hold. The page is not at rest until they have (whenPageAtRest): what
+ * they hold is the page's own, and starts reading once built — a list below the
+ * first screen asks for its items then. Counted from the box's commit, the wait
+ * is there before the paint the build follows: one asked for by a wait that
+ * started earlier would come first, and find nothing reading.
+ *
+ * A `<Box mount="near">` is not counted: one its scroller never brings within
+ * reach is never built.
+ *
+ * Apart from the boxes so that whatever waits for the page to be at rest reads
+ * it without bringing them along.
+ */
+
+
+const afterPaintBoxesWaitingSignal = signal(0);
+
+/**
+ * @returns {() => void} the box built what it holds, or left: called again, it
+ *   does nothing.
+ */
+const addAfterPaintBoxWaiting = () => {
+  afterPaintBoxesWaitingSignal.value++;
+  let done = false;
+  return () => {
+    if (done) {
+      return;
+    }
+    done = true;
+    afterPaintBoxesWaitingSignal.value--;
+  };
+};
 
 const FRAME_TIMEOUT_MS = 100;
 
@@ -555,10 +589,13 @@ const MountAfterPaint = ({
   useLayoutEffect(() => {
     let frame;
     let cancelAfterPaint;
+    // The page is not at rest before what it holds is built.
+    const stopHoldingThePage = addAfterPaintBoxWaiting();
     const stopWaiting = () => {
       deferredBoxes.delete(deferredBox);
       cancelAnimationFrame(frame);
       cancelAfterPaint();
+      stopHoldingThePage();
     };
     // The first of the three that come — the offset of an arrival, the frame
     // finding the box on screen, the paint — builds it and cancels the others.
@@ -12070,6 +12107,44 @@ const findMostSpecificMatchingRoute = (route, routeSet) => {
 };
 
 /**
+ * The lists reading their items from a source (`<List.Items itemsAction>`),
+ * each saying whether it is reading and whether it is on screen. The page is
+ * not at rest while a list on screen reads (whenPageAtRest): a page reads
+ * through its lists as much as through its route actions, and a range reader is
+ * not an action (see resource_range_reader.js).
+ *
+ * Reading starts as soon as the list draws a window, before anything is sent:
+ * what it asks for that window is decided a moment later, and is often nothing.
+ * A list deciding not to ask sends nothing and changes no state, so without
+ * this, "it asked nothing" could not be told from "it has not asked yet".
+ *
+ * Apart from the lists so that whatever waits for the page to be at rest reads it
+ * without bringing them along.
+ */
+
+
+const listReadsSignal = signal(new Set());
+
+/**
+ * @param {{
+ *   readingSignal: import("@preact/signals").ReadonlySignal<boolean>,
+ *   isOnScreen: () => boolean,
+ * }} listRead
+ * @returns {() => void} the list stopped reading for good: it left, or a
+ *   Suspense boundary parked it.
+ */
+const addListRead = (listRead) => {
+  const listReads = new Set(listReadsSignal.peek());
+  listReads.add(listRead);
+  listReadsSignal.value = listReads;
+  return () => {
+    const listReadsAfter = new Set(listReadsSignal.peek());
+    listReadsAfter.delete(listRead);
+    listReadsSignal.value = listReadsAfter;
+  };
+};
+
+/**
  * Whether a route transition is playing: from the navigation that begins it until
  * its pictures are taken down, whatever ends it.
  *
@@ -12153,22 +12228,28 @@ const activeRouteActionsSignal = computed(() => {
 
 /**
  * Calls back once the page on screen is at rest: every route action asking
- * something for it has answered, none running and none about to, no route
- * transition is playing, no travel asked of a row either (a tab pressed under a
- * SlideContainer or a RouteTravel, see row_travel_playing.js), and the browser
- * has painted it. What is asked on behalf of another page waits for that moment,
- * and never competes with the page's own reads or movement — `<RouteTravel
- * prefetch>` asks its neighbours then, and an app asks its other destinations the
- * same way:
+ * something for it has answered, none running and none about to, every list on
+ * screen reading its items has decided what to ask for and been answered (see
+ * list_reads.js), every `<Box mount="after-paint">` has built what it holds,
+ * no route transition is playing, no travel asked of a row either (a tab
+ * pressed under a SlideContainer or a RouteTravel, see
+ * row_travel_playing.js), and the browser has painted it. What is asked on
+ * behalf of another page waits for that moment, and never competes with the
+ * page's own reads or movement — `<RouteTravel prefetch>` asks its neighbours
+ * then, and an app asks its other destinations the same way:
  *
  *   whenPageAtRest(() => TOURNAMENTS_PAGE.preload({}));
  *
  * Called back once; a read, a transition or a travel starting before the paint
- * makes it wait again. A read reset under the page — a DELETE of what it reads — is not
- * waited for: nothing asks it again while the page stays. A row moving under a
- * hand is not watched: it can pause between two screens for as long as it
- * likes, and `<RouteTravel>` checks its own. Neither is the connection: whether
- * it is worth spending is the caller's decision.
+ * makes it wait again. A read reset under the page — a DELETE of what it reads —
+ * is not waited for: nothing asks it again while the page stays. A list
+ * scrolled is waited for as long as the scroll makes it ask, and a read that
+ * failed is over. What a `<Box mount="near">` builds after the paint, within
+ * reach of what its scroller shows, is not waited for: one never brought within
+ * reach is never built. A row moving under a hand is not watched: it can pause
+ * between two screens for as long as it likes, and `<RouteTravel>` checks its
+ * own. Neither is the connection: whether it is worth spending is the caller's
+ * decision.
  *
  * @param {() => void} callback
  * @returns {() => void} cancel
@@ -12222,6 +12303,15 @@ const pageIsArriving = () => {
     // page leaves. A run starting right after a reset (a kept answer expired)
     // is still seen: the paint below asks again.
     if (runningState === IDLE && !routeAction.isPrerunSignal.value) {
+      return true;
+    }
+  }
+  // What the boxes build after the paint may read in turn: a list.
+  if (afterPaintBoxesWaitingSignal.value > 0) {
+    return true;
+  }
+  for (const listRead of listReadsSignal.value) {
+    if (listRead.readingSignal.value && listRead.isOnScreen()) {
       return true;
     }
   }
@@ -95270,6 +95360,9 @@ const createListItems = () => {
     noMatchCountSignal,
     // Called once per frame in which the items changed. Set by the list.
     onChange: null,
+    // The list's element, for a run asked whether it is on screen (see
+    // list_reads.js). Set by the list.
+    getElement: null,
     // What a run needs to know about the list it lives in: how many items to
     // ask its source for at a time, which end it opens on, and how much room
     // one item is given — an item whose content has not arrived must take
@@ -97714,6 +97807,7 @@ const ListUI = props => {
   listItems.onChange = () => {
     onListVisibleItemsChange?.(listItems.visibleItemsSignal.peek());
   };
+  listItems.getElement = () => ref.current;
   // Code in a layout effect of the list reads the items as they stand after
   // the commit; the items settle on a microtask, which preact does not wait for.
   useLayoutEffect(() => {
@@ -105040,6 +105134,7 @@ const useItemStore = ({
       // after it is gone speaks for nobody, and the next run may be asking.
       return;
     }
+    sayReading();
     const request = requestRef.current;
     const busy = request.busy;
     const state = {
@@ -105069,6 +105164,44 @@ const useItemStore = ({
   const mountedRef = useRef(false);
   // Which render's ask is the one to send (see useRequestMissing).
   const askTurnRef = useRef(0);
+  // Whether the run reads its collection, for the page at rest (see
+  // list_reads.js): an ask a commit owes and has not decided yet, a request
+  // out, one waiting for the window to stand still, or a collection waiting
+  // for its params to hold still (`debounce`). A request that failed is over.
+  const askOwedRef = useRef(true);
+  const settlingRef = useRef(false);
+  settlingRef.current = Boolean(settling);
+  const readingSignalRef = useRef(null);
+  if (readingSignalRef.current === null) {
+    readingSignalRef.current = signal(!inMemory);
+  }
+  const sayReading = () => {
+    readingSignalRef.current.value = askOwedRef.current || requestRef.current.busy || settleRef.current.timer !== null || settlingRef.current;
+  };
+  const routePage = useContext(RoutePageContext);
+  useLayoutEffect(() => {
+    if (inMemory) {
+      return undefined;
+    }
+    return addListRead({
+      readingSignal: readingSignalRef.current,
+      isOnScreen: () => {
+        if (routePage && (routePage.leavingSignal.value || !routePage.isShown())) {
+          return false;
+        }
+        const element = listItems.getElement();
+        if (!element || !element.isConnected) {
+          return false;
+        }
+        // A slide its container is not on, built ahead or kept there.
+        if (element.closest("[data-slide-displaced]")) {
+          return false;
+        }
+        // A closed popup keeping what it holds mounted, for one.
+        return element.checkVisibility();
+      }
+    });
+  }, [inMemory, routePage]);
   useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -105269,6 +105402,7 @@ const useItemStore = ({
           debugAsk("the list is moving its window");
           return;
         }
+        askOwedRef.current = false;
         if (start === -1) {
           // Nothing missing and nothing to revalidate: the run has what it
           // draws.
@@ -105449,6 +105583,9 @@ const useItemStore = ({
           listItems.captureAnchor();
           pagesLandedRef.current.push(pageLanded);
           setPageVersion(version => version + 1);
+          // The render taking the page in asks for what it still misses.
+          askOwedRef.current = true;
+          sayReading();
         };
         const failed = error => {
           if (generation !== request.generation || controller.signal.aborted) {
@@ -105492,10 +105629,17 @@ const useItemStore = ({
           failed(e);
           return;
         }
+        // In one batch: the request over and the ask the page owes are one
+        // change for whoever waits on the run's reading.
+        const doneInBatch = page => {
+          batch(() => {
+            done(page);
+          });
+        };
         if (result && typeof result.then === "function") {
-          result.then(done, failed);
+          result.then(doneInBatch, failed);
         } else {
-          done(result);
+          doneInBatch(result);
         }
       };
       // Asked once the commit is over rather than from the effect: the list
@@ -105506,6 +105650,8 @@ const useItemStore = ({
         settleRef.current.ask = ask;
         askTurnRef.current++;
         const turn = askTurnRef.current;
+        askOwedRef.current = true;
+        sayReading();
         queueMicrotask(() => {
           if (turn !== askTurnRef.current || !mountedRef.current) {
             return;

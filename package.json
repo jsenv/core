@@ -80,7 +80,7 @@
     "@jsenv/plugin-minification": "1.8.1",
     "@jsenv/plugin-supervisor": "1.8.37",
     "@jsenv/plugin-transpilation": "1.7.23",
-    "@jsenv/server": "17.7.3",
+    "@jsenv/server": "17.7.4",
     "@jsenv/sourcemap": "1.4.20",
     "react-table": "7.8.0"
   },

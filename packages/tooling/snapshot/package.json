@@ -27,7 +27,7 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/assert": "4.5.7",
+    "@jsenv/assert": "4.5.8",
     "@jsenv/ast": "6.10.18",
     "@jsenv/exception": "1.2.3",
     "@jsenv/filesystem": "4.15.34",

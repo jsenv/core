@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.32.27",
+  "version": "0.32.28",
   "type": "module",
   "description": "Library of components including navigation to create frontend applications",
   "repository": {
@@ -39,7 +39,7 @@
     "@jsenv/validity": "0.4.7"
   },
   "devDependencies": {
-    "@jsenv/assert": "4.5.7",
+    "@jsenv/assert": "4.5.8",
     "@jsenv/core": "../../../",
     "@jsenv/filesystem": "../../tooling/filesystem",
     "@jsenv/plugin-preact": "../../related/plugin-preact",

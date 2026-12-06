@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@babel/plugin-transform-react-jsx": "8.0.1",
-    "@jsenv/assert": "4.5.7",
+    "@jsenv/assert": "4.5.8",
     "@jsenv/core": "41.5.56",
     "@jsenv/plugin-preact": "1.10.6",
     "@jsenv/plugin-bundling": "2.10.42",

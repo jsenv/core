@@ -738,10 +738,12 @@ does not run.
 Pages that are not a row, like the destinations of a bottom bar, are asked for ahead
 at the same moment with `whenPageAtRest(callback)`. It calls back once, after the
 page's route actions have answered, every `<List.Items itemsAction>` on screen has
-decided what to ask for and been answered, no route transition is playing, no
-travel asked of a `SlideContainer` or a `RouteTravel` (a tab pressed) is playing,
-and the page is painted. A list scrolled is waited for as long as the scroll makes
-it ask; a row moving under a hand is not waited for. It returns a cancel.
+decided what to ask for and been answered, every `<Box mount="after-paint">` has
+built what it holds (a list below the first screen included), no route transition
+is playing, no travel asked of a `SlideContainer` or a `RouteTravel` (a tab pressed)
+is playing, and the page is painted. A list scrolled is waited for as long as the
+scroll makes it ask; what a `<Box mount="near">` builds once within reach, and a
+row moving under a hand, are not waited for. It returns a cancel.
 
 ```js
 whenPageAtRest(() => TOURNAMENTS_PAGE.preload({}));
