@@ -1417,19 +1417,18 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
     const applyPropsMap = new Map(); // ownerId → applyProps(props | null)
     addItemSetup((ownerItem, answer) => {
       const ownerId = ownerItem[idKey];
-      // A stable child object, mutated in place: reactive getters/setters from
-      // chained .one() etc. are defined on it once and survive prop updates.
-      const childItem = {};
+      // A changed child is another object, as a changed row is in the store
+      // (assign in array_signal_store.js): a component handed the child as a
+      // prop receives a new value, and renders. Each one is a copy of the
+      // descriptors of the one before, so the getters/setters chained
+      // relations (.one() etc.) defined on the first, and its leave
+      // callbacks, come along.
+      let childItem = {};
       setUpItem(childItem, childSetupCallbackSet);
       // `undefined` until something answers for this owner, `null` once an
       // answer says it holds none: a screen tells « not read yet » from
       // « nothing » as it does with an action's data.
       const childSignal = signal(undefined);
-      // The child keeps its identity while its props change, so the owner's
-      // getter also reads this version, bumped by each change in place:
-      // whichever way the props came in — the owner's row, a write of this
-      // relation, `owner[propertyName] = …` — whoever reads the child sees it.
-      const childVersionSignal = signal(0);
       // Returns whether the child changed — what the store asks a relation
       // (see assign in array_signal_store.js). `answer`: the props come from
       // an answer, and a value equal in depth to the one held is no change
@@ -1445,35 +1444,44 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
           childSignal.value = null;
           return true;
         }
+        const nextChildItem = Object.create(
+          Object.getPrototypeOf(childItem),
+          Object.getOwnPropertyDescriptors(childItem),
+        );
         let changed = false;
-        // Assign each prop in place. Reactive setters (from chained .one()
-        // etc.) fire, and say whether their relation changed.
+        // Reactive setters (from chained .one() etc.) fire, and say whether
+        // their relation changed.
         for (const [key, value] of Object.entries(props)) {
-          const descriptor = Object.getOwnPropertyDescriptor(childItem, key);
+          const descriptor = Object.getOwnPropertyDescriptor(
+            nextChildItem,
+            key,
+          );
           if (descriptor && descriptor.set) {
-            if (descriptor.set.call(childItem, value, answer)) {
+            if (descriptor.set.call(nextChildItem, value, answer)) {
               changed = true;
             }
             continue;
           }
-          const held = childItem[key];
+          const held = nextChildItem[key];
           if (held === value) {
             continue;
           }
           if (answer && compareTwoJsValues(held, value)) {
             continue;
           }
-          childItem[key] = value;
+          nextChildItem[key] = value;
           changed = true;
         }
+        if (changed) {
+          childItem = nextChildItem;
+        }
+        // Also true for the first answer and for one after `null`: the child
+        // is held again, changed or not.
         if (childSignal.peek() !== childItem) {
-          childSignal.value = childItem; // first activation
+          childSignal.value = childItem;
           return true;
         }
-        if (changed) {
-          childVersionSignal.value = childVersionSignal.peek() + 1;
-        }
-        return changed;
+        return false;
       };
       if (!ownerName) {
         // Declared on a scoped child, an owner id is only unique inside its
@@ -1486,11 +1494,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
 
       Object.defineProperty(ownerItem, propertyName, {
         enumerable: true,
-        get: () => {
-          // eslint-disable-next-line no-unused-expressions
-          childVersionSignal.value;
-          return childSignal.value;
-        },
+        get: () => childSignal.value,
         set: applyProps,
       });
       // The child lives inside its owner: it leaves with it, and a write for
