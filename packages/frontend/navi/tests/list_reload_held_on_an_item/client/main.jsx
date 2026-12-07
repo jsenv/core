@@ -100,6 +100,9 @@ const AuthorsPage = () => {
           scroller={scrollerRef}
           itemColumns="14em 14em"
           virtualItemSize={29}
+          // A window wider than what the first answer holds before the end:
+          // the freeze this test holds aimed such a window past the end.
+          renderBudget={100}
           defaultScrolled={openAt}
           separator
         >

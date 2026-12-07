@@ -17,9 +17,10 @@
  * Reloaded at the end of the collection and in its middle, for each thing the
  * run can know when it mounts — nothing, its count, the page kept by the
  * document before. What it holds: the list comes back on the item and offset it
- * was left at, and every range asked for is drawn. What it shows as it is: one
- * ask wherever it comes back, the window — a screen and a half — standing
- * inside the page asked around the item.
+ * was left at, and every range asked for is drawn. What it shows as it is: a
+ * list opening near the end without its count asks twice (the first answer is
+ * the one saying where the end is), and in the middle the window, sized once
+ * the first picture is painted, reaches past the first page by a few items.
  */
 
 import { snapshotTests } from "@jsenv/snapshot";

@@ -792,7 +792,11 @@ painted.
 
 The browser's find in page searches the DOM, and an item outside the render
 window is not in it: Cmd/Ctrl + F finds the items on screen and a few around
-them, nothing else.
+them, nothing else. That holds for a short run too: with the default budget, a
+run of thirty items is a screen and a half of them. A list people search with
+the browser says so in one of two ways: `findText` below, or, for a short
+collection held in memory, a count budget (`renderBudget={100}`) that draws all
+of it, at the price of building every item before the first paint.
 
 ```jsx
 <List.Items

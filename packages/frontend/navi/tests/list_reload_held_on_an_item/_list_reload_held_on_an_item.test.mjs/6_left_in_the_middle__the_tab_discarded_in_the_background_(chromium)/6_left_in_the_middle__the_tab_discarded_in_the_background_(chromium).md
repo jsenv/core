@@ -7,10 +7,10 @@ return fn({ browser, engine });
 
 ```js
 {
-  "left_on": "author_313 at 22px",
+  "left_on": "author_315 at 0px",
   "kept_before_the_background": "nothing kept",
-  "kept_in_the_background": "author_312",
-  "back_on": "author_313 at 22px",
+  "kept_in_the_background": "author_315",
+  "back_on": "author_315 at 0px",
   "errors": []
 }
 ```

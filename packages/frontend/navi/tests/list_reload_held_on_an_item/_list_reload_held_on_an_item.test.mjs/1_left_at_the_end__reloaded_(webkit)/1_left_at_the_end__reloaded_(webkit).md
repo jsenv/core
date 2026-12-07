@@ -10,7 +10,7 @@ return fn({ browser, engine });
   "knowing_nothing": {
     "left_on": "author_566 at 21px",
     "back_on": "author_566 at 21px",
-    "asked": "531-630 around author_565",
+    "asked": "531-630 around author_565, 431-530",
     "errors": []
   },
   "knowing_its_count": {
@@ -22,7 +22,7 @@ return fn({ browser, engine });
   "page_kept": {
     "left_on": "author_566 at 21px",
     "back_on": "author_566 at 21px",
-    "asked": "520-596 around author_565",
+    "asked": "497-596 around author_565",
     "errors": []
   }
 }
