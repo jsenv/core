@@ -98,7 +98,14 @@ const SearchNoMatchModeContext = createContext("remove");
 // window then holds whatever number of items that size takes — a few cards, a
 // few dozen one-line items (see evaluateWindow). Items declared one by one
 // (<List.Item>) are all drawn, whatever the budget.
-const RENDER_BUDGET_DEFAULT = { value: 100, unit: "item" };
+// The default is a size, so a run is a window whatever its count: a count
+// draws every item of a run that fits it before the first paint — an inbox of
+// 100 conversations for a screen showing twelve. Its first picture is the
+// screen alone (see settleWindow), the half screen more comes after the paint.
+const RENDER_BUDGET_DEFAULT = {
+  initial: { value: 100, unit: "%" },
+  after: { value: 150, unit: "%" },
+};
 // The items of the very first commit when what it is to hold is a size:
 // nothing is laid out yet to measure one with. A few are drawn to be measured,
 // and the window is sized on the screen before the browser paints.
@@ -1280,15 +1287,18 @@ const parseRenderBudget = (value, fallback) => {
   return fallback;
 };
 const resolveRenderBudget = (renderBudget) => {
+  if (renderBudget === undefined) {
+    return RENDER_BUDGET_DEFAULT;
+  }
   if (renderBudget && typeof renderBudget === "object") {
     return {
       initial: parseRenderBudget(renderBudget.initial, undefined),
-      after: parseRenderBudget(renderBudget.after, RENDER_BUDGET_DEFAULT),
+      after: parseRenderBudget(renderBudget.after, RENDER_BUDGET_DEFAULT.after),
     };
   }
   return {
     initial: undefined,
-    after: parseRenderBudget(renderBudget, RENDER_BUDGET_DEFAULT),
+    after: parseRenderBudget(renderBudget, RENDER_BUDGET_DEFAULT.after),
   };
 };
 
@@ -10182,10 +10192,13 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   one said is the one to keep. Keep it whole to come back to it later
  *   through `scrolled`/`defaultScrolled` — an index alone would not do, since
  *   items get inserted while a list is being read.
- * @param {number|string|{initial?: number|string, after?: number|string}} [props.renderBudget="100item"]
+ * @param {number|string|{initial?: number|string, after?: number|string}} [props.renderBudget={ initial: "100%", after: "150%" }]
  *   How much of a `<List.Items>` run is in the DOM at once: the render window,
  *   which slides as the user scrolls while fillers hold the room of the items
- *   outside it. A count of items (`"100item"`, or `100`), or a size: `"300px"`,
+ *   outside it. By default the screen at the first paint, then half a screen
+ *   more: a run is a window whatever its count, and a run shorter than that is
+ *   drawn whole. A count (`"100item"`, or `100`) draws that many items of a run
+ *   before the first paint, every one of a run that fits it. A size: `"300px"`,
  *   or `"150%"` of the viewport of the box that scrolls the list (see
  *   `scroller`). A size holds whatever number of items it takes — a few cards,
  *   a few dozen one-line items — which is what a list mixing items of very
@@ -10194,7 +10207,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   blank screens when a fling crosses the small ones. Items declared one by
  *   one as `<List.Item>` children are all drawn, whatever this says — a list
  *   with more than a few dozen items gives them to a run (see docs/scroll.md,
- *   "Many rows"). The window keeps three quarters of what the screen leaves of
+ *   "Many items"). The window keeps three quarters of what the screen leaves of
  *   it ahead of the scroll, and moves once what is left ahead has dropped by a
  *   screen, or by half of that lookahead when that is less — at "150%", once a
  *   fifth of a screen is left ahead. A move draws that much: about a screen of
@@ -10210,9 +10223,10 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   `after` from the paint on, around it. `initial: "100%"` is the screen and
  *   nothing more, whatever the items weigh: a few are drawn to be measured and
  *   the window is sized on them before the browser paints. A count
- *   (`initial: 6`) is drawn as it is, blind. Opening on a position that says
- *   how many items were on screen (`visibleCount`, see `onScrolledChange`)
- *   draws those first, whatever `initial` says. A first window narrower than a
+ *   (`initial: 6`) is drawn as it is, blind. A budget given as one value has
+ *   no `initial`: the whole window is built before the first paint. Opening
+ *   on a position that says how many items were on screen (`visibleCount`, see
+ *   `onScrolledChange`) draws those first, whatever `initial` says. A first window narrower than a
  *   page asks its source for a page (see `<List.Items pageSize>`), so the
  *   first picture costs no second request; a wider one is asked for whole.
  * @param {number} [props.virtualItemSize]

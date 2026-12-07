@@ -603,7 +603,7 @@ sheet, a handful of tabs. A collection whose size the caller does not decide
 
 ```jsx
 // in memory: the whole collection, in order; the list draws a window of it
-<List renderBudget={{ initial: 17, after: 30 }} virtualItemSize={45}>
+<List virtualItemSize={45}>
   <List.Items items={users} renderItem={renderUser} />
 </List>
 
@@ -614,9 +614,9 @@ sheet, a handful of tabs. A collection whose size the caller does not decide
 ```
 
 The run draws only the items inside the **render window** — `renderBudget`,
-`"100item"` by default — and holds the room of the others with fillers, so the
-scrollbar says how long the collection is and the DOM says how many items fit a
-screen and some. The window slides as the user scrolls, three quarters of what
+the screen and half a screen more by default — and holds the room of the others
+with fillers, so the scrollbar says how long the collection is and the DOM says
+how many items fit a screen and some. The window slides as the user scrolls, three quarters of what
 the screen leaves of it ahead of the direction the user goes, so the budget has
 to exceed what the scroller shows at once, with room for that lookahead: the
 list warns when it holds no more than the screen. It moves by about a screen
@@ -625,18 +625,26 @@ not the whole budget. How much room is enough is measured, not counted: the look
 items before a fling reaches them, so it depends on the device and on what else
 runs as the list scrolls — fling it on the slowest device it runs on.
 
-The budget is a count of items or a size: `"300px"`, or `"150%"` of the
-viewport of the box that scrolls the list. A size is for items that do not
-weigh the same: a list mixing one-line items and full cards (a thread of past
-games and games to come) holds ten times more of the first on a screen than of
-the second. `"100item"` covers four screens of the one-line items and thirty of
-the cards, and nobody scrolls to the thirtieth; a count right for the cards
-leaves blank screens when a fling crosses the one-line items. With a size, the
-window weighs the items it draws (see below).
+The budget is a size or a count of items. A size — `"300px"`, or `"150%"` of
+the viewport of the box that scrolls the list — holds whatever number of items
+it takes, which is what items that do not weigh the same want: a list mixing
+one-line items and full cards (a thread of past games and games to come) holds
+ten times more of the first on a screen than of the second. `"100item"` covers
+four screens of the one-line items and thirty of the cards, and nobody scrolls
+to the thirtieth; a count right for the cards leaves blank screens when a fling
+crosses the one-line items. With a size, the window weighs the items it draws
+(see below).
 
+The default is a size, `{ initial: "100%", after: "150%" }`: the screen at the
+first paint, half a screen more once it is painted (see
+[The first paint of a list that opens in a click](#the-first-paint-of-a-list-that-opens-in-a-click)).
 A run whose items all fit the window is just items: nothing is virtualized, and
 it costs what the same items would as children. There is no reason to hold back
-from it for a list that might grow.
+from it for a list that might grow. A count is the other way round: a run of no
+more items than it counts is built whole before anything is painted — with
+`renderBudget={100}`, an inbox of 100 conversations is 100 items built for a
+screen that shows twelve. Give a count to a run known to be short, or whose
+items must all be in the DOM.
 
 What an item outside the window holds is not lost when it is not drawn: a selection
 keeps the items it does not draw (`--navi-select` reaches them by id), and a
@@ -658,8 +666,9 @@ list opens, follow from what it knows when it mounts:
 So `count` is worth giving when the app already has it: a total shown
 elsewhere, a profile saying how many games there are. It is not worth a request
 of its own, since the first answer gives it anyway. Without it, a list opening
-near the end of its collection asks twice: the first answer is the one that
-says where the end is.
+near the end of its collection asks twice when its window reaches past what the
+first page holds before the end: the first answer is the one that says where
+the end is.
 
 A reload is a new document. A list with an `id` gets its position back, but the
 composition is gone with the document that read it: skeletons and a first load,
@@ -758,10 +767,12 @@ A popup's content is built in the click that opens it (see
 [popup_open.md](./popup_open.md)), and a page coming back in a route transition
 is built in the transition's update callback: items below the fold cost the
 same there as items on screen, and delay the movement. `renderBudget` takes
-`{ initial, after }` for exactly this: `initial` for the picture the browser
-paints first, counted from the item the list opens on, and `after` from the
-paint on. `initial: "100%"` is the screen and nothing more, whatever the items
-weigh: a few are drawn to be measured, and the window is sized on them before
+`{ initial, after }` for exactly this, and its default is one: `initial` for
+the picture the browser paints first, counted from the item the list opens on,
+and `after` from the paint on. A budget given as one value
+(`renderBudget="300%"`) has no `initial`: the whole window is built before the
+first paint. `initial: "100%"` is the screen and nothing more, whatever the
+items weigh: a few are drawn to be measured, and the window is sized on them before
 the browser paints — a count (`initial: 6`) is a guess that holds for one kind
 of item only. A position handed back with its `visibleCount` sizes that first
 window itself, whatever `initial` says. A first window smaller than a page
@@ -836,9 +847,9 @@ images load, the window and the browser, and the nearer one wins:
 
 - **Without `loading="lazy"`**, the window decides. Every item it draws loads
   its images, so the lookahead that keeps a fling covered (three quarters of
-  what the screen leaves of `renderBudget`, which is dozens of items with the
-  default) is downloaded when the list opens, and again each time the window
-  slides.
+  what the screen leaves of `renderBudget`: a few items with the default,
+  dozens with a budget of several screens) is downloaded when the list opens,
+  and again each time the window slides.
 - **With `loading="lazy"`**, the browser decides inside the window, and each
   engine decides differently. Measured in October 2026, this is how far below
   the screen an image's top is when its request starts:

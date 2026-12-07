@@ -9,12 +9,12 @@ return fn({ browser, engine });
 {
   "knowing_nothing": {
     "opens_on": "author_300 at 8px",
-    "asked": "281-380",
+    "asked": "265-364",
     "errors": []
   },
   "knowing_its_count": {
     "opens_on": "author_300 at 8px",
-    "asked": "281-380",
+    "asked": "265-364",
     "errors": []
   }
 }
