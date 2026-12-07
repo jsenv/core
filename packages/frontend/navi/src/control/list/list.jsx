@@ -3617,17 +3617,19 @@ const useListScrollSync = ({
   };
   // Items that came in at another size than what stood in for them (a
   // skeleton becoming its item) leave the window short of the screen, or past
-  // it, and nothing scrolled to say so. A held list too: its hold places it but
-  // leaves the window to the screen (see holdWindow), and a placement that
+  // it, and nothing scrolled to say so. So does the screen growing around a
+  // list that stays where it is: a window made taller, a phone turned, a sheet
+  // growing around the list it scrolls. A held list too: its hold places it
+  // but leaves the window to the screen (see holdWindow), and a placement that
   // moves nothing — a document too short to scroll — fires no scroll that
   // would size it. Asked on the next frame, not inside the resize delivery:
   // the window it frames is a render, which resizes what is observed once
   // more, and the browser gives up on the loop ("ResizeObserver loop
   // completed with undelivered notifications").
-  const onItemsResizedRef = useRef(null);
-  onItemsResizedRef.current = () => {
+  const onResizedRef = useRef(null);
+  onResizedRef.current = (reason) => {
     settleWindow();
-    evaluateWindowRef.current("items resized");
+    evaluateWindowRef.current(reason);
   };
   // The box around a held list changing shape is the hold's to answer too: it
   // places the list again, the way it writes every scroll of its own (see
@@ -3905,24 +3907,32 @@ const useListScrollSync = ({
     // reading must not be touched — its items are held still by the anchoring,
     // which this would undo. The SCROLLER resizing is the window around it
     // changing shape, and then the item that was at the top goes back where it
-    // was.
-    let itemsResizedFrame;
-    const putTopItemBack = (entries) => {
-      const listResized = entries.some((entry) => entry.target === listEl);
-      if (listResized) {
-        const placed = onGeometryChangeRef.current();
-        cancelAnimationFrame(itemsResizedFrame);
-        itemsResizedFrame = requestAnimationFrame(() => {
-          if (outOfDocument()) {
-            return;
-          }
-          onItemsResizedRef.current();
-        });
-        if (placed) {
+    // was. Either way the window is sized again on the next frame (see
+    // onResizedRef).
+    let resizedFrame;
+    const sizeWindowNextFrame = (reason) => {
+      cancelAnimationFrame(resizedFrame);
+      resizedFrame = requestAnimationFrame(() => {
+        if (outOfDocument()) {
           return;
         }
+        onResizedRef.current(reason);
+      });
+    };
+    const putTopItemBack = (entries) => {
+      const listResized = entries.some((entry) => entry.target === listEl);
+      const scrollerResized = entries.some(
+        (entry) => entry.target === scrollerEl,
+      );
+      if (listResized) {
+        sizeWindowNextFrame("items resized");
+      } else if (scrollerResized) {
+        sizeWindowNextFrame("scroller resized");
       }
-      if (!entries.some((entry) => entry.target === scrollerEl)) {
+      if (listResized && onGeometryChangeRef.current()) {
+        return;
+      }
+      if (!scrollerResized) {
         return;
       }
       if (placeIfHeldRef.current()) {
@@ -3998,10 +4008,22 @@ const useListScrollSync = ({
       observer.observe(scrollerEl);
       observer.observe(listEl);
     });
+    // The document's box is as tall as its content, not as the screen it
+    // scrolls: a viewport growing resizes no box the observer could see.
+    const screenIsViewport = scrollerEl === document.scrollingElement;
+    const onViewportResize = () => {
+      sizeWindowNextFrame("screen resized");
+    };
+    if (screenIsViewport) {
+      window.addEventListener("resize", onViewportResize);
+    }
     return () => {
       cancelAnimationFrame(observeFrame);
       observer.disconnect();
-      cancelAnimationFrame(itemsResizedFrame);
+      if (screenIsViewport) {
+        window.removeEventListener("resize", onViewportResize);
+      }
+      cancelAnimationFrame(resizedFrame);
     };
   }, [scrollerElResolved]);
 
@@ -4798,7 +4820,7 @@ const useStuckWindowWarning = ({
       // Scrolling nothing, the box keeps out of reach only the items past what
       // it shows. A list standing whole on the window's screen is one the
       // window covers at its next evaluation: an item added in this commit is
-      // drawn on the resize it causes (see onItemsResizedRef), after this
+      // drawn on the resize it causes (see onResizedRef), after this
       // check.
       const listEl = getListEl();
       if (!listEl) {
