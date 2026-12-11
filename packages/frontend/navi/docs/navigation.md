@@ -663,7 +663,9 @@ Anything else behind (another page, another layer), nothing of ours, or a
 browser that hides its stack, and the address takes the place of the current
 entry: one entry left per opening where the stack is hidden, rather than an
 entry taken over unread. The phone's back button still lands on the entry
-behind as it was: that is the history.
+behind as it was: that is the history. A popup bound to a `history: "push"`
+signal closes this way by itself
+([popup_open.md](./popup_open.md#signal--the-app-holds-it-both-ways)).
 
 ## Tabs that travel: `RouteTravel`
 

@@ -860,8 +860,24 @@ const paramsTargetCanPlace = (redirectRoute, urlParams) => {
 };
 
 // Where writing a state takes the address, one reader per route binding it
-// (see paramsOfWrite): asked by navBackToState before anything is written.
+// (see paramsOfWrite): asked by addressOfStateWrite before anything is written.
 const addressOfWriteBySignal = new WeakMap();
+// The address writing `value` into `signal` would make from the one the
+// document is at, read without writing anything: null when the state is not
+// bound to that address, or when the write would not change it.
+export const addressOfStateWrite = (signal, value) => {
+  const addressOfWriteSet = addressOfWriteBySignal.get(signal);
+  if (!addressOfWriteSet) {
+    return null;
+  }
+  for (const addressOfWrite of addressOfWriteSet) {
+    const url = addressOfWrite(value);
+    if (url !== null) {
+      return url;
+    }
+  }
+  return null;
+};
 /**
  * Goes back to the entry right behind when it is the place writing `value`
  * into `signal` would make: the state is then written by the traversal, as
@@ -880,23 +896,19 @@ const addressOfWriteBySignal = new WeakMap();
  * @returns {boolean} whether the back was started
  */
 export const navBackToState = (signal, value) => {
-  const addressOfWriteSet = addressOfWriteBySignal.get(signal);
-  if (!addressOfWriteSet || !integration) {
+  if (!integration) {
     return false;
   }
-  for (const addressOfWrite of addressOfWriteSet) {
-    const url = addressOfWrite(value);
-    if (url === null) {
-      continue;
-    }
-    const urlBehind = integration.readUrlOfEntryBehind();
-    if (!urlBehind || !addressesHoldSameStates(url, urlBehind)) {
-      return false;
-    }
-    integration.navBack();
-    return true;
+  const url = addressOfStateWrite(signal, value);
+  if (url === null) {
+    return false;
   }
-  return false;
+  const urlBehind = integration.readUrlOfEntryBehind();
+  if (!urlBehind || !addressesHoldSameStates(url, urlBehind)) {
+    return false;
+  }
+  integration.navBack();
+  return true;
 };
 // Whether two addresses are one place: the same routes matching, and every
 // state holding the same value there, as the routing pass reads an address

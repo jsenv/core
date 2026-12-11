@@ -9,9 +9,8 @@ import { effect, signal as createSignal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import { useDebugInteraction } from "@jsenv/navi/src/navi_debug.jsx";
-import { canNavBackSignal } from "../nav/browser_integration/document_back_and_forward.js";
 import {
-  navBack,
+  navBackTo,
   useNavState,
   whenBackLanded,
 } from "../nav/browser_integration/browser_integration.js";
@@ -20,7 +19,7 @@ import {
   isRenderingPageChange,
   isRenderingShownByBrowser,
 } from "../nav/page_change.js";
-import { preloadState } from "../nav/route.js";
+import { addressOfStateWrite, preloadState } from "../nav/route.js";
 import {
   warnSignalAsState,
   warnSignalCollision,
@@ -955,27 +954,26 @@ const writeOpenedInLandedSignal = (
     return;
   }
   const closedValue = readClosedValue(signalValue);
-  if (
-    signal.options?.history === "push" &&
-    // Nothing of this document behind: the popup was opened by the url itself
-    // (a shared link, a bookmark). navBack would do nothing at all there, so
-    // the entry is rewritten in place — the address must not keep saying open
-    // about a popup that just closed.
-    canNavBackSignal.peek()
-  ) {
-    if (event?.detail?.isCancel) {
-      Promise.resolve(navBack()).then(discard);
-      return;
-    }
-    discard();
-    writeInSignal(signal, closedValue, { history: "replace" });
-    // The address this document says it is at: the one the browser shows may
-    // be a replace behind it (see via_history.js).
-    navBack({ landOn: { url: documentUrlSignal.peek() } });
+  // The opening pushed an entry when the signal pushes and lives in the
+  // address one is at. The close goes back over it only when the entry behind
+  // is the page the popup closes onto; anything else — a url opened cold, a
+  // link from another page that opened it, a stack the browser hides — and
+  // the entry is rewritten in place (see navBackTo).
+  const closedUrl =
+    signal.options?.history === "push"
+      ? addressOfStateWrite(signal, closedValue)
+      : null;
+  if (closedUrl && event?.detail?.isCancel) {
+    Promise.resolve(navBackTo(closedUrl, { cancel: true })).then(discard);
     return;
   }
   discard();
   writeInSignal(signal, closedValue, { history: "replace" });
+  if (closedUrl) {
+    // The address this document says it is at: the one the browser shows may
+    // be a replace behind it (see via_history.js).
+    navBackTo(documentUrlSignal.peek());
+  }
 };
 const NO_DISCARD = () => {};
 // What a popup's `ownSignals` hold means nothing once it is closed: emptied

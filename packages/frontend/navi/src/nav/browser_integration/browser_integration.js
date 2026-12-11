@@ -325,11 +325,17 @@ export const whenBackLanded = (callback) =>
  * @param {string} target - Where closing leads, resolved against the address
  *   the document is at: that address without the layer, the rest as it stands
  *   (`ROUTE.buildUrl({ photo: undefined }, { amend: true })`).
+ * @param {object} [options]
+ * @param {boolean} [options.cancel] - The close is a cancel (Escape, a
+ *   modal's back gesture): back to the entry behind as it was, so what was
+ *   changed while the layer was open goes back with it. Where there is no
+ *   going back, `target` still takes the current entry's place.
  * @returns {Promise<boolean>|undefined} What navBack returns: a promise when
  *   it goes back, `undefined` when `target` took the current entry's place.
  */
-export const navBackTo = (target) => whenBackLanded(() => navBackToNow(target));
-const navBackToNow = (target) => {
+export const navBackTo = (target, options) =>
+  whenBackLanded(() => navBackToNow(target, options));
+const navBackToNow = (target, { cancel } = {}) => {
   const url = new URL(target, documentUrlSignal.peek()).href;
   const integration = getBrowserIntegration();
   const urlBehind = integration.readUrlOfEntryBehind();
@@ -337,9 +343,9 @@ const navBackToNow = (target) => {
     navTo(url, { replace: true });
     return undefined;
   }
-  // The entry behind already reads as `target`: routed as it is, with no
-  // replace over it.
-  if (addressesHoldSameStates(url, urlBehind)) {
+  // The entry behind already reads as `target`, or is wanted as it reads:
+  // routed as it is, with no replace over it.
+  if (cancel || addressesHoldSameStates(url, urlBehind)) {
     return integration.navBack({ fallback: url });
   }
   return integration.navBack({ fallback: url, landOn: { url } });

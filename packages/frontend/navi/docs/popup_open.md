@@ -817,6 +817,17 @@ as its default and takes out of the url. A popup is open on exactly one value:
 what varies while it is open (a tab inside it) is a param of its own, see
 [navigation.md](./navigation.md#places-inside-the-layer).
 
+A signal whose `history` is `"push"` makes the opening an entry of its own, and
+the close undoes it: a close that keeps goes back and lands on the address as
+it stands (a tab switched under the sheet stays switched), a cancel goes back
+to the entry as it was. That holds only when the entry behind is the page the
+popup closes onto ([`navBackTo`](./navigation.md#the-back-arrow-navback)). A
+popup opened by a url opened cold, or by a link from another page, closes in
+place, and that page stays behind it for Back. On Android, the back gesture
+over a modal `Dialog` reaches it as a cancel rather than as a traversal: the
+browser hands the press to the dialog, and the cancel above makes the one step
+back.
+
 The other way round — ONE sheet showing whichever card the address names — is
 the same signal with no `value`: anything but `false`, `null` and `undefined`
 reads as open, opening writes `true` only into a signal that reads closed, and
