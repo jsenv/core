@@ -641,6 +641,30 @@ by a button, it is a command carrying the fallback:
 <Button command={`--navi-nav-back:${USER_ME_ROUTE.buildUrl()}`}>←</Button>
 ```
 
+**A close is not a back arrow.** `navBack()` goes to whatever entry is behind,
+with the values it held: a tab switched while a card pushed over the map was
+open comes back to its old value when the card is closed that way. A close
+promises the screen without the layer, so it says which address that is:
+
+```js
+navBackTo(GALLERY_ROUTE.buildUrl({ photo: undefined }, { amend: true }));
+```
+
+```jsx
+<Button command={`--navi-nav-back-to:${closedUrl}`}>×</Button>
+```
+
+When the entry behind is that place — the same page, every `history: "push"`
+state holding the same value there — it goes back and lands on the address
+given: the history loses the entry the opening pushed, and the tab stays
+switched. The states that only qualify the screen (a tab, a day, a map's view)
+are not compared, so a view panned as the card opened does not stop it.
+Anything else behind (another page, another layer), nothing of ours, or a
+browser that hides its stack, and the address takes the place of the current
+entry: one entry left per opening where the stack is hidden, rather than an
+entry taken over unread. The phone's back button still lands on the entry
+behind as it was: that is the history.
+
 ## Tabs that travel: `RouteTravel`
 
 `<RouteTravel>` wraps the `<Route>` tree of a row of tabs and makes it a row the

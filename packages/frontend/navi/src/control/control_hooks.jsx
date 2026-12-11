@@ -2669,6 +2669,7 @@ const COMMANDS_ASKING_NOTHING_OF_THE_WRITE = new Set([
   "--navi-scroll",
   "--navi-nav-to",
   "--navi-nav-back",
+  "--navi-nav-back-to",
 ]);
 // A press on a button or a link that feeds nothing to the write it sits in.
 // A field always feeds it, and so does a command sending, updating or opening

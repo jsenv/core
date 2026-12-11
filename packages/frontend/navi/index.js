@@ -89,6 +89,7 @@ export { UITransition } from "./src/transition/ui_transition.jsx";
 export {
   enableNavigationApi,
   navBack,
+  navBackTo,
   navForward,
   navIntegratedVia,
   navTo,

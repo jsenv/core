@@ -11,7 +11,12 @@ import { installReportDeadlineExtension } from "../../action/action_error_report
 import { updateActions } from "../../action/actions.js";
 import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
 import { notePageChange } from "../page_change.js";
-import { setOnAllRouteReady, setRouteIntegration } from "../route.js";
+import {
+  addressesAreOnePlace,
+  addressesHoldSameStates,
+  setOnAllRouteReady,
+  setRouteIntegration,
+} from "../route.js";
 import { RoutePageContext } from "../route_page_context.js";
 import { observeRouteRender } from "../route_render.js";
 import {
@@ -296,6 +301,49 @@ export const navBack = (options) => getBrowserIntegration().navBack(options);
 // a write made there is gone with it.
 export const whenBackLanded = (callback) =>
   getBrowserIntegration().whenBackLanded(callback);
+/**
+ * Go to `target` the way closing something pushed over the screen goes there
+ * — a card over a map, a layer whose open state is a `history: "push"` param:
+ * by undoing the push, so that the close and the back button are one gesture
+ * and the history does not grow by an entry per opening, while the screen
+ * keeps what was changed on it in the meantime.
+ *
+ * - The entry behind is the place `target` names — the same page, every
+ *   `history: "push"` state holding the same value: back to it, landing on
+ *   `target`. A tab switched or a day picked while the layer was open stays
+ *   as it is, where a plain `navBack()` brings back what that entry held.
+ * - Anything else behind (another page, another layer), nothing of this
+ *   document behind (a url opened cold), or a browser that does not expose
+ *   its stack (no `window.navigation`): `target` takes the place of the
+ *   current entry. Where the stack is hidden that costs an entry per opening,
+ *   rather than taking over an entry nobody has read.
+ *
+ * The back arrow promises the screen the reader came from (navBack), this the
+ * screen without the layer: the two only meet when nothing else changed while
+ * the layer was open.
+ *
+ * @param {string} target - Where closing leads, resolved against the address
+ *   the document is at: that address without the layer, the rest as it stands
+ *   (`ROUTE.buildUrl({ photo: undefined }, { amend: true })`).
+ * @returns {Promise<boolean>|undefined} What navBack returns: a promise when
+ *   it goes back, `undefined` when `target` took the current entry's place.
+ */
+export const navBackTo = (target) => whenBackLanded(() => navBackToNow(target));
+const navBackToNow = (target) => {
+  const url = new URL(target, documentUrlSignal.peek()).href;
+  const integration = getBrowserIntegration();
+  const urlBehind = integration.readUrlOfEntryBehind();
+  if (!urlBehind || !addressesAreOnePlace(url, urlBehind)) {
+    navTo(url, { replace: true });
+    return undefined;
+  }
+  // The entry behind already reads as `target`: routed as it is, with no
+  // replace over it.
+  if (addressesHoldSameStates(url, urlBehind)) {
+    return integration.navBack({ fallback: url });
+  }
+  return integration.navBack({ fallback: url, landOn: { url } });
+};
 export const navForward = () => getBrowserIntegration().navForward();
 export const isVisited = (url) => getBrowserIntegration().isVisited(url);
 export { visitedUrlsSignal } from "./visited_urls.js";

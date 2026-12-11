@@ -2,6 +2,7 @@ import { chainEvent, dispatchCustomEvent } from "@jsenv/dom";
 
 import {
   navBack,
+  navBackTo,
   navTo,
 } from "../nav/browser_integration/browser_integration.js";
 import { afterPopupLift } from "../layout/popup_lift.js";
@@ -1017,6 +1018,24 @@ const navBackCommand = (source, event, { argument }) => {
   };
 };
 
+// A close: back when the entry behind is the place the argument names,
+// landing on it, in place of the current entry otherwise (see navBackTo). Its
+// argument is where the close leads in both cases.
+const navBackToCommand = (source, event, { argument }) => {
+  if (!argument) {
+    console.warn(
+      `[navi] "--navi-nav-back-to" needs the address a close leads to: --navi-nav-back-to:/the/url (relative to the current page, or absolute).`,
+    );
+    return undefined;
+  }
+  const target = resolveExplicitTarget(source) || source;
+  return {
+    target,
+    outlivesTarget: true,
+    implementation: () => navBackTo(argument),
+  };
+};
+
 const toggleCommand = (source, event, { anchor, value } = {}) => {
   const target =
     resolveExplicitTarget(source) || resolveClosestExpandable(source);
@@ -1340,6 +1359,7 @@ const NAVI_COMMANDS = {
   "--navi-back": backCommand,
   "--navi-nav-to": navToCommand,
   "--navi-nav-back": navBackCommand,
+  "--navi-nav-back-to": navBackToCommand,
   "--navi-toggle": toggleCommand,
   "--navi-open": openCommand,
   "--navi-close": closeCommand,

@@ -907,7 +907,16 @@ export const navBackToState = (signal, value) => {
 // A search param no matching route declares is compared as written. What
 // every "is the entry next door where this goes" asks: navBackToState, and a
 // push taken as a traversal (see the integrations).
-export const addressesHoldSameStates = (urlA, urlB) => {
+export const addressesHoldSameStates = (urlA, urlB) =>
+  compareAddresses(urlA, urlB, { placesOnly: false });
+// Whether two addresses name one place: the same page, and every state whose
+// values are places (`history: "push"`: a layer, a photo) holding the same
+// value. The states that qualify the screen — a tab, a day, a map's view —
+// may differ: what a close asks of the entry behind, before landing there
+// with the values they hold here (see navBackTo).
+export const addressesAreOnePlace = (urlA, urlB) =>
+  compareAddresses(urlA, urlB, { placesOnly: true });
+const compareAddresses = (urlA, urlB, { placesOnly }) => {
   if (urlA === urlB) {
     return true;
   }
@@ -960,6 +969,9 @@ export const addressesHoldSameStates = (urlA, urlB) => {
       continue;
     }
     const { connection, rawParamsA, rawParamsB } = reading;
+    if (placesOnly && connection.history !== "push") {
+      continue;
+    }
     if (
       !compareTwoJsValues(
         stateValueAtAddress(connection, rawParamsA),
