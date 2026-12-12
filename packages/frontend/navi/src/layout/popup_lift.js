@@ -430,6 +430,11 @@ export const liftPopupFromAnchor = (
         if (sceneCutArriving !== null) {
           setTransitionValue(SCENE_CUT_PROPERTY, sceneCutArriving);
         }
+      } else {
+        // Nothing to arrive at: the picture fades out, and the box's paint
+        // would stay behind it, whole, until the movement ends.
+        removeTransitionValue(BACKGROUND_COLOR_PROPERTY);
+        removeTransitionValue(BACKGROUND_IMAGE_PROPERTY);
       }
     });
     viewTransition.ready.then(() => {

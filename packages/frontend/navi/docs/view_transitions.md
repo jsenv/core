@@ -195,11 +195,16 @@ text alone on the page. That is every popover, whose own `::backdrop` is
 transparent even when the app draws a wall beside it, and a modal `<dialog>` whose
 wall is invisible. A modal whose wall is painted is spared.
 
-navi keeps its popups in their layer until a little after a route transition. An
-app doing the same for a movement of its own must not let go in `finished`, nor a
-frame later: the screen has to have shown a frame without the pictures, which
-nothing tells the page. On the phone measured, 16ms after `finished` was too early
-and 32ms was enough. navi waits 300ms.
+**A page goes the same way while a popup is open over it.** What it paints beside
+its own composited elements is missing for a frame or two: the cards at its top go
+while the rows under them, which have layers of their own, stay. The same page
+with no popup open is spared, and so is one a row of cards longer.
+
+navi keeps its popups, and the area its pages live in, in their layer until a
+little after a route transition. An app doing the same for a movement of its own
+must not let go in `finished`, nor a frame later: the screen has to have shown a
+frame without the pictures, which nothing tells the page. On the phone measured,
+16ms after `finished` was too early and 32ms was enough. navi waits 300ms.
 
 ## What makes a transition restyle the whole document
 

@@ -659,6 +659,11 @@ fails on the same bench:
   and did behind an invisible one.
 - **Count on the frames, against the run's own last frame**: the element's box,
   and separately its content, since a background can stay while its content goes.
+  Count the page around it too, not only the elements under suspicion: with the
+  popups mended, the page under them was still blank, and no zone was reading it.
+- **Look at a frame that is counted before naming it.** A box whole until the last
+  frame and gone in the next reads as a blank, and was a movement without its
+  fade, on every browser.
 - **Change one thing per variant**, a removal included. What settles a cause is
   the variant without the suspect, not the one with a remedy added.
 - **Read the cause in the layers**: a layer that is new in the first frame, or

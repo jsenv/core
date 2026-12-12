@@ -44,6 +44,14 @@ const openHome = async (browser) => {
 const readLanding = async (page) => {
   await page.waitForSelector(".home_page");
   await whenPageAtRest(page);
+  // Worn a little past the movement on purpose (LAYERS_KEPT_MS in
+  // route_transition.jsx): waited for, so that it does go.
+  await page.waitForFunction(
+    () =>
+      !document.documentElement.hasAttribute(
+        "data-navi-route-transition-layers",
+      ),
+  );
   return page.evaluate(() => ({
     movements: window.movements,
     view_transitions: window.viewTransitions.map(({ played }) =>

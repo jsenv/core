@@ -201,11 +201,11 @@ const TRANSITION_COVERED_ATTRIBUTE = "data-navi-route-transition-covered";
 // right for a page that IS the whole viewport.
 const TRANSITION_AREA_ATTRIBUTE = "data-navi-route-transition-area";
 const TRANSITION_TARGET_ATTRIBUTE = "data-navi-route-transition-target";
-// What an open popup keeps its layer by (layout/popup_css.js), worn longer than
-// the others: the compositor must have drawn a frame without the pictures
-// first, which nothing tells the page. On a phone, let go 16ms after the end
-// the popup is still blank, from 32ms it never is. The rest is margin for a
-// slower one, and costs nothing.
+// What the pages and the popups over them keep their layers by (the area's rule
+// below, layout/popup_css.js), worn longer than the others: the compositor must
+// have drawn a frame without the pictures first, which nothing tells the page.
+// On a phone, let go 16ms after the end a popup is still blank, from 32ms it
+// never is. The rest is margin for a slower one, and costs nothing.
 const TRANSITION_LAYERS_ATTRIBUTE = "data-navi-route-transition-layers";
 const LAYERS_KEPT_MS = 300;
 // What a history entry remembers of the crossing that created it, in the
@@ -266,6 +266,16 @@ const css = /* css */ `
      picture, where the browser cuts it at the viewport like everything else. */
   :root[data-navi-route-transition] [data-navi-route-transition-area] {
     view-transition-name: navi-route-transition;
+  }
+
+  /* Kept in the layer its capture gives it, a little past the movement. Let go
+     as the pictures are dropped, what the page paints joins a layer nothing is
+     drawn in yet, and with a popup open Chrome for Android shows the page
+     without it for a frame (docs/view_transitions.md). opacity rather than
+     transform, which would make the area what its position: fixed descendants
+     are placed against. */
+  :root[data-navi-route-transition-layers] [data-navi-route-transition-area] {
+    will-change: opacity;
   }
 
   /* A named descendant — a thumbnail named for a morph, a row named for a
