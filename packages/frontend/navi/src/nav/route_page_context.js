@@ -9,7 +9,7 @@ import { createContext } from "preact";
  *   soon as the address leads elsewhere: the page is about to be taken down, or
  *   hidden until the route transition leaving it is over, nothing it reads is
  *   worth a render any more, and nothing it holds speaks for the page shown (a
- *   list's hold on the document, see holdDocumentScroll). False for good once
+ *   list's hold on its scroller, see holdScroller). False for good once
  *   it is kept while leaving: a return to its route mounts the page anew. Asked
  *   outside any render — by a subscription deciding whether to re-render, by
  *   the scroll restoration when a position is due — and it reads the routes

@@ -2313,6 +2313,9 @@ const usePopoverProps = (props) => {
     // it contains claim header/footer/body (see box.jsx) — a popup is always a
     // scrolling area, so it says so once, here.
     "overflow": "auto",
+    // A popup opens at its start. Its `id` would have Box keep where it was
+    // scrolled, and nothing would forget it at the close: the element stays.
+    "scrollResetOnNavigation": true,
     // Not a child on the line of whatever holds it: a popup renders inside its
     // opener's own subtree, so a Popover written next to the control that opens it
     // is a child of that control's own parent. A Group frames the children on

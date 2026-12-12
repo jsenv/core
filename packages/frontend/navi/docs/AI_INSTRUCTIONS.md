@@ -212,7 +212,8 @@ start when unsure which export solves a problem.
   state), where a list opens (a position handed back whole, `visibleCount`
   included), a row that lands its items on its edge (`snap`, never
   `scroll-snap-type` written on the list's boxes), a list that comes back (its
-  `id` names one list of the app), a
+  `id` names one list of the app), a `Box` that scrolls and comes back (an `id`,
+  and its overflow said as a prop, never a `scrollLeft` kept by hand), a
   popup that scrolls, many rows (`<List.Items>`, the render window and its first
   picture, what a run knows when it opens — `count`, a composition kept, Back
   versus a reload —, a scroll faster than its pages asked for once it stands

@@ -2482,6 +2482,9 @@ const useDialogProps = (props) => {
     // it contains claim header/footer/body (see box.jsx) — a popup is always a
     // scrolling area, so it says so once, here.
     "overflow": "auto",
+    // A popup opens at its start. Its `id` would have Box keep where it was
+    // scrolled, and nothing would forget it at the close: the element stays.
+    "scrollResetOnNavigation": true,
     // Tells the two renderers apart for the CSS above (position: fixed vs.
     // absolute); the placement itself is JS-driven (positionDialog).
     "data-layer": layer,

@@ -57,7 +57,7 @@ fallback in its place until the wait is over. What is parked keeps its state
 when it comes back; what lives in the layout does not make the trip — a scroll
 box comes back at its start, the document is clamped to the fallback, focus is
 lost, a dialog open inside it leaves and is reopened. navi gives back what it
-owns: a `List` comes back where it was, and the position the document keeps for
+owns: a `List` comes back where it was, a scrolling `Box` with an `id` too, and the position the document keeps for
 the address is not overwritten meanwhile, so a return lands where the page was
 read. Until then the retry button the component was offering is gone with it.
 `error: true` says the same thing about failure: the component stays, so it is

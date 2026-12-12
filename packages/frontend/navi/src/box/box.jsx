@@ -35,6 +35,7 @@ import {
   SELF_INTERACTIONS_ATTRIBUTE,
   selfInteractionsAttributeValue,
 } from "../control/self_interactions.js";
+import { isGeneratedId } from "../nav/browser_integration/document_state_signal.js";
 import { compareTwoJsValues } from "../utils/compare_two_js_values.js";
 import { withPropsClassName } from "../utils/with_props_class_name.js";
 import { BoxFlowContext } from "./box_flow_context.jsx";
@@ -49,6 +50,7 @@ import {
 } from "./box_style_util.js";
 import { getDefaultDisplay } from "./display_defaults.js";
 import { MountAfterPaint, MountNear } from "./box_mount.jsx";
+import { BoxScrollMemory } from "./box_scroll_memory.jsx";
 import {
   applyStyle,
   getPseudoKeyRequiredStates,
@@ -403,6 +405,7 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   alignY?: string,
  *   spacing?: string | number,
  *   overflow?: string,
+ *   scrollResetOnNavigation?: boolean,
  *   header?: boolean,
  *   footer?: boolean,
  *   body?: boolean,
@@ -435,7 +438,11 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  * @param {string} [overflow] `"auto"`/`"scroll"` (`overflowX`/`overflowY`
  *   too) makes the box a scrolling area, which is what gives `header`/`body`/
  *   `footer` their meaning; such a box is also `isolation: isolate` and gets a
- *   `scroll-padding` (see docs/scroll.md).
+ *   `scroll-padding` (see docs/scroll.md). Given an `id`, it comes back where
+ *   it was left, in pixels, when its page is come back to or reloaded; the
+ *   `id` then names one scroller of the app.
+ * @param {boolean} [scrollResetOnNavigation=false] For a scrolling box with an
+ *   `id`: opens at its start on every return, keeping nothing.
  * @param {boolean} [header] A part that stays put at the top of the scrolling
  *   box it is a direct child of — nothing at all without that box's overflow.
  *   Rendered as `<header>` unless `as` says otherwise.
@@ -542,6 +549,7 @@ export const Box = (props) => {
     selfForwardedProps,
     childForwardedProps,
     styleDeps,
+    scrollMemoryName,
   } = computed;
   const verifyParentFlow =
     parentBoxFlow === contextBoxFlow &&
@@ -595,6 +603,18 @@ export const Box = (props) => {
     );
   } else if (mount === "near") {
     innerChildren = <MountNear boxRef={finalRef}>{innerChildren}</MountNear>;
+  }
+  if (scrollMemoryName) {
+    // After the children, which keep their place: a name coming or going
+    // remounts nothing of what the box holds.
+    innerChildren = [
+      innerChildren,
+      <BoxScrollMemory
+        key="navi-box-scroll-memory"
+        boxRef={finalRef}
+        name={scrollMemoryName}
+      />,
+    ];
   }
 
   return (
@@ -661,6 +681,7 @@ const computeBox = (props, parentBoxFlow) => {
     // affordance makes of the block around it is a question only a control can
     // answer (see self_interactions.js).
     selfInteractions,
+    scrollResetOnNavigation,
     ...rest
   } = props;
   if (selfInteractions) {
@@ -696,6 +717,12 @@ const computeBox = (props, parentBoxFlow) => {
     as = "footer";
   }
   const TagName = as;
+  // Remembered by name: one made up at render names no box a later mount would
+  // recognize.
+  const scrollMemoryName =
+    scrolls && !scrollResetOnNavigation && rest.id && !isGeneratedId(rest.id)
+      ? rest.id
+      : null;
   if (scrolls) {
     rest["data-scrollable"] = "";
     if (rest.overflow === "auto" || rest.overflow === "scroll") {
@@ -1257,6 +1284,7 @@ const computeBox = (props, parentBoxFlow) => {
     selfForwardedProps,
     childForwardedProps,
     styleDeps,
+    scrollMemoryName,
     syncBox,
   };
 };

@@ -1307,6 +1307,9 @@ export const Nav = ({
       expandY={expandY}
       spacing={spacing}
       {...props}
+      // Where a row that scrolls opens is its current tab's to say (see
+      // `overflowX` above), not where it was left.
+      scrollResetOnNavigation
       // The name the bar of the current tab wears, handed to the CSS above
       // rather than to the links: which bar wears it, and when, is decided
       // there. Written in every case: the property is not registered, so a row

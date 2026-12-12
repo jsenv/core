@@ -9,7 +9,7 @@ import {
   scrollIntoViewScoped,
 } from "@jsenv/dom";
 import { batch, signal } from "@preact/signals";
-import { Component, createContext } from "preact";
+import { createContext } from "preact";
 import {
   useContext,
   useLayoutEffect,
@@ -42,12 +42,13 @@ import { RoutePageContext } from "../../nav/route_page_context.js";
 import {
   forgetScrollerPosition,
   forgetScrollerUnlessPageLeft,
-  holdDocumentScroll,
+  holdScroller,
   recallScrollerPosition,
   recallScrollerPositionOnReturn,
   rememberScrollerPosition,
   scrollerReturnSignal,
 } from "../../nav/browser_integration/scroll_restoration.js";
+import { useWarnSharedScrollerName } from "../../nav/browser_integration/scroller_name_warning.js";
 import { LoadingParkContext } from "../../state/async/loading_park.js";
 import { LoadingIndicator } from "../../graphic/loading/loading_indicator.jsx";
 import { LoadingOutline } from "../../graphic/loading/loading_outline.jsx";
@@ -59,6 +60,7 @@ import { Separator } from "../../layout/separator.jsx";
 import { useDebugScroll } from "../../navi_debug.jsx";
 import { buttonI18n, listI18n } from "../../text/navi_i18n.js";
 import { Text } from "../../text/text.jsx";
+import { LeaveWatcher } from "../../utils/leave_watcher.jsx";
 import { withPropsClassName } from "../../utils/with_props_class_name.js";
 import { useDisplayedLayoutEffect } from "../../utils/use_displayed_layout_effect.js";
 import { showRangeReader } from "../../state/rest/kept_reads.js";
@@ -1745,22 +1747,10 @@ const ListUI = (props) => {
       >
         {content}
       </ListContent>
-      <ListLeaveWatcher onLeave={onListLeave} />
+      <LeaveWatcher onLeave={onListLeave} />
     </Box>
   );
 };
-// What says a list is gone: its unmount. Not an effect cleanup — a Suspense
-// park runs every cleanup of what it parks, and keeps it (see
-// loading_park.js). A class component's componentWillUnmount runs at the
-// unmount alone: the park unmounts a copy of the tree with no component in it.
-class ListLeaveWatcher extends Component {
-  componentWillUnmount() {
-    this.props.onLeave();
-  }
-  render() {
-    return null;
-  }
-}
 /**
  * Takes an entry out of the list's registry when its component leaves the list
  * — not when a Suspense park runs its cleanups. A park keeps the component with
@@ -1932,45 +1922,6 @@ const LIST_PSEUDO_CLASSES = [
   ":-navi-void",
   ":-navi-expanded",
 ];
-// Two lists mounted at once under one `id` are one entry to the scroll memory:
-// each overwrites the other's position (see docs/scroll.md). Said the moment
-// the second one mounts, once per id — on a route transition, that is the page
-// arriving while the page being left is still mounted, hidden.
-const createSharedRememberedIdWarning = () => {
-  const mountedListsById = new Map();
-  const warnedIdSet = new Set();
-  return (listId, rememberScroll, ref) => {
-    useLayoutEffect(() => {
-      if (!rememberScroll) {
-        return undefined;
-      }
-      let mountedLists = mountedListsById.get(listId);
-      if (!mountedLists) {
-        mountedLists = new Set();
-        mountedListsById.set(listId, mountedLists);
-      }
-      const mounted = { element: ref.current };
-      if (mountedLists.size > 0 && !warnedIdSet.has(listId)) {
-        warnedIdSet.add(listId);
-        const [other] = mountedLists;
-        console.warn(
-          `<List id="${listId}"> mounted while another list with this id is mounted. The position a list comes back to is kept under its id, so the two overwrite each other's: the one arriving can open where the other one was, or come back at its top. Lists are mounted together on one page, under a popup, in a bar every page keeps, and during a route transition, whose page being left stays mounted until the movement ends. Give each list an id naming it in the app (a component drawing a list on several pages takes its id from the page), or set scrollResetOnNavigation on a list with no use for coming back. See docs/scroll.md.`,
-          { list: mounted.element, otherList: other.element },
-        );
-      }
-      mountedLists.add(mounted);
-      return () => {
-        mountedLists.delete(mounted);
-        if (mountedLists.size === 0) {
-          mountedListsById.delete(listId);
-        }
-      };
-    }, [listId, rememberScroll]);
-  };
-};
-const useWarnSharedRememberedId = import.meta.dev
-  ? createSharedRememberedIdWarning()
-  : () => {};
 
 const useListScrollSync = ({
   ref,
@@ -2117,7 +2068,7 @@ const useListScrollSync = ({
       place.listId = listId;
       if (rememberScroll) {
         // The list named before leaves, the one named now arrives: what an
-        // unmount and a mount would say (see ListLeaveWatcher).
+        // unmount and a mount would say (see LeaveWatcher).
         forgetScrollerUnlessPageLeft(listIdLeft);
         keptPlace = recallScrollerPosition(listId);
       }
@@ -2772,10 +2723,10 @@ const useListScrollSync = ({
     virtualItemSizeSignal.value;
   }
   // The hold ending — the user reaching for the list, something else moving
-  // it, the item it opens on never coming — ends its hold on the document with
-  // it (see holdDocumentScroll), rather than at the next render, which nothing
+  // it, the item it opens on never coming — ends its hold on the scroller with
+  // it (see holdScroller), rather than at the next render, which nothing
   // owes: an offset put back on this page meanwhile is the reader's.
-  const releaseDocumentHoldRef = useRef(null);
+  const releaseScrollerHoldRef = useRef(null);
   // Said the moment it happens, not at the next render, which nothing owes
   // either: the runs ask nothing for a window the list is on its way out of
   // (holdPending), and a hand stopping a glide leaves them on such a window.
@@ -2784,10 +2735,10 @@ const useListScrollSync = ({
     const held = holdStands();
     startPlaceRef.current.userTookOver = true;
     startPlaceRef.current.glide = null;
-    const releaseDocumentHold = releaseDocumentHoldRef.current;
-    if (releaseDocumentHold) {
-      releaseDocumentHoldRef.current = null;
-      releaseDocumentHold();
+    const releaseScrollerHold = releaseScrollerHoldRef.current;
+    if (releaseScrollerHold) {
+      releaseScrollerHoldRef.current = null;
+      releaseScrollerHold();
     }
     if (held) {
       listItems.heldSomewhere = false;
@@ -3558,23 +3509,19 @@ const useListScrollSync = ({
       settleWindow();
     });
   }, []);
-  // Held on an item of a list scrolling the document: where the document goes is
-  // this list's to say, measured on the item, not the url's offset in pixels
-  // (see holdDocumentScroll). The hold read again: a layout effect of this
+  // Held on an item: where the document, or the box around the list, goes is
+  // this list's to say, measured on the item, not the offset in pixels kept for
+  // them (see holdScroller). The hold read again: a layout effect of this
   // commit may have let go already (see placeWhereHeld).
   useLayoutEffect(() => {
-    if (
-      !heldSomewhere ||
-      startPlaceRef.current.userTookOver ||
-      getScroller() !== document.scrollingElement
-    ) {
+    if (!heldSomewhere || startPlaceRef.current.userTookOver) {
       return undefined;
     }
-    const releaseDocumentHold = holdDocumentScroll(routePage);
-    releaseDocumentHoldRef.current = releaseDocumentHold;
+    const releaseScrollerHold = holdScroller(getScroller(), routePage);
+    releaseScrollerHoldRef.current = releaseScrollerHold;
     return () => {
-      releaseDocumentHoldRef.current = null;
-      releaseDocumentHold();
+      releaseScrollerHoldRef.current = null;
+      releaseScrollerHold();
     };
   }, [heldSomewhere, scrolledWanted, scrollerElResolved]);
   // A page kept while its route transition plays is hidden until it is taken
@@ -3864,7 +3811,7 @@ const useListScrollSync = ({
   // Nothing of the list can be measured out of the document, so it lets go of
   // whatever held it, says nothing until it is placed again, and keeps where it
   // was — the place it is held at again at the reveal (see parkedPlaceRef).
-  // Leaving is the unmount's alone to say (see ListLeaveWatcher): a park
+  // Leaving is the unmount's alone to say (see LeaveWatcher): a park
   // forgets nothing.
   useLayoutEffect(() => {
     return () => {
@@ -3882,14 +3829,18 @@ const useListScrollSync = ({
       letGo();
     };
   }, []);
-  // Said by the list as it unmounts (see ListLeaveWatcher): it leaves with its
+  // Said by the list as it unmounts (see LeaveWatcher): it leaves with its
   // page, or alone (see forgetScrollerUnlessPageLeft).
   const onListLeave = () => {
     if (rememberScrollRef.current) {
       forgetScrollerUnlessPageLeft(listIdRef.current);
     }
   };
-  useWarnSharedRememberedId(listId, rememberScroll, ref);
+  useWarnSharedScrollerName(listId, {
+    tag: "List",
+    remembers: rememberScroll,
+    ref,
+  });
 
   // A list that gets narrower rewraps every item it holds, so everything below
   // moves and the reader loses their place — the very thing scrolling a long
@@ -7778,9 +7729,7 @@ const ListItemsRun = ({
     onCountChange,
   });
   const nodes = useRunItems(store, runProps);
-  nodes.push(
-    <ListLeaveWatcher key="navi-list-run-leave" onLeave={store.letGo} />,
-  );
+  nodes.push(<LeaveWatcher key="navi-list-run-leave" onLeave={store.letGo} />);
   return nodes;
 };
 const readerKeyByReader = new WeakMap();
@@ -9386,7 +9335,7 @@ const useItemStore = ({
       setFailure(null);
     },
     // The run leaving for good — its unmount, never a park, which keeps it
-    // (see ListLeaveWatcher): the items it holds are let go of in the source's
+    // (see LeaveWatcher): the items it holds are let go of in the source's
     // store. What the composition names stays there for the next list.
     letGo: () => {
       if (!inMemory) {

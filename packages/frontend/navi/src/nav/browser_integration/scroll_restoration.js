@@ -28,12 +28,14 @@
  * documentLoadIsReturn).
  *
  * The document is not the only scrollport of a page. A list scrolling itself
- * (a `<List expandY>` under a search field that stays put) is left and come
- * back to the same way, and the browser never knew it was a scrollport at
- * all: those say where they are by name (rememberScrollerPosition), under the
- * same URL and for the same session, and ask it back when they mount again
- * (recallScrollerPosition) — or, still mounted, when the address they are
- * shown under is returned to (recallScrollerPositionOnReturn): where a
+ * (a `<List expandY>` under a search field that stays put), a box scrolling
+ * what it holds (a `<Box overflowX="auto">` of cards, see
+ * box_scroll_memory.jsx) are left and come back to the same way, and the
+ * browser never knew they were scrollports at all: those say where they are by
+ * name (rememberScrollerPosition), under the same URL and for the same session,
+ * and ask it back when they mount again (recallScrollerPosition) — or, still
+ * mounted, when the address they are shown under is returned to
+ * (recallScrollerPositionOnReturn): where a
  * scroller opens is its address's, not its mount's. What a push means for
  * them is what it means for the document — an arrival opens at the top (see
  * startAtTop): the page arrived at has its named positions dropped before its
@@ -371,14 +373,16 @@ const putBack = (restoration) => {
 };
 
 // A list scrolling the document that opens on a row puts the document where
-// that row is, by measuring it (see placeWhereHeld in list.jsx). The offset kept
+// that row is, by measuring it (see placeWhereHeld in list.jsx). A list
+// scrolling a box around it does the same to that box, whose own offset is kept
+// too (see box_scroll_memory.jsx): what follows holds for both. The offset kept
 // for the url is pixels of the page as it was drawn — and a list draws a window
 // of its rows and holds the room of the others with fillers of an estimated
 // height, so the same pixels now fall on other rows. Put back after the list
 // has placed itself, they would undo it, in the very picture a route transition
 // takes. So the list holds the document while it is placing itself, and the
 // url's offset is not put back meanwhile. One hold per list: two lists can
-// share one document.
+// share one scroller.
 //
 // A hold is for the page its list is on, and mounted is not shown: a page kept
 // while its route transition plays still has its list when the page returned to
@@ -388,21 +392,27 @@ const putBack = (restoration) => {
 // is on whatever page is shown. Not a url: which page an address shows is the
 // routes' to say, and one page can be shown under several (its params moving
 // under it).
-const documentHolds = new Set();
-export const holdDocumentScroll = (routePage) => {
-  const hold = { routePage };
-  documentHolds.add(hold);
+const scrollerHolds = new Set();
+export const holdScroller = (scroller, routePage) => {
+  const hold = { scroller, routePage };
+  scrollerHolds.add(hold);
   return () => {
-    documentHolds.delete(hold);
+    scrollerHolds.delete(hold);
   };
 };
-export const isDocumentHeld = () => {
-  for (const { routePage } of documentHolds) {
+export const isScrollerHeld = (element) => {
+  for (const { scroller, routePage } of scrollerHolds) {
+    if (scroller !== element) {
+      continue;
+    }
     if (routePage === null || routePage.isShown()) {
       return true;
     }
   }
   return false;
+};
+export const isDocumentHeld = () => {
+  return isScrollerHeld(document.scrollingElement);
 };
 
 // A position waiting for the page to be whole is written after the reader has
@@ -690,7 +700,7 @@ const restoreScrollPosition = (url) => {
   }
   if (isDocumentHeld()) {
     // There is a place to go back to, and the list holding the document on
-    // that page is putting it back (see holdDocumentScroll).
+    // that page is putting it back (see holdScroller).
     return true;
   }
   scrollTo(position);
@@ -754,7 +764,7 @@ export const startAtTop = (url, { from } = {}) => {
   // position to come back to — the return would keep the offset of the page
   // being left.
   writeLatest(positionByUrl, href, { x: 0, y: 0 });
-  // A list holding the document is placing it itself (see holdDocumentScroll).
+  // A list holding the document is placing it itself (see holdScroller).
   // Called before the page arriving renders (see whenRenderingResumes), so not
   // one of its lists: one on a page the arrival carries over, or outside every
   // route container.
@@ -878,7 +888,7 @@ export const arriveAtScrollPosition = (url) => {
 // Where arriveAtScrollPosition puts the document for `url`, read ahead: the row
 // shows a page it brings in at that offset for the whole movement, so landing
 // moves nothing. A list holding the document places it itself (see
-// holdDocumentScroll), somewhere nothing can read before it has.
+// holdScroller), somewhere nothing can read before it has.
 export const landingOffsetOf = (url) => {
   const position = positionByUrl.get(keyOf(url));
   return position ? position.y : 0;

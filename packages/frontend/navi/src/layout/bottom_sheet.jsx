@@ -55,7 +55,7 @@ import {
   startDragToTravel,
   stringifyStyle,
 } from "@jsenv/dom";
-import { Component, createContext } from "preact";
+import { createContext } from "preact";
 import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { Box } from "../box/box.jsx";
@@ -70,6 +70,7 @@ import {
 } from "../nav/browser_integration/scroll_restoration.js";
 import { flushSyncRendering } from "../utils/flush_sync_rendering.js";
 import { moveFocusTo } from "../utils/focus/focus_transfer.js";
+import { LeaveWatcher } from "../utils/leave_watcher.jsx";
 import { useOpenControllerByProps } from "./open_controller.js";
 
 const css = /* css */ `
@@ -566,6 +567,9 @@ export const BottomSheet = (props) => {
       // keepTouchRefusable).
       onTouchMove={keepTouchRefusable}
       {...rest}
+      // Its `id` keeps its height (see keptName), not how far its rows are
+      // scrolled: that is the `id` of the list in it.
+      scrollResetOnNavigation
       onPointerDown={(e) => {
         rest.onPointerDown?.(e);
         onPointerDown(e);
@@ -592,7 +596,7 @@ export const BottomSheet = (props) => {
       <BottomSheetContext.Provider value={sheetContextValue}>
         {children}
       </BottomSheetContext.Provider>
-      <SheetLeaveWatcher
+      <LeaveWatcher
         onLeave={() => {
           const name = keptNameRef.current;
           if (name) {
@@ -694,15 +698,3 @@ const BottomSheetHead = ({ grip = true, ...rest }) => {
   );
 };
 BottomSheet.Head = BottomSheetHead;
-
-// What says the sheet is gone: its unmount, not an effect cleanup, which a
-// Suspense park runs too while it keeps the sheet (as ListLeaveWatcher in
-// list.jsx).
-class SheetLeaveWatcher extends Component {
-  componentWillUnmount() {
-    this.props.onLeave();
-  }
-  render() {
-    return null;
-  }
-}

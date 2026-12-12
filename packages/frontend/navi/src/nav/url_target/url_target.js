@@ -260,7 +260,7 @@ export const landOnUrlTarget = (url, { from }) => {
     }
     if (isDocumentHeld()) {
       // A list holding the document has placed it on the page arriving (see
-      // holdDocumentScroll); the answer reveals the target from there.
+      // holdScroller); the answer reveals the target from there.
       return;
     }
     const id = urlToTargetId(url);

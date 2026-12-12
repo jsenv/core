@@ -413,6 +413,34 @@ may follow the page (`partners_list`, `adversaries_list`): the list named before
 is left, and the one named now opens where it was left under the address shown,
 as it would mounting there.
 
+### A box that comes back: an `id` too
+
+A `Box` that scrolls what it holds — a row of cards running sideways, a column
+beside the page — comes back by the same rules once it has an `id`:
+
+```jsx
+<Box id={`club_times_${club.slug}`} flex="x" overflowX="auto">
+  {slots.map((slot) => (
+    <SlotCard key={slot.id} slot={slot} />
+  ))}
+</Box>
+```
+
+- **The overflow is a prop.** Written in a stylesheet, navi does not know the
+  box scrolls, and it opens at its start on every return.
+- **It comes back to an offset in pixels, not to an item.** With cards gone from
+  its start meanwhile, the same offset shows others. A row that must come back
+  on an item is a `<List horizontal id>`.
+- **Content that comes after the box is waited for**: the offset is written as
+  far as it goes, then again as the box fills, until the reader reaches for it.
+- **A list scrolling the box** (`scroller="parent"`) places it on its own item,
+  and the box's offset stays out of it.
+- **One `id`, one scroller of the app**, lists and boxes together: the same row
+  drawn in a list and in a card over it takes two names.
+- **`scrollResetOnNavigation`** opts out. A `Dialog`, a `Popover` and a `Nav`
+  keep nothing of their own scroll, whatever their `id`; a named box inside a
+  popup does.
+
 ### A search moves the list, and gives it back
 
 A list that is being searched has to move: the items the user is after have just
