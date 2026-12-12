@@ -654,6 +654,9 @@ fails on the same bench:
 - **Make the control fail first.** A light page never does. Add what a real one
   has (composited rows, running animations, horizontal scrollers) until the
   defect shows nearly every time, then alternate the variants run by run.
+- **A shape that never fails clears that shape only.** Ask what spares it, take
+  that away, and see it fail: a modal dialog never did behind its painted wall,
+  and did behind an invisible one.
 - **Count on the frames, against the run's own last frame**: the element's box,
   and separately its content, since a background can stay while its content goes.
 - **Change one thing per variant**, a removal included. What settles a cause is

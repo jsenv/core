@@ -338,7 +338,9 @@ movement. `data-navi-furniture` on it makes it furniture: photographed on its ow
 held when both states have it, travelling with its page otherwise, over the pages
 as a bar is. A popup is better in the top layer, where it is furniture already: a
 toast is `layer="top"` with `container="safe-area"` (see
-[safe_area.md](./safe_area.md)).
+[safe_area.md](./safe_area.md)). Furniture covered by something cut with a
+`clip-path` can be missing for a frame on Android as the movement ends (see
+[view_transitions.md](./view_transitions.md#on-android-a-captured-element-can-be-blank-for-one-frame-at-the-end)).
 
 A bar the application names itself keeps its name and its own keyframes — navi
 names only what is unnamed — but plays on the movement's clock, under the pages.

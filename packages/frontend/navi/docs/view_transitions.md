@@ -188,13 +188,18 @@ nothing. `opacity` rather than `transform`, which would also become what the
 own shadow. An element to look at is one the app marks with `data-navi-furniture`,
 or names itself.
 
-**A popup needs no `clip-path` for it**: at rest its box can share a layer with
-what is behind it, and it is the box that goes missing, the text staying alone on
-the page. navi keeps its own popups in their layer until a little after a route
-transition. An app doing the same for a movement of its own must not let go in
-`finished`, nor a frame later: the screen has to have shown a frame without the
-pictures, which nothing tells the page. On the phone measured, 16ms after
-`finished` was too early and 32ms was enough. navi waits 300ms.
+**A popup needs no `clip-path` for it.** The browser gives everything in the top
+layer a `::backdrop`, and while that one paints nothing, the popup's box shares its
+layer at rest: the box goes missing at the end, with what it holds or leaving its
+text alone on the page. That is every popover, whose own `::backdrop` is
+transparent even when the app draws a wall beside it, and a modal `<dialog>` whose
+wall is invisible. A modal whose wall is painted is spared.
+
+navi keeps its popups in their layer until a little after a route transition. An
+app doing the same for a movement of its own must not let go in `finished`, nor a
+frame later: the screen has to have shown a frame without the pictures, which
+nothing tells the page. On the phone measured, 16ms after `finished` was too early
+and 32ms was enough. navi waits 300ms.
 
 ## What makes a transition restyle the whole document
 

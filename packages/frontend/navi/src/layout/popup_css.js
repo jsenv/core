@@ -488,8 +488,10 @@ export const popupCss = /* css */ `
   /* Kept in the layer its capture gives it, a little past the movement (see
      nav/route_transition.jsx). Let go as the pictures are dropped, its box joins
      a layer nothing is drawn in yet, and Chrome for Android shows the popup
-     without it for a frame (docs/view_transitions.md). opacity rather than transform, which would make
-     the popup what its position: fixed descendants are placed against. */
+     without it for a frame (docs/view_transitions.md). A modal dialog needs it
+     too: its painted wall spares it, an invisible one does not. opacity rather
+     than transform, which would make the popup what its position: fixed
+     descendants are placed against. */
   :root[data-navi-route-transition-layers] .navi_popover:popover-open,
   :root[data-navi-route-transition-layers]
     .navi_dialog:is(:modal, :popover-open) {
