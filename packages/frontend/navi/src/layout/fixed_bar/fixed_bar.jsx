@@ -167,6 +167,12 @@ const css = /* css */ `
     z-index: -1;
     border-radius: inherit;
     box-shadow: var(--navi-fixed-bar-shadow);
+    /* Splits the bar into the layers a route transition gives it, so it keeps
+       them when the transition ends. Otherwise they merge into a new one, which
+       Chrome Android draws blank for a frame, shadow or not: the clip-path
+       below must overlap the bar for the split to happen without a shadow.
+       Only a phone shows it. */
+    will-change: transform;
     pointer-events: none;
   }
   .navi_fixed_bar[data-area="top"] > .navi_fixed_bar_shadow {
@@ -378,7 +384,8 @@ export const FixedBar = ({
       styleCSSVars={FixedBarStyleCSSVars}
     >
       {children}
-      {/* Always there, so a shadow given by the token alone is painted too. */}
+      {/* Always there: a shadow given by the token alone is painted too, and a
+          bar without one needs the layer (see will-change above). */}
       <span className="navi_fixed_bar_shadow" />
     </Box>
   );
