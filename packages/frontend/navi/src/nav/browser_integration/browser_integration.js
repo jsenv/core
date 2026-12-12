@@ -313,10 +313,11 @@ export const whenBackLanded = (callback) =>
  *   `target`. A tab switched or a day picked while the layer was open stays
  *   as it is, where a plain `navBack()` brings back what that entry held.
  * - Anything else behind (another page, another layer), nothing of this
- *   document behind (a url opened cold), or a browser that does not expose
- *   its stack (no `window.navigation`): `target` takes the place of the
- *   current entry. Where the stack is hidden that costs an entry per opening,
- *   rather than taking over an entry nobody has read.
+ *   document behind (a url opened cold), or an entry it has not seen (one
+ *   from before a reload): `target` takes the place of the current entry,
+ *   rather than taking over an entry nobody has read. Where the browser hides
+ *   its stack, the entries this document wrote or landed on are known all
+ *   the same (see document_back_and_forward.js).
  *
  * The back arrow promises the screen the reader came from (navBack), this the
  * screen without the layer: the two only meet when nothing else changed while

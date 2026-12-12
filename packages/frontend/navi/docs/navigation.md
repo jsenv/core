@@ -659,11 +659,12 @@ state holding the same value there — it goes back and lands on the address
 given: the history loses the entry the opening pushed, and the tab stays
 switched. The states that only qualify the screen (a tab, a day, a map's view)
 are not compared, so a view panned as the card opened does not stop it.
-Anything else behind (another page, another layer), nothing of ours, or a
-browser that hides its stack, and the address takes the place of the current
-entry: one entry left per opening where the stack is hidden, rather than an
-entry taken over unread. The phone's back button still lands on the entry
-behind as it was: that is the history. A popup bound to a `history: "push"`
+Anything else behind (another page, another layer), nothing of ours, or an
+entry from before a reload, which navi has not seen, and the address takes the
+place of the current entry rather than taking over an entry unread. Where the
+browser hides its stack, navi knows the entries the document wrote or landed
+on all the same. The phone's back button still lands on the entry behind as it
+was: that is the history. A popup bound to a `history: "push"`
 signal closes this way by itself
 ([popup_open.md](./popup_open.md#signal--the-app-holds-it-both-ways)).
 
@@ -848,16 +849,17 @@ Five cases, and they are not a policy to configure but five different facts:
   positions are written whenever the document may end (hidden, frozen or left),
   not only when it is left.
 
-Where the browser exposes its stack (the Navigation API — not iOS Safari, whose
-`navigation.currentEntry` is null: every link stacks there), **a `<Link>` or a
-`navTo()` whose destination is the entry right next to the current one becomes a
-real traversal**: a "back" link to the page one just came from behaves as a back
-— no A, B, A, B… growth, and the scroll comes back — and one step forward too.
-The destination is that entry when every state holds there what it holds in the
-entry, however the two addresses spell it: a param at its default is the same
-named or left out. Only towards entries of this document, and never when the
-push carries explicit state. A traversal lands when the browser answers, after the call has returned;
-so a state written with `history: "push"` stacks its entry, since what is
+**A `<Link>` or a `navTo()` whose destination is the entry right next to the
+current one becomes a real traversal**: a "back" link to the page one just came
+from behaves as a back — no A, B, A, B… growth, and the scroll comes back — and
+one step forward too. The destination is that entry when every state holds there
+what it holds in the entry, however the two addresses spell it: a param at its
+default is the same named or left out. Only towards entries of this document
+that it has seen — where the browser hides its stack, navi knows the entries the
+document wrote or landed on; one from before a reload it has not, and the link
+stacks — and never when the push carries explicit state. A traversal lands when
+the browser answers, after the call has returned; so a state written with
+`history: "push"` stacks its entry, since what is
 written right after it (a layer, then what is open inside it) belongs on that
 entry. The one writer that knows nothing follows its write is a `SlideContainer`
 travelling on its own, which goes back
@@ -1185,8 +1187,8 @@ shows is a back to it, the way the back button would go: in a trail of steps,
 ahead, never `[agenda, summary, payment, summary]`, whose back button walks
 forward. Only when every other state of that entry holds what it holds here
 (a param at its default is the same named in the address or left out of it),
-and where the browser exposes its stack, as for a link (above); elsewhere the
-press stacks.
+and when that entry is one the document has seen: one from before a reload is
+not, and the press then stacks.
 Whatever answers the travel (`onCurrentChange`) is asked before anything is
 written, so a refused one leaves the history as it was.
 

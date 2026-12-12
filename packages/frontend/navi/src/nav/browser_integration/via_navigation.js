@@ -21,7 +21,8 @@
  *   download, a form, a link to another document, a page with no routes,
  *   jsenv's own full reload) is declined there, explicitly.
  * - The stack is readable. The push-elision that via_history.js does by
- *   peeking at `navigation.entries()` is native ground here: a push whose
+ *   peeking at `navigation.entries()`, or at the addresses it recorded where
+ *   they cannot be read, is native ground here: a push whose
  *   destination is the entry next door becomes `traverseTo()` before anything
  *   commits.
  * - The browser's loading UI is honest: the intercept handler's promise IS

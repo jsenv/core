@@ -884,8 +884,8 @@ export const addressOfStateWrite = (signal, value) => {
  * the browser's back button writes it, and nothing else is done here. Answers
  * false and does nothing otherwise — the state is not bound to the address
  * one is at, the write would not change it, the entry behind holds anything
- * else (another param included), or the browser does not expose its stack
- * (see the adjacency in via_history.js).
+ * else (another param included), or this document has not seen that entry
+ * (one from before a reload, see document_back_and_forward.js).
  *
  * For a writer that knows its write is a place aimed at, with nothing written
  * after it in the same move (a SlideContainer's own travel): the traversal

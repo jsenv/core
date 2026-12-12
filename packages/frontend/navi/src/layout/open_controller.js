@@ -957,7 +957,7 @@ const writeOpenedInLandedSignal = (
   // The opening pushed an entry when the signal pushes and lives in the
   // address one is at. The close goes back over it only when the entry behind
   // is the page the popup closes onto; anything else — a url opened cold, a
-  // link from another page that opened it, a stack the browser hides — and
+  // link from another page that opened it, an entry from before a reload — and
   // the entry is rewritten in place (see navBackTo).
   const closedUrl =
     signal.options?.history === "push"

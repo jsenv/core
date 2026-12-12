@@ -25,7 +25,9 @@ import { whenDocumentMayEnd } from "./document_may_end.js";
 import {
   canNavBackSignal,
   commitNavDepth,
+  forgetRecordedUrlOfEntryLeft,
   NAV_DEPTH_STATE_KEY,
+  readRecordedUrlOfEntryNextDoor,
   resolveNavDepth,
   stateWithNavDepthOnLoad,
 } from "./document_back_and_forward.js";
@@ -87,8 +89,9 @@ export const setupBrowserIntegrationViaHistory = ({
     return isUrlVisited(new URL(url, readAddress()).href);
   };
 
-  // The one thing the History API cannot say and the Navigation API can: what
-  // stands NEXT to the current entry. A link to the page one just came from is
+  // The one thing the History API cannot say and the Navigation API can, and
+  // this document can for the entries it has seen: what stands NEXT to the
+  // current entry. A link to the page one just came from is
   // morally a back — pushed, it grows the stack (A, B, A, B…) and lands at the
   // top; traversed, the stack stays what the reader thinks it is and the page
   // comes back where they left it. So a push whose destination is the entry
@@ -98,19 +101,18 @@ export const setupBrowserIntegrationViaHistory = ({
   // it holds the same states, however each address spells them (see
   // addressesHoldSameStates).
   //
-  // Only where the browser exposes the stack (window.navigation — everywhere
-  // but Firefox today; without it a push stays a push, which is what this
-  // whole file already does). And only towards entries of THIS document: a
-  // traversal to another document is a full page load, which no press on a
-  // link asked for — the entries that are ours are recorded as they are
-  // created, starting with the one this document was loaded into.
+  // Only towards entries of THIS document: a traversal to another document is
+  // a full page load, which no press on a link asked for — the entries that
+  // are ours are recorded as they are created, starting with the one this
+  // document was loaded into.
   //
-  // The presence of window.navigation says nothing about the entry: the spec
-  // makes currentEntry null in a document that is not fully active, and iOS
-  // Safari answers null in a document that plainly is (a booted app, minutes
-  // into a session). Nothing can be done about it; an entry that cannot be
-  // read is treated as a browser without the API, which only costs the
-  // adjacency.
+  // Read from the stack where the browser exposes it (window.navigation —
+  // everywhere but Firefox today). The presence of window.navigation says
+  // nothing about the entry: the spec makes currentEntry null in a document
+  // that is not fully active, and iOS Safari answers null in a document that
+  // plainly is (a booted app, minutes into a session). Without one, the
+  // addresses this document recorded as it wrote its entries and landed on
+  // them stand in (see document_back_and_forward.js).
   const sameDocumentEntryKeys = new Set();
   const rememberEntryIsOfThisDocument = () => {
     const currentEntry = window.navigation?.currentEntry;
@@ -122,7 +124,7 @@ export const setupBrowserIntegrationViaHistory = ({
   const urlOfEntryNextDoor = (delta) => {
     const currentEntry = window.navigation?.currentEntry;
     if (!currentEntry) {
-      return null;
+      return readRecordedUrlOfEntryNextDoor(delta);
     }
     const entry = window.navigation.entries()[currentEntry.index + delta];
     if (!entry || !sameDocumentEntryKeys.has(entry.key)) {
@@ -141,9 +143,9 @@ export const setupBrowserIntegrationViaHistory = ({
     }
     return 0;
   };
-  // Where a back would land (see navBackToState in route.js). Nothing while a
-  // back is in flight: the stack read here is the one around the entry being
-  // left.
+  // Where a back would land (see navBackTo, navBackToState in route.js).
+  // Nothing while a back is in flight: the stack read here is the one around
+  // the entry being left.
   const readUrlOfEntryBehind = () =>
     backInFlight ? null : urlOfEntryNextDoor(-1);
 
@@ -288,7 +290,7 @@ export const setupBrowserIntegrationViaHistory = ({
       } else {
         writeHistoryEntry(navigationType, effectiveState, url);
       }
-      commitNavDepth(navDepthReached);
+      commitNavDepth(navDepthReached, url);
       rememberEntryIsOfThisDocument();
       updateDocumentUrl(url);
       updateDocumentState(effectiveState);
@@ -314,7 +316,7 @@ export const setupBrowserIntegrationViaHistory = ({
         writeHistoryEntry("replace", state, url);
         rememberEntryIsOfThisDocument();
       }
-      commitNavDepth(navDepthReached);
+      commitNavDepth(navDepthReached, url);
       // The history holds this address already: the entry was there to be
       // traversed to, or loaded.
       markUrlAsVisited(url);
@@ -610,7 +612,7 @@ export const setupBrowserIntegrationViaHistory = ({
       [NAV_DEPTH_STATE_KEY]: navDepthReached.depth,
     };
     writeHistoryEntryNow("replace", state, url);
-    commitNavDepth(navDepthReached);
+    commitNavDepth(navDepthReached, url);
     rememberEntryIsOfThisDocument();
     updateDocumentUrl(url);
     updateDocumentState(state);
@@ -635,7 +637,11 @@ export const setupBrowserIntegrationViaHistory = ({
       return;
     }
     // The entry a pending replace was for is no longer the current one, and
-    // the History API has no way to write it (see replaceAddressWhenSettled).
+    // the History API has no way to write it (see replaceAddressWhenSettled):
+    // it keeps an address written earlier, which is not the one recorded.
+    if (pendingReplace) {
+      forgetRecordedUrlOfEntryLeft();
+    }
     dropPendingReplace();
     const url = window.location.href;
     const state = popstateEvent.state;

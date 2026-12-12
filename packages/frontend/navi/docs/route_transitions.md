@@ -269,7 +269,7 @@ Safari, where its own picture of the page slid in under the finger (see
 
 The relations alone answer a traversal that retraces no remembered crossing:
 several entries at once, or an entry another document wrote. A link to the page
-one just came from is a traversal too, where the browser exposes its stack (see
+one just came from is a traversal too (see
 [navigation.md](./navigation.md#where-a-navigation-lands-the-scroll)), and what
 that link asks for still holds, field by field, over the crossing it retraces.
 

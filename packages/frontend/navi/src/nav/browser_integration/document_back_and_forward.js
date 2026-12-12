@@ -1,5 +1,7 @@
 /**
  * Is there an entry of THIS document behind the current one? And ahead of it?
+ * And at which address do they stand, for a browser that does not say (see
+ * urlByDepth)?
  *
  * A back arrow drawn inside an app promises to give back the screen it came
  * from — never the page the reader was on before the app. A url opened cold
@@ -36,8 +38,32 @@ export const useCanNavForward = () => {
 // it is, which under-reports rather than promising a screen that is not there.
 let navDepth = 0;
 let navDepthMax = 0;
+// The address of each entry of this document, by depth, as the navigations
+// handed over here write them or land on them: what stands next to the current
+// entry where the browser does not expose its stack (no `window.navigation`,
+// or iOS answering no current entry), read by via_history.js. via_navigation.js
+// hands no address over: it reads the stack, and without a current entry
+// navigation.back() and traverseTo() have nowhere to go anyway. Only this
+// document's: the entries under the one it was loaded into belong to documents
+// that are gone, a reload's included, and a traversal there loads a document
+// anew.
+let urlByDepth = [];
 
 export const getNavDepth = () => navDepth;
+// The address of the entry `delta` steps from the current one (-1 behind, 1
+// ahead), as this document last saw it: null when it has seen none there.
+export const readRecordedUrlOfEntryNextDoor = (delta) => {
+  return urlByDepth[navDepth + delta] || null;
+};
+// The entry a traversal leaves, asked before the traversal is committed,
+// holds an address other than the one recorded for it and the browser will
+// not say which: a replace still waiting to be written when the browser's own
+// back or forward left the entry (see via_history.js). An entry unknown is one
+// no link and no close is taken back to, which is all a recorded address is
+// for.
+export const forgetRecordedUrlOfEntryLeft = () => {
+  urlByDepth[navDepth] = undefined;
+};
 
 // Where an entry's state says it stands, undefined when it says nothing.
 export const readNavDepthInState = (state) => {
@@ -78,18 +104,31 @@ export const resolveNavDepth = (navigationType, state) => {
   // load, reload, traverse: the entry itself says where it stands.
   const depthInState = readNavDepthInState(state);
   if (depthInState === undefined) {
-    return { depth: navDepth, max: navDepthMax };
+    return { depth: navDepth, max: navDepthMax, depthUnknown: true };
   }
   return {
     depth: depthInState,
     max: depthInState > navDepthMax ? depthInState : navDepthMax,
   };
 };
-export const commitNavDepth = ({ depth, max }) => {
+// `url` is the address of the entry reached, as written or landed on (see
+// urlByDepth).
+export const commitNavDepth = ({ depth, max, depthUnknown }, url) => {
   navDepth = depth;
   navDepthMax = max;
   canNavBackSignal.value = navDepth > 0;
   canNavForwardSignal.value = navDepth < navDepthMax;
+  if (depthUnknown) {
+    // Landed on an entry that does not say where it stands: no address
+    // recorded can be placed against it any more.
+    urlByDepth = [];
+    return;
+  }
+  // A push cuts what stood ahead.
+  if (urlByDepth.length > max + 1) {
+    urlByDepth.length = max + 1;
+  }
+  urlByDepth[depth] = url;
 };
 export const applyNavigationToNavDepth = (navigationType, state) => {
   commitNavDepth(resolveNavDepth(navigationType, state));
