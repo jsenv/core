@@ -485,6 +485,17 @@ export const popupCss = /* css */ `
     view-transition-class: navi_popup;
   }
 
+  /* Kept in the layer its capture gives it, a little past the movement (see
+     nav/route_transition.jsx). Let go as the pictures are dropped, its box joins
+     a layer nothing is drawn in yet, and Chrome for Android shows the popup
+     without it for a frame (docs/view_transitions.md). opacity rather than transform, which would make
+     the popup what its position: fixed descendants are placed against. */
+  :root[data-navi-route-transition-layers] .navi_popover:popover-open,
+  :root[data-navi-route-transition-layers]
+    .navi_dialog:is(:modal, :popover-open) {
+    will-change: opacity;
+  }
+
   /* The name, wherever nobody writes a better one. A movement played on an
      area names the popups standing over it itself, per element and in JS
      (nav/transition_furniture.js): only a real name tells the popup the two

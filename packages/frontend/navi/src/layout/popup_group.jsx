@@ -222,6 +222,10 @@ const css = /* css */ `
   :root[data-navi-route-transition] .navi_popup_group:modal {
     view-transition-class: navi_popup;
   }
+  /* Kept in its layer past the movement, as a popup is (see popup_css.js). */
+  :root[data-navi-route-transition-layers] .navi_popup_group:modal {
+    will-change: opacity;
+  }
   @supports (view-transition-name: match-element) {
     :root[data-navi-route-transition]:not(
         [data-navi-route-transition-target="area"]

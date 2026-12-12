@@ -75,9 +75,9 @@ start when unsure which export solves a problem.
 - `view_transitions.md` — what the browser does to any view transition: unique
   names (and none inside a page that moves), the fallback fade, a callback in
   which no frame ticks, `ready` and `finished`, the top layer, what restyles the
-  whole document, what cannot be pointed at while one plays. Before
-  `document.startViewTransition`, and before putting a value on `:root` for a
-  movement.
+  whole document, what cannot be pointed at while one plays, what goes blank for
+  a frame on Android as one ends. Before `document.startViewTransition`, and
+  before putting a value on `:root` for a movement.
 - `drag_to_travel.md` — a hand pushing a screen aside: what a row the browser
   scrolls answers, what a box pushed aside reads, where a box free to rest
   anywhere comes to rest, and who owns a press several boxes want (a

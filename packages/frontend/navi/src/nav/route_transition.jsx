@@ -201,6 +201,13 @@ const TRANSITION_COVERED_ATTRIBUTE = "data-navi-route-transition-covered";
 // right for a page that IS the whole viewport.
 const TRANSITION_AREA_ATTRIBUTE = "data-navi-route-transition-area";
 const TRANSITION_TARGET_ATTRIBUTE = "data-navi-route-transition-target";
+// What an open popup keeps its layer by (layout/popup_css.js), worn longer than
+// the others: the compositor must have drawn a frame without the pictures
+// first, which nothing tells the page. On a phone, let go 16ms after the end
+// the popup is still blank, from 32ms it never is. The rest is margin for a
+// slower one, and costs nothing.
+const TRANSITION_LAYERS_ATTRIBUTE = "data-navi-route-transition-layers";
+const LAYERS_KEPT_MS = 300;
 // What a history entry remembers of the crossing that created it, in the
 // entry's own state: `{ fromDepth, type, direction, duration, door }` (see
 // recordCrossing).
@@ -2018,6 +2025,7 @@ const playTransition = (
   // direction is worn without the area, and nameTransitionFurniture would take
   // that name for the application's own.
   documentElement.setAttribute(TRANSITION_ATTRIBUTE, direction);
+  holdTransitionLayers();
   if (type) {
     documentElement.setAttribute(TRANSITION_TYPE_ATTRIBUTE, type);
   }
@@ -2169,6 +2177,7 @@ const releaseTransitionRoot = (transition) => {
   documentElement.removeAttribute(TRANSITION_TYPE_ATTRIBUTE);
   documentElement.removeAttribute(TRANSITION_COVERED_ATTRIBUTE);
   documentElement.removeAttribute(TRANSITION_TARGET_ATTRIBUTE);
+  releaseTransitionLayers();
   releaseTransitionWindow(transition);
   releaseTransitionDestination(transition);
   releaseTransitionFurniture(transition);
@@ -2179,6 +2188,17 @@ const releaseTransitionRoot = (transition) => {
   if (transition.restoreDuration) {
     transition.restoreDuration();
   }
+};
+
+let layersReleaseTimeout;
+const holdTransitionLayers = () => {
+  clearTimeout(layersReleaseTimeout);
+  document.documentElement.setAttribute(TRANSITION_LAYERS_ATTRIBUTE, "");
+};
+const releaseTransitionLayers = () => {
+  layersReleaseTimeout = setTimeout(() => {
+    document.documentElement.removeAttribute(TRANSITION_LAYERS_ATTRIBUTE);
+  }, LAYERS_KEPT_MS);
 };
 
 /**

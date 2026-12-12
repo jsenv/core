@@ -644,3 +644,30 @@ compositor's (a screenshot waits for the block to end). Compare with
 the same movement slowed to 2s, where the lag is a fraction of the animation
 instead of the whole of it: a bug that shows at 300ms and vanishes at 2s is
 this one.
+
+### A wrong frame only a phone shows
+
+Nothing in the DOM is wrong, and no desktop browser draws it, slowed down or
+not. It is counted on the phone, and a zero means nothing until the unfixed page
+fails on the same bench:
+
+- **Make the control fail first.** A light page never does. Add what a real one
+  has (composited rows, running animations, horizontal scrollers) until the
+  defect shows nearly every time, then alternate the variants run by run.
+- **Count on the frames, against the run's own last frame**: the element's box,
+  and separately its content, since a background can stay while its content goes.
+- **Change one thing per variant**, a removal included. What settles a cause is
+  the variant without the suspect, not the one with a remedy added.
+- **Read the cause in the layers**: a layer that is new in the first frame, or
+  has no drawn tile, is the one shown blank, and Chrome names why each layer
+  exists.
+
+_Reference: the phone plugged in, `adb reverse` for the dev server and `adb
+forward tcp:<port> localabstract:chrome_devtools_remote`, then the page's
+websocket in raw CDP. `Page.startScreencast` with a small `maxWidth` gives many
+more frames. `Tracing.start` with `disabled-by-default-viz.quads` gives
+`LayerTreeHostImpl` snapshots: `active_tree.layers` (`layer_id`,
+`compositing_reason_ids`) and `active_tiles` (`has_resource`). A variant injected
+as a `<style>` needs `!important`: navi's css is in `adoptedStyleSheets`, which
+wins at equal specificity. What it found:
+`navi/docs/view_transitions.md`, "On Android, a captured element can be blank"._

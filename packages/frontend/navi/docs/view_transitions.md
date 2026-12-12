@@ -26,6 +26,7 @@ startViewTransition(() => setItems(next)).finished.then(done, done);
 - [An element captured in a view transition cannot be pointed at](#an-element-captured-in-a-view-transition-cannot-be-pointed-at)
 - [The top layer is painted through the root's picture](#the-top-layer-is-painted-through-the-roots-picture)
 - [Two frames show the live document](#two-frames-show-the-live-document)
+- [On Android, a captured element can be blank for one frame at the end](#on-android-a-captured-element-can-be-blank-for-one-frame-at-the-end)
 - [What makes a transition restyle the whole document](#what-makes-a-transition-restyle-the-whole-document)
 - [A hidden element is not photographed, even in the top layer](#a-hidden-element-is-not-photographed-even-in-the-top-layer)
 
@@ -156,6 +157,44 @@ Two consequences for the switch itself:
   is NOT what to gate a stand-in's `display` on: hidden before the call, a
   stand-in measures as a zero rect and lands in the wrong place; and on the
   capture frame it is displayed while the real thing is still there.
+
+## On Android, a captured element can be blank for one frame at the end
+
+While it is captured, an element is drawn in a layer of its own. When the
+pictures are dropped, Chrome groups it again with what it is drawn with at rest.
+If that takes a layer it did not have, Chrome for Android shows the layer before
+drawing it: the movement is over, the page is in place, and the element is
+missing for one frame. Seen on a phone only, and only on pages heavy enough.
+
+**A `clip-path` covering the element is enough to cause it.** Chrome draws a clipped
+descendant of a captured element in a layer of its own for the length of the
+movement. A clipped shadow or overlay the size of the element then stands between
+its background and its content, and all three are put back together at the end. A
+`clip-path` on a detail, an avatar in a strip, does no harm.
+
+Either cut it with `overflow: clip`, which makes no layer, or let it keep its
+layer at rest:
+
+```css
+.my_strip::before {
+  clip-path: inset(0 0 -100vh 0);
+  will-change: opacity;
+}
+```
+
+The rule goes on the clipped descendant: on the captured element it changes
+nothing. `opacity` rather than `transform`, which would also become what the
+`position: fixed` elements inside are placed against. `FixedBar` does this for its
+own shadow. An element to look at is one the app marks with `data-navi-furniture`,
+or names itself.
+
+**A popup needs no `clip-path` for it**: at rest its box can share a layer with
+what is behind it, and it is the box that goes missing, the text staying alone on
+the page. navi keeps its own popups in their layer until a little after a route
+transition. An app doing the same for a movement of its own must not let go in
+`finished`, nor a frame later: the screen has to have shown a frame without the
+pictures, which nothing tells the page. On the phone measured, 16ms after
+`finished` was too early and 32ms was enough. navi waits 300ms.
 
 ## What makes a transition restyle the whole document
 
