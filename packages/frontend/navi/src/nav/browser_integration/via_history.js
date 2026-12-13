@@ -13,6 +13,7 @@ import {
   isArrival,
   restoreScrollPositionOnReturn,
   startAtTop,
+  startReturn,
   stayInPlace,
 } from "./scroll_restoration.js";
 import {
@@ -335,8 +336,16 @@ export const setupBrowserIntegrationViaHistory = ({
     // renders anything: a list arriving decides where it opens in its first
     // render (see scroll_restoration.js). The document itself is moved once
     // the page is there, below. A push that says it is a return keeps them
-    // (see link_return.js).
-    if (navigationType === "push" && !asReturn) {
+    // (see link_return.js). They are told of a return before it too: the
+    // routing can rewrite the address they are kept under (see startReturn).
+    const isReturn =
+      navigationType === "traverse" ||
+      (navigationType === "push" &&
+        asReturn &&
+        hasScrollPositionToReturnTo(url, { from: urlLeft }));
+    if (isReturn) {
+      startReturn(url);
+    } else if (navigationType === "push" && !asReturn) {
       forgetScrollersOnArrival(url, { from: urlLeft });
     }
     const { requestedResult } = applyRouting(url, {
@@ -363,19 +372,13 @@ export const setupBrowserIntegrationViaHistory = ({
     // that IS an arrival is a row of tabs travelling, and the row says so for
     // itself (see route_travel.jsx) — from inside the routing above, which is
     // why the replace is written down after it.
-    if (
-      navigationType === "push" &&
-      asReturn &&
-      hasScrollPositionToReturnTo(url, { from: urlLeft })
-    ) {
+    if (isReturn) {
       restoreScrollPositionOnReturn(url);
     } else if (navigationType === "push") {
       whenRenderingResumes(() => startAtTop(url, { from: urlLeft }));
       landOnUrlTarget(url, { from: urlLeft });
     } else if (navigationType === "replace") {
       stayInPlace(url);
-    } else if (navigationType === "traverse") {
-      restoreScrollPositionOnReturn(url);
     }
     return requestedResult;
   };

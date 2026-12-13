@@ -2808,15 +2808,12 @@ const useListScrollSync = ({
         return;
       }
       hasBeenDisplayedRef.current = true;
-      const place = startPlaceRef.current;
-      if (
-        !place.userTookOver &&
-        place.wanted !== "start" &&
-        place.wanted !== undefined
-      ) {
+      if (holdStands() || startPlaceRef.current.way !== null) {
         // Held somewhere: where the list opens is the hold's to say (see
         // placeWhereHeld). Scrolled here too, the list would go to the top or
-        // the selected item for as long as the hold takes to put it back.
+        // the selected item for as long as the hold takes to put it back. And
+        // for good when the hold is over already: an item gone by the time the
+        // list is back leaves it where that item stood.
         return;
       }
       if (getScroller() === document.scrollingElement) {
@@ -3731,6 +3728,17 @@ const useListScrollSync = ({
       visibleCount: position.visibleCount,
     };
   };
+  // Kept for a return, a position outlives the mount, and an id made up at
+  // render does not (see isGeneratedId): asked for by it, the item reads as
+  // gone. Its index says where it is.
+  const keepPosition = (scrolledNow) => {
+    rememberScrollerPosition(
+      listIdRef.current,
+      isGeneratedId(scrolledNow.id)
+        ? { ...scrolledNow, id: undefined }
+        : scrolledNow,
+    );
+  };
   // A position read at a scroll event is read before the window has drawn what
   // the scroll brought on screen: the items below the top one can still be
   // fillers then, and `visibleCount` counts the items drawn. So it is read
@@ -3781,7 +3789,7 @@ const useListScrollSync = ({
     }
     announcedRef.current = scrolledNow;
     if (remember) {
-      rememberScrollerPosition(listIdRef.current, scrolledNow);
+      keepPosition(scrolledNow);
     }
     if (onScrolledChange) {
       onScrolledChange(scrolledNow);
@@ -3803,7 +3811,7 @@ const useListScrollSync = ({
     }
     const position = captureListAnchor(true);
     if (position) {
-      rememberScrollerPosition(listIdRef.current, toScrolledPosition(position));
+      keepPosition(toScrolledPosition(position));
     }
   };
   // The list's effects going down: at its unmount, or at a Suspense park, which

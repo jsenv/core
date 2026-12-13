@@ -44,7 +44,9 @@
  * link_return.js). A scroller that outlives a navigation —
  * its page stays under a new address, or it lives outside the page that
  * changed — is shown under the new address too, and is carried to it (see
- * carryScrollersOnceRendered). A scroller that goes while its page stays — a
+ * carryScrollersOnceRendered). An address can also be rewritten by the return
+ * itself, before the page is there to ask: what it kept follows it (see
+ * startReturn). A scroller that goes while its page stays — a
  * popup closing over the same address — has nothing to come back to, and says
  * so as it leaves (forgetScrollerUnlessPageLeft).
  *
@@ -533,6 +535,11 @@ export const installScrollRestoration = ({ readAddress }) => {
     });
   }
   const urlOnLoad = readShownUrl();
+  startReturn(urlOnLoad);
+  const stopListening = observeRouteRender(() => {
+    stopListening();
+    endReturnOnceRendered();
+  });
   const positionOnLoad = positionByUrl.get(urlOnLoad);
   if (!positionOnLoad) {
     // The first page, where the browser landed it: no scroll event says so
@@ -717,8 +724,9 @@ const restoreScrollPosition = (url) => {
 export const restoreScrollPositionOnReturn = (url) => {
   pendingRestoration = null;
   const href = keyOf(url);
-  scrollerReturnSignal.value = { url: href };
+  scrollerReturnSignal.value = pendingReturn;
   carryScrollersOnceRendered(href);
+  endReturnOnceRendered();
   const position = positionByUrl.get(href);
   if (!position) {
     return;
@@ -808,6 +816,9 @@ export const isArrival = (url, { from }) => {
 // its tab lands (see arriveAtScrollPosition).
 export const stayInPlace = (url) => {
   const href = keyOf(url);
+  if (pendingReturn) {
+    moveReturn(pendingReturn, href);
+  }
   carryScrollersOnceRendered(href);
   if (
     documentOffset !== null &&
@@ -866,7 +877,47 @@ export const forgetScrollersOnArrival = (url, { from } = {}) => {
   if (!isArrival(url, { from })) {
     return;
   }
+  pendingReturn = null;
   scrollerPositionsByUrl.delete(keyOf(url));
+};
+
+// A return, until the page it brings back is drawn. The scrollers of that page
+// ask for their position as they render, under the address shown by then — and
+// an app can rewrite the address as it reacts to the return, inside its very
+// routing: a param following what is on screen (a map's view), put back over
+// the one the entry held. The page come back to is the same, said differently,
+// so what its address kept goes to the new one, over anything an older visit
+// left there. Once the page is drawn its scrollers speak for themselves (see
+// carryScrollersOnceRendered).
+//
+// `url` is where the page come back to is shown. The document needs none of
+// this: its position is held by the restoration, not looked up by an address
+// (see startRestoration).
+let pendingReturn = null;
+// Called before the routing of a return, as forgetScrollersOnArrival is before
+// the routing of an arrival; restoreScrollPositionOnReturn comes after it.
+export const startReturn = (url) => {
+  pendingReturn = { url: keyOf(url) };
+};
+const moveReturn = (scrollerReturn, href) => {
+  const { url } = scrollerReturn;
+  if (url === href) {
+    return;
+  }
+  writeLatest(
+    scrollerPositionsByUrl,
+    href,
+    new Map(scrollerPositionsByUrl.get(url)),
+  );
+  scrollerReturn.url = href;
+};
+const endReturnOnceRendered = () => {
+  const scrollerReturn = pendingReturn;
+  whenPageRendered(() => {
+    if (pendingReturn === scrollerReturn) {
+      pendingReturn = null;
+    }
+  });
 };
 
 // An arrival at a page whose scrollport is already showing another one: the
@@ -928,8 +979,8 @@ export const recallScrollerPosition = (name) => {
 // kept under a search param that went and came back (`?list=b`, then back), a
 // sidebar kept by every page. Each goes back where it was under that address,
 // as one mounting there would (recallScrollerPosition) — where it opens is the
-// address's, not the mount's. A new value per return, read by the scrollers
-// that remember, so each re-renders once for it.
+// address's, not the mount's. A new value per return (see startReturn), read by
+// the scrollers that remember, so each re-renders once for it.
 export const scrollerReturnSignal = signal(null);
 // What `name` kept under the address returned to, when `scrollerReturn` is the
 // return that put it on screen — a later navigation shows another address, and

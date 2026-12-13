@@ -96,6 +96,7 @@ import {
   isArrival,
   restoreScrollPositionOnReturn,
   startAtTop,
+  startReturn,
   stayInPlace,
 } from "./scroll_restoration.js";
 
@@ -337,8 +338,19 @@ export const setupBrowserIntegrationViaNavigation = ({
     // renders anything: a list arriving decides where it opens in its first
     // render (see scroll_restoration.js). The document itself is moved once
     // the page is there, below. A push that says it is a return keeps them
-    // (see link_return.js).
-    if (navigationType === "push" && !asReturn) {
+    // (see link_return.js). They are told of a return before it too: the
+    // routing can rewrite the address they are kept under (see startReturn).
+    // A landing is the back's return, whatever the replace that writes it (see
+    // navBack's `landOn`).
+    const isReturn =
+      navigationType === "traverse" ||
+      landing ||
+      (navigationType === "push" &&
+        asReturn &&
+        hasScrollPositionToReturnTo(url, { from: urlLeft }));
+    if (isReturn) {
+      startReturn(url);
+    } else if (navigationType === "push" && !asReturn) {
       forgetScrollersOnArrival(url, { from: urlLeft });
     }
     // Every caller drops what the routing returns — the handler below waits on
@@ -361,19 +373,11 @@ export const setupBrowserIntegrationViaNavigation = ({
     });
     // Same rule, same timing as via_history.js's own, and the same reading of
     // a replace: only the row that travels knows one of its own is an arrival.
-    // A landing is the back's return, whatever the replace that writes it (see
-    // navBack's `landOn`).
-    if (
-      navigationType === "push" &&
-      asReturn &&
-      hasScrollPositionToReturnTo(url, { from: urlLeft })
-    ) {
+    if (isReturn) {
       restoreScrollPositionOnReturn(url);
     } else if (navigationType === "push") {
       whenRenderingResumes(() => startAtTop(url, { from: urlLeft }));
       landOnUrlTarget(url, { from: urlLeft });
-    } else if (navigationType === "traverse" || landing) {
-      restoreScrollPositionOnReturn(url);
     } else if (navigationType === "replace") {
       stayInPlace(url);
     }
