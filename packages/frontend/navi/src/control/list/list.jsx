@@ -1383,8 +1383,8 @@ const ListUI = (props) => {
     resolveRenderBudget(renderBudgetProp);
   // Opening on a position that says how many items were on screen from its item
   // on (the way back to where the list was, see reportPosition): that is what
-  // the first picture shows, whatever `initial` guessed — with the item above
-  // when it stood partly in view. The rest waits for the paint like any
+  // the first picture shows, whatever `initial` guessed — with the items that
+  // showed before it. The rest waits for the paint like any
   // `initial`: a page coming back in a route transition builds it inside the
   // update callback, and every item below the fold delays the movement.
   const openingPosition = scrolled ?? defaultScrolled;
@@ -1394,7 +1394,8 @@ const ListUI = (props) => {
     typeof openingPosition.visibleCount === "number"
       ? {
           value:
-            openingPosition.visibleCount + (openingPosition.offset > 0 ? 1 : 0),
+            openingPosition.visibleCount +
+            readVisibleCountBefore(openingPosition),
           unit: "item",
         }
       : initialBudgetProp;
@@ -2380,8 +2381,8 @@ const useListScrollSync = ({
 
   // How many items the window keeps above the item the list is held at. The
   // first window is a picture of the list opening on an item: that item and what
-  // is below it — with the one above when a remembered position says it stood
-  // partly in view. After it, the quarter a window keeps behind the screen
+  // is below it — with the ones a remembered position says showed before it.
+  // After it, the quarter a window keeps behind the screen
   // (see evaluateWindow), until the screen sizes it around that item.
   const itemsAboveOpening = (openAt, windowSize) => {
     // An item placed in the middle of the view, or at its end, has the items
@@ -2395,7 +2396,9 @@ const useListScrollSync = ({
       return windowSize - 1;
     }
     if (stageRef.current !== "steady") {
-      return openAt && typeof openAt === "object" && openAt.offset > 0 ? 1 : 0;
+      return openAt && typeof openAt === "object"
+        ? readVisibleCountBefore(openAt)
+        : 0;
     }
     return Math.floor(windowSize / 4);
   };
@@ -3715,9 +3718,9 @@ const useListScrollSync = ({
       axis: getAxis(),
       countVisible,
     });
-  // Said from where the item lands on its own, and with `visibleCount`: the
-  // items on screen from that one on, which is what a list given this position
-  // back draws first (see ListUI).
+  // Said from where the item lands on its own, and with `visibleCount` and
+  // `visibleCountBefore`: the items on screen from that one on and before it,
+  // which is what a list given this position back draws first (see ListUI).
   const toScrolledPosition = (position) => {
     const itemEl = findItemElement(getListEl(), position.id);
     return {
@@ -3726,6 +3729,7 @@ const useListScrollSync = ({
       offset:
         position.offset - getItemScrollInset(getScroller(), itemEl, getAxis()),
       visibleCount: position.visibleCount,
+      visibleCountBefore: position.visibleCountBefore,
     };
   };
   // Kept for a return, a position outlives the mount, and an id made up at
@@ -3740,8 +3744,8 @@ const useListScrollSync = ({
     );
   };
   // A position read at a scroll event is read before the window has drawn what
-  // the scroll brought on screen: the items below the top one can still be
-  // fillers then, and `visibleCount` counts the items drawn. So it is read
+  // the scroll brought on screen: the items around the top one can still be
+  // fillers then, and the items counted are the ones drawn. So it is read
   // again once the screen is better known — a window change on screen, items
   // landing or resizing — and said again when it reads differently (`ifChanged`):
   // the same scroll, the screen said right.
@@ -5420,8 +5424,8 @@ const getItemName = (itemEl) => itemEl.getAttribute("navi-list-item-real");
 // hit-testing the screen: a scrolling list takes its items out of hit-testing
 // (see the navi-scrolling rule in the css above), and the scroll event is
 // precisely when this is asked. `countVisible` adds how many items are on
-// screen from that one on: what a list coming back there has to draw before
-// anything else (see the first paint in ListUI).
+// screen from that one on, and before it: what a list coming back there has to
+// draw before anything else (see the first paint in ListUI).
 const captureScrollAnchor = ({
   scrollerEl,
   listEl,
@@ -5463,6 +5467,10 @@ const captureScrollAnchor = ({
           range.to,
           axis,
         );
+        // The fallback is the first item on screen.
+        anchor.visibleCountBefore = fallbackAnchor
+          ? item.index - fallbackAnchor.index
+          : 0;
       }
       return anchor;
     }
@@ -5479,10 +5487,22 @@ const captureScrollAnchor = ({
           range.to,
           axis,
         );
+        anchor.visibleCountBefore = 0;
       }
     }
   }
   return fallbackAnchor;
+};
+// How many items showed before the one a position names. Counted where the
+// position was read: nothing in the offset says it, as it is measured from
+// where the item lands on its own, past a padding the items before show
+// through. A position written by hand does not count them: an item it puts
+// further down than that leaves one partly in view.
+const readVisibleCountBefore = ({ offset, visibleCountBefore }) => {
+  if (typeof visibleCountBefore === "number") {
+    return visibleCountBefore;
+  }
+  return offset > 0 ? 1 : 0;
 };
 // Two positions handed out say the same thing (see reportPosition): the same
 // item, as far below the top within a pixel, as many items on screen.
@@ -5490,7 +5510,10 @@ const isSamePosition = (a, b) => {
   if (a.id !== b.id || a.index !== b.index) {
     return false;
   }
-  if (a.visibleCount !== b.visibleCount) {
+  if (
+    a.visibleCount !== b.visibleCount ||
+    a.visibleCountBefore !== b.visibleCountBefore
+  ) {
     return false;
   }
   const offsetDelta = a.offset - b.offset;
@@ -10110,7 +10133,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   are skeletons, the others hold their room. `0` says the list is already
  *   known to be empty: the empty `fallback` shows right away rather than an
  *   empty frame.
- * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.defaultScrolled="start"]
+ * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.defaultScrolled="start"]
  *   Where the list opens, after which the user owns the scroll — unless it is
  *   being come back to (see `scrollResetOnNavigation`). `"end"` is a
  *   thread read backwards — the last items are the ones to show, and the ones
@@ -10124,9 +10147,10 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   the screen it was saved on. `offset: 0` is where a `scrollIntoView()` puts
  *   it — in front of the fixed bar the scroller gives room for, below the
  *   sticky header and the group label the item lives under — so nothing of that
- *   room has to be restated as a number by whoever asks. The `index` and
- *   `visibleCount` it also hands out say where to aim before the item is found,
- *   and how many items to draw before the first paint (see `renderBudget`).
+ *   room has to be restated as a number by whoever asks. The `index`,
+ *   `visibleCount` and `visibleCountBefore` it also hands out say where to aim
+ *   before the item is found, and how many items to draw before the first paint
+ *   (see `renderBudget`).
  *   Without an `id`, `{index, offset, align}` is the number form placed the
  *   same way: whatever item stands at that index, never asked for by name.
  *   `align: "center"` puts the item in the middle of the view instead (`"end"`:
@@ -10135,7 +10159,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   A value that changes before anyone has moved the list is followed (a place
  *   read from a count that answered again): it is compared by value, so it can
  *   be computed at every render.
- * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.scrolled]
+ * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.scrolled]
  *   The same, but held: the list goes back there every time this changes, even
  *   after the user has scrolled — the caller owns where the list is (see
  *   `defaultScrolled` for the uncontrolled form, and `open`/`defaultOpen`
@@ -10162,10 +10186,11 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   asked for again after the user moved away from it. `--navi-scroll:smooth`
  *   glides there — instantly for someone who asked for less motion — and
  *   every other placement follows the scroller's `scroll-behavior`.
- * @param {(scrolled: {id: string, index: number, offset: number, visibleCount: number}) => void} [props.onScrolledChange]
+ * @param {(scrolled: {id: string, index: number, offset: number, visibleCount: number, visibleCountBefore: number}) => void} [props.onScrolledChange]
  *   Where the list is, as the user scrolls: the item at the top of the view and
  *   how far below the place an item lands on its own (see `defaultScrolled`) it
- *   starts, and how many items are on screen from that one on. Said again for
+ *   starts, how many items are on screen from that one on (`visibleCount`) and
+ *   how many show before it (`visibleCountBefore`). Said again for
  *   the same scroll when the screen reads differently once the items it
  *   brought are drawn, or once items landing change what it shows: the last
  *   one said is the one to keep. Keep it whole to come back to it later
