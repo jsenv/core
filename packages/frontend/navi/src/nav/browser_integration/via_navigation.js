@@ -265,6 +265,13 @@ export const setupBrowserIntegrationViaNavigation = ({
   // redirects to the address displayed — which is how the navigate handler
   // answers, never a failure to report.
   const navigate = (url, options) => {
+    if (options.history === "replace" && traversalBeingAnswered) {
+      const { href, origin } = new URL(url, document.baseURI);
+      if (origin === window.location.origin && isUrlOfThisDocument(href)) {
+        replaceWithinTraversal(href, options);
+        return { committed: Promise.resolve(), finished: Promise.resolve() };
+      }
+    }
     const result = navigation.navigate(url, options);
     result.committed.catch(() => {});
     result.finished.catch(() => {});
@@ -405,25 +412,57 @@ export const setupBrowserIntegrationViaNavigation = ({
   const readAddress = () => {
     return pendingReplace ? pendingReplace.url : window.location.href;
   };
-  const replaceAddressWhenSettled = (url, debounce) => {
+  const replaceAddressWhenSettled = (url, debounce, { state, info } = {}) => {
     const urlLeft = readAddress();
-    if (url === urlLeft) {
+    const landing = Boolean(info && info.landOn);
+    if (url === urlLeft && !landing) {
       return;
     }
-    announceRouting({ url, navigationType: "replace" }, () => {
+    const stateLeft = getDocumentState();
+    const details = {
+      url,
+      navigationType: "replace",
+      element: info ? info.element : undefined,
+      routeTransition: info ? info.routeTransition : undefined,
+      state,
+    };
+    announceRouting(details, () => {
+      // Before the routing: what it writes in reaction, another replace
+      // included, is written from the address the document is now at.
+      if (pendingReplaceTimer !== null) {
+        clearTimeout(pendingReplaceTimer);
+      }
+      pendingReplace = { url };
+      pendingReplaceTimer = setTimeout(flushPendingReplace, debounce);
       runRouting(url, {
         reason: `navTo called with "${url}"`,
         navigationType: "replace",
-        state: undefined,
+        state,
         urlLeft,
-        stateLeft: getDocumentState(),
+        stateLeft,
+        landing,
       });
     });
-    if (pendingReplaceTimer !== null) {
-      clearTimeout(pendingReplaceTimer);
+  };
+  // A replace asked while a traversal is being answered: the app reacting to
+  // the entry it comes back to, a back asked to land elsewhere (see navBack's
+  // `landOn`). WebKit, asked there to replace the entry reached, no longer goes
+  // forward from it: forward() and traverseTo() do nothing, the entry ahead
+  // still listed. Asked a task later, it does. So the replace is run by hand
+  // and the browser's address follows in a task of its own.
+  let traversalBeingAnswered = false;
+  const noteTraversalBeingAnswered = () => {
+    traversalBeingAnswered = true;
+    setTimeout(() => {
+      traversalBeingAnswered = false;
+    });
+  };
+  const replaceWithinTraversal = (url, { state, info }) => {
+    if (url === readAddress() && !(info && info.landOn)) {
+      runStateOnly("replace", state, getDocumentState());
+      return;
     }
-    pendingReplace = { url };
-    pendingReplaceTimer = setTimeout(flushPendingReplace, debounce);
+    replaceAddressWhenSettled(url, 0, { state, info });
   };
   const flushPendingReplace = () => {
     const pending = pendingReplace;
@@ -639,6 +678,9 @@ export const setupBrowserIntegrationViaNavigation = ({
         scroll: "manual",
         focusReset: "manual",
         handler: async () => {
+          if (navigationType === "traverse") {
+            noteTraversalBeingAnswered();
+          }
           redirectAway(redirectionUrl, options);
         },
       });
@@ -780,6 +822,9 @@ export const setupBrowserIntegrationViaNavigation = ({
       // which kills keyboard shortcuts aimed at what was focused.
       focusReset: "manual",
       handler: async () => {
+        if (navigationType === "traverse") {
+          noteTraversalBeingAnswered();
+        }
         try {
           const state = readDestinationState(event);
           const landOn = landOnPending;

@@ -524,8 +524,12 @@ export const installScrollRestoration = ({ readAddress }) => {
   // The reader taking over is told by their hand, not by a scroll event: the
   // page arriving clamps the document as much as they move it.
   const onReaderReach = (event) => {
-    if (event.isTrusted) {
-      pendingRestoration = null;
+    if (!event.isTrusted) {
+      return;
+    }
+    pendingRestoration = null;
+    if (pendingReturn && pendingReturn.drawn) {
+      pendingReturn = null;
     }
   };
   for (const type of ["pointerdown", "wheel", "keydown"]) {
@@ -538,7 +542,7 @@ export const installScrollRestoration = ({ readAddress }) => {
   startReturn(urlOnLoad);
   const stopListening = observeRouteRender(() => {
     stopListening();
-    endReturnOnceRendered();
+    markReturnDrawnOnceRendered();
   });
   const positionOnLoad = positionByUrl.get(urlOnLoad);
   if (!positionOnLoad) {
@@ -726,7 +730,7 @@ export const restoreScrollPositionOnReturn = (url) => {
   const href = keyOf(url);
   scrollerReturnSignal.value = pendingReturn;
   carryScrollersOnceRendered(href);
-  endReturnOnceRendered();
+  markReturnDrawnOnceRendered();
   const position = positionByUrl.get(href);
   if (!position) {
     return;
@@ -881,14 +885,19 @@ export const forgetScrollersOnArrival = (url, { from } = {}) => {
   scrollerPositionsByUrl.delete(keyOf(url));
 };
 
-// A return, until the page it brings back is drawn. The scrollers of that page
-// ask for their position as they render, under the address shown by then — and
-// an app can rewrite the address as it reacts to the return, inside its very
-// routing: a param following what is on screen (a map's view), put back over
-// the one the entry held. The page come back to is the same, said differently,
-// so what its address kept goes to the new one, over anything an older visit
-// left there. Once the page is drawn its scrollers speak for themselves (see
-// carryScrollersOnceRendered).
+// A return, until the reader takes over. The scrollers of the page it brings
+// back ask for their position as they mount, under the address shown by then —
+// and an app can rewrite the address before: inside the routing of the return, a
+// param following what is on screen (a map's view) put back over the one the
+// entry held; later, while a scroller waits for its data. The page come back to
+// is the same, said differently, so what its address kept goes to the new one,
+// over anything an older visit left there.
+//
+// Once the page is drawn, the scrollers it mounted speak for themselves (see
+// carryScrollersOnceRendered): only the places still waited for move. And from
+// there the reader's hand ends the return (see installScrollRestoration): the
+// address their press writes can be another place — a tab whose list goes by the
+// same id — and nothing tells it from the same one said differently.
 //
 // `url` is where the page come back to is shown. The document needs none of
 // this: its position is held by the restoration, not looked up by an address
@@ -897,26 +906,43 @@ let pendingReturn = null;
 // Called before the routing of a return, as forgetScrollersOnArrival is before
 // the routing of an arrival; restoreScrollPositionOnReturn comes after it.
 export const startReturn = (url) => {
-  pendingReturn = { url: keyOf(url) };
+  pendingReturn = { url: keyOf(url), drawn: false };
 };
 const moveReturn = (scrollerReturn, href) => {
-  const { url } = scrollerReturn;
+  const { url, drawn } = scrollerReturn;
   if (url === href) {
     return;
   }
-  writeLatest(
-    scrollerPositionsByUrl,
-    href,
-    new Map(scrollerPositionsByUrl.get(url)),
-  );
+  if (isArrival(href, { from: url })) {
+    // A redirection: another page, whose scrollers have places of their own.
+    pendingReturn = null;
+    return;
+  }
   scrollerReturn.url = href;
-};
-const endReturnOnceRendered = () => {
-  const scrollerReturn = pendingReturn;
-  whenPageRendered(() => {
-    if (pendingReturn === scrollerReturn) {
-      pendingReturn = null;
+  const keptByName = scrollerPositionsByUrl.get(url);
+  if (!drawn) {
+    writeLatest(scrollerPositionsByUrl, href, new Map(keptByName));
+    return;
+  }
+  if (!keptByName) {
+    return;
+  }
+  const positionByName = new Map(scrollerPositionsByUrl.get(href));
+  for (const [name, position] of keptByName) {
+    if (!saidByScrollerName.has(name)) {
+      positionByName.set(name, position);
     }
+  }
+  writeLatest(scrollerPositionsByUrl, href, positionByName);
+};
+const markReturnDrawnOnceRendered = () => {
+  const scrollerReturn = pendingReturn;
+  if (!scrollerReturn) {
+    // An arrival came first: the page returned to sent the reader elsewhere.
+    return;
+  }
+  whenPageRendered(() => {
+    scrollerReturn.drawn = true;
   });
 };
 
