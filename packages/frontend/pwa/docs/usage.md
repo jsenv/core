@@ -157,7 +157,9 @@ is made again, and a retry that succeeds leaves no error at all. `"script"`
 therefore means refused twice, the server answering before and after; a
 network blip no longer passes for a broken deployment. An update
 that fails during install (a resource that cannot be cached) rejects nothing:
-it turns `"redundant"`, and the reason is in the worker's console only.
+it turns `"redundant"`, and the reason is in the worker's console only. When an
+older update still waits behind it, `state.update` goes back to that one
+(`"installed"`, with its `meta`) and never says `"redundant"`.
 
 ### Restarting is the app's call
 

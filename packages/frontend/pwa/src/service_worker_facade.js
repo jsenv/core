@@ -2,14 +2,17 @@
  * https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration
  *
  * Two workers matter to a page: the one it runs on (registration.active, or
- * the first worker being installed) and at most one update (a worker
- * installing or waiting next to it). The update is tracked by identity: the
- * browser's "updatefound", a registration found with a pending worker and
- * checkForUpdates() finding registration.waiting can all report the same
- * worker, and it must be watched once. Everything that happens to the update
- * (state, claim or hot replacement) is owned by that tracking;
- * activateUpdate() only asks the worker to skip waiting and awaits the
- * tracked outcome.
+ * the first worker being installed) and the update, a worker installing or
+ * waiting next to it. A deploy made while an update waits gives one of each:
+ * the installing one is the newest, so it is the update, until it fails to
+ * install and the waiting one is the update again.
+ *
+ * The update is tracked by identity: the browser's "updatefound", a
+ * registration found with a pending worker and checkForUpdates() finding
+ * registration.waiting can all report the same worker, and it must be watched
+ * once. Everything that happens to the update (state, claim or hot
+ * replacement) is owned by that tracking; activateUpdate() only asks the
+ * worker to skip waiting and awaits the tracked outcome.
  *
  * Nothing here reloads a page on its own. An update that activates takes
  * control, and the app says when the restart happens by calling
@@ -83,8 +86,10 @@ import { pwaLogger } from "./pwa_logger.js";
  *     resolves the same way.
  *   - `activateUpdate()`: async, asks the installed update to skip waiting and
  *     resolves once it controls the page. A newer update found meanwhile
- *     replaces it, and the promise goes on with that one. Rejects when the
- *     update refuses skipWaiting/claim or is discarded; the error carries the
+ *     replaces it, and the promise goes on with that one. An update that
+ *     fails to install while an older one still waits gives way to it, and
+ *     the promise goes on with the older one. Rejects when the update refuses
+ *     skipWaiting/claim or is discarded otherwise; the error carries the
  *     `meta` of the update it was activating (`error.meta`) and is also
  *     written to `state.update.error`, `state.update.errorKind` being
  *     "activation". The browser activates the update only once the current
@@ -143,15 +148,24 @@ export const createServiceWorkerFacade = ({
   let currentServiceWorker = null;
   let currentInspectPromise = null;
 
+  // A worker keeps its tracking for life: it can be the update again after a
+  // newer one took its place and failed to install.
+  const updateByServiceWorker = new WeakMap();
   let updateTracked = null;
-  const trackUpdate = (toServiceWorker) => {
+  const trackUpdate = (toServiceWorker, registration) => {
     if (updateTracked && updateTracked.serviceWorker === toServiceWorker) {
       return updateTracked;
     }
+    const knownUpdate = updateByServiceWorker.get(toServiceWorker);
+    if (knownUpdate) {
+      updateTracked = knownUpdate;
+      knownUpdate.restoreState();
+      return knownUpdate;
+    }
 
-    // state.update describes the latest tracked worker: once a newer one is
-    // found, this one's events and failures stay out of it. Its listeners
-    // remain, the page may still end up running on this worker.
+    // state.update describes the tracked worker: while a newer one is tracked,
+    // this one's events and failures stay out of it. Its listeners remain, the
+    // page may still end up running on this worker.
     const mutateWhileTracked = (partial) => {
       if (updateTracked.serviceWorker === toServiceWorker) {
         mutate(partial);
@@ -166,32 +180,65 @@ export const createServiceWorkerFacade = ({
       return controllingPromise;
     };
 
-    let toScriptMeta = {};
-    const trackingPromise = (async () => {
-      let fromScriptMeta;
-      [fromScriptMeta, toScriptMeta] = await Promise.all([
-        currentInspectPromise || {},
-        inspectServiceWorker(toServiceWorker),
-      ]);
-      pwaLogger.info(`update from`, fromScriptMeta, `to`, toScriptMeta);
+    // Discarded while an older update still waits: that one is what can be
+    // activated, so it is the update again.
+    const giveWayToWaitingUpdate = () => {
+      if (updateTracked.serviceWorker !== toServiceWorker) {
+        return false;
+      }
+      const { waiting } = registration;
+      if (
+        !waiting ||
+        waiting === toServiceWorker ||
+        waiting === currentServiceWorker
+      ) {
+        return false;
+      }
+      pwaLogger.info("update discarded, back to the one still waiting");
+      trackUpdate(waiting, registration);
+      return true;
+    };
 
-      const serviceWorkerHotReplacer = createServiceWorkerHotReplacer({
-        resourceUpdateHandlers,
-        fromScriptMeta,
-        toScriptMeta,
-      });
-      // readyState is written with the meta: what is left in the state from a
-      // previous update must not be read next to this one's meta
+    let fromScriptMeta = {};
+    let toScriptMeta = {};
+    let serviceWorkerHotReplacer = null;
+    let inspected = false;
+    let activationPending = false;
+    // readyState is written with the meta: what another update left in the
+    // state must not be read next to this one's meta
+    const writeState = () => {
+      const { state } = toServiceWorker;
       mutateWhileTracked({
         meta: fromScriptMeta,
         update: {
           error: null,
           errorKind: null,
-          readyState: toServiceWorker.state,
+          readyState:
+            activationPending && state === "installed"
+              ? "activation_pending"
+              : state,
           meta: toScriptMeta,
           reloadRequired: !serviceWorkerHotReplacer,
         },
       });
+    };
+    const trackingPromise = (async () => {
+      [fromScriptMeta, toScriptMeta] = await Promise.all([
+        currentInspectPromise || {},
+        inspectServiceWorker(toServiceWorker),
+      ]);
+      inspected = true;
+      pwaLogger.info(`update from`, fromScriptMeta, `to`, toScriptMeta);
+
+      if (toServiceWorker.state === "redundant" && giveWayToWaitingUpdate()) {
+        return;
+      }
+      serviceWorkerHotReplacer = createServiceWorkerHotReplacer({
+        resourceUpdateHandlers,
+        fromScriptMeta,
+        toScriptMeta,
+      });
+      writeState();
 
       const onUpdateError = (errorEvent) => {
         mutate({ error: errorEvent });
@@ -242,6 +289,9 @@ export const createServiceWorkerFacade = ({
               "statechange",
               applyUpdateStateEffects,
             );
+            if (giveWayToWaitingUpdate()) {
+              return;
+            }
             mutateWhileTracked({
               update: { readyState: "redundant" },
             });
@@ -253,11 +303,12 @@ export const createServiceWorkerFacade = ({
       toServiceWorker.addEventListener("statechange", applyUpdateStateEffects);
     })();
 
-    const activate = async (registration) => {
+    const activate = async () => {
       try {
         await trackingPromise;
         await whenServiceWorkerReaches(toServiceWorker, "installed");
         if (toServiceWorker.state === "installed") {
+          activationPending = true;
           mutateWhileTracked({
             update: {
               error: null,
@@ -287,11 +338,13 @@ export const createServiceWorkerFacade = ({
         pwaLogger.info("update is activated");
         await ensureControlling();
       } catch (e) {
+        activationPending = false;
         if (updateTracked.serviceWorker !== toServiceWorker) {
-          // a newer update made this one redundant while it activated: it is
-          // the update the person asked for now
-          pwaLogger.info("update replaced by a newer one, activate it instead");
-          await updateTracked.activate(registration);
+          // a newer update made this one redundant while it activated, or this
+          // one failed to install and an older one still waits: the tracked
+          // update is the one the person asked for
+          pwaLogger.info("another update took its place, activate it instead");
+          await updateTracked.activate();
           return;
         }
         e.meta = toScriptMeta;
@@ -303,7 +356,15 @@ export const createServiceWorkerFacade = ({
     updateTracked = {
       serviceWorker: toServiceWorker,
       activate,
+      restoreState: () => {
+        // before "inspect" answers there is nothing to write: the tracking
+        // does it then
+        if (inspected) {
+          writeState();
+        }
+      },
     };
+    updateByServiceWorker.set(toServiceWorker, updateTracked);
     return updateTracked;
   };
 
@@ -331,12 +392,12 @@ export const createServiceWorkerFacade = ({
       if (!installing || installing === currentServiceWorker) {
         return;
       }
-      trackUpdate(installing);
+      trackUpdate(installing, registration);
     });
     serviceWorkerAPI.startMessages(); // is it useful?
     currentInspectPromise = inspectServiceWorker(currentServiceWorker);
     if (active && (installing || waiting)) {
-      trackUpdate(installing || waiting);
+      trackUpdate(installing || waiting, registration);
     }
     const fromServiceWorker = currentServiceWorker;
     const fromScriptMeta = await currentInspectPromise;
@@ -411,20 +472,19 @@ export const createServiceWorkerFacade = ({
         return false;
       }
     }
-    // An update found by THIS check is on registration.installing: update()
-    // resolves as soon as the new script starts installing. The waiting
-    // branch below is for an update found by a previous check, installed and
-    // still waiting to activate.
-    if (registration.waiting) {
-      pwaLogger.info("registration.update() -> found on registration.waiting");
-      trackUpdate(registration.waiting);
-      return true;
-    }
-    // when installing, no need to call trackUpdate, browser fires "updatefound"
+    // Found by this check (update() resolves as soon as the new script starts
+    // installing) or by an earlier one. "updatefound" does the tracking. An
+    // older update may wait next to it: tracking that one would hide this one.
     if (registration.installing) {
       pwaLogger.info(
         "registration.update() -> found on registration.installing",
       );
+      return true;
+    }
+    // found by an earlier check, installed and still waiting to activate
+    if (registration.waiting) {
+      pwaLogger.info("registration.update() -> found on registration.waiting");
+      trackUpdate(registration.waiting, registration);
       return true;
     }
     pwaLogger.info("registration.update() -> no update found");
@@ -523,8 +583,8 @@ export const createServiceWorkerFacade = ({
         pwaLogger.warn("no update to activate");
         return;
       }
-      const update = trackUpdate(serviceWorker);
-      await update.activate(registration);
+      const update = trackUpdate(serviceWorker, registration);
+      await update.activate();
     },
     reloadClients: async () => {
       if (!canUseServiceWorkers) {
