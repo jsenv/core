@@ -438,9 +438,11 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  * @param {string} [overflow] `"auto"`/`"scroll"` (`overflowX`/`overflowY`
  *   too) makes the box a scrolling area, which is what gives `header`/`body`/
  *   `footer` their meaning; such a box is also `isolation: isolate` and gets a
- *   `scroll-padding` (see docs/scroll.md). Given an `id`, it comes back where
- *   it was left, in pixels, when its page is come back to or reloaded; the
- *   `id` then names one scroller of the app.
+ *   `scroll-padding` (see docs/scroll.md). `overflowX` or `overflowY` alone
+ *   scrolls along that axis only: the other one is `hidden`, and what sticks
+ *   out of the box there is cut. `overflow` scrolls along both. Given an `id`,
+ *   the box comes back where it was left, in pixels, when its page is come back
+ *   to or reloaded; the `id` then names one scroller of the app.
  * @param {boolean} [scrollResetOnNavigation=false] For a scrolling box with an
  *   `id`: opens at its start on every return, keeping nothing.
  * @param {boolean} [header] A part that stays put at the top of the scrolling
@@ -731,6 +733,15 @@ const computeBox = (props, parentBoxFlow) => {
       // would win over that rule — see [data-scrollable] in this file's CSS.
       rest["data-scrollable-overflow"] = rest.overflow;
       rest.overflow = undefined;
+    } else if (rest.overflow === undefined) {
+      // Next to a scrolling axis, CSS computes "visible" to "auto": left
+      // unsaid, the other axis takes the wheel as soon as a pixel sticks out
+      // there, and macOS stretches it even when nothing does.
+      if (rest.overflowY === undefined) {
+        rest.overflowY = "hidden";
+      } else if (rest.overflowX === undefined) {
+        rest.overflowX = "hidden";
+      }
     }
   }
   if (header) {
@@ -1415,7 +1426,8 @@ const readDomParentFlow = (boxEl) => {
   }
   return undefined;
 };
-const isScrollingOverflow = (value) => value === "auto" || value === "scroll";
+export const isScrollingOverflow = (value) =>
+  value === "auto" || value === "scroll";
 const mayHoldComponent = (children) => {
   if (children === null || children === undefined) {
     return false;

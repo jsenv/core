@@ -34,7 +34,11 @@ import {
   createComponentResolver,
   useNextResolver,
 } from "@jsenv/navi/src/resolver/resolver.jsx";
-import { Box, BoxForwardedPropsContext } from "../../box/box.jsx";
+import {
+  Box,
+  BoxForwardedPropsContext,
+  isScrollingOverflow,
+} from "../../box/box.jsx";
 import { stringifySpacingStyle } from "../../box/box_style_util.js";
 import { isGeneratedId } from "../../nav/browser_integration/document_state_signal.js";
 import { addListRead } from "../../nav/list_reads.js";
@@ -413,6 +417,21 @@ const css = /* css */ `
       overflow-anchor: none;
       overscroll-behavior: inherit; /* inherit select behavior */
       scrollbar-width: inherit;
+    }
+
+    /* A horizontal list scrolls along x only. Its y left to "auto" takes the
+       wheel as soon as a pixel sticks out there, and macOS stretches it even
+       when nothing does: either way the page under it does not move.
+       Not for items laid on several lines (flexWrap, columns), which add up
+       along y and may have to scroll there, nor for a list asked for both axes
+       (overflow="auto", see data-scrollable-overflow in box.jsx).
+       A vertical list keeps both: its width is the one it is given, and
+       scrolling is the only way to what is wider (the columns of a table). */
+    &[data-horizontal]:not([data-scroller], [data-flex-wrap], [data-grid]) {
+      > .navi_list_scroll_container:not([data-scrollable-overflow]) {
+        overflow-x: auto;
+        overflow-y: hidden;
+      }
     }
 
     /* Any scroller other than "self": the list does not scroll, something
@@ -1665,6 +1684,20 @@ const ListUI = (props) => {
     !overflowVisibleAttribute &&
     !rest.flexWrap &&
     !(columns || itemColumns);
+  // A Box given one scrolling axis scrolls along that one only. A list that
+  // scrolls itself keeps scrolling along its items when the axis named is the
+  // other one.
+  let scrollBoxOverflowX = overflowX;
+  let scrollBoxOverflowY = overflowY;
+  if (!scrollerAttribute && overflow === undefined) {
+    if (horizontal) {
+      if (overflowX === undefined && isScrollingOverflow(overflowY)) {
+        scrollBoxOverflowX = "auto";
+      }
+    } else if (overflowY === undefined && isScrollingOverflow(overflowX)) {
+      scrollBoxOverflowY = "auto";
+    }
+  }
 
   return (
     <Box
@@ -1679,6 +1712,7 @@ const ListUI = (props) => {
       data-scroller={scrollerAttribute}
       data-overflow-visible={overflowVisibleAttribute}
       data-flex-wrap={rest.flexWrap ? "" : undefined}
+      data-grid={columns || itemColumns ? "" : undefined}
       navi-hover-while-scrolling={hoverWhileScrolling ? "" : undefined}
       data-expand-x={expandX || expand ? "" : undefined}
       data-expand-y={expandY || expand ? "" : undefined}
@@ -1742,8 +1776,8 @@ const ListUI = (props) => {
         renderWindow={renderWindow}
         pendingScrollRef={pendingScrollRef}
         overflow={overflow}
-        overflowX={overflowX}
-        overflowY={overflowY}
+        overflowX={scrollBoxOverflowX}
+        overflowY={scrollBoxOverflowY}
         scrollBoxPaddingProps={scrollBoxPaddingProps}
       >
         {content}
@@ -10091,6 +10125,9 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   corner, a badge crossing the edge. A list's scroll box clips by default,
  *   square (the frame's rounded corners clip nothing), and scrolling needs
  *   that clip: asking for visible gives it up.
+ *
+ *   A horizontal list whose items stand on one line scrolls along x only: an
+ *   item taller than the list is cut. `"auto"` lets it scroll along both axes.
  * @param {boolean|import("preact").ComponentChildren|((gapIndex: number) => any)} [props.separator]
  *   What is drawn between two items: `true` for the default line, a node, or a
  *   function given the gap's index (0 for the first one).
