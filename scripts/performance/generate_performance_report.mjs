@@ -1,14 +1,7 @@
 /*
- * This file is designed to be executed locally or by an automated process.
+ * Measures the performances of @jsenv/core (import, dev server, build, tests)
  *
- * To run it locally, use one of
- * - node --expose-gc ./scripts/performance/generate_performance_report.mjs --log
- * - npm run measure-performances
- *
- * The automated process is a GitHub workflow: ".github/workflows/performance_impact.yml"
- * It will dynamically import this file and get the "performanceReport" export
- *
- * See https://github.com/jsenv/performance-impact
+ * npm run performances
  */
 
 import { importMetricFromFiles } from "@jsenv/performance-impact";

@@ -70,7 +70,6 @@
     "test:ci": "CI=1 npm run test",
     "test:only_dev_server_errors": "node --conditions=dev:jsenv ./tests/dev_server/errors/dev_errors_snapshots.test.mjs",
     "test:packages": "npm run test -- ./packages/",
-    "test:packages:ci": "CI=1 npm run workspace:test",
     "test:snapshot_clear": "npx @jsenv/filesystem clear **/tests/**/side_effects/"
   },
   "dependencies": {

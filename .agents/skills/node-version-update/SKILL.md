@@ -45,15 +45,9 @@ version to the local toolchain without touching the project's pin).
 
 ## Updating GitHub workflows
 
-Node's version is also hardcoded in several workflow files' test matrices —
-`volta pin` does not touch these, they need a manual update:
+Node's version is also hardcoded in the publish workflow — `volta pin` does not
+touch it, it needs a manual update to match the new pinned version:
 
 ```sh
-grep -rn "node:\s*\[" .github/workflows/
+grep -rn "node-version:" .github/workflows/
 ```
-
-Update each `node: [X.Y.Z]` entry to match the new pinned version. Check
-first whether any workflow is deliberately pinned to a different version on
-purpose (e.g. testing against the minimum supported Node from `engines` in
-package.json, or an older baseline) before overwriting it — not every
-workflow file necessarily tracks "latest".

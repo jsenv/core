@@ -16,7 +16,7 @@ import {
 } from "@jsenv/test";
 
 // Snapshots holding a date rendered in local time must read the same on every
-// machine, CI included. Set before any execution starts: a worker thread
+// machine. Set before any execution starts: a worker thread
 // inherits the zone of the process but cannot change it.
 process.env.TZ = "UTC";
 
@@ -35,8 +35,7 @@ await executeTestPlan({
     // A heavy execution (one allowed more than 30s) keeps about two cores busy,
     // e.g. a navi browser test: its own dev server cooking all of navi plus a
     // browser. Half of the slots (themselves 80% of the cpus) is what the
-    // machine holds: 4 on 10 cpus, 1 on the 3 of a CI runner. More at once
-    // and they outlast their budget.
+    // machine holds: 4 on 10 cpus. More at once and they outlast their budget.
     maxHeavy: "50%",
   },
   logs: {
@@ -92,9 +91,4 @@ await executeTestPlan({
     origin: "http://127.0.0.1:3456",
     moduleUrl: new URL("../dev/dev.mjs", import.meta.url),
   },
-  // githubCheck: process.env.CI
-  //   ? {
-  //       name: `@jsenv/core tests (${process.platform})`,
-  //     }
-  //   : null,
 });

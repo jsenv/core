@@ -1,14 +1,7 @@
 /*
- * This file is designed to be executed locally or by an automated process.
+ * Logs the size of the files in dist/
  *
- * To run it locally, use one ofs
- * - node ./scripts/file_size/file_size.mjs --local
- * - npm run file-size
- *
- * The automated process is a GitHub workflow: ".github/workflows/file_size_impact.yml"
- * It will dynamically import this file and call generateFileSizeReport.
- *
- * See https://github.com/jsenv/file-size-impact
+ * npm run build:file_size
  */
 
 import { generateFileSizeReport, gzip, raw } from "@jsenv/file-size-impact";

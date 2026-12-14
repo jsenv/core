@@ -29,9 +29,10 @@ without it you test the stale `dist/` bundle instead of your source edits.
   expected changes are kept, an unexplained one is a regression to fix before
   moving on.
 - **With `CI` set they throw on a diff** (`throwWhenDiff` in @jsenv/snapshot):
-  the workflows set it, and `npm run test:ci` does the same locally. A change
-  whose snapshot was not rewritten and committed fails there, so run the test
-  locally first and commit the diff you read.
+  `npm run test:ci` sets it, so a run fails on what differs from the snapshots on
+  disk. The files are rewritten all the same.
+- **No workflow runs the tests or eslint on GitHub**: a regression is seen only
+  by running the tests a change concerns and reading their diff.
 
 ## Browser suites of navi
 
