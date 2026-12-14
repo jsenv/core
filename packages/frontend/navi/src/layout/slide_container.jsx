@@ -133,6 +133,7 @@ import {
 } from "../graphic/icons/chevron_stroke_svg.jsx";
 import { createOnKeyDownForShortcuts } from "../keyboard/keyboard_shortcuts.js";
 import { Icon } from "../text/text.jsx";
+import { chainHandlers } from "../utils/chain_handlers.js";
 import { durationToMs } from "../utils/css_timing.js";
 import { freezeSize, unfreezeSize } from "./freeze_size.js";
 import { SlideContainerContext } from "./slide_container_context.js";
@@ -3137,14 +3138,13 @@ export const SlideContainer = ({
       // scroll, so a control acting on the press waits for its click, and a box
       // around that a finger pushes leaves this axis alone (see drag_to_travel.js).
       data-travel-by-drag={dragAxes ?? undefined}
-      onPointerDown={(e) => {
+      onPointerDown={chainHandlers((e) => {
         // A finger on a travel still playing: it is the row's from here, and the
         // row is where the travel is going.
         if (e.pointerType !== "mouse") {
           trackAnimationRef.current?.finish();
         }
-        rest.onPointerDown?.(e);
-      }}
+      }, rest.onPointerDown)}
       // The focusable one, and a Tab stop: a slide is not (see Slide), so the
       // keyboard lands on what the current slide holds, and on this box when it
       // holds nothing. It is also what makes the arrows and Home/End reachable
@@ -3214,10 +3214,9 @@ export const SlideContainer = ({
       onnavi_command={(e) => {
         onNaviCommand(e);
       }}
-      onKeyDown={(e) => {
+      onKeyDown={chainHandlers((e) => {
         onKeyDownShortcuts(e);
-        rest.onKeyDown?.(e);
-      }}
+      }, rest.onKeyDown)}
       style={rest.style}
     >
       <div data-slide-track="" ref={trackRef}>
@@ -3354,17 +3353,15 @@ export const Slide = ({
           // The protocol every command target answers — a slide is one now
           // (--navi-done). navi_command does not bubble, so the container's own
           // handler is not an answer for what was aimed here.
-          onnavi_command={(e) => {
+          onnavi_command={chainHandlers((e) => {
             onNaviCommand(e);
-            rest.onnavi_command?.(e);
-          }}
+          }, rest.onnavi_command)}
           // What was in this slide says it is finished (a form that just sent —
           // see resolveAfterSend in commands.js). It says nothing about where to
           // go: that is read here, from this slide's own place in the walk.
-          onnavi_done={(e) => {
+          onnavi_done={chainHandlers(() => {
             container?.done(slideArea);
-            rest.onnavi_done?.(e);
-          }}
+          }, rest.onnavi_done)}
           data-slide=""
           data-slide-area={slideArea}
           data-prevent-nav-next={nextIsLocked ? "" : undefined}

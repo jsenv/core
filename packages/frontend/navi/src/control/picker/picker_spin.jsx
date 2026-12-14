@@ -69,7 +69,10 @@ import {
   MAX_CONSTRAINT,
   MIN_CONSTRAINT,
 } from "../rules/validation/standard_constraints.js";
-import { dispatchRequestSetUIState } from "../ui_state_dom.js";
+import {
+  dispatchRequestSetUIState,
+  getUIStateFromElement,
+} from "../ui_state_dom.js";
 import { Picker } from "./picker.jsx";
 import { useGeneratedId } from "../../utils/use_generated_id.js";
 
@@ -679,24 +682,7 @@ export const Spin = ({
   // the signal could then never hold nothing while a spin is bound to it, and a
   // day the app took back would come back as today.
   const signalValue = signalProp ? signalProp.value : undefined;
-  // The value as of the render this effect belongs to, and not one the closure
-  // captured a while ago: a step writes the signal, the signal brings us back
-  // here, and comparing against a stale value would set it a second time — one
-  // uiAction per step becoming two.
-  const valueRef = useRef(valueShown);
-  valueRef.current = valueShown;
-  useLayoutEffect(() => {
-    const controlEl = controlRef.current;
-    if (!signalProp || !controlEl) {
-      return;
-    }
-    if (signalValue === undefined) {
-      return;
-    }
-    if (signalValue !== valueRef.current) {
-      dispatchRequestSetUIState(controlEl, signalValue, {});
-    }
-  }, [signalValue]);
+  useControlFollowsSignalValue(controlRef, signalValue);
 
   // A step is a change made to the control, not beside it: it goes in the way a
   // paste or a pick from the calendar goes in, so the signal, the form and
@@ -946,42 +932,8 @@ export const Spin = ({
       },
     ]);
   };
-  useLayoutEffect(() => {
-    const middleEl = middleRef.current;
-    const onRequestSetUIState = (e) => {
-      onRequestSetUIStateRef.current(e);
-    };
-    // On the way DOWN, and on the box holding the control rather than on the
-    // control: the request is dispatched AT the control host, where the
-    // controller is already listening, and the spin has to be able to take it
-    // before the value is set.
-    middleEl.addEventListener("navi_set_ui_state", onRequestSetUIState, true);
-    return () => {
-      middleEl.removeEventListener(
-        "navi_set_ui_state",
-        onRequestSetUIState,
-        true,
-      );
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (!travelPending) {
-      return;
-    }
-    // What `--navi-left` and friends ask the container for (see
-    // registerSlideCommand): asked directly because the container already
-    // carries a `commandfor` of its own — pressing the middle opens the picker
-    // — so a command triggered from it would be about the picker.
-    dispatchCustomEvent(
-      document.getElementById(containerId),
-      "navi_slide_move",
-      {
-        event: travelPending.event,
-        dx: travelPending.dx,
-        dy: travelPending.dy,
-      },
-    );
-  }, [travelPending]);
+  useSetUIStateRequestCaptured(middleRef, onRequestSetUIStateRef);
+  useTravelPlayed(containerId, travelPending);
   // What the slide the travel is heading for shows: the value being travelled
   // TO, not the neighbour that place holds at rest — one travel covers the
   // whole distance, so the far value is what arrives.
@@ -1257,6 +1209,67 @@ export const Spin = ({
       {wayOut(false)}
     </Box>
   );
+};
+
+// The effects of Spin, each in a hook of its own: what an effect closes over
+// is kept until its deps change, and written in Spin that is everything the
+// render holds — the props of the first one, for as long as the spin is there.
+const useControlFollowsSignalValue = (controlRef, signalValue) => {
+  useLayoutEffect(() => {
+    const controlEl = controlRef.current;
+    if (signalValue === undefined || !controlEl) {
+      return;
+    }
+    // Asked of the control and not of what Spin last drew: the control is bound
+    // to the signal too and has usually taken the value during this very
+    // render. Set a second time, one move would be two uiActions.
+    const valueHeld = getUIStateFromElement(
+      findControlHost(controlEl) || controlEl,
+    );
+    if (signalValue !== valueHeld) {
+      dispatchRequestSetUIState(controlEl, signalValue, {});
+    }
+  }, [signalValue]);
+};
+// On the way DOWN, and on the box holding the control rather than on the
+// control: the request is dispatched AT the control host, where the controller
+// is already listening, and the spin has to be able to take it before the value
+// is set.
+const useSetUIStateRequestCaptured = (middleRef, onRequestSetUIStateRef) => {
+  useLayoutEffect(() => {
+    const middleEl = middleRef.current;
+    const onRequestSetUIState = (e) => {
+      onRequestSetUIStateRef.current(e);
+    };
+    middleEl.addEventListener("navi_set_ui_state", onRequestSetUIState, true);
+    return () => {
+      middleEl.removeEventListener(
+        "navi_set_ui_state",
+        onRequestSetUIState,
+        true,
+      );
+    };
+  }, []);
+};
+const useTravelPlayed = (containerId, travelPending) => {
+  useLayoutEffect(() => {
+    if (!travelPending) {
+      return;
+    }
+    // What `--navi-left` and friends ask the container for (see
+    // registerSlideCommand): asked directly because the container already
+    // carries a `commandfor` of its own — pressing the middle opens the picker
+    // — so a command triggered from it would be about the picker.
+    dispatchCustomEvent(
+      document.getElementById(containerId),
+      "navi_slide_move",
+      {
+        event: travelPending.event,
+        dx: travelPending.dx,
+        dy: travelPending.dy,
+      },
+    );
+  }, [travelPending]);
 };
 
 // A way out is a place one presses, not a control: no <button>, on purpose.

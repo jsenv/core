@@ -1373,7 +1373,8 @@ const ListUI = (props) => {
   }
   // Remembered by name, and a name made up at render (see ListFirstResolver)
   // names no list a later mount would recognize.
-  const rememberScroll = !scrollResetOnNavigation && !isGeneratedId(rest.id);
+  const listId = rest.id;
+  const rememberScroll = !scrollResetOnNavigation && !isGeneratedId(listId);
   // Where the list was when its screen was left, when this is the way back
   // (see scroll_restoration.js). Read once: `defaultScrolled` is held by
   // reference, and a place read again each render would be a list moved each
@@ -1382,7 +1383,7 @@ const ListUI = (props) => {
     if (!rememberScroll || (scrolled !== undefined && scrolled !== null)) {
       return undefined;
     }
-    return recallScrollerPosition(rest.id);
+    return recallScrollerPosition(listId);
   });
   const defaultScrolled = scrolledRemembered || defaultScrolledProp;
   const scrollBoxPaddingProps = {};
@@ -1503,7 +1504,7 @@ const ListUI = (props) => {
     onScrolledChange,
     scrollResetKey,
     rememberScroll,
-    listId: rest.id,
+    listId,
     scroller,
     searchText,
     horizontal,
@@ -1517,7 +1518,7 @@ const ListUI = (props) => {
   // list without one.
   const renderBudgetWarnedRef = useRef(false);
   useLayoutEffect(() => {
-    if (props.renderBudget === undefined || renderBudgetWarnedRef.current) {
+    if (renderBudgetProp === undefined || renderBudgetWarnedRef.current) {
       return;
     }
     if (listItems.hasRuns() || listItems.itemsSignal.peek().length === 0) {
@@ -7138,8 +7139,11 @@ const ListItemReal = (props) => {
   const readOnlyFromAbove = useContext(ReadOnlyContext);
   const readOnlyMessageFromAbove = useContext(ReadOnlyMessageContext);
   const readOnlyHandedDown = blocked ? true : readOnlyFromAbove;
-  const readOnlyMessageHandedDown = blocked
+  const blockedMessage = blocked
     ? listItemBlockedMessage(loading, props)
+    : undefined;
+  const readOnlyMessageHandedDown = blocked
+    ? blockedMessage
     : readOnlyMessageFromAbove;
   // The primary button only: a right (or middle) click asks the browser for its
   // own menu — copying the item's text, opening a link it holds in a tab — and
@@ -7194,7 +7198,7 @@ const ListItemReal = (props) => {
     if (calloutRef.current && calloutRef.current.opened) {
       return;
     }
-    calloutRef.current = openCallout(listItemBlockedMessage(loading, props), {
+    calloutRef.current = openCallout(blockedMessage, {
       anchorElement: event.currentTarget,
       status: "info",
       openingEvent: event,
@@ -8874,14 +8878,23 @@ const useItemStore = ({
     // collection, drawn from its first item (which is also why a run reading a
     // collection that changes as a whole takes a key).
     if (!pagesRef.current || itemsRef.current !== items) {
-      itemsRef.current = items;
       const byIndex = new Map();
       let index = 0;
       while (index < items.length) {
         byIndex.set(index, items[index]);
         index++;
       }
-      pagesRef.current = { byIndex, count: items.length };
+      const pagesOfPreviousItems =
+        itemsRef.current === undefined ? null : pagesRef.current;
+      if (pagesOfPreviousItems) {
+        // Refilled, not replaced: the effects below hold the pages of the render
+        // that ran them, and would keep every item of that collection.
+        pagesOfPreviousItems.byIndex = byIndex;
+        pagesOfPreviousItems.count = items.length;
+      } else {
+        pagesRef.current = { byIndex, count: items.length };
+      }
+      itemsRef.current = items;
       itemsHeldRef.current = false;
     }
   } else if (!pagesRef.current) {

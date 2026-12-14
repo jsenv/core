@@ -8,7 +8,7 @@
  * <form> element (FormNested).
  */
 
-import { computed, signal } from "@preact/signals";
+import { computed, useSignal } from "@preact/signals";
 import { useContext, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 
 import { Box } from "../box/box.jsx";
@@ -168,7 +168,7 @@ const useFormGroup = (props) => {
   // re-renders whenever it moves — the first take included, which nothing else
   // re-renders when the fields were already filled at their first render (a
   // record).
-  const sentUIStateSignal = useMemo(() => signal(undefined), []);
+  const sentUIStateSignal = useSignal(undefined);
   // What was sent is what the next submit is measured against. On success
   // only: an action that failed has not been sent, and the user must be able
   // to try the same value again. The value the run was asked with, carried by
@@ -195,33 +195,7 @@ const useFormGroup = (props) => {
     },
   );
   const uiStateController = childrenWrapperProps.uiGroupStateController;
-  // False until a field differs from what was last sent, true while it does,
-  // and false again the moment it comes back to it — the plain fact about the
-  // value, with no opinion about what a submit would do with it. A form
-  // holding no field — a "Continue", an "Accept", a "Join" alone in it — has
-  // no answer that could ever differ from the last one: "unchanged" would
-  // refuse every send, and its action would never run. The press is its whole
-  // answer, so it always has something to send.
-  //
-  // A signal read by the submit button waiting for it
-  // (`readOnlyWhileFormUnchanged`), which re-renders on its own as it flips.
-  // A plain value in FormContext would re-render every control of the form
-  // instead: each reads that context, to know it is in a form.
-  const changedSignal = useMemo(
-    () =>
-      computed(
-        () =>
-          !uiStateController.holdsFieldSignal.value ||
-          !compareTwoJsValues(
-            withoutEmptyFields(
-              uiStateController.uiStateSignal.value,
-              uiStateController,
-            ),
-            sentUIStateSignal.value,
-          ),
-      ),
-    [uiStateController],
-  );
+  const changedSignal = useChangedSignal(uiStateController, sentUIStateSignal);
   // Asked by the action gate at submit time, whichever way the submit came in —
   // a submit event, a --navi-send command, requestSubmit() (see
   // control_action.js). The value it is given, not `changed` above: a
@@ -276,6 +250,40 @@ const useFormGroup = (props) => {
       </FormContext.Provider>
     ),
   };
+};
+
+// False until a field differs from what was last sent, true while it does,
+// and false again the moment it comes back to it — the plain fact about the
+// value, with no opinion about what a submit would do with it. A form
+// holding no field — a "Continue", an "Accept", a "Join" alone in it — has
+// no answer that could ever differ from the last one: "unchanged" would
+// refuse every send, and its action would never run. The press is its whole
+// answer, so it always has something to send.
+//
+// A signal read by the submit button waiting for it
+// (`readOnlyWhileFormUnchanged`), which re-renders on its own as it flips.
+// A plain value in FormContext would re-render every control of the form
+// instead: each reads that context, to know it is in a form.
+//
+// A hook of its own: created in useFormGroup, whose closures read `props`, the
+// computed would keep the props of the first render for as long as the form is
+// mounted (see useRenderScope in ui_state_controller.js).
+const useChangedSignal = (uiStateController, sentUIStateSignal) => {
+  return useMemo(
+    () =>
+      computed(
+        () =>
+          !uiStateController.holdsFieldSignal.value ||
+          !compareTwoJsValues(
+            withoutEmptyFields(
+              uiStateController.uiStateSignal.value,
+              uiStateController,
+            ),
+            sentUIStateSignal.value,
+          ),
+      ),
+    [uiStateController],
+  );
 };
 
 const FormControl = (props) => {

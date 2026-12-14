@@ -68,6 +68,7 @@ import {
   recallScrollerPosition,
   rememberScrollerPosition,
 } from "../nav/browser_integration/scroll_restoration.js";
+import { chainHandlers } from "../utils/chain_handlers.js";
 import { flushSyncRendering } from "../utils/flush_sync_rendering.js";
 import { moveFocusTo } from "../utils/focus/focus_transfer.js";
 import { LeaveWatcher } from "../utils/leave_watcher.jsx";
@@ -570,22 +571,18 @@ export const BottomSheet = (props) => {
       // Its `id` keeps its height (see keptName), not how far its rows are
       // scrolled: that is the `id` of the list in it.
       scrollResetOnNavigation
-      onPointerDown={(e) => {
-        rest.onPointerDown?.(e);
-        onPointerDown(e);
-      }}
-      onnavi_command={(e) => {
-        rest.onnavi_command?.(e);
+      onPointerDown={chainHandlers(rest.onPointerDown, onPointerDown)}
+      onnavi_command={chainHandlers(rest.onnavi_command, (e) => {
         onNaviCommand(e);
-      }}
-      onnavi_request_open={(e) => {
-        rest.onnavi_request_open?.(e);
-        onRequestOpen(e);
-      }}
-      onnavi_request_close={(e) => {
-        rest.onnavi_request_close?.(e);
-        onRequestClose(e);
-      }}
+      })}
+      onnavi_request_open={chainHandlers(
+        rest.onnavi_request_open,
+        onRequestOpen,
+      )}
+      onnavi_request_close={chainHandlers(
+        rest.onnavi_request_close,
+        onRequestClose,
+      )}
       style={{
         "--x-bottom-sheet-height": opened
           ? (dropped ?? stringifyStyle(openHeight, "height"))
@@ -668,8 +665,7 @@ const BottomSheetHead = ({ grip = true, ...rest }) => {
         onnavi_request_close: onRequestClose,
       }}
       {...rest}
-      onClick={(clickEvent) => {
-        rest.onClick?.(clickEvent);
+      onClick={chainHandlers(rest.onClick, (clickEvent) => {
         // A navi control inside the head cancels the click it consumed.
         if (clickEvent.defaultPrevented) {
           return;
@@ -678,9 +674,8 @@ const BottomSheetHead = ({ grip = true, ...rest }) => {
           return;
         }
         toggle(clickEvent);
-      }}
-      onKeyDown={(keyboardEvent) => {
-        rest.onKeyDown?.(keyboardEvent);
+      })}
+      onKeyDown={chainHandlers(rest.onKeyDown, (keyboardEvent) => {
         if (keyboardEvent.defaultPrevented) {
           return;
         }
@@ -693,7 +688,7 @@ const BottomSheetHead = ({ grip = true, ...rest }) => {
           keyboardEvent.preventDefault();
           toggle(keyboardEvent);
         }
-      }}
+      })}
     />
   );
 };

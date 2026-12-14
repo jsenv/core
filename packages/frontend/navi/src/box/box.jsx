@@ -559,13 +559,11 @@ export const Box = (props) => {
     readsParentFlow(computeProps);
   const syncBox = useCallback(
     verifyParentFlow
-      ? (boxEl) => {
-          const flow = readDomParentFlow(boxEl);
-          if (flow !== contextBoxFlow) {
-            setDomParentFlow({ contextBoxFlow, flow });
-          }
-          return computed.syncBox(boxEl);
-        }
+      ? createSyncBoxVerifyingParentFlow(
+          computed.syncBox,
+          contextBoxFlow,
+          setDomParentFlow,
+        )
       : computed.syncBox,
     styleDeps,
   );
@@ -1251,36 +1249,15 @@ const computeBox = (props, parentBoxFlow) => {
         styleDeps.push(...pseudoClasses);
       }
     }
-    syncBox = (boxEl) => {
-      const pseudoStateEl = pseudoStateSelector
-        ? boxEl.querySelector(pseudoStateSelector)
-        : boxEl;
-      if (!pseudoStateEl) {
-        console.error(
-          `pseudoStateSelector "${pseudoStateSelector}" did not match any element inside the box`,
-          boxEl,
-        );
-      }
-      const visualEl = visualSelector
-        ? boxEl.querySelector(visualSelector)
-        : null;
-      return initPseudoStyles(pseudoStateEl, {
-        pseudoClasses: innerPseudoClasses,
-        pseudoState: innerPseudoState,
-        effect: (state) => {
-          applyStyle(
-            boxEl,
-            boxStyles,
-            state,
-            boxPseudoNamedStyles,
-            preventInitialTransition,
-          );
-        },
-        elementToImpact: boxEl,
-        elementListeningPseudoState:
-          visualEl === pseudoStateEl ? null : visualEl,
-      });
-    };
+    syncBox = createSyncBox({
+      pseudoStateSelector,
+      visualSelector,
+      pseudoClasses: innerPseudoClasses,
+      pseudoState: innerPseudoState,
+      boxStyles,
+      boxPseudoNamedStyles,
+      preventInitialTransition,
+    });
   }
   const aspectRatio = rest.square || rest.circle ? "1/1" : rest.aspectRatio;
   return {
@@ -1297,6 +1274,64 @@ const computeBox = (props, parentBoxFlow) => {
     styleDeps,
     scrollMemoryName,
     syncBox,
+  };
+};
+
+// A sync function is kept by its Box until the style deps change, which for
+// most boxes is never. It is created by a function of its own, given only what
+// it reads: closures created in one function all hold the same context, so one
+// created in computeBox would keep the props of the render it ran in — its
+// handlers, and whatever they capture.
+const createSyncBox = ({
+  pseudoStateSelector,
+  visualSelector,
+  pseudoClasses,
+  pseudoState,
+  boxStyles,
+  boxPseudoNamedStyles,
+  preventInitialTransition,
+}) => {
+  return (boxEl) => {
+    const pseudoStateEl = pseudoStateSelector
+      ? boxEl.querySelector(pseudoStateSelector)
+      : boxEl;
+    if (!pseudoStateEl) {
+      console.error(
+        `pseudoStateSelector "${pseudoStateSelector}" did not match any element inside the box`,
+        boxEl,
+      );
+    }
+    const visualEl = visualSelector
+      ? boxEl.querySelector(visualSelector)
+      : null;
+    return initPseudoStyles(pseudoStateEl, {
+      pseudoClasses,
+      pseudoState,
+      effect: (state) => {
+        applyStyle(
+          boxEl,
+          boxStyles,
+          state,
+          boxPseudoNamedStyles,
+          preventInitialTransition,
+        );
+      },
+      elementToImpact: boxEl,
+      elementListeningPseudoState: visualEl === pseudoStateEl ? null : visualEl,
+    });
+  };
+};
+const createSyncBoxVerifyingParentFlow = (
+  syncBox,
+  contextBoxFlow,
+  setDomParentFlow,
+) => {
+  return (boxEl) => {
+    const flow = readDomParentFlow(boxEl);
+    if (flow !== contextBoxFlow) {
+      setDomParentFlow({ contextBoxFlow, flow });
+    }
+    return syncBox(boxEl);
   };
 };
 

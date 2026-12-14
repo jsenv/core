@@ -144,6 +144,7 @@ import {
   readPressOutsideInPopupGroup,
   warnWallPropsInsidePopupGroup,
 } from "./popup_group.jsx";
+import { chainHandlers } from "../utils/chain_handlers.js";
 import { useGeneratedId } from "../utils/use_generated_id.js";
 
 // Custom renderer only (layer="local") — count of currently-open instances,
@@ -914,6 +915,7 @@ const UncontrolledPopover = (props) => {
   // the popover element to read what it holds.
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
+  const { ref } = props;
   // Read at the close, not captured at the opening: see UncontrolledDialog.
   const onCloseRef = useRef(null);
   onCloseRef.current = props.onClose;
@@ -924,7 +926,7 @@ const UncontrolledPopover = (props) => {
   // closing is that what it contains must not be interrupted mid-action, and
   // the question its caller asks before a close that keeps.
   const openController = useOpenController((openEvent) => {
-    const popoverEl = props.ref.current;
+    const popoverEl = ref.current;
     debugPopup(openEvent, `popover opened`);
     const closeHeldByQuestion = createCloseQuestion(
       openController,
@@ -2300,10 +2302,9 @@ const usePopoverProps = (props) => {
     // control, and still has to answer --navi-open,
     // --navi-close and --navi-toggle, which are dispatched here and do not
     // bubble.
-    "onnavi_command": (e) => {
+    "onnavi_command": chainHandlers((e) => {
       onNaviCommand(e);
-      rest.onnavi_command?.(e);
-    },
+    }, rest.onnavi_command),
     // Its own requests (Escape) are judged here — see the same listener in
     // dialog.jsx.
     "onnavi_request_interaction": (e) => {
@@ -2328,8 +2329,7 @@ const usePopoverProps = (props) => {
     // Where the outside begins when it is not the border box — see
     // handlePressOnOutsideRegion. Placed after ...rest so a caller's own
     // onMouseDown still runs.
-    "onMouseDown": (e) => {
-      rest.onMouseDown?.(e);
+    "onMouseDown": chainHandlers(rest.onMouseDown, (e) => {
       handlePressOnOutsideRegion(e, {
         popupEl: ref.current,
         openController,
@@ -2338,7 +2338,7 @@ const usePopoverProps = (props) => {
           ? readPressOutsideInPopupGroup(pressOutside)
           : pressOutside,
       });
-    },
+    }),
     "onKeyDown": (e) => {
       onKeyDown?.(e);
       onKeyDownShortcuts(e);
@@ -2351,18 +2351,14 @@ const usePopoverProps = (props) => {
           // same for the same reasons).
           "data-drag-travel": swipeAxesOf(swipeToCloseSides),
           "data-travel-by-drag": swipeAxesOf(swipeToCloseSides),
-          "onTouchMove": (e) => {
-            rest.onTouchMove?.(e);
-            keepTouchRefusable(e);
-          },
-          "onPointerDown": (e) => {
-            rest.onPointerDown?.(e);
+          "onTouchMove": chainHandlers(rest.onTouchMove, keepTouchRefusable),
+          "onPointerDown": chainHandlers(rest.onPointerDown, (e) => {
             // Placed against an anchor at this opening: it is not in its
             // container to be pushed out of (warned at the opening).
             if (!anchorElementRef.current) {
               swipeToClose(e);
             }
-          },
+          }),
         }
       : null),
     // A popup opened from inside this one is in front of it, not a peer of

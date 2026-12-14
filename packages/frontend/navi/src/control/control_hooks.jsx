@@ -1158,45 +1158,18 @@ export const useControlProps = (
       eventReactionDefinitions?.naviChange ||
       defaultEventReactionDefinitions?.naviChange,
     );
-    // The input effect is installed once per element/options while the reaction
-    // closures (boundAction, custom reactions) are per-render: read through a
-    // ref so the effect always fires the current render's reaction.
-    const applyEventReactionRef = useRef();
-    applyEventReactionRef.current = applyEventReaction;
     const isTypedField =
       controlType === "input" && !isCheckable && props.type !== "range";
-    const refCallback = useCallback(
-      (field) => {
-        const removeInputCancel = isTypedField
-          ? addInputCancel(field, uiStateController)
-          : undefined;
-        const removeInputEffect =
-          hasNaviChangeEventReaction && actionEvent !== "custom"
-            ? addInputEffect(
-                field,
-                (e) => applyEventReactionRef.current("naviChange", e),
-                {
-                  waitForChange: actionAfterChange,
-                  debounce: actionDebounce,
-                  debugInteraction,
-                },
-              )
-            : undefined;
-        return () => {
-          removeInputCancel?.();
-          removeInputEffect?.();
-        };
-      },
-      [
-        isTypedField,
-        actionEvent,
-        actionAfterChange,
-        actionDebounce,
-        hasNaviChangeEventReaction,
-        ref,
-      ],
-    );
-    const refComposed = useComposeElementRef(refCallback, ref);
+    const refComposed = useInputListenersRef(ref, {
+      uiStateController,
+      applyEventReaction,
+      isTypedField,
+      actionEvent,
+      actionAfterChange,
+      actionDebounce,
+      hasNaviChangeEventReaction,
+      debugInteraction,
+    });
     // A paste is spliced into the text of the field it lands in, and only a
     // typed field holds text. Any other host (a Details holding fields, a
     // select, a button) has nothing to splice it into: the caller's listener
@@ -1897,19 +1870,7 @@ const useInteractiveProps = (
     const controlReadOnlyMessageFromAbove = useContext(ReadOnlyMessageContext);
     const controlRequired = useContext(RequiredContext);
     const controlLoadingFromAbove = useContext(LoadingContext);
-    // A SIGNAL holding the element whose press the group's action is wearing
-    // (see useControlgroupProps). Subscribed to through a per-control computed
-    // rather than read raw: `.value` read here directly would re-render every
-    // control of the group on each new requester — the computed's boolean only
-    // changes for the control the requester leaves and the one it lands on.
-    const parentActionRequesterSignal = useContext(ActionRequesterContext);
-    const isActionRequesterComputed = useMemo(
-      () =>
-        parentActionRequesterSignal
-          ? computed(() => parentActionRequesterSignal.value === ref.current)
-          : null,
-      [parentActionRequesterSignal],
-    );
+    const isActionRequesterComputed = useIsActionRequesterComputed(ref);
     const parallelGuard = useContext(ParallelGuardContext);
     const parentAction = useContext(ActionContext);
     // The instance the run in flight is using when there is one, and only
@@ -2065,40 +2026,12 @@ const useInteractiveProps = (
     // the control the run belongs to, so a field or a submit inheriting a
     // form's wait inherits this with it.
     uiStateController.actionAbortable = Boolean(actionAbortable);
-    // Nobody is left waiting on a run declared givable-up once the control
-    // that started it leaves the page: called off as a closing popup would.
-    // Only the run it started itself (a field leaving a form that sends leaves
-    // the form's run alone), and only while it runs: an answer that removes
-    // the control has completed the run by the time the page renders it away.
-    // A suspension parking the page runs this cleanup too (preact parks a
-    // subtree by running its effect cleanups), so it counts as a leave.
-    useLayoutEffect(
-      () => () => {
-        if (
-          !uiStateController.actionAbortable ||
-          uiStateController.optimistic
-        ) {
-          return;
-        }
-        const ownRun = uiStateController.runningActionSignal.peek();
-        if (ownRun && ownRun.runningStateSignal.peek() === RUNNING) {
-          ownRun.abort("the control holding the run was removed");
-        }
-      },
-      [uiStateController],
-    );
-    // What the interaction rule last refused is only true while the control is
-    // held; the state it was read from moves here (see refreshReport).
-    useLayoutEffect(() => {
-      uiStateController.rules.interaction.refreshReport(
-        new CustomEvent("interactivity_change"),
-      );
-    }, [
+    useOwnRunAbortedOnLeave(uiStateController);
+    useInteractionReportRefreshed(uiStateController, [
       disabledResolved,
       readOnlyResolved,
       loadingResolved,
       controlLoading,
-      uiStateController,
     ]);
 
     Object.assign(controlHostProps, {
@@ -2140,65 +2073,16 @@ const useInteractiveProps = (
         controlHostProps["inert"] = "";
       }
     }
-    // Inform any associated label of our state (connected, disabled, readOnly,
-    // required — a Label with requiredIndicator marks itself from it rather
-    // than being told twice what the control already knows), through both
-    // channels a label can be reached by: a DOM event on the labels the element
-    // itself hands over (a wrapping <label>, or a label[for] on a native form
-    // element), and a publication under this control's id for the labels that
-    // only know it by that (see control_label_state.js).
-    //
-    // The id is remembered rather than re-read at unmount time: ref.current is
-    // often already null by then, and the labels subscribed under that id would
-    // stay told about a control that no longer exists.
-    const publishedIdRef = useRef(null);
-    // The labels last told about this control are the ones told it is gone:
-    // asked again at unmount, the DOM would scan the document once more per
-    // control (see getAssociatedLabels), and a page of controls leaving
-    // together pays it once each.
-    const toldLabelsRef = useRef(NO_LABELS);
-    useLayoutEffect(() => {
-      const element = ref.current;
-      if (!element) {
-        return;
-      }
-      const readOnlyForced = element.hasAttribute("data-readonly-forced");
-      const readOnly = readOnlyForced ? false : readOnlyResolved;
-      const controlState = {
-        disabled: disabledResolved,
-        readOnly,
-        required: requiredResolved,
-        nameOn,
-      };
-      const labels = getAssociatedLabels(element);
-      toldLabelsRef.current = labels;
-      for (const label of labels) {
-        label.dispatchEvent(
-          new CustomEvent("navi_control_state", { detail: controlState }),
-        );
-      }
-      publishedIdRef.current = element.id;
-      publishControlStateToLabels(element.id, controlState);
-    }, [disabledResolved, readOnlyResolved, requiredResolved, ref]);
-    useLayoutEffect(() => {
-      return () => {
-        for (const label of toldLabelsRef.current) {
-          label.dispatchEvent(new CustomEvent("navi_control_disconnected"));
-        }
-        unpublishControlStateToLabels(publishedIdRef.current);
-      };
-    }, []);
+    useControlStateToldToLabels(ref, {
+      disabled: disabledResolved,
+      readOnly: readOnlyResolved,
+      required: requiredResolved,
+      nameOn,
+    });
     // Named on its root, the control is named by its labels' ids: they drop
     // their `for` for it (see control_label_state.js). A name the caller gives
     // wins.
-    const [labelledBy, setLabelledBy] = useState();
-    const { id } = props;
-    useLayoutEffect(() => {
-      if (nameOn !== "root" || !id) {
-        return undefined;
-      }
-      return subscribeToControlLabels(id, setLabelledBy);
-    }, [id]);
+    const labelledBy = useLabelledBy(nameOn === "root" ? props.id : undefined);
     if (
       labelledBy &&
       controlRootProps["aria-label"] === undefined &&
@@ -2601,6 +2485,179 @@ const useInteractiveProps = (
 
   return [controlRootProps, controlHostProps];
 };
+
+/*
+ * What a control keeps from one render to the next — a ref callback, an effect,
+ * a computed — is created in the hooks below, each taking only what it reads,
+ * and never in useControlProps or useInteractiveProps themselves. Their
+ * handlers read `props`, and every closure created in a function holds the
+ * same context (see useRenderScope in ui_state_controller.js): an effect
+ * written there would keep the props of the render that created it, with their
+ * children, for as long as its deps hold.
+ */
+const useInputListenersRef = (
+  ref,
+  {
+    uiStateController,
+    applyEventReaction,
+    isTypedField,
+    actionEvent,
+    actionAfterChange,
+    actionDebounce,
+    hasNaviChangeEventReaction,
+    debugInteraction,
+  },
+) => {
+  // The input effect is installed once per element/options while the reaction
+  // closures (boundAction, custom reactions) are per-render: read through a
+  // ref so the effect always fires the current render's reaction.
+  const applyEventReactionRef = useRef();
+  applyEventReactionRef.current = applyEventReaction;
+  const refCallback = useCallback(
+    (field) => {
+      const removeInputCancel = isTypedField
+        ? addInputCancel(field, uiStateController)
+        : undefined;
+      const removeInputEffect =
+        hasNaviChangeEventReaction && actionEvent !== "custom"
+          ? addInputEffect(
+              field,
+              (e) => applyEventReactionRef.current("naviChange", e),
+              {
+                waitForChange: actionAfterChange,
+                debounce: actionDebounce,
+                debugInteraction,
+              },
+            )
+          : undefined;
+      return () => {
+        removeInputCancel?.();
+        removeInputEffect?.();
+      };
+    },
+    [
+      isTypedField,
+      actionEvent,
+      actionAfterChange,
+      actionDebounce,
+      hasNaviChangeEventReaction,
+      ref,
+    ],
+  );
+  return useComposeElementRef(refCallback, ref);
+};
+// Whether this control is the one whose press the group's action is wearing.
+// The group holds that element in a SIGNAL (see useControlgroupProps),
+// subscribed to through a per-control computed rather than read raw: `.value`
+// read directly would re-render every control of the group on each new
+// requester — the computed's boolean only changes for the control the requester
+// leaves and the one it lands on.
+const useIsActionRequesterComputed = (ref) => {
+  const parentActionRequesterSignal = useContext(ActionRequesterContext);
+  return useMemo(
+    () =>
+      parentActionRequesterSignal
+        ? computed(() => parentActionRequesterSignal.value === ref.current)
+        : null,
+    [parentActionRequesterSignal],
+  );
+};
+// Nobody is left waiting on a run declared givable-up once the control
+// that started it leaves the page: called off as a closing popup would.
+// Only the run it started itself (a field leaving a form that sends leaves
+// the form's run alone), and only while it runs: an answer that removes
+// the control has completed the run by the time the page renders it away.
+// A suspension parking the page runs this cleanup too (preact parks a
+// subtree by running its effect cleanups), so it counts as a leave.
+const useOwnRunAbortedOnLeave = (uiStateController) => {
+  useLayoutEffect(
+    () => () => {
+      if (!uiStateController.actionAbortable || uiStateController.optimistic) {
+        return;
+      }
+      const ownRun = uiStateController.runningActionSignal.peek();
+      if (ownRun && ownRun.runningStateSignal.peek() === RUNNING) {
+        ownRun.abort("the control holding the run was removed");
+      }
+    },
+    [uiStateController],
+  );
+};
+// What the interaction rule last refused is only true while the control is
+// held; the state it was read from moves with `interactivityDeps` (see
+// refreshReport).
+const useInteractionReportRefreshed = (
+  uiStateController,
+  interactivityDeps,
+) => {
+  useLayoutEffect(() => {
+    uiStateController.rules.interaction.refreshReport(
+      new CustomEvent("interactivity_change"),
+    );
+  }, [...interactivityDeps, uiStateController]);
+};
+// Inform any associated label of our state (connected, disabled, readOnly,
+// required — a Label with requiredIndicator marks itself from it rather
+// than being told twice what the control already knows), through both
+// channels a label can be reached by: a DOM event on the labels the element
+// itself hands over (a wrapping <label>, or a label[for] on a native form
+// element), and a publication under this control's id for the labels that
+// only know it by that (see control_label_state.js).
+const useControlStateToldToLabels = (
+  ref,
+  { disabled, readOnly, required, nameOn },
+) => {
+  // The id is remembered rather than re-read at unmount time: ref.current is
+  // often already null by then, and the labels subscribed under that id would
+  // stay told about a control that no longer exists.
+  const publishedIdRef = useRef(null);
+  // The labels last told about this control are the ones told it is gone:
+  // asked again at unmount, the DOM would scan the document once more per
+  // control (see getAssociatedLabels), and a page of controls leaving
+  // together pays it once each.
+  const toldLabelsRef = useRef(NO_LABELS);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) {
+      return;
+    }
+    const readOnlyForced = element.hasAttribute("data-readonly-forced");
+    const controlState = {
+      disabled,
+      readOnly: readOnlyForced ? false : readOnly,
+      required,
+      nameOn,
+    };
+    const labels = getAssociatedLabels(element);
+    toldLabelsRef.current = labels;
+    for (const label of labels) {
+      label.dispatchEvent(
+        new CustomEvent("navi_control_state", { detail: controlState }),
+      );
+    }
+    publishedIdRef.current = element.id;
+    publishControlStateToLabels(element.id, controlState);
+  }, [disabled, readOnly, required, ref]);
+  useLayoutEffect(() => {
+    return () => {
+      for (const label of toldLabelsRef.current) {
+        label.dispatchEvent(new CustomEvent("navi_control_disconnected"));
+      }
+      unpublishControlStateToLabels(publishedIdRef.current);
+    };
+  }, []);
+};
+const useLabelledBy = (id) => {
+  const [labelledBy, setLabelledBy] = useState();
+  useLayoutEffect(() => {
+    if (!id) {
+      return undefined;
+    }
+    return subscribeToControlLabels(id, setLabelledBy);
+  }, [id]);
+  return labelledBy;
+};
+
 const NAME_ATTRIBUTE_SET = new Set(["aria-label", "aria-labelledby"]);
 const splitControlProps = (
   props,

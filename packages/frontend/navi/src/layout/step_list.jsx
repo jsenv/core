@@ -462,65 +462,12 @@ export const StepList = ({
   }
   const indexOf = (value) => steps.findIndex((step) => step.value === value);
 
-  // Where the slides are, read off the container: which slide is current,
-  // and — while a travel or a drag is playing — which one the picture leans
-  // towards. The current area re-renders this component (the emphasized
-  // label, the data-current dot); the in-between positions never do: they
-  // are written as numbers on this element and interpolated by the CSS
-  // above, at the pace of --slide-travel-progress.
-  const [containerCurrent, setContainerCurrent] = useState(undefined);
-  useLayoutEffect(() => {
-    if (!slideContainer || dotXs.length === 0) {
-      return undefined;
-    }
-    const containerElement = document.getElementById(slideContainer);
-    if (!containerElement) {
-      console.warn(
-        `<StepList slideContainer="${slideContainer}"> but no element with that id found`,
-      );
-      return undefined;
-    }
-    const rootElement = rootRef.current;
-    const read = () => {
-      const currentArea = containerElement.getAttribute(
-        SLIDE_CURRENT_ATTRIBUTE,
-      );
-      const towardArea = containerElement.getAttribute(SLIDE_TOWARD_ATTRIBUTE);
-      // Which step is lit follows the screen. The halo counts from the current slide,
-      // which is what the progress it draws with is measured against.
-      setContainerCurrent(readSlideOnScreen(containerElement));
-      const currentIdx = currentArea === null ? -1 : indexOf(currentArea);
-      if (currentIdx === -1) {
-        // A slide no step names (a confirmation screen): the halo is not
-        // rendered, and the last position is left standing for the path.
-        return;
-      }
-      const x = dotXs[currentIdx];
-      let dx = 0;
-      if (towardArea && towardArea !== currentArea) {
-        const towardIdx = indexOf(towardArea);
-        if (towardIdx !== -1 && towardIdx !== currentIdx) {
-          // The container counts +1 when the picture leans on a slide BEFORE
-          // the current one, -1 after: the delta is signed the same way, so
-          // progress × delta lands exactly on the other dot.
-          const sign = towardIdx > currentIdx ? -1 : 1;
-          dx = (dotXs[towardIdx] - x) * sign;
-        }
-      }
-      rootElement.style.setProperty("--step-list-pos-x", x);
-      rootElement.style.setProperty("--step-list-pos-dx", dx);
-    };
-    read();
-    // Read off the container, and re-read when it says something has changed:
-    // a write is not a change, and the attribute the halo follows is written on
-    // every frame of a gesture with the same value in it.
-    containerElement.addEventListener(SLIDE_STATE_EVENT, read);
-    return () => {
-      containerElement.removeEventListener(SLIDE_STATE_EVENT, read);
-    };
-    // width: the dots move when the room does, and the written positions are
-    // pixels of those dots.
-  }, [slideContainer, width, stepCount]);
+  const containerCurrent = useSlideOnScreen(rootRef, {
+    slideContainer,
+    stepValues: steps.map((step) => step.value),
+    dotXs,
+    width,
+  });
 
   const resolvedCurrent = slideContainer ? containerCurrent : current;
   const currentIndex =
@@ -730,10 +677,79 @@ export const StepList = ({
   );
 };
 
-// The same steps saying the same things: nothing to redraw. The labels are
-// vnodes, fresh objects on every render — comparing them would always say
-// "changed", so they are left out: what they show changes through the state
-// it came from, which re-renders this list anyway.
+// Where the slides are, read off the container: which slide is current,
+// and — while a travel or a drag is playing — which one the picture leans
+// towards. The current area re-renders this component (the emphasized
+// label, the data-current dot); the in-between positions never do: they
+// are written as numbers on this element and interpolated by the CSS
+// above, at the pace of --slide-travel-progress.
+// A hook of its own: what the effect closes over is kept until its deps change,
+// and written in StepList that is the labels of every step of that render.
+const useSlideOnScreen = (
+  rootRef,
+  { slideContainer, stepValues, dotXs, width },
+) => {
+  const [containerCurrent, setContainerCurrent] = useState(undefined);
+  useLayoutEffect(() => {
+    if (!slideContainer || dotXs.length === 0) {
+      return undefined;
+    }
+    const containerElement = document.getElementById(slideContainer);
+    if (!containerElement) {
+      console.warn(
+        `<StepList slideContainer="${slideContainer}"> but no element with that id found`,
+      );
+      return undefined;
+    }
+    const rootElement = rootRef.current;
+    const read = () => {
+      const currentArea = containerElement.getAttribute(
+        SLIDE_CURRENT_ATTRIBUTE,
+      );
+      const towardArea = containerElement.getAttribute(SLIDE_TOWARD_ATTRIBUTE);
+      // Which step is lit follows the screen. The halo counts from the current slide,
+      // which is what the progress it draws with is measured against.
+      setContainerCurrent(readSlideOnScreen(containerElement));
+      const currentIdx =
+        currentArea === null ? -1 : stepValues.indexOf(currentArea);
+      if (currentIdx === -1) {
+        // A slide no step names (a confirmation screen): the halo is not
+        // rendered, and the last position is left standing for the path.
+        return;
+      }
+      const x = dotXs[currentIdx];
+      let dx = 0;
+      if (towardArea && towardArea !== currentArea) {
+        const towardIdx = stepValues.indexOf(towardArea);
+        if (towardIdx !== -1 && towardIdx !== currentIdx) {
+          // The container counts +1 when the picture leans on a slide BEFORE
+          // the current one, -1 after: the delta is signed the same way, so
+          // progress × delta lands exactly on the other dot.
+          const sign = towardIdx > currentIdx ? -1 : 1;
+          dx = (dotXs[towardIdx] - x) * sign;
+        }
+      }
+      rootElement.style.setProperty("--step-list-pos-x", x);
+      rootElement.style.setProperty("--step-list-pos-dx", dx);
+    };
+    read();
+    // Read off the container, and re-read when it says something has changed:
+    // a write is not a change, and the attribute the halo follows is written on
+    // every frame of a gesture with the same value in it.
+    containerElement.addEventListener(SLIDE_STATE_EVENT, read);
+    return () => {
+      containerElement.removeEventListener(SLIDE_STATE_EVENT, read);
+    };
+    // width: the dots move when the room does, and the written positions are
+    // pixels of those dots.
+  }, [slideContainer, width, stepValues.length]);
+  return containerCurrent;
+};
+
+// The same steps saying the same things: nothing to redraw. A label that is
+// not a string is a fresh object on every render of the page, and always reads
+// as changed: what it shows may be, and only drawing it tells. That costs one
+// more render of this list and no loop, its children being the same vnodes.
 const sameSteps = (previousSteps, nextSteps) => {
   if (previousSteps.length !== nextSteps.length) {
     return false;
@@ -745,7 +761,8 @@ const sameSteps = (previousSteps, nextSteps) => {
     if (
       previous.value !== next.value ||
       previous.done !== next.done ||
-      previous.pressable !== next.pressable
+      previous.pressable !== next.pressable ||
+      previous.label !== next.label
     ) {
       return false;
     }

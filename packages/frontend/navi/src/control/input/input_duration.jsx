@@ -169,67 +169,13 @@ export const InputDuration = (props) => {
         cascadeValidationToChildren: true,
         // The host is an <input type="hidden"> carrying the value.
         listenersOn: "root",
-        // Aggregates sub-input values into an ISO 8601-like duration string.
-        // durationToISOString preserves non-numeric mid-edit values
-        // (e.g. hours="ab") between their unit markers ("PTabH30M"),
-        // which round-trips correctly through parseISODuration.
-        aggregateChildStates: (childUIStateControllers) => {
-          let h = "";
-          let m = "";
-          let s = "";
-          let ms = "";
-          for (const child of childUIStateControllers) {
-            if (child.name === "hour") h = child.uiState ?? "";
-            if (child.name === "minute") m = child.uiState ?? "";
-            if (child.name === "second") s = child.uiState ?? "";
-            if (child.name === "millisecond") ms = child.uiState ?? "";
-          }
-          const durationObj = {};
-          if (showHours && h !== "") {
-            durationObj.hours = h;
-          }
-          if (showMinutes && m !== "") {
-            durationObj.minutes = m;
-          }
-          if (showSeconds && s !== "") {
-            durationObj.seconds = s;
-          }
-          if (showMilliseconds && ms !== "") {
-            durationObj.milliseconds = ms;
-          }
-          // Return undefined (not "") when all fields are empty so that a
-          // picker signal initialised with undefined stays undefined on mount.
-          return durationToISOString(durationObj) ?? undefined;
-        },
-        // Reverse mapping: duration string → { hour, minute, second, millisecond }
-        // so that when the picker cancels and calls setUIState(storedValue), the
-        // sub-inputs are correctly reset to their original raw string values.
-        // ISO 8601 encodes milliseconds as fractional seconds (e.g. "PT0.5S" = 500ms),
-        // so fractional seconds are split back into whole seconds + ms.
-        distributeChildUIState: (groupState, childUIStateController) => {
-          const components = parseDuration(groupState);
-          if (!components) {
-            return undefined;
-          }
-          const rawSeconds = components.seconds;
-          let secondForField = rawSeconds;
-          let millisecondForField = components.milliseconds;
-          if (
-            typeof rawSeconds === "number" &&
-            rawSeconds % 1 !== 0 &&
-            millisecondForField === undefined
-          ) {
-            secondForField = Math.floor(rawSeconds);
-            millisecondForField = Math.round((rawSeconds % 1) * 1000);
-          }
-          const fieldMap = {
-            hour: components.hours,
-            minute: components.minutes,
-            second: secondForField,
-            millisecond: millisecondForField,
-          };
-          return fieldMap[childUIStateController.name];
-        },
+        aggregateChildStates: createDurationAggregate({
+          showHours,
+          showMinutes,
+          showSeconds,
+          showMilliseconds,
+        }),
+        distributeChildUIState: distributeDuration,
       },
     );
 
@@ -318,6 +264,77 @@ export const InputDuration = (props) => {
       </ControlgroupChildrenWrapper>
     </Box>
   );
+};
+
+// Aggregates sub-input values into an ISO 8601-like duration string.
+// durationToISOString preserves non-numeric mid-edit values
+// (e.g. hours="ab") between their unit markers ("PTabH30M"),
+// which round-trips correctly through parseISODuration.
+// Built here and not in the component: the group keeps it for as long as it is
+// mounted, and it would keep the props of its render with it.
+const createDurationAggregate = ({
+  showHours,
+  showMinutes,
+  showSeconds,
+  showMilliseconds,
+}) => {
+  return (childUIStateControllers) => {
+    let h = "";
+    let m = "";
+    let s = "";
+    let ms = "";
+    for (const child of childUIStateControllers) {
+      if (child.name === "hour") h = child.uiState ?? "";
+      if (child.name === "minute") m = child.uiState ?? "";
+      if (child.name === "second") s = child.uiState ?? "";
+      if (child.name === "millisecond") ms = child.uiState ?? "";
+    }
+    const durationObj = {};
+    if (showHours && h !== "") {
+      durationObj.hours = h;
+    }
+    if (showMinutes && m !== "") {
+      durationObj.minutes = m;
+    }
+    if (showSeconds && s !== "") {
+      durationObj.seconds = s;
+    }
+    if (showMilliseconds && ms !== "") {
+      durationObj.milliseconds = ms;
+    }
+    // Return undefined (not "") when all fields are empty so that a
+    // picker signal initialised with undefined stays undefined on mount.
+    return durationToISOString(durationObj) ?? undefined;
+  };
+};
+// Reverse mapping: duration string → { hour, minute, second, millisecond }
+// so that when the picker cancels and calls setUIState(storedValue), the
+// sub-inputs are correctly reset to their original raw string values.
+// ISO 8601 encodes milliseconds as fractional seconds (e.g. "PT0.5S" = 500ms),
+// so fractional seconds are split back into whole seconds + ms.
+const distributeDuration = (groupState, childUIStateController) => {
+  const components = parseDuration(groupState);
+  if (!components) {
+    return undefined;
+  }
+  const rawSeconds = components.seconds;
+  let secondForField = rawSeconds;
+  let millisecondForField = components.milliseconds;
+  if (
+    typeof rawSeconds === "number" &&
+    rawSeconds % 1 !== 0 &&
+    millisecondForField === undefined
+  ) {
+    secondForField = Math.floor(rawSeconds);
+    millisecondForField = Math.round((rawSeconds % 1) * 1000);
+  }
+  const fieldMap = {
+    hour: components.hours,
+    minute: components.minutes,
+    second: secondForField,
+    millisecond: millisecondForField,
+  };
+  return fieldMap[childUIStateController.name];
 };
 
 const getVisibleFields = (container) => {

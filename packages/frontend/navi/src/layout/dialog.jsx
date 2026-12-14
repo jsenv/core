@@ -153,6 +153,7 @@ import {
   warnAboutUnreachableOutsideRegions,
   warnPopupHasNoElementToOpen,
 } from "./popup_shared.js";
+import { chainHandlers } from "../utils/chain_handlers.js";
 import { PopupClose } from "./popup_close.jsx";
 import { PopupTitle, PopupTitleContext, usePopupName } from "./popup_title.jsx";
 import { PopupValueContext } from "./popup_value.js";
@@ -1206,6 +1207,7 @@ const UncontrolledDialog = (props) => {
   // needs the dialog element to look at what it contains.
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
+  const { ref } = props;
   // The close is built once per opening (see useOpenController below): read
   // through a ref, an onClose given by a render while open is the one called.
   const onCloseRef = useRef(null);
@@ -1213,7 +1215,7 @@ const UncontrolledDialog = (props) => {
   const closeQuestionRef = useRef(null);
   closeQuestionRef.current = props.closeQuestion;
   const openController = useOpenController((openEvent) => {
-    const dialogEl = props.ref.current;
+    const dialogEl = ref.current;
     debugPopup(openEvent, `dialog opened`);
     const closeHeldByQuestion = createCloseQuestion(
       openController,
@@ -2452,10 +2454,9 @@ const useDialogProps = (props) => {
     // control, and still has to answer --navi-open,
     // --navi-close and --navi-toggle, which are dispatched here and do not
     // bubble.
-    "onnavi_command": (e) => {
+    "onnavi_command": chainHandlers((e) => {
       onNaviCommand(e);
-      rest.onnavi_command?.(e);
-    },
+    }, rest.onnavi_command),
     // Its own requests (Escape) are judged here, by the dialog, which holds
     // no state a gate could refuse: what may keep it open is onRequestClose,
     // asking the runs it holds. Left to the first control inside, a disabled
@@ -2508,16 +2509,12 @@ const useDialogProps = (props) => {
     "data-travel-by-drag": swipeToCloseSide
       ? SWIPE_AXIS_BY_SIDE[swipeToCloseSide]
       : undefined,
-    "onPointerDown": (e) => {
-      rest.onPointerDown?.(e);
-      onSwipePointerDown?.(e);
-    },
+    "onPointerDown": chainHandlers(rest.onPointerDown, onSwipePointerDown),
     // Where the outside begins when it is not the border box — see
     // handlePressOnOutsideRegion. The document-level listener in openEffect
     // above has already returned by then (the press is genuinely contained),
     // so the two never both answer one press.
-    "onMouseDown": (e) => {
-      rest.onMouseDown?.(e);
+    "onMouseDown": chainHandlers(rest.onMouseDown, (e) => {
       handlePressOnOutsideRegion(e, {
         popupEl: ref.current,
         openController,
@@ -2526,7 +2523,7 @@ const useDialogProps = (props) => {
           ? readPressOutsideInPopupGroup(pressOutside)
           : pressOutside,
       });
-    },
+    }),
     "onKeyDown": (e) => {
       onKeyDown?.(e);
       onKeyDownShortcuts(e);

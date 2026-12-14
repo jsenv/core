@@ -43,6 +43,7 @@ import { PopupValueContext } from "@jsenv/navi/src/layout/popup_value.js";
 import { renderResolver } from "@jsenv/navi/src/resolver/resolver.jsx";
 import { interactionsDisputeThePress } from "../interaction/interactions.js";
 import { LONGPRESS_ATTRIBUTE } from "../interaction/interaction_press.js";
+import { chainHandlers } from "../../utils/chain_handlers.js";
 import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
 import { useStableCallback } from "../../utils/use_stable_callback.js";
 import { moveFocusTo } from "../../utils/focus/focus_transfer.js";
@@ -828,18 +829,14 @@ const PickerCustom = (props) => {
           Boolean(openSignal),
       },
     );
-    const { onActionStart, children, uiAction: uiActionProp } = props;
     Object.assign(pickerProps, {
       "requestValue":
         valueInPopup && props.mount === undefined ? requestValue : undefined,
       "aria-expanded": Boolean(opened),
-      "onActionStart": (e) => {
-        onActionStart?.(e);
-        // requestClose(e);
-      },
-      "uiAction": (v, e) => {
-        uiActionProp?.(v, e);
-      },
+      // Always a function: a control someone listens to is one that can be
+      // changed (see useIsControlListenedTo), and the popup is what changes
+      // this one.
+      "uiAction": props.uiAction || noop,
       // The picker's own trigger also carries aria-expanded, so
       // resolveClosestExpandable() in commands.js can resolve *it* (not the
       // popup) as the target — e.g. a --navi-open/--navi-close/--navi-toggle
@@ -865,7 +862,6 @@ const PickerCustom = (props) => {
           e.preventDefault();
         }
       },
-      children,
     });
     Object.assign(popupProps, {
       // The trigger, unless the caller names something else: a picker whose
@@ -1069,8 +1065,7 @@ const PickerCustom = (props) => {
       // interactivity is asked alone, not the whole gate: a drag source
       // cancels the pointerdown, and the click that opens still comes.
       if (opensOnPress) {
-        pickerProps.onPointerDown = (pointerdownEvent) => {
-          props.onPointerDown?.(pointerdownEvent);
+        const onOpeningPointerDown = (pointerdownEvent) => {
           const pickerEl = ref.current;
           if (
             pointerdownEvent.button !== 0 ||
@@ -1084,6 +1079,10 @@ const PickerCustom = (props) => {
             event: pointerdownEvent,
           });
         };
+        pickerProps.onPointerDown = chainHandlers(
+          props.onPointerDown,
+          onOpeningPointerDown,
+        );
       }
       let interactions = props.interactions;
       if (!opensOnPress) {
@@ -1235,6 +1234,8 @@ const PickerCustom = (props) => {
     popupStandInProps,
   );
 };
+
+const noop = () => {};
 
 // Whether something reads a picker's value before its popup has opened, as
 // far as the picker sees from its own props: the drawing navi renders for it

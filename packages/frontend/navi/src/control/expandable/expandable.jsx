@@ -95,6 +95,7 @@ import {
   usePopupContentMount,
 } from "../../layout/popup_content_mount.js";
 import { whenTransitionSettles } from "../../layout/popup_shared.js";
+import { chainHandlers } from "../../utils/chain_handlers.js";
 import { flushSyncRendering } from "../../utils/flush_sync_rendering.js";
 import { moveFocusTo } from "../../utils/focus/focus_transfer.js";
 import { onNaviCommand } from "../commands.js";
@@ -932,22 +933,18 @@ export const Expandable = (props) => {
       // The protocol every command target answers (see commands.js): a
       // `--navi-toggle`/`--navi-open`/`--navi-close` lands here as a
       // navi_command whose implementation dispatches the request events below.
-      onnavi_command={(e) => {
-        rest.onnavi_command?.(e);
+      onnavi_command={chainHandlers(rest.onnavi_command, (e) => {
         onNaviCommand(e);
-      }}
-      onnavi_request_open={(e) => {
-        rest.onnavi_request_open?.(e);
+      })}
+      onnavi_request_open={chainHandlers(rest.onnavi_request_open, (e) => {
         openController.open(e);
-      }}
+      })}
       // The press announcing that request (see announceOpeningPress in
       // commands.js), heard where the request is.
-      onnavi_open_press={(e) => {
-        rest.onnavi_open_press?.(e);
+      onnavi_open_press={chainHandlers(rest.onnavi_open_press, (e) => {
         openController.onOpeningPress?.(e);
-      }}
-      onnavi_request_close={(e) => {
-        rest.onnavi_request_close?.(e);
+      })}
+      onnavi_request_close={chainHandlers(rest.onnavi_request_close, (e) => {
         const closing = openController.requestClose(e, {
           isCancel: e.detail?.isCancel,
           requester: e.detail?.source,
@@ -956,11 +953,8 @@ export const Expandable = (props) => {
           // Said back to whoever asked: --navi-close:all stops climbing here.
           e.preventDefault();
         }
-      }}
-      onKeyDown={(e) => {
-        rest.onKeyDown?.(e);
-        onRootKeyDown(e);
-      }}
+      })}
+      onKeyDown={chainHandlers(rest.onKeyDown, onRootKeyDown)}
       style={
         maxContentHeight === undefined
           ? rest.style

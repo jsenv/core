@@ -34,28 +34,42 @@ import { createControlRules } from "./rules/control_rules.js";
  * Closures that capture the returned reference always read current values
  * because the same object reference is reused — no stale captures.
  *
- * - `init(scope)` — called **once** on mount. Receives the (initially empty)
- *   stable scope object and returns properties to assign to it. Use this to
+ * - `create(scope, config)` — called **once** on mount, with a scope already
+ *   holding `liveValues`. Returns properties to assign to it. Use this to
  *   create anything that must live for the component's full lifetime: signals,
  *   pubsub pairs, the controller object itself, etc.
  *
- * - `update(scope)` — called on every subsequent render. Receives the current
- *   scope and returns properties to update. Use this to sync mutable values
- *   (current props, parent controller, etc.) and run side-effectful logic like
- *   checking whether a controlled `state` prop changed.
+ * - `update(scope, liveValues)` — called on every subsequent render, with a
+ *   scope still holding the values of the render before; `liveValues` are
+ *   assigned to it afterwards. Use this to sync the controller and run
+ *   side-effectful logic like checking whether a controlled `state` prop
+ *   changed.
+ *
+ * - `liveValues` — what this render says, read through the scope (`s.…`) by
+ *   the controller's methods.
+ *
+ * - `config` — what `create` keeps for good: nothing that belongs to a render.
+ *
+ * `create` and `update` are declared at module level, never inline in the hook
+ * that calls this. What `create` makes lives as long as the control, and
+ * closures keep more than they read: V8 holds one context per function call,
+ * shared by every closure created in it and in the functions it contains.
+ * Created inside the hook, the controller's methods would keep its first call —
+ * the props of the first render, their children, and the whole tree of vnodes
+ * above them (a vnode points to its parent). For the same reason `create` never
+ * puts a live value in a variable its closures read: they read `s`.
  */
-const useRenderScope = (init, update) => {
+const useRenderScope = (create, update, liveValues, config) => {
   const scopeRef = useRef();
-  let scope = scopeRef.current;
-  if (!scope) {
-    scope = {};
-    scopeRef.current = scope;
-    const initScope = init(scope);
-    Object.assign(scope, initScope);
-  } else {
-    const updateScope = update(scope);
-    Object.assign(scope, updateScope);
+  const existingScope = scopeRef.current;
+  if (existingScope) {
+    update(existingScope, liveValues);
+    Object.assign(existingScope, liveValues);
+    return existingScope;
   }
+  const scope = { ...liveValues };
+  scopeRef.current = scope;
+  Object.assign(scope, create(scope, config));
   return scope;
 };
 
@@ -134,867 +148,24 @@ export const useUIStateController = (
   const parentFromContext = useContext(ParentUIStateControllerContext);
   const parentUIStateController = standalone ? undefined : parentFromContext;
   const controlType = controlInfo.controlType;
-  const isRadio = controlType === "input" && props.type === "radio";
-  const isProxy = Boolean(props["navi-control-proxy-for"]);
   const emptyUIState = resolveEmptyUIState(props, controlType);
 
-  // Live values controller methods read through the scope (`s.…`) — one list
-  // feeding both init and update: init so the values exist before any
-  // re-render, update so they follow the renders. A value listed in only one
-  // of the two goes stale on mount or across re-renders, silently.
-  const liveValues = () => ({
-    ref: props.ref,
-    id: props.id,
-    name: props.name,
-    props,
-    controlInfo,
-    syncDomState,
-    uiAction: props.uiAction,
-    uiActionInternal,
-    parentUIStateController,
-  });
-
   const scope = useRenderScope(
-    // ── init: runs once on mount ───────────────────────────────────────────
-    // Creates the controller and all long-lived objects. Captures first-render
-    // values for stable config (controlType, isRadio…); live values are read
-    // through `s` which is always updated by `update` before any method call.
-    (s) => {
-      const parentUiStateSignalHolder = signal(
-        parentUIStateController?.uiStateSignal ?? null,
-      );
-      const { stateInitial } = controlInfo;
-      if (!isDebugNoop(debugUIState)) {
-        debugUIState(
-          `Creating "${controlType}" ui state controller - initial state:`,
-          JSON.stringify(stateInitial),
-        );
-      }
-      const [publishUIState, subscribeUIState] = createPubSub();
-      const ownUIStateSignal = signal(stateInitial);
-      const inherit =
-        controlType === "button" &&
-        !controlInfo.hasStateProp &&
-        parentUIStateController;
-      const uiStateSignal = inherit
-        ? computed(() => {
-            const parentSig = parentUiStateSignalHolder.value;
-            const parentUIState = parentSig?.value;
-            const ownUIState = ownUIStateSignal.value;
-            // A value of its own, `0` or `""` included, is the button's.
-            return ownUIState === undefined ? parentUIState : ownUIState;
-          })
-        : ownUIStateSignal;
-      // What the control is worth, which its action is bound to: what it
-      // holds, or its own empty when it holds nothing. Apart from
-      // uiStateSignal because unchecked is `undefined` there (the DOM reads any
-      // other value as checked), while a yes/no unchecked is worth `false`.
-      const emptyUIStateSignal = signal(emptyUIState);
-      const valueSignal = computed(() =>
-        uiStateOrEmpty(uiStateSignal.value, emptyUIStateSignal.value),
-      );
-
-      // The two-way half of a bound `signal` prop: setting it re-renders and
-      // re-syncs via state_prop_change, but with the same value → guarded as a
-      // no-op, so no loop. For a checkbox/radio the signal holds the boolean
-      // checked state.
-      const writeBoundSignal = (uiState) => {
-        const boundSignal = s.controlInfo?.signal;
-        if (!boundSignal) {
-          return;
-        }
-        boundSignal.value = s.controlInfo.signalHoldsChecked
-          ? uiState !== undefined
-          : uiState;
-      };
-
-      const controller = {
-        controlType,
-        parentUIStateController,
-        parentUiStateSignalHolder,
-        isProxy,
-        emptyUIState,
-        // Set here too, not only in `update` below: a control rendered once and
-        // never re-rendered would otherwise never say whether it was GIVEN a
-        // value (`value`, or a bound signal with no default of its own) or is
-        // merely showing a suggestion (`defaultValue`) — a distinction Form
-        // reads to decide what counts as already sent.
-        hasStateProp: Boolean(controlInfo.hasStateProp),
-
-        props,
-        ref: props.ref,
-        id: props.id,
-        name: props.name,
-
-        state: stateInitial,
-        // Where a reset takes the control back (see resolveResetUIState):
-        // what it was started on — its defaultValue, a value a group placed on
-        // it as it registered — then each default it took. `state` moves on
-        // with every value the outside accepts; this does not.
-        startState: stateInitial,
-        uiState: stateInitial,
-        // What a bound signal last said — the change detector for writes coming
-        // from the outside. Kept apart from `state` on purpose: `state` is the
-        // last ACCEPTED value (the rollback target), and a signal echoing the
-        // control's own unconfirmed write moves this field without moving it.
-        stateFromSignalPrevious: stateInitial,
-        uiStateSignal,
-        // What this control holds by ITSELF — the same signal as above unless
-        // it is a button inheriting from the control around it (see `inherit`).
-        // "The value I am about" and "the value I was given" are two different
-        // questions, and a button answering the first with the second is how a
-        // travel command ended up carrying a picker's selection: see
-        // resolveCommandValue in commands.js.
-        ownUIStateSignal,
-        valueSignal,
-        value: controlInfo.value,
-        // The suggestion this control started on — what tells a field showing
-        // its default from one carrying an answer (see isUIStateHeld).
-        defaultValue: controlInfo.defaultValue,
-        // The default last put on screen, which lags `defaultValue` while an
-        // edit holds a newer one back (see followDefaultValue).
-        defaultValueTaken: controlInfo.defaultValue,
-
-        facadeChild: null,
-        // Set for the duration of one interaction by whatever wants the
-        // command to wait for something (a button's own action) — see the
-        // command trigger in onUIAction below.
-        commandDeferral: null,
-        getManagedControls: () => {
-          if (controller.facadeChild) {
-            const child = controller.facadeChild;
-            const childManaged = child.getManagedControls();
-            if (childManaged.length > 0) {
-              return childManaged;
-            }
-            return [child];
-          }
-          return [];
-        },
-        // A facade child lives inside the control's own popup, so it is out of
-        // reach until that popup opens. Letting it block interaction would make
-        // a picker whose content is loading impossible to open at all.
-        getInteractionBlockingControls: () => [],
-        // A named button joins the group's value as the one that asked for a
-        // send — at its press, and at each send it stands as requester for.
-        mergeIntoRequestingGroup: (e) => {
-          mergeRequesterButtonIntoGroup(controller, e);
-        },
-        onUIAction: (e, { skipCommand, skipBoundSignal } = {}) => {
-          if (controlType === "button") {
-            mergeRequesterButtonIntoGroup(controller, e);
-          }
-          // Trigger uiAction/command side effects without changing UI state.
-          const currentUIState = controller.uiState;
-          if (!skipBoundSignal) {
-            writeBoundSignal(currentUIState);
-          }
-          s.uiActionInternal?.(currentUIState, e);
-          if (s.uiAction) {
-            const value = uiStateOrEmpty(
-              currentUIState,
-              controller.emptyUIState,
-            );
-            debugUIState(`calling uiAction for ${controlType}`, value);
-            s.uiAction(value, e);
-          }
-          if (skipCommand) {
-          } else {
-            const command = controller.controlHostProps.command;
-            if (command) {
-              const element = controller.ref.current;
-              if (element) {
-                debugUIState(
-                  `triggering command "${command}" for "${controlType}"`,
-                );
-                // What the press means may not be due yet: a button with an
-                // action of its own runs the work first and lets its command
-                // follow only once that work succeeded (see control_hooks).
-                // The command is handed over rather than run; nobody claiming
-                // it means now.
-                //
-                // Only the RUN waits. What the command aims at is decided here,
-                // while the button is still in the document, because that is
-                // what resolving reads — the popup around it, the control above
-                // it — and the action it waits for is likely to re-render that
-                // away before it succeeds. Resolved late, the command would
-                // find nothing to aim at and be dropped (see
-                // resolveNaviCommand).
-                if (controller.commandDeferral) {
-                  const runCommand = resolveNaviCommand(element, command, e);
-                  if (runCommand) {
-                    controller.commandDeferral(runCommand);
-                  }
-                } else {
-                  triggerNaviCommand(element, command, e);
-                }
-              }
-            }
-          }
-        },
-        setUIState: (newUIState, e) => {
-          const guardResult = controller.rules.guard.checkUIState(
-            newUIState,
-            e,
-          );
-          if (guardResult) {
-            if (Object.hasOwn(guardResult, "fixedValue")) {
-              newUIState = guardResult.fixedValue;
-              // fall through — continue with truncated value (callout already shown by guard)
-            } else {
-              return false;
-            }
-          }
-          const currentUIState = controller.uiState;
-          // What a control is STARTED on is accepted, as its own defaultValue
-          // would be: a value placed on it as it registers, or what a picker
-          // takes up from its popup while it holds nothing of its own. A
-          // rollback goes back there, and a control left on it holds no edit.
-          if (!controller.hasStateProp) {
-            if (
-              e.type === "initial_state_push" ||
-              (e.type === "facade_child_mount_sync" && !controller.holdsEdit())
-            ) {
-              controller.state = newUIState;
-              controller.startState = newUIState;
-            }
-          }
-          const stateIsTheSame = compareTwoJsValues(newUIState, currentUIState);
-          if (stateIsTheSame) {
-            if (controlType === "button" || controlType === "link") {
-              if (!isInternalEvent(e)) {
-                controller.onUIAction(e);
-              }
-              return true;
-            }
-            if (!isDebugNoop(debugUIState)) {
-              debugUIState(
-                e,
-                `${getElementSignature(e.currentTarget || controller.ref.current)}.setUIState(${JSON.stringify(newUIState)}, "${e.type}") -> state unchanged, no update needed`,
-              );
-            }
-            if (
-              controlType === "input" &&
-              controller.controlHostProps.type === "radio" &&
-              !isInternalEvent(e)
-            ) {
-              s.parentUIStateController?.onChildUIAction(controller, e, {
-                stateChanged: false,
-              });
-            }
-            if (e.currentTarget === null) {
-              // A stale/reused event (currentTarget is null) means this is a debounced
-              // callback firing the original input event after a timeout. The state hasn't
-              // changed and this is not a live user gesture — skip uiAction and command.
-              return false;
-            }
-            if (isInternalEvent(e)) {
-              // navi writing to the control itself — a value handed down, a
-              // state prop syncing back what the UI already shows, a rollback
-              // putting back what was there. Nobody acted, and the value did
-              // not move either, so there is nothing left to report: skip
-              // uiAction and command, as the button/link and radio branches
-              // above already do.
-              return false;
-            }
-            if (e.type === "change") {
-              // "change" fires after "input" for native inputs (date, color, etc.).
-              // The "input" event already updated the state and fired uiAction.
-              // When state is unchanged here it means "input" already ran — skip to
-              // avoid a duplicate uiAction on the same user gesture.
-              return false;
-            }
-            controller.onUIAction(e);
-            return false;
-          }
-          // set immediatly (don't wait for preact re-render) so ui is in the right state for:
-          // - side effect
-          // - any "input" event that might be dispatched below
-          // Read through the scope: syncDomState closes over the render's props
-          // (ref, type, pad), so the mount-time one would write a stale element.
-          s.syncDomState(newUIState, e);
-          controller.uiState = newUIState;
-          ownUIStateSignal.value = newUIState;
-          const controlProxyFor =
-            controller.controlHostProps["navi-control-proxy-for"];
-          // Radio group: when a radio becomes checked, uncheck all siblings.
-          // We only update their UIState — no parent notification, no synthetic
-          // input event (the browser never fires input on the unchecked radios,
-          // and we don't want to trigger their action flow with a stale DOM value).
-          // Uses the in-memory registry instead of DOM queries so this works even
-          // when sibling items are virtualized (not in the DOM).
-          // Form scoping is preserved by comparing parentUIStateController references.
-          // Checked, not truthy: a radio holding `false` (two rows asking a
-          // yes/no) is as checked as one holding a name, and the row that was
-          // checked before has to let go all the same.
-          if (
-            isRadio &&
-            newUIState !== undefined &&
-            controller.name &&
-            !controlProxyFor
-          ) {
-            const siblings = getRadioSiblings(controller);
-            if (siblings) {
-              const siblingUncheckEvent = new CustomEvent(
-                "radio_sibling_uncheck",
-                { detail: {} },
-              );
-              chainEvent(siblingUncheckEvent, e);
-              for (const siblingController of siblings) {
-                if (siblingController === controller) {
-                  continue;
-                }
-                if (
-                  siblingController.parentUIStateController !==
-                  s.parentUIStateController
-                ) {
-                  continue;
-                }
-                // Only the sibling that IS checked has anything to let go of.
-                // Asked anyway, an already-unchecked sibling still runs the
-                // tail of its own setUIState (uiAction and all) — and a group
-                // of N radios then pays N-1 of those on every selection, which
-                // is what made every row of a selectable list re-render per
-                // click.
-                if (siblingController.uiState === undefined) {
-                  continue;
-                }
-                siblingController.setUIState(undefined, siblingUncheckEvent);
-              }
-            }
-          }
-          if (!isDebugNoop(debugUIState)) {
-            debugUIState(e, `publishUIState(${JSON.stringify(newUIState)})`);
-          }
-          publishUIState(newUIState, e);
-          // A picker hands what it holds to the control in its popup — see
-          // useUIFacadeStateController, which is what puts this here.
-          controller.pushStateDownToFacadeChild?.(newUIState, e);
-          const el = controller.ref.current;
-          // Always notify the element that its UI state changed.
-          // Listeners use this to stay in sync (e.g. input_effect.js tracks currentState,
-          // useUIState subscribes for reactive updates). Separate from navi_set_ui_state
-          // which is the command; navi_ui_state_change is the notification.
-          if (el) {
-            dispatchInternalCustomEvent(el, "navi_ui_state_change", {
-              event: e,
-              value: newUIState,
-            });
-          }
-          if (!controlProxyFor) {
-            // When this controller is a real input that has a visible proxy
-            // (linked via `navi-control-proxy-for`), mirror the new state to the
-            // proxy DOM synchronously. Otherwise the proxy would only catch up
-            // later through a React re-render — visible as e.g. two radios
-            // appearing checked at once between the real input update and the
-            // next render (radio_sibling_uncheck case).
-            // Every mounted controller that declared itself as a proxy for this
-            // one. Communicates directly to them — no DOM query needed.
-            const proxyControllerSet = findProxyControllers(s.id);
-            if (proxyControllerSet) {
-              for (const proxyController of proxyControllerSet) {
-                const mirrorEvent = new CustomEvent("proxy_mirror_state", {
-                  detail: {},
-                });
-                chainEvent(mirrorEvent, e);
-                proxyController.setUIState(newUIState, mirrorEvent);
-              }
-            }
-          }
-          if (isInternalEvent(e)) {
-            if (isPropagateDownEvent(e)) {
-              // A bound signal mirrors what the control holds, and what it
-              // holds just changed — see isPropagateDownEvent.
-              writeBoundSignal(newUIState);
-            }
-            if (import.meta.dev && e.type === "facade_child_mount_sync") {
-              const wasEmptyString =
-                currentUIState === "" && newUIState === undefined;
-              const wasUndefinedNowEmpty =
-                currentUIState === undefined && newUIState === "";
-              if (wasEmptyString) {
-                warnOnce(
-                  `[navi] Picker mount sync changed state from "" to undefined. ` +
-                    `This will call uiAction on mount, which is likely unintended. ` +
-                    `Initialise the signal with undefined instead of "" to avoid this.`,
-                );
-              } else if (wasUndefinedNowEmpty) {
-                warnOnce(
-                  `[navi] Picker mount sync changed state from undefined to "". ` +
-                    `This will call uiAction on mount, which is likely unintended. ` +
-                    `The child component is emitting "" for an empty value — it should emit undefined instead.`,
-                );
-              }
-            }
-            // Still fire uiAction so external listeners (e.g. signals) stay in
-            // sync, but do NOT fire the command and do NOT notify the parent —
-            // both would cause an infinite loop when a parent cascades state
-            // down to its children (child command would re-trigger the cascade).
-            // What a group hands a control it builds (initial_state_push) is
-            // one of those values: the control did not start on it, it moved
-            // there, and a mirror that missed it would show the field empty
-            // until the first key (a popup's fields at the opening).
-            // A control following what it was given (state_prop_change, or
-            // the outside moving its default: outside_value_follow) does not
-            // write its bound signal either: the signal is what it follows.
-            // The one write that would change it is an emptied signal refilled
-            // with the suggestion the control fell back on — a state the app
-            // just took back, put back by the control.
-            controller.onUIAction(e, {
-              skipCommand: true,
-              skipBoundSignal:
-                e.type === "state_prop_change" ||
-                e.type === "outside_value_follow",
-            });
-            if (
-              e.type === "facade_propagate_up" ||
-              e.type === "cancel_rollback" ||
-              e.type === "navi_reset_ui_state" ||
-              e.type === "navi_rollback_ui_state" ||
-              e.type === "auto_fix"
-            ) {
-              // Exception: when the facade propagates a child state change up to the
-              // real picker input, also notify the parent group (e.g. Form) so it
-              // keeps its cached aggregated state in sync and fires its own uiAction.
-              // This is consistent with how a direct Input inside a Form behaves:
-              // the Form's uiAction fires on every value change.
-              // A cancel takes the same road back: the Form was told what the
-              // popup was picking, so it has to be told the picker went back to
-              // where it opened, or it sends a value the user said no to. A
-              // reset is that road too, for a field put back after its own
-              // action failed.
-              // A correction is the same story once more: the Form sends what
-              // its fields add up to, and a field that just put its own value
-              // right has to be counted for the corrected one.
-              s.parentUIStateController?.onChildUIAction(controller, e, {
-                stateChanged: true,
-              });
-            }
-            if (
-              e.type === "state_prop_change" &&
-              s.parentUIStateController &&
-              !s.parentUIStateController.hasStateProp
-            ) {
-              // Exception: state_prop_change only fires on a control following a
-              // prop of its own — a controlled state/value prop (see hasStateProp
-              // above), or the `value` of a radio/checkbox no group chooses (see
-              // onChildValueChange) — groups never cascade state down into such
-              // children (see shouldPropagateStateToChild/hasStateProp checks,
-              // and choosesOption), so this change
-              // can never be an echo of the parent's own cascade. The loop risk this
-              // suppression exists for only applies when the parent itself just pushed
-              // this value down, which requires the parent to be controlled (have its
-              // own state/value prop). When the parent is "stateless" (uncontrolled),
-              // notifying it is always safe and necessary — otherwise its aggregated
-              // state silently drifts out of sync with this child.
-              s.parentUIStateController.onChildUIAction(controller, e, {
-                stateChanged: true,
-              });
-            }
-            if (
-              e.type === "outside_value_follow" ||
-              (e.type === "facade_child_mount_sync" && isOutsideValueFollow(e))
-            ) {
-              // Heard the way a control mounting on that value would be:
-              // silently, nobody acted. But heard, all the way up — a picker
-              // whose popup followed tells its own group in turn — or what
-              // the groups send is not what is on screen.
-              s.parentUIStateController?.onChildUIAction(controller, e, {
-                stateChanged: true,
-                silent: true,
-              });
-            }
-            return true;
-          }
-          s.parentUIStateController?.onChildUIAction(controller, e, {
-            stateChanged: true,
-          });
-          if (controlProxyFor) {
-            // Proxy: forward the state change to the real input.
-            // Use a dedicated internal event so that when the real input's setUIState
-            // sees stateIsTheSame=true (already updated by the real input's own flow),
-            // it does NOT fire onChildUIAction(stateChanged=false) back
-            // to the group — which would trigger the group action with a stale value.
-            const targetController = getUIStateControllerById(controlProxyFor);
-            if (targetController) {
-              if (!isDebugNoop(debugUIState)) {
-                debugUIState(
-                  e,
-                  `forwarding set_ui_state "${newUIState}" to ${getElementSignature(targetController.ref.current)}`,
-                );
-              }
-              const forwardEvent = new CustomEvent(
-                "proxy_forward_set_ui_state",
-                { detail: {} },
-              );
-              chainEvent(forwardEvent, e);
-              targetController.setUIState(newUIState, forwardEvent);
-            }
-          }
-          // Dispatch a synthetic "input" event so external listeners see the new
-          // value. Skip when an input event on this element already exists in the chain.
-          let syntheticInputFired = false;
-          if (el) {
-            const existingInputEvent = findEvent(e, (eInChain) => {
-              return eInChain.type === "input" && eInChain.target === el;
-            });
-            if (!existingInputEvent) {
-              if (el.tagName === "INPUT") {
-                if (el.type === "radio" || el.type === "checkbox") {
-                  debugUIState(
-                    e,
-                    "dispatching synthetic input event without data for checkbox/radio",
-                  );
-                  dispatchSyntheticInput(
-                    el,
-                    new Event("input", { bubbles: true }),
-                    e,
-                  );
-                  syntheticInputFired = true;
-                } else {
-                  debugUIState(
-                    e,
-                    `dispatching synthetic input event with data "${newUIState}" for input`,
-                  );
-                  dispatchSyntheticInput(
-                    el,
-                    new InputEvent("input", {
-                      bubbles: true,
-                      cancelable: true,
-                      inputType: "insertText",
-                      data: newUIState,
-                    }),
-                    e,
-                  );
-                  syntheticInputFired = true;
-                }
-              } else if (el.tagName === "SELECT") {
-                debugUIState(
-                  e,
-                  `dispatching synthetic input event for select "${newUIState}"`,
-                );
-                // A plain Event, not an InputEvent: that is what the browser
-                // itself fires on a select, and input_effect reads the value off
-                // the element anyway.
-                dispatchSyntheticInput(
-                  el,
-                  new Event("input", { bubbles: true }),
-                  e,
-                );
-                syntheticInputFired = true;
-              }
-              // TODO: textarea
-            }
-          }
-          if (!syntheticInputFired) {
-            // When a synthetic "input" event was dispatched, the stateIsTheSame path
-            // already called onUIAction via the input event handler — skip here to
-            // avoid a duplicate uiAction on the same user gesture.
-            controller.onUIAction(e);
-          }
-          // Sync validity after state change: re-check constraints against the new value.
-          // Internal events (programmatic) → silent check only.
-          // User events → full sync (may open/close callout).
-          if (isInternalEvent(e)) {
-            controller.rules.validation.checkValidity({ event: e });
-          } else {
-            controller.rules.validation.syncValidity(e);
-          }
-          return true;
-        },
-        clearUIState: (e) => {
-          controller.setUIState(resolveClearedUIState(controller), e);
-        },
-        // Back to where the control starts. What it accepted meanwhile stays
-        // the rollback target: a reset is a value put on the control, not one
-        // the outside said yes to.
-        resetUIState: (e) => {
-          const resetUIState = resolveResetUIState(controller);
-          controller.setUIState(resetUIState, e);
-          // A bound signal mirrors what the control holds (see
-          // PROPAGATE_DOWN_EVENT_SET), so it goes back too.
-          writeBoundSignal(resetUIState);
-          controller.followDefaultValue();
-        },
-        // Back to what the outside last accepted: the run that took the
-        // value away failed or was called off, or the edit was cancelled.
-        rollbackUIState: (e) => {
-          controller.setUIState(controller.state, e);
-          // What the control holds moved back, and a bound signal mirrors what
-          // it holds (see PROPAGATE_DOWN_EVENT_SET). Left on the value the
-          // rollback just undid — written there by the control itself at the
-          // pick — the signal would hand it straight back on the next render,
-          // and the refused value would win over the rollback.
-          writeBoundSignal(controller.state);
-          controller.followDefaultValue();
-        },
-        // The rollback of a control whose run was refused or called off after
-        // it left the page (see rollBackLeftControl in control_hooks.jsx): no
-        // element is left to hear it, but the control still knows what it
-        // accepted, and its bound signal goes back with it. What it put back,
-        // for the picker it was the popup of.
-        rollBackAfterLeaving: (e) => {
-          controller.rollbackUIState(e);
-          return { uiState: controller.state };
-        },
-        // Something typed, picked or toggled since the value the outside last
-        // gave or accepted.
-        holdsEdit: () => {
-          return !compareTwoJsValues(controller.uiState, controller.state);
-        },
-        // An uncontrolled control starts on its defaultValue, and a new one is
-        // what it would start on if it were mounted again — a record saved
-        // and handed back normalized, refreshed from elsewhere. It takes it
-        // while it holds no edit. An edit is never undone; the default waits
-        // for it to be accepted or rolled back.
-        followDefaultValue: () => {
-          // A bound signal carries its own default, followed through
-          // stateFromSignal; a proxy shows the control it stands for.
-          if (
-            controller.hasStateProp ||
-            controller.isProxy ||
-            controller.props.signal
-          ) {
-            return;
-          }
-          const { defaultValue } = controller;
-          if (compareTwoJsValues(defaultValue, controller.defaultValueTaken)) {
-            return;
-          }
-          if (controller.holdsEdit()) {
-            return;
-          }
-          controller.defaultValueTaken = defaultValue;
-          controller.state = defaultValue;
-          controller.startState = defaultValue;
-          controller.setUIState(
-            defaultValue,
-            new CustomEvent("outside_value_follow", { detail: {} }),
-          );
-        },
-        // Read by the callout manager when it has nowhere else to point.
-        getCalloutAnchorElement: (event) =>
-          resolveCalloutAnchorElement(controller.ref.current, event),
-        // What the outside said yes to becomes what is acknowledged, so it is
-        // where a rollback goes back to: the value a run went out with when it
-        // is that run's answer (`{ sentUIState }`), else what the control
-        // shows. Not what it shows once a run answers: a newer value may be on
-        // its way by then (typed meanwhile, queued behind an optimistic run),
-        // and only its own answer settles it. Left alone for a control whose
-        // value a `value`/`checked` prop GIVES — the prop is already its
-        // truth. A bound signal is not such a prop: the control writes it.
-        acknowledgeUIState: (answer) => {
-          if (controller.hasStateProp && !controller.props.signal) {
-            return;
-          }
-          // A picker told yes is told for what its popup shows too, the way a
-          // group tells its children. First, so that a default one of them
-          // takes on the way is part of what this control accepts below.
-          controller.facadeChild?.acknowledgeUIState();
-          controller.state =
-            answer && Object.hasOwn(answer, "sentUIState")
-              ? answer.sentUIState
-              : controller.uiState;
-          controller.followDefaultValue();
-        },
-        onActionEnd: (e) => {
-          debugUIState(`"${controlType}" actionEnd called`);
-          acknowledgeOwnAction(controller, e);
-          controller.rules.validation.syncValidity(e);
-        },
-        onActionError: (e) => {
-          debugUIState(`"${controlType}" actionError called`);
-          controller.rules.validation.syncValidity(e, { report: true });
-        },
-        subscribe: subscribeUIState,
-        // Leaf controls act as a transparent pass-through so that controls
-        // nested inside them (e.g. an Input inside a List.Item) can bubble
-        // up registration to the nearest group ancestor.
-        registerChild: (childUIStateController, options) => {
-          s.parentUIStateController?.registerChild(
-            childUIStateController,
-            options,
-          );
-        },
-        unregisterChild: (childUIStateController) => {
-          s.parentUIStateController?.unregisterChild(childUIStateController);
-        },
-        onChildValueChange: (childUIStateController) =>
-          Boolean(
-            s.parentUIStateController?.onChildValueChange(
-              childUIStateController,
-            ),
-          ),
-        collectsChild: (childUIStateController) =>
-          Boolean(
-            s.parentUIStateController?.collectsChild(childUIStateController),
-          ),
-        onChildUIAction: (childUIStateController, e, options) => {
-          s.parentUIStateController?.onChildUIAction(
-            childUIStateController,
-            e,
-            options,
-          );
-        },
-      };
-      const rules = createControlRules(controller, {
-        debugPopup,
-        debugInteraction,
-        debugUIState,
-        debugFocus,
-      });
-      controller.rules = rules;
-
-      return {
-        controller,
-        parentUiStateSignalHolder,
-        emptyUIStateSignal,
-        ...liveValues(),
-      };
+    createLeafControllerScope,
+    updateLeafControllerScope,
+    {
+      ref: props.ref,
+      id: props.id,
+      name: props.name,
+      props,
+      controlInfo,
+      syncDomState,
+      uiAction: props.uiAction,
+      uiActionInternal,
+      parentUIStateController,
+      emptyUIState,
     },
-    // ── update: runs every render after the first ─────────────────────────
-    // Syncs public-facing fields and handles controlled state prop changes.
-    (s) => {
-      const { controller } = s;
-      // Raw Preact props from the current render. These are the component's input props,
-      // not the resolved/curated host props. useInteractiveProps overwrites
-      // uiStateController.controlHostProps with the resolved subset on every render.
-      controller.props = props;
-      // Re-sync to this render's ref object. It's normally stable, but it can
-      // legitimately change identity (e.g. switching from an internal fallback
-      // ref to a forwarded one, or across an interrupted/resumed render such as
-      // a Suspense boundary resolving) — if we kept the original ref forever,
-      // `ref.current` would be stuck at whatever it was at creation time, even
-      // after the controller has moved on to a different, live DOM node.
-      controller.ref = props.ref;
-      controller.id = props.id; // never supposed to change, not supported for now
-      controller.name = props.name;
-      controller.emptyUIState = emptyUIState;
-      controller.parentUIStateController = parentUIStateController;
-      const {
-        value,
-        defaultValue,
-        hasStateProp,
-        state,
-        stateInitial,
-        stateFromSignal,
-      } = controlInfo;
-      const valueMoved = !compareTwoJsValues(value, controller.value);
-      controller.value = value;
-      controller.defaultValue = defaultValue;
-      // An optimistic control with work in flight keeps the user's intent on
-      // screen: an incoming external state is the echo of an intermediate
-      // commit (the first of two queued toggles landing), and the queued
-      // request about to go out was built on top of the UI state —
-      // overwriting it would both flash the superseded value and send it.
-      // `controller.state` is still taken below: it is the last known good
-      // state, the rollback target if the chain fails.
-      const optimisticWorkInFlight = Boolean(
-        props.optimistic &&
-        (controller.actionInFlight || controller.queuedActionAllowedEvent),
-      );
-      if (hasStateProp) {
-        controller.hasStateProp = true;
-        const currentState = controller.state;
-        if (!compareTwoJsValues(state, currentState)) {
-          // A bound signal controls the state the way a `value` prop does —
-          // and, unlike a `value`, it is written by the control itself at
-          // every ui action. Read back here on a control that runs an action,
-          // a signal matching the ui state is that echo (see the signal branch
-          // below for the same rule on an uncontrolled control): `state` is
-          // the rollback target, and taking the echo would make resetOnError
-          // put back the very value the action is about to send, or has just
-          // been refused. The action settles it — success acknowledges,
-          // failure resets to what is kept here.
-          const signalEchoesOwnWrite =
-            Boolean(controlInfo.signal) &&
-            Boolean(props.action) &&
-            compareTwoJsValues(state, controller.uiState);
-          if (!signalEchoesOwnWrite) {
-            controller.state = state;
-            if (!optimisticWorkInFlight) {
-              controller.setUIState(
-                state,
-                new CustomEvent("state_prop_change"),
-              );
-            }
-          }
-        }
-      } else {
-        if (controller.hasStateProp) {
-          controller.hasStateProp = false;
-          controller.state = stateInitial;
-          controller.startState = stateInitial;
-          controller.stateFromSignalPrevious = stateInitial;
-        }
-        if (controlInfo.signal) {
-          // The other half of a bound signal: the control follows it when
-          // something else writes it. Compared against what the signal last
-          // said, never against the ui state — otherwise typing into an
-          // uncontrolled control would be undone on the next render. A write
-          // coming from the control itself lands here with the value already in
-          // place, and setUIState treats an unchanged state as a no-op.
-          if (
-            !compareTwoJsValues(
-              stateFromSignal,
-              controller.stateFromSignalPrevious,
-            )
-          ) {
-            controller.stateFromSignalPrevious = stateFromSignal;
-            // On a control that runs an action, a signal matching the ui state
-            // is the echo of the control's own write (setUIState wrote the
-            // signal at the press — for a picker, at the pick, before the
-            // close even runs the action). `state` is the rollback target —
-            // the last value the outside accepted — and the echo must not
-            // become it: resetOnError would then "restore" the very value the
-            // server is about to refuse. The action settles `state` on its
-            // own: success acknowledges (state = uiState), failure resets to
-            // the state kept here. A control with no action has no such
-            // settlement, so it keeps following the signal.
-            const signalEchoesOwnWrite =
-              Boolean(props.action) &&
-              compareTwoJsValues(stateFromSignal, controller.uiState);
-            if (!signalEchoesOwnWrite) {
-              controller.state = stateFromSignal;
-              if (!optimisticWorkInFlight) {
-                controller.setUIState(
-                  stateFromSignal,
-                  new CustomEvent("state_prop_change"),
-                );
-              }
-            }
-          }
-        }
-        if (
-          valueMoved &&
-          controlInfo.signalHoldsChecked &&
-          !controlInfo.signal
-        ) {
-          // A checked radio/checkbox holds its value, so what it held is said
-          // in the old one. Among options a group chooses from, it is another
-          // option, and the group places it. Otherwise it stays checked or
-          // not, worth the new value — what HTML does — and so do the states a
-          // rollback or a new default is compared with.
-          const placedByGroup = Boolean(
-            parentUIStateController?.onChildValueChange(controller),
-          );
-          if (!placedByGroup) {
-            const sayInNewValue = (held) =>
-              held === undefined ? undefined : value;
-            controller.state = sayInNewValue(controller.state);
-            controller.defaultValueTaken = sayInNewValue(
-              controller.defaultValueTaken,
-            );
-            controller.setUIState(
-              sayInNewValue(controller.uiState),
-              new CustomEvent("state_prop_change"),
-            );
-          }
-        }
-        controller.followDefaultValue();
-      }
-      return liveValues();
-    },
+    { debugPopup, debugInteraction, debugUIState, debugFocus },
   );
   scope.parentUiStateSignalHolder.value =
     parentUIStateController?.uiStateSignal ?? null;
@@ -1042,6 +213,818 @@ export const useUIStateController = (
   }, [parentController]);
 
   return controller;
+};
+const createLeafControllerScope = (
+  s,
+  { debugPopup, debugInteraction, debugUIState, debugFocus },
+) => {
+  const { controlType, stateInitial } = s.controlInfo;
+  const isRadio = controlType === "input" && s.props.type === "radio";
+  const parentUiStateSignalHolder = signal(
+    s.parentUIStateController?.uiStateSignal ?? null,
+  );
+  if (!isDebugNoop(debugUIState)) {
+    debugUIState(
+      `Creating "${controlType}" ui state controller - initial state:`,
+      JSON.stringify(stateInitial),
+    );
+  }
+  const [publishUIState, subscribeUIState] = createPubSub();
+  const ownUIStateSignal = signal(stateInitial);
+  const inherit =
+    controlType === "button" &&
+    !s.controlInfo.hasStateProp &&
+    s.parentUIStateController;
+  const uiStateSignal = inherit
+    ? computed(() => {
+        const parentSig = parentUiStateSignalHolder.value;
+        const parentUIState = parentSig?.value;
+        const ownUIState = ownUIStateSignal.value;
+        // A value of its own, `0` or `""` included, is the button's.
+        return ownUIState === undefined ? parentUIState : ownUIState;
+      })
+    : ownUIStateSignal;
+  // What the control is worth, which its action is bound to: what it
+  // holds, or its own empty when it holds nothing. Apart from
+  // uiStateSignal because unchecked is `undefined` there (the DOM reads any
+  // other value as checked), while a yes/no unchecked is worth `false`.
+  const emptyUIStateSignal = signal(s.emptyUIState);
+  const valueSignal = computed(() =>
+    uiStateOrEmpty(uiStateSignal.value, emptyUIStateSignal.value),
+  );
+
+  // The two-way half of a bound `signal` prop: setting it re-renders and
+  // re-syncs via state_prop_change, but with the same value → guarded as a
+  // no-op, so no loop. For a checkbox/radio the signal holds the boolean
+  // checked state.
+  const writeBoundSignal = (uiState) => {
+    const boundSignal = s.controlInfo?.signal;
+    if (!boundSignal) {
+      return;
+    }
+    boundSignal.value = s.controlInfo.signalHoldsChecked
+      ? uiState !== undefined
+      : uiState;
+  };
+
+  const controller = {
+    controlType,
+    parentUIStateController: s.parentUIStateController,
+    parentUiStateSignalHolder,
+    isProxy: Boolean(s.props["navi-control-proxy-for"]),
+    emptyUIState: s.emptyUIState,
+    // Set here too, not only in `update` below: a control rendered once and
+    // never re-rendered would otherwise never say whether it was GIVEN a
+    // value (`value`, or a bound signal with no default of its own) or is
+    // merely showing a suggestion (`defaultValue`) — a distinction Form
+    // reads to decide what counts as already sent.
+    hasStateProp: Boolean(s.controlInfo.hasStateProp),
+
+    props: s.props,
+    ref: s.ref,
+    id: s.id,
+    name: s.name,
+
+    state: stateInitial,
+    // Where a reset takes the control back (see resolveResetUIState):
+    // what it was started on — its defaultValue, a value a group placed on
+    // it as it registered — then each default it took. `state` moves on
+    // with every value the outside accepts; this does not.
+    startState: stateInitial,
+    uiState: stateInitial,
+    // What a bound signal last said — the change detector for writes coming
+    // from the outside. Kept apart from `state` on purpose: `state` is the
+    // last ACCEPTED value (the rollback target), and a signal echoing the
+    // control's own unconfirmed write moves this field without moving it.
+    stateFromSignalPrevious: stateInitial,
+    uiStateSignal,
+    // What this control holds by ITSELF — the same signal as above unless
+    // it is a button inheriting from the control around it (see `inherit`).
+    // "The value I am about" and "the value I was given" are two different
+    // questions, and a button answering the first with the second is how a
+    // travel command ended up carrying a picker's selection: see
+    // resolveCommandValue in commands.js.
+    ownUIStateSignal,
+    valueSignal,
+    value: s.controlInfo.value,
+    // The suggestion this control started on — what tells a field showing
+    // its default from one carrying an answer (see isUIStateHeld).
+    defaultValue: s.controlInfo.defaultValue,
+    // The default last put on screen, which lags `defaultValue` while an
+    // edit holds a newer one back (see followDefaultValue).
+    defaultValueTaken: s.controlInfo.defaultValue,
+
+    facadeChild: null,
+    // Set for the duration of one interaction by whatever wants the
+    // command to wait for something (a button's own action) — see the
+    // command trigger in onUIAction below.
+    commandDeferral: null,
+    getManagedControls: () => {
+      if (controller.facadeChild) {
+        const child = controller.facadeChild;
+        const childManaged = child.getManagedControls();
+        if (childManaged.length > 0) {
+          return childManaged;
+        }
+        return [child];
+      }
+      return [];
+    },
+    // A facade child lives inside the control's own popup, so it is out of
+    // reach until that popup opens. Letting it block interaction would make
+    // a picker whose content is loading impossible to open at all.
+    getInteractionBlockingControls: () => [],
+    // A named button joins the group's value as the one that asked for a
+    // send — at its press, and at each send it stands as requester for.
+    mergeIntoRequestingGroup: (e) => {
+      mergeRequesterButtonIntoGroup(controller, e);
+    },
+    onUIAction: (e, { skipCommand, skipBoundSignal } = {}) => {
+      if (controlType === "button") {
+        mergeRequesterButtonIntoGroup(controller, e);
+      }
+      // Trigger uiAction/command side effects without changing UI state.
+      const currentUIState = controller.uiState;
+      if (!skipBoundSignal) {
+        writeBoundSignal(currentUIState);
+      }
+      s.uiActionInternal?.(currentUIState, e);
+      if (s.uiAction) {
+        const value = uiStateOrEmpty(currentUIState, controller.emptyUIState);
+        debugUIState(`calling uiAction for ${controlType}`, value);
+        s.uiAction(value, e);
+      }
+      if (skipCommand) {
+      } else {
+        const command = controller.controlHostProps.command;
+        if (command) {
+          const element = controller.ref.current;
+          if (element) {
+            debugUIState(
+              `triggering command "${command}" for "${controlType}"`,
+            );
+            // What the press means may not be due yet: a button with an
+            // action of its own runs the work first and lets its command
+            // follow only once that work succeeded (see control_hooks).
+            // The command is handed over rather than run; nobody claiming
+            // it means now.
+            //
+            // Only the RUN waits. What the command aims at is decided here,
+            // while the button is still in the document, because that is
+            // what resolving reads — the popup around it, the control above
+            // it — and the action it waits for is likely to re-render that
+            // away before it succeeds. Resolved late, the command would
+            // find nothing to aim at and be dropped (see
+            // resolveNaviCommand).
+            if (controller.commandDeferral) {
+              const runCommand = resolveNaviCommand(element, command, e);
+              if (runCommand) {
+                controller.commandDeferral(runCommand);
+              }
+            } else {
+              triggerNaviCommand(element, command, e);
+            }
+          }
+        }
+      }
+    },
+    setUIState: (newUIState, e) => {
+      const guardResult = controller.rules.guard.checkUIState(newUIState, e);
+      if (guardResult) {
+        if (Object.hasOwn(guardResult, "fixedValue")) {
+          newUIState = guardResult.fixedValue;
+          // fall through — continue with truncated value (callout already shown by guard)
+        } else {
+          return false;
+        }
+      }
+      const currentUIState = controller.uiState;
+      // What a control is STARTED on is accepted, as its own defaultValue
+      // would be: a value placed on it as it registers, or what a picker
+      // takes up from its popup while it holds nothing of its own. A
+      // rollback goes back there, and a control left on it holds no edit.
+      if (!controller.hasStateProp) {
+        if (
+          e.type === "initial_state_push" ||
+          (e.type === "facade_child_mount_sync" && !controller.holdsEdit())
+        ) {
+          controller.state = newUIState;
+          controller.startState = newUIState;
+        }
+      }
+      const stateIsTheSame = compareTwoJsValues(newUIState, currentUIState);
+      if (stateIsTheSame) {
+        if (controlType === "button" || controlType === "link") {
+          if (!isInternalEvent(e)) {
+            controller.onUIAction(e);
+          }
+          return true;
+        }
+        if (!isDebugNoop(debugUIState)) {
+          debugUIState(
+            e,
+            `${getElementSignature(e.currentTarget || controller.ref.current)}.setUIState(${JSON.stringify(newUIState)}, "${e.type}") -> state unchanged, no update needed`,
+          );
+        }
+        if (
+          controlType === "input" &&
+          controller.controlHostProps.type === "radio" &&
+          !isInternalEvent(e)
+        ) {
+          s.parentUIStateController?.onChildUIAction(controller, e, {
+            stateChanged: false,
+          });
+        }
+        if (e.currentTarget === null) {
+          // A stale/reused event (currentTarget is null) means this is a debounced
+          // callback firing the original input event after a timeout. The state hasn't
+          // changed and this is not a live user gesture — skip uiAction and command.
+          return false;
+        }
+        if (isInternalEvent(e)) {
+          // navi writing to the control itself — a value handed down, a
+          // state prop syncing back what the UI already shows, a rollback
+          // putting back what was there. Nobody acted, and the value did
+          // not move either, so there is nothing left to report: skip
+          // uiAction and command, as the button/link and radio branches
+          // above already do.
+          return false;
+        }
+        if (e.type === "change") {
+          // "change" fires after "input" for native inputs (date, color, etc.).
+          // The "input" event already updated the state and fired uiAction.
+          // When state is unchanged here it means "input" already ran — skip to
+          // avoid a duplicate uiAction on the same user gesture.
+          return false;
+        }
+        controller.onUIAction(e);
+        return false;
+      }
+      // set immediatly (don't wait for preact re-render) so ui is in the right state for:
+      // - side effect
+      // - any "input" event that might be dispatched below
+      // Read through the scope: syncDomState closes over the render's props
+      // (ref, type, pad), so the mount-time one would write a stale element.
+      s.syncDomState(newUIState, e);
+      controller.uiState = newUIState;
+      ownUIStateSignal.value = newUIState;
+      const controlProxyFor =
+        controller.controlHostProps["navi-control-proxy-for"];
+      // Radio group: when a radio becomes checked, uncheck all siblings.
+      // We only update their UIState — no parent notification, no synthetic
+      // input event (the browser never fires input on the unchecked radios,
+      // and we don't want to trigger their action flow with a stale DOM value).
+      // Uses the in-memory registry instead of DOM queries so this works even
+      // when sibling items are virtualized (not in the DOM).
+      // Form scoping is preserved by comparing parentUIStateController references.
+      // Checked, not truthy: a radio holding `false` (two rows asking a
+      // yes/no) is as checked as one holding a name, and the row that was
+      // checked before has to let go all the same.
+      if (
+        isRadio &&
+        newUIState !== undefined &&
+        controller.name &&
+        !controlProxyFor
+      ) {
+        const siblings = getRadioSiblings(controller);
+        if (siblings) {
+          const siblingUncheckEvent = new CustomEvent("radio_sibling_uncheck", {
+            detail: {},
+          });
+          chainEvent(siblingUncheckEvent, e);
+          for (const siblingController of siblings) {
+            if (siblingController === controller) {
+              continue;
+            }
+            if (
+              siblingController.parentUIStateController !==
+              s.parentUIStateController
+            ) {
+              continue;
+            }
+            // Only the sibling that IS checked has anything to let go of.
+            // Asked anyway, an already-unchecked sibling still runs the
+            // tail of its own setUIState (uiAction and all) — and a group
+            // of N radios then pays N-1 of those on every selection, which
+            // is what made every row of a selectable list re-render per
+            // click.
+            if (siblingController.uiState === undefined) {
+              continue;
+            }
+            siblingController.setUIState(undefined, siblingUncheckEvent);
+          }
+        }
+      }
+      if (!isDebugNoop(debugUIState)) {
+        debugUIState(e, `publishUIState(${JSON.stringify(newUIState)})`);
+      }
+      publishUIState(newUIState, e);
+      // A picker hands what it holds to the control in its popup — see
+      // useUIFacadeStateController, which is what puts this here.
+      controller.pushStateDownToFacadeChild?.(newUIState, e);
+      const el = controller.ref.current;
+      // Always notify the element that its UI state changed.
+      // Listeners use this to stay in sync (e.g. input_effect.js tracks currentState,
+      // useUIState subscribes for reactive updates). Separate from navi_set_ui_state
+      // which is the command; navi_ui_state_change is the notification.
+      if (el) {
+        dispatchInternalCustomEvent(el, "navi_ui_state_change", {
+          event: e,
+          value: newUIState,
+        });
+      }
+      if (!controlProxyFor) {
+        // When this controller is a real input that has a visible proxy
+        // (linked via `navi-control-proxy-for`), mirror the new state to the
+        // proxy DOM synchronously. Otherwise the proxy would only catch up
+        // later through a React re-render — visible as e.g. two radios
+        // appearing checked at once between the real input update and the
+        // next render (radio_sibling_uncheck case).
+        // Every mounted controller that declared itself as a proxy for this
+        // one. Communicates directly to them — no DOM query needed.
+        const proxyControllerSet = findProxyControllers(s.id);
+        if (proxyControllerSet) {
+          for (const proxyController of proxyControllerSet) {
+            const mirrorEvent = new CustomEvent("proxy_mirror_state", {
+              detail: {},
+            });
+            chainEvent(mirrorEvent, e);
+            proxyController.setUIState(newUIState, mirrorEvent);
+          }
+        }
+      }
+      if (isInternalEvent(e)) {
+        if (isPropagateDownEvent(e)) {
+          // A bound signal mirrors what the control holds, and what it
+          // holds just changed — see isPropagateDownEvent.
+          writeBoundSignal(newUIState);
+        }
+        if (import.meta.dev && e.type === "facade_child_mount_sync") {
+          const wasEmptyString =
+            currentUIState === "" && newUIState === undefined;
+          const wasUndefinedNowEmpty =
+            currentUIState === undefined && newUIState === "";
+          if (wasEmptyString) {
+            warnOnce(
+              `[navi] Picker mount sync changed state from "" to undefined. ` +
+                `This will call uiAction on mount, which is likely unintended. ` +
+                `Initialise the signal with undefined instead of "" to avoid this.`,
+            );
+          } else if (wasUndefinedNowEmpty) {
+            warnOnce(
+              `[navi] Picker mount sync changed state from undefined to "". ` +
+                `This will call uiAction on mount, which is likely unintended. ` +
+                `The child component is emitting "" for an empty value — it should emit undefined instead.`,
+            );
+          }
+        }
+        // Still fire uiAction so external listeners (e.g. signals) stay in
+        // sync, but do NOT fire the command and do NOT notify the parent —
+        // both would cause an infinite loop when a parent cascades state
+        // down to its children (child command would re-trigger the cascade).
+        // What a group hands a control it builds (initial_state_push) is
+        // one of those values: the control did not start on it, it moved
+        // there, and a mirror that missed it would show the field empty
+        // until the first key (a popup's fields at the opening).
+        // A control following what it was given (state_prop_change, or
+        // the outside moving its default: outside_value_follow) does not
+        // write its bound signal either: the signal is what it follows.
+        // The one write that would change it is an emptied signal refilled
+        // with the suggestion the control fell back on — a state the app
+        // just took back, put back by the control.
+        controller.onUIAction(e, {
+          skipCommand: true,
+          skipBoundSignal:
+            e.type === "state_prop_change" || e.type === "outside_value_follow",
+        });
+        if (
+          e.type === "facade_propagate_up" ||
+          e.type === "cancel_rollback" ||
+          e.type === "navi_reset_ui_state" ||
+          e.type === "navi_rollback_ui_state" ||
+          e.type === "auto_fix"
+        ) {
+          // Exception: when the facade propagates a child state change up to the
+          // real picker input, also notify the parent group (e.g. Form) so it
+          // keeps its cached aggregated state in sync and fires its own uiAction.
+          // This is consistent with how a direct Input inside a Form behaves:
+          // the Form's uiAction fires on every value change.
+          // A cancel takes the same road back: the Form was told what the
+          // popup was picking, so it has to be told the picker went back to
+          // where it opened, or it sends a value the user said no to. A
+          // reset is that road too, for a field put back after its own
+          // action failed.
+          // A correction is the same story once more: the Form sends what
+          // its fields add up to, and a field that just put its own value
+          // right has to be counted for the corrected one.
+          s.parentUIStateController?.onChildUIAction(controller, e, {
+            stateChanged: true,
+          });
+        }
+        if (
+          e.type === "state_prop_change" &&
+          s.parentUIStateController &&
+          !s.parentUIStateController.hasStateProp
+        ) {
+          // Exception: state_prop_change only fires on a control following a
+          // prop of its own — a controlled state/value prop (see hasStateProp
+          // above), or the `value` of a radio/checkbox no group chooses (see
+          // onChildValueChange) — groups never cascade state down into such
+          // children (see shouldPropagateStateToChild/hasStateProp checks,
+          // and choosesOption), so this change
+          // can never be an echo of the parent's own cascade. The loop risk this
+          // suppression exists for only applies when the parent itself just pushed
+          // this value down, which requires the parent to be controlled (have its
+          // own state/value prop). When the parent is "stateless" (uncontrolled),
+          // notifying it is always safe and necessary — otherwise its aggregated
+          // state silently drifts out of sync with this child.
+          s.parentUIStateController.onChildUIAction(controller, e, {
+            stateChanged: true,
+          });
+        }
+        if (
+          e.type === "outside_value_follow" ||
+          (e.type === "facade_child_mount_sync" && isOutsideValueFollow(e))
+        ) {
+          // Heard the way a control mounting on that value would be:
+          // silently, nobody acted. But heard, all the way up — a picker
+          // whose popup followed tells its own group in turn — or what
+          // the groups send is not what is on screen.
+          s.parentUIStateController?.onChildUIAction(controller, e, {
+            stateChanged: true,
+            silent: true,
+          });
+        }
+        return true;
+      }
+      s.parentUIStateController?.onChildUIAction(controller, e, {
+        stateChanged: true,
+      });
+      if (controlProxyFor) {
+        // Proxy: forward the state change to the real input.
+        // Use a dedicated internal event so that when the real input's setUIState
+        // sees stateIsTheSame=true (already updated by the real input's own flow),
+        // it does NOT fire onChildUIAction(stateChanged=false) back
+        // to the group — which would trigger the group action with a stale value.
+        const targetController = getUIStateControllerById(controlProxyFor);
+        if (targetController) {
+          if (!isDebugNoop(debugUIState)) {
+            debugUIState(
+              e,
+              `forwarding set_ui_state "${newUIState}" to ${getElementSignature(targetController.ref.current)}`,
+            );
+          }
+          const forwardEvent = new CustomEvent("proxy_forward_set_ui_state", {
+            detail: {},
+          });
+          chainEvent(forwardEvent, e);
+          targetController.setUIState(newUIState, forwardEvent);
+        }
+      }
+      // Dispatch a synthetic "input" event so external listeners see the new
+      // value. Skip when an input event on this element already exists in the chain.
+      let syntheticInputFired = false;
+      if (el) {
+        const existingInputEvent = findEvent(e, (eInChain) => {
+          return eInChain.type === "input" && eInChain.target === el;
+        });
+        if (!existingInputEvent) {
+          if (el.tagName === "INPUT") {
+            if (el.type === "radio" || el.type === "checkbox") {
+              debugUIState(
+                e,
+                "dispatching synthetic input event without data for checkbox/radio",
+              );
+              dispatchSyntheticInput(
+                el,
+                new Event("input", { bubbles: true }),
+                e,
+              );
+              syntheticInputFired = true;
+            } else {
+              debugUIState(
+                e,
+                `dispatching synthetic input event with data "${newUIState}" for input`,
+              );
+              dispatchSyntheticInput(
+                el,
+                new InputEvent("input", {
+                  bubbles: true,
+                  cancelable: true,
+                  inputType: "insertText",
+                  data: newUIState,
+                }),
+                e,
+              );
+              syntheticInputFired = true;
+            }
+          } else if (el.tagName === "SELECT") {
+            debugUIState(
+              e,
+              `dispatching synthetic input event for select "${newUIState}"`,
+            );
+            // A plain Event, not an InputEvent: that is what the browser
+            // itself fires on a select, and input_effect reads the value off
+            // the element anyway.
+            dispatchSyntheticInput(
+              el,
+              new Event("input", { bubbles: true }),
+              e,
+            );
+            syntheticInputFired = true;
+          }
+          // TODO: textarea
+        }
+      }
+      if (!syntheticInputFired) {
+        // When a synthetic "input" event was dispatched, the stateIsTheSame path
+        // already called onUIAction via the input event handler — skip here to
+        // avoid a duplicate uiAction on the same user gesture.
+        controller.onUIAction(e);
+      }
+      // Sync validity after state change: re-check constraints against the new value.
+      // Internal events (programmatic) → silent check only.
+      // User events → full sync (may open/close callout).
+      if (isInternalEvent(e)) {
+        controller.rules.validation.checkValidity({ event: e });
+      } else {
+        controller.rules.validation.syncValidity(e);
+      }
+      return true;
+    },
+    clearUIState: (e) => {
+      controller.setUIState(resolveClearedUIState(controller), e);
+    },
+    // Back to where the control starts. What it accepted meanwhile stays
+    // the rollback target: a reset is a value put on the control, not one
+    // the outside said yes to.
+    resetUIState: (e) => {
+      const resetUIState = resolveResetUIState(controller);
+      controller.setUIState(resetUIState, e);
+      // A bound signal mirrors what the control holds (see
+      // PROPAGATE_DOWN_EVENT_SET), so it goes back too.
+      writeBoundSignal(resetUIState);
+      controller.followDefaultValue();
+    },
+    // Back to what the outside last accepted: the run that took the
+    // value away failed or was called off, or the edit was cancelled.
+    rollbackUIState: (e) => {
+      controller.setUIState(controller.state, e);
+      // What the control holds moved back, and a bound signal mirrors what
+      // it holds (see PROPAGATE_DOWN_EVENT_SET). Left on the value the
+      // rollback just undid — written there by the control itself at the
+      // pick — the signal would hand it straight back on the next render,
+      // and the refused value would win over the rollback.
+      writeBoundSignal(controller.state);
+      controller.followDefaultValue();
+    },
+    // The rollback of a control whose run was refused or called off after
+    // it left the page (see rollBackLeftControl in control_hooks.jsx): no
+    // element is left to hear it, but the control still knows what it
+    // accepted, and its bound signal goes back with it. What it put back,
+    // for the picker it was the popup of.
+    rollBackAfterLeaving: (e) => {
+      controller.rollbackUIState(e);
+      return { uiState: controller.state };
+    },
+    // Something typed, picked or toggled since the value the outside last
+    // gave or accepted.
+    holdsEdit: () => {
+      return !compareTwoJsValues(controller.uiState, controller.state);
+    },
+    // An uncontrolled control starts on its defaultValue, and a new one is
+    // what it would start on if it were mounted again — a record saved
+    // and handed back normalized, refreshed from elsewhere. It takes it
+    // while it holds no edit. An edit is never undone; the default waits
+    // for it to be accepted or rolled back.
+    followDefaultValue: () => {
+      // A bound signal carries its own default, followed through
+      // stateFromSignal; a proxy shows the control it stands for.
+      if (
+        controller.hasStateProp ||
+        controller.isProxy ||
+        controller.props.signal
+      ) {
+        return;
+      }
+      const { defaultValue } = controller;
+      if (compareTwoJsValues(defaultValue, controller.defaultValueTaken)) {
+        return;
+      }
+      if (controller.holdsEdit()) {
+        return;
+      }
+      controller.defaultValueTaken = defaultValue;
+      controller.state = defaultValue;
+      controller.startState = defaultValue;
+      controller.setUIState(
+        defaultValue,
+        new CustomEvent("outside_value_follow", { detail: {} }),
+      );
+    },
+    // Read by the callout manager when it has nowhere else to point.
+    getCalloutAnchorElement: (event) =>
+      resolveCalloutAnchorElement(controller.ref.current, event),
+    // What the outside said yes to becomes what is acknowledged, so it is
+    // where a rollback goes back to: the value a run went out with when it
+    // is that run's answer (`{ sentUIState }`), else what the control
+    // shows. Not what it shows once a run answers: a newer value may be on
+    // its way by then (typed meanwhile, queued behind an optimistic run),
+    // and only its own answer settles it. Left alone for a control whose
+    // value a `value`/`checked` prop GIVES — the prop is already its
+    // truth. A bound signal is not such a prop: the control writes it.
+    acknowledgeUIState: (answer) => {
+      if (controller.hasStateProp && !controller.props.signal) {
+        return;
+      }
+      // A picker told yes is told for what its popup shows too, the way a
+      // group tells its children. First, so that a default one of them
+      // takes on the way is part of what this control accepts below.
+      controller.facadeChild?.acknowledgeUIState();
+      controller.state =
+        answer && Object.hasOwn(answer, "sentUIState")
+          ? answer.sentUIState
+          : controller.uiState;
+      controller.followDefaultValue();
+    },
+    onActionEnd: (e) => {
+      debugUIState(`"${controlType}" actionEnd called`);
+      acknowledgeOwnAction(controller, e);
+      controller.rules.validation.syncValidity(e);
+    },
+    onActionError: (e) => {
+      debugUIState(`"${controlType}" actionError called`);
+      controller.rules.validation.syncValidity(e, { report: true });
+    },
+    subscribe: subscribeUIState,
+    // Leaf controls act as a transparent pass-through so that controls
+    // nested inside them (e.g. an Input inside a List.Item) can bubble
+    // up registration to the nearest group ancestor.
+    registerChild: (childUIStateController, options) => {
+      s.parentUIStateController?.registerChild(childUIStateController, options);
+    },
+    unregisterChild: (childUIStateController) => {
+      s.parentUIStateController?.unregisterChild(childUIStateController);
+    },
+    onChildValueChange: (childUIStateController) =>
+      Boolean(
+        s.parentUIStateController?.onChildValueChange(childUIStateController),
+      ),
+    collectsChild: (childUIStateController) =>
+      Boolean(s.parentUIStateController?.collectsChild(childUIStateController)),
+    onChildUIAction: (childUIStateController, e, options) => {
+      s.parentUIStateController?.onChildUIAction(
+        childUIStateController,
+        e,
+        options,
+      );
+    },
+  };
+  const rules = createControlRules(controller, {
+    debugPopup,
+    debugInteraction,
+    debugUIState,
+    debugFocus,
+  });
+  controller.rules = rules;
+
+  return {
+    controller,
+    parentUiStateSignalHolder,
+    emptyUIStateSignal,
+  };
+};
+const updateLeafControllerScope = (
+  { controller },
+  { props, controlInfo, emptyUIState, parentUIStateController },
+) => {
+  // Raw Preact props from the current render. These are the component's input props,
+  // not the resolved/curated host props. useInteractiveProps overwrites
+  // uiStateController.controlHostProps with the resolved subset on every render.
+  controller.props = props;
+  // Re-sync to this render's ref object. It's normally stable, but it can
+  // legitimately change identity (e.g. switching from an internal fallback
+  // ref to a forwarded one, or across an interrupted/resumed render such as
+  // a Suspense boundary resolving) — if we kept the original ref forever,
+  // `ref.current` would be stuck at whatever it was at creation time, even
+  // after the controller has moved on to a different, live DOM node.
+  controller.ref = props.ref;
+  controller.id = props.id; // never supposed to change, not supported for now
+  controller.name = props.name;
+  controller.emptyUIState = emptyUIState;
+  controller.parentUIStateController = parentUIStateController;
+  const {
+    value,
+    defaultValue,
+    hasStateProp,
+    state,
+    stateInitial,
+    stateFromSignal,
+  } = controlInfo;
+  const valueMoved = !compareTwoJsValues(value, controller.value);
+  controller.value = value;
+  controller.defaultValue = defaultValue;
+  // An optimistic control with work in flight keeps the user's intent on
+  // screen: an incoming external state is the echo of an intermediate
+  // commit (the first of two queued toggles landing), and the queued
+  // request about to go out was built on top of the UI state —
+  // overwriting it would both flash the superseded value and send it.
+  // `controller.state` is still taken below: it is the last known good
+  // state, the rollback target if the chain fails.
+  const optimisticWorkInFlight = Boolean(
+    props.optimistic &&
+    (controller.actionInFlight || controller.queuedActionAllowedEvent),
+  );
+  if (hasStateProp) {
+    controller.hasStateProp = true;
+    const currentState = controller.state;
+    if (!compareTwoJsValues(state, currentState)) {
+      // A bound signal controls the state the way a `value` prop does —
+      // and, unlike a `value`, it is written by the control itself at
+      // every ui action. Read back here on a control that runs an action,
+      // a signal matching the ui state is that echo (see the signal branch
+      // below for the same rule on an uncontrolled control): `state` is
+      // the rollback target, and taking the echo would make resetOnError
+      // put back the very value the action is about to send, or has just
+      // been refused. The action settles it — success acknowledges,
+      // failure resets to what is kept here.
+      const signalEchoesOwnWrite =
+        Boolean(controlInfo.signal) &&
+        Boolean(props.action) &&
+        compareTwoJsValues(state, controller.uiState);
+      if (!signalEchoesOwnWrite) {
+        controller.state = state;
+        if (!optimisticWorkInFlight) {
+          controller.setUIState(state, new CustomEvent("state_prop_change"));
+        }
+      }
+    }
+  } else {
+    if (controller.hasStateProp) {
+      controller.hasStateProp = false;
+      controller.state = stateInitial;
+      controller.startState = stateInitial;
+      controller.stateFromSignalPrevious = stateInitial;
+    }
+    if (controlInfo.signal) {
+      // The other half of a bound signal: the control follows it when
+      // something else writes it. Compared against what the signal last
+      // said, never against the ui state — otherwise typing into an
+      // uncontrolled control would be undone on the next render. A write
+      // coming from the control itself lands here with the value already in
+      // place, and setUIState treats an unchanged state as a no-op.
+      if (
+        !compareTwoJsValues(stateFromSignal, controller.stateFromSignalPrevious)
+      ) {
+        controller.stateFromSignalPrevious = stateFromSignal;
+        // On a control that runs an action, a signal matching the ui state
+        // is the echo of the control's own write (setUIState wrote the
+        // signal at the press — for a picker, at the pick, before the
+        // close even runs the action). `state` is the rollback target —
+        // the last value the outside accepted — and the echo must not
+        // become it: resetOnError would then "restore" the very value the
+        // server is about to refuse. The action settles `state` on its
+        // own: success acknowledges (state = uiState), failure resets to
+        // the state kept here. A control with no action has no such
+        // settlement, so it keeps following the signal.
+        const signalEchoesOwnWrite =
+          Boolean(props.action) &&
+          compareTwoJsValues(stateFromSignal, controller.uiState);
+        if (!signalEchoesOwnWrite) {
+          controller.state = stateFromSignal;
+          if (!optimisticWorkInFlight) {
+            controller.setUIState(
+              stateFromSignal,
+              new CustomEvent("state_prop_change"),
+            );
+          }
+        }
+      }
+    }
+    if (valueMoved && controlInfo.signalHoldsChecked && !controlInfo.signal) {
+      // A checked radio/checkbox holds its value, so what it held is said
+      // in the old one. Among options a group chooses from, it is another
+      // option, and the group places it. Otherwise it stays checked or
+      // not, worth the new value — what HTML does — and so do the states a
+      // rollback or a new default is compared with.
+      const placedByGroup = Boolean(
+        parentUIStateController?.onChildValueChange(controller),
+      );
+      if (!placedByGroup) {
+        const sayInNewValue = (held) =>
+          held === undefined ? undefined : value;
+        controller.state = sayInNewValue(controller.state);
+        controller.defaultValueTaken = sayInNewValue(
+          controller.defaultValueTaken,
+        );
+        controller.setUIState(
+          sayInNewValue(controller.uiState),
+          new CustomEvent("state_prop_change"),
+        );
+      }
+    }
+    controller.followDefaultValue();
+  }
 };
 
 const CANNOT_DERIVE = Symbol("cannot_derive");
@@ -1575,1021 +1558,52 @@ export const useUIGroupStateController = (
     : hasDefaultValueProp && defaultValue !== undefined
       ? defaultValue
       : fallbackState;
-  const childUIStateControllerArrayRef = useRef([]);
-  const childUIStateControllerArray = childUIStateControllerArrayRef.current;
-  // Tracks children rejected by the filter and delegated upward (bubble-up).
-  const delegatedChildrenRef = useRef(new Map());
-
   const groupIsRenderingRef = useRef(false);
   const pendingChangeRef = useRef(null);
   groupIsRenderingRef.current = true;
   pendingChangeRef.current = null;
 
-  const isMonitoringChild = (childUIStateController) => {
-    if (childUIStateController.isProxy) {
-      return false;
-    }
-    if (
-      resolvedChildControlFilter &&
-      !resolvedChildControlFilter(childUIStateController)
-    ) {
-      return false;
-    }
-    return true;
-  };
-  const shouldPropagateStateToChild = (childUIStateController) => {
-    if (!isMonitoringChild(childUIStateController)) {
-      return false;
-    }
-    if (childUIStateController.controlType === "button") {
-      return false;
-    }
-    if (childUIStateController.controlType === "link") {
-      return false;
-    }
-    return true;
-  };
-
-  // Live values controller methods read through the scope (`s.…`) — same
-  // contract as the leaf controller's liveValues above: one list feeding both
-  // init and update.
-  const liveValues = () => ({
-    ref,
-    parentUIStateController,
-    uiAction,
-    uiActionInternal,
-    id,
-    name,
-    value,
-    defaultValue,
-    hasValueProp,
-    hasDefaultValueProp,
-    // `props` is what writeBoundSignal reads to find the bound `signal`.
-    // Missing here, a group whose component never re-renders between mount
-    // and the first choice wrote nothing back into its signal — and said
-    // nothing about it: the list showed the choice, the signal stayed empty.
-    props,
-  });
-
   const scope = useRenderScope(
-    // ── init: runs once on mount ───────────────────────────────────────────
-    (s) => {
-      debugUIGroup(
-        `Creating "${controlType}" ui state controller (monitoring some descendants ui state(s))"`,
-      );
-      const [publishUIState, subscribeUIState] = createPubSub();
-      const uiStateSignal = signal(stateInitial);
-      // Whether one of its children answers — a field, a group of them — and
-      // not only buttons and links. Assumed until the group's commit has
-      // counted them, since they register after it rendered; then kept as they
-      // come and go. A form reads it: holding no field, it has no answer to
-      // measure a send against (see form.jsx).
-      const holdsFieldSignal = signal(true);
-      const countFields = () => {
-        holdsFieldSignal.value = childUIStateControllerArray.some(
-          shouldPropagateStateToChild,
-        );
-      };
-      s.countFields = countFields;
-
-      // What the group is worth right now, and what it keeps when there is
-      // nobody to ask: a list whose items have not arrived yet, a popup built
-      // at open, a group whose children are still mounting. Such a group has
-      // no opinion — its aggregate falls back to the empty of its type, and
-      // taking that for an answer is how a value handed to it evaporates on
-      // the way in, and how that emptiness then travels back up to whoever
-      // handed it (a picker showing its row as unanswered).
-      //
-      // `stateNow` is what the group is worth as it is asked: what it keeps
-      // when there is nobody to ask, and what an aggregate reads to answer for
-      // what its children do not say — a selection whose row is not drawn (see
-      // ListSelectable) lives there and nowhere else.
-      const aggregateGroupUIState = (stateNow) => {
-        const someChildCanAnswer = childUIStateControllerArray.some(
-          shouldPropagateStateToChild,
-        );
-        if (!someChildCanAnswer) {
-          return stateNow;
-        }
-        const aggChildState = resolvedAggregateChildStates(
-          childUIStateControllerArray,
-          fallbackState,
-          stateNow,
-        );
-        if (aggChildState !== undefined) {
-          return aggChildState;
-        }
-        // A group with an aggregate of its own is the one who knows what its
-        // children add up to, `undefined` included — half a time is not a time,
-        // wheels nobody turned have settled nothing. Only the default shapes
-        // fall back to the empty of their type, where "no child says anything"
-        // and "the value is empty" are the same sentence.
-        //
-        // Not `fallbackState !== undefined`, tempting as it looks: `stateType`
-        // is what the group's OWN shape would be, and a caller-supplied
-        // aggregate is free to hold another one — TimeSpin and WheelTime are
-        // "HH:MM" strings inside groups declared `stateType: "object"`, and
-        // handing them `{}` for "unanswered" would empty a signal holding a
-        // time. An aggregate that does want the empty of the declared type
-        // takes it: it is handed `fallbackState` as its second argument (see
-        // ListSelectable, which returns it for an emptied multiple list).
-        return stateShapeIsTheDefaultOne ? fallbackState : undefined;
-      };
-
-      // onChange and applyState live inside init so they close over the stable
-      // signals/pubsub without needing external refs.
-      const onChange = (e, { notifyExternal, actingChild }) => {
-        if (groupIsRenderingRef.current) {
-          // Held until the layout effect below, WITH what it asked for: a child
-          // whose bound signal was written from the outside changes during the
-          // render that follows, and replaying that as a mount sync is what
-          // makes a group silently drift — its own state comes up to date while
-          // the form around it is never told anything moved. A real change
-          // deferred alongside a mount sync stays a real change.
-          const pendingChange = pendingChangeRef.current;
-          pendingChangeRef.current = {
-            // A default followed is not replaced by a mount deferred beside
-            // it: the event is what lets the sync below read the children.
-            e:
-              pendingChange && isOutsideValueFollow(pendingChange.e)
-                ? pendingChange.e
-                : e,
-            notifyExternal:
-              pendingChange?.notifyExternal === true ? true : notifyExternal,
-            actingChild,
-          };
-          return;
-        }
-        const { controller } = s;
-        if (isOutsideValueFollow(e)) {
-          // Not a partial reading: the child was there already and its value
-          // moved, told by the outside. The group is worth what its children
-          // show, whatever it was handed before — kept, the value it sends
-          // would be one the screen no longer shows.
-          controller.stateGivenFromAbove = false;
-        }
-        // A child mounting or unmounting is not somebody answering: while the
-        // children of a group are still arriving, their aggregate is a partial
-        // reading, and taking it for the truth is how the value the group was
-        // given gets destroyed one row at a time — the first row to register
-        // aggregates alone, the group drops to that, and every row after it is
-        // placed from what is left. A group that derived its own value has
-        // nothing to protect and aggregates as usual.
-        const groupUIState =
-          notifyExternal === "silent" && controller.stateGivenFromAbove
-            ? controller.uiState
-            : aggregateGroupUIState(controller.uiState);
-        if (!isDebugNoop(debugUIGroup)) {
-          debugUIGroup(
-            e,
-            `${controlType}.getUIState -> ${JSON.stringify(groupUIState)}`,
-          );
-        }
-        if (notifyExternal === true || notifyExternal === "if-it-moves") {
-          if (
-            notifyExternal === "if-it-moves" &&
-            compareTwoJsValues(groupUIState, controller.announcedUIState)
-          ) {
-            // A child confirming what it already shows, to a group that has
-            // already said it: the value arrived while the popup was open and
-            // the group reacted then. One trip through a picker is one answer,
-            // so there is nothing left to say here. Measured against what was
-            // announced rather than against what the group holds — a picker
-            // mounting into a form folds its suggestion into that silently, and
-            // a value nobody was ever told is not one that has been said.
-            return;
-          }
-          // Somebody answered: what the group is worth is what its children say
-          // between them, from here on.
-          controller.stateGivenFromAbove = false;
-          if (resolvedDistributeChildStates) {
-            if (compareTwoJsValues(groupUIState, controller.uiState)) {
-              // The aggregate answered what the group already holds, which is
-              // how such a group says "not yet, ask me again". Some gestures
-              // cannot avoid an in-between — two people swapping seats means one
-              // leaves before the other arrives — and the aggregate is where
-              // that half-state is recognised. Placing the children from it
-              // would undo the half of the gesture that has already landed, and
-              // publishing it would hand a half-answer to the row above.
-              return;
-            }
-            // A group answering for all its children at once holds ONE answer
-            // its children are views OF, rather than a value that IS what they
-            // said: a list saying who plays and four seats saying who sits
-            // where. One view speaking moves the answer, so the others have to
-            // show it again — the same rule as a child arriving after the value
-            // did, for a child that was there when the value moved without it.
-            // The one that just acted is left alone: it is where the user put
-            // it.
-            controller.placeChildrenUIState(
-              groupUIState,
-              new CustomEvent("propagate_down_set_ui_state", { detail: {} }),
-              { except: actingChild },
-            );
-          }
-          applyState(groupUIState, e, { actingChild });
-        } else if (notifyExternal === "silent") {
-          const uiStateBefore = controller.uiState;
-          controller.syncInternalState(groupUIState);
-          if (
-            !controller.stateGivenFromAbove &&
-            !compareTwoJsValues(groupUIState, uiStateBefore)
-          ) {
-            // A group that works out its own value gains a key when a control
-            // arrives holding something — one revealed by a button, a picker
-            // mounted once the screen has something to ask about. Nobody is
-            // TOLD (that is what silent means: announcedUIState stays where it
-            // was, no action runs), but a bound signal is not somebody being
-            // told, it is where the value is read: left behind it says the
-            // group holds less than it does, and the difference only surfaces
-            // on send.
-            //
-            // Only when the value really moved, and only for a group that
-            // derived it: one still showing a value it was handed holds that
-            // value unchanged here (see above), and a child coming or going
-            // without changing what the group is worth — a row scrolled out of
-            // a virtualized list whose selection the aggregate keeps — has
-            // nothing to write back.
-            writeBoundSignal(groupUIState);
-          }
-          s.parentUIStateController?.onChildUIAction(controller, e, {
-            stateChanged: true,
-            silent: true,
-          });
-        } else {
-          controller.syncInternalState(groupUIState);
-          writeBoundSignal(groupUIState);
-        }
-      };
-
-      // The two-way half of a bound `signal`: the same write a leaf control
-      // makes from its own setUIState (see useUIStateController's boundSignal),
-      // for a group whose value is its children's put together.
-      //
-      // Called from every path where what the group holds really moves:
-      // applyState when the change is notified outward, the mount/unmount syncs
-      // when the group only brings itself up to date, and the value arriving
-      // from above (see isPropagateDownEvent). Which one it is gets decided at
-      // each call site rather than guessed at here — the initial push, and any
-      // sync of a group that is showing a value it was handed, leave the signal
-      // alone.
-      const writeBoundSignal = (newUIState) => {
-        const boundSignal = s.props?.signal;
-        if (boundSignal) {
-          boundSignal.value = newUIState;
-        }
-      };
-
-      // What putting a value on a child comes down to, whichever way the group
-      // worked out that value (one child at a time, or all of them at once).
-      const placeOneChild = (childUIStateController, childNewState, e) => {
-        if (
-          childUIStateController.hasStateProp &&
-          !childUIStateController.props.signal
-        ) {
-          // A child bound to a signal is placed like any other: bound is not
-          // frozen, and the placement writes the signal, so both ends keep
-          // saying the same thing. Only a child controlled by a `value` /
-          // `checked` prop cannot be moved — its owner decides. Worth saying
-          // out loud only when the two disagree: a child already showing what
-          // the group would put there has lost nothing, and both being fed from
-          // the same value is a legitimate way to write a group.
-          if (
-            !compareTwoJsValues(childNewState, childUIStateController.uiState)
-          ) {
-            warnChildAnswersForItself(s.controller, childUIStateController);
-          }
-          return;
-        }
-        placingChildrenDepth++;
-        try {
-          childUIStateController.setUIState(childNewState, e);
-        } finally {
-          placingChildrenDepth--;
-        }
-      };
-      // While the group puts values on its children (placing, resetting,
-      // rolling back, clearing them), a nested group among them tells the
-      // group its value moved, as it does when someone answers in it. That is
-      // the group's own placement coming back: the group works out what it
-      // holds once its children are placed, and taken for an answer the echo
-      // would clear stateGivenFromAbove and run the group's uiAction and
-      // command, then its parent's. A leaf handed a value tells nobody (see
-      // useUIStateController); this is where a nested group's telling stops.
-      let placingChildrenDepth = 0;
-      const whilePlacingChildren = (place) => {
-        placingChildrenDepth++;
-        try {
-          place();
-        } finally {
-          placingChildrenDepth--;
-        }
-      };
-
-      const applyState = (
-        newUIState,
-        e,
-        { internalBehavior = false, actingChild } = {},
-      ) => {
-        const { controller } = s;
-        const currentUIState = controller.uiState;
-        controller.uiState = newUIState;
-        // What the outside was last told, which is not what the group is worth:
-        // a child mounting into a group that derived its own value moves that
-        // value through syncInternalState, deliberately without telling anybody
-        // (see onChange). Only what goes through here has been said out loud.
-        controller.announcedUIState = newUIState;
-        uiStateSignal.value = newUIState;
-        if (!isDebugNoop(debugUIGroup)) {
-          debugUIGroup(
-            e,
-            `${controlType}.applyState(${JSON.stringify(newUIState)}, "${e.type}") -> updates from ${JSON.stringify(currentUIState)} to ${JSON.stringify(newUIState)}`,
-          );
-        }
-        publishUIState(newUIState);
-        if (!internalBehavior) {
-          writeBoundSignal(newUIState);
-        }
-        s.parentUIStateController?.onChildUIAction(controller, e, {
-          stateChanged: true,
-        });
-        controller.onUIAction(e, {
-          skipCommand: internalBehavior || nobodyActedOnTheGroup(e),
-          actingChild,
-        });
-        const el = controller.ref.current;
-        if (el) {
-          dispatchInternalCustomEvent(el, "navi_ui_state_change", {
-            event: e,
-            value: newUIState,
-          });
-        }
-      };
-
-      const controller = {
-        controlType,
-        // Published from the first render, like a leaf's: a group asks its
-        // parent whether anyone listens before its first update.
-        parentUIStateController,
-        id,
-        name,
-        value,
-        defaultValue,
-        // Same as the leaf's (see useUIStateController): the default last
-        // placed on the children, behind `defaultValue` while an edit waits.
-        defaultValueTaken: defaultValue,
-        hasValueProp,
-        hasDefaultValueProp,
-        props,
-        uiState: stateInitial,
-        announcedUIState: stateInitial,
-        // Whether what the group holds was HANDED to it (a parent distributing,
-        // a picker filling its popup, a value prop) rather than worked out from
-        // its children. What it protects is read in onChange.
-        stateGivenFromAbove: hasValueProp || hasDefaultValueProp,
-        // Its value carries keys none of its controls answers for (see
-        // keptAndNamedChildUIStates): a group merging it as a nameless
-        // grouping reads its controls instead of its value.
-        keepsUnansweredKeys:
-          resolvedAggregateChildStates === keptAndNamedChildUIStates,
-        uiStateSignal,
-        holdsFieldSignal,
-        wantRequesterButtonState,
-        ref,
-        getPropFromState: (uiState) => uiState,
-        distributeChildUIState: resolvedDistributeChildUIState,
-        // One pass over every child, which is what a plural distribute needs:
-        // it is asked once, sees the whole group, and answers for all of them.
-        placeChildrenUIState: (groupUIState, e, { except } = {}) => {
-          if (!resolvedDistributeChildStates) {
-            for (const childUIStateController of childUIStateControllerArray) {
-              controller.placeChildUIState(
-                childUIStateController,
-                groupUIState,
-                e,
-              );
-            }
-            return;
-          }
-          const monitoredChildren = childUIStateControllerArray.filter(
-            shouldPropagateStateToChild,
-          );
-          const stateByChild = resolvedDistributeChildStates(
-            groupUIState,
-            monitoredChildren,
-          );
-          if (!stateByChild) {
-            return;
-          }
-          for (const childUIStateController of monitoredChildren) {
-            if (childUIStateController === except) {
-              continue;
-            }
-            if (!stateByChild.has(childUIStateController)) {
-              // Not named by the answer: left where it is, the way
-              // CANNOT_DERIVE leaves a child a per-child distribute says
-              // nothing about.
-              continue;
-            }
-            placeOneChild(
-              childUIStateController,
-              stateByChild.get(childUIStateController),
-              e,
-            );
-          }
-        },
-        // Where the group puts a value on ONE child: the only place that knows
-        // what each child gets, and the only one that sees a child it cannot
-        // place — see warnChildAnswersForItself.
-        placeChildUIState: (childUIStateController, groupUIState, e) => {
-          if (!shouldPropagateStateToChild(childUIStateController)) {
-            return;
-          }
-          const childNewState = resolvedDistributeChildUIState(
-            groupUIState,
-            childUIStateController,
-          );
-          if (childNewState === CANNOT_DERIVE) {
-            return;
-          }
-          placeOneChild(childUIStateController, childNewState, e);
-        },
-        setUIState: (newUIState, e) => {
-          // `undefined` is how a parent empties a child (see the object
-          // group's distributeChildUIState): what a leaf holds when it holds
-          // nothing, and for a group of the default shape, the empty of its
-          // type — not a value of the wrong shape to refuse.
-          if (newUIState === undefined && stateShapeIsTheDefaultOne) {
-            newUIState = fallbackState;
-          }
-          if (
-            stateType === "object" &&
-            stateShapeIsTheDefaultOne &&
-            (newUIState === null || typeof newUIState !== "object")
-          ) {
-            console.warn(
-              `[${controlType}] setUIState received a non-object value: ${JSON.stringify(newUIState)} (expected an object). Ignoring.`,
-              newUIState,
-            );
-            return;
-          }
-          if (
-            stateType === "array" &&
-            stateShapeIsTheDefaultOne &&
-            !Array.isArray(newUIState)
-          ) {
-            console.warn(
-              `[${controlType}] setUIState received a non-array value: ${JSON.stringify(newUIState)} (expected an array). Ignoring.`,
-              newUIState,
-            );
-            return;
-          }
-          controller.stateGivenFromAbove = true;
-          const propagateEventType =
-            e.type === "initial_state_push"
-              ? "initial_state_push"
-              : "propagate_down_set_ui_state";
-          const propagateDownEvent = new CustomEvent(propagateEventType, {
-            detail: {},
-          });
-          chainEvent(propagateDownEvent, e);
-          controller.placeChildrenUIState(newUIState, propagateDownEvent);
-          const groupUIState = aggregateGroupUIState(newUIState);
-          if (e.type === "initial_state_push") {
-            const moved = !compareTwoJsValues(groupUIState, controller.uiState);
-            controller.syncInternalState(groupUIState);
-            writeBoundSignal(groupUIState);
-            if (moved) {
-              // Heard as a leaf hears it (see useUIStateController): nobody
-              // acted, but what the group holds moved.
-              controller.onUIAction(e, { skipCommand: true });
-            }
-            return;
-          }
-          applyState(groupUIState, e, { internalBehavior: true });
-          if (isPropagateDownEvent(e)) {
-            writeBoundSignal(groupUIState);
-          }
-        },
-        syncInternalState: (newUIState) => {
-          const currentUIState = controller.uiState;
-          if (newUIState === currentUIState) {
-            return;
-          }
-          controller.uiState = newUIState;
-          uiStateSignal.value = newUIState;
-          publishUIState(newUIState);
-        },
-        onUIAction: (e, { skipCommand, skipBoundSignal, actingChild } = {}) => {
-          const currentUIState = controller.uiState;
-          // The same write applyState/onChange make (see writeBoundSignal), for
-          // the case where the state did not move but the user acted all the
-          // same — a picker whose suggestion was confirmed untouched, say. A
-          // leaf control writes its signal from its own onUIAction for exactly
-          // this reason; setting a signal to what it already holds is a no-op,
-          // so the paths that write twice cost nothing. Not for a value the
-          // group follows (its signal moved, its `value` came back down): the
-          // signal is what it follows.
-          if (!skipBoundSignal) {
-            writeBoundSignal(currentUIState);
-          }
-          s.uiAction?.(currentUIState, e);
-          s.uiActionInternal?.(currentUIState, e);
-          if (!skipCommand && controller.props.command) {
-            const el = controller.ref.current;
-            if (el) {
-              // The command is the GROUP's — what it aims at is read around the
-              // group, not around the child — but the child is who asked, and a
-              // refusal is drawn on whoever asked (see triggerNaviCommand's
-              // `requester`). Without it a list refusing a name says so at its
-              // own foot, rows away from the name that was touched.
-              triggerNaviCommand(el, controller.props.command, e, {
-                requester: actingChild?.ref.current,
-              });
-            }
-          }
-        },
-        registerChild: (childUIStateController) => {
-          if (!isMonitoringChild(childUIStateController)) {
-            const currentParent = s.parentUIStateController;
-            if (!allowCapture && currentParent) {
-              delegatedChildrenRef.current.set(
-                childUIStateController,
-                currentParent,
-              );
-              currentParent.registerChild(childUIStateController);
-            }
-            return;
-          }
-          const childControlType = childUIStateController.controlType;
-          childUIStateControllerArray.push(childUIStateController);
-          countFields();
-          debugUIGroup(
-            `${controlType}.registerChild("${childControlType}") -> registered (total: ${childUIStateControllerArray.length})`,
-          );
-          const stateToPlaceChildFrom = controller.hasValueProp
-            ? controller.value
-            : controller.hasDefaultValueProp
-              ? controller.defaultValue
-              : // What the group HOLDS, for a child arriving after the value
-                // did: a list item loaded later, a row scrolled back into a
-                // virtualized list, a popup built at open. Two conditions, and
-                // both are about not overwriting an answer with a silence — the
-                // group must actually hold something, and the child must have
-                // nothing of its own to show (one arriving with its own default
-                // is answering, and the group is what its answers add up to).
-                uiStateHoldsNothing(controller.uiState) ||
-                  !uiStateHoldsNothing(childUIStateController.uiState)
-                ? undefined
-                : controller.uiState;
-          if (stateToPlaceChildFrom !== undefined) {
-            const initialEvent = new CustomEvent("initial_state_push", {
-              detail: {},
-            });
-            if (resolvedDistributeChildStates) {
-              // A group answering for all its children at once has to be asked
-              // again now that there is one more: what each of them shows may
-              // depend on who else is there.
-              controller.placeChildrenUIState(
-                stateToPlaceChildFrom,
-                initialEvent,
-              );
-            } else {
-              controller.placeChildUIState(
-                childUIStateController,
-                stateToPlaceChildFrom,
-                initialEvent,
-              );
-            }
-          }
-          onChange(new CustomEvent(`${childControlType}_mount`), {
-            notifyExternal: "silent",
-          });
-        },
-        // A radio/checkbox given another value, when what the group holds
-        // says which option it is: placed from that, the way one arriving is
-        // placed above. Preact reusing a row for another option (rows keyed by
-        // position) must show what a row built for it would.
-        onChildValueChange: (childUIStateController) => {
-          const delegatedTo = delegatedChildrenRef.current.get(
-            childUIStateController,
-          );
-          if (delegatedTo) {
-            return delegatedTo.onChildValueChange(childUIStateController);
-          }
-          if (!isMonitoringChild(childUIStateController)) {
-            return false;
-          }
-          if (!resolvedChoosesOption(childUIStateController)) {
-            return false;
-          }
-          const placeEvent = new CustomEvent("initial_state_push", {
-            detail: {},
-          });
-          if (resolvedDistributeChildStates) {
-            controller.placeChildrenUIState(controller.uiState, placeEvent);
-          } else {
-            controller.placeChildUIState(
-              childUIStateController,
-              controller.uiState,
-              placeEvent,
-            );
-          }
-          return true;
-        },
-        // registerChild above, asked ahead: monitored here, handed up, or
-        // captured and dropped.
-        collectsChild: (childUIStateController) => {
-          if (isMonitoringChild(childUIStateController)) {
-            return true;
-          }
-          const currentParent = s.parentUIStateController;
-          if (allowCapture || !currentParent) {
-            return false;
-          }
-          return currentParent.collectsChild(childUIStateController);
-        },
-        onChildUIAction: (
-          childUIStateController,
-          e,
-          { stateChanged, silent, onlyIfGroupValueMoves },
-        ) => {
-          const delegatedTo = delegatedChildrenRef.current.get(
-            childUIStateController,
-          );
-          if (delegatedTo) {
-            delegatedTo.onChildUIAction(childUIStateController, e, {
-              stateChanged,
-              silent,
-              onlyIfGroupValueMoves,
-            });
-            return;
-          }
-          if (!isMonitoringChild(childUIStateController)) {
-            return;
-          }
-          if (placingChildrenDepth > 0) {
-            // The echo of this group's own placement (see whilePlacingChildren).
-            return;
-          }
-          const childControlType = childUIStateController.controlType;
-          if (!isDebugNoop(debugUIGroup)) {
-            debugUIGroup(
-              `${controlType}.onChildUIAction("${childControlType}") stateChanged=${stateChanged} -> child state: ${JSON.stringify(
-                childUIStateController.uiState,
-              )}`,
-            );
-          }
-          if (stateChanged) {
-            onChange(e, {
-              notifyExternal: silent
-                ? "silent"
-                : onlyIfGroupValueMoves
-                  ? "if-it-moves"
-                  : true,
-              actingChild: childUIStateController,
-            });
-          } else {
-            controller.onUIAction(e, { actingChild: childUIStateController });
-          }
-        },
-        unregisterChild: (childUIStateController) => {
-          const delegatedTo = delegatedChildrenRef.current.get(
-            childUIStateController,
-          );
-          if (delegatedTo) {
-            delegatedChildrenRef.current.delete(childUIStateController);
-            delegatedTo.unregisterChild(childUIStateController);
-            return;
-          }
-          if (!isMonitoringChild(childUIStateController)) {
-            return;
-          }
-          const childControlType = childUIStateController.controlType;
-          const index = childUIStateControllerArray.indexOf(
-            childUIStateController,
-          );
-          if (index === -1) {
-            debugUIGroup(
-              `${controlType}.unregisterChild("${childControlType}") -> not found`,
-            );
-            return;
-          }
-          childUIStateControllerArray.splice(index, 1);
-          countFields();
-          debugUIGroup(
-            `${controlType}.unregisterChild("${childControlType}") -> unregistered (remaining: ${childUIStateControllerArray.length})`,
-          );
-          onChange(new CustomEvent(`${childControlType}_unmount`), {
-            notifyExternal: "silent",
-          });
-        },
-        resetUIState: (e) => {
-          const ev = new CustomEvent("propagate_down_reset_ui_state", {
-            detail: {},
-          });
-          chainEvent(ev, e);
-          whilePlacingChildren(() => {
-            for (const c of childUIStateControllerArray) {
-              if (shouldPropagateStateToChild(c)) {
-                c.resetUIState(ev);
-              }
-            }
-          });
-          onChange(e, { notifyExternal: true });
-          controller.followDefaultValue();
-        },
-        rollbackUIState: (e) => {
-          const ev = new CustomEvent("propagate_down_rollback_ui_state", {
-            detail: {},
-          });
-          chainEvent(ev, e);
-          whilePlacingChildren(() => {
-            for (const c of childUIStateControllerArray) {
-              if (shouldPropagateStateToChild(c)) {
-                c.rollbackUIState(ev);
-              }
-            }
-          });
-          onChange(e, { notifyExternal: true });
-          controller.followDefaultValue();
-        },
-        clearUIState: (e) => {
-          const ev = new CustomEvent("propagate_down_clear_ui_state", {
-            detail: {},
-          });
-          chainEvent(ev, e);
-          whilePlacingChildren(() => {
-            for (const c of childUIStateControllerArray) {
-              if (
-                !isMonitoringChild(c) ||
-                c.controlType === "button" ||
-                c.controlType === "link"
-              ) {
-                continue;
-              }
-              c.clearUIState(ev);
-            }
-          });
-          onChange(e, { notifyExternal: true });
-        },
-        // The group was told yes, so what each of its parts shows is accepted
-        // too: a group holds no value of its own — its rollback puts the
-        // children back where they were (see rollbackUIState), and they can
-        // only go back to what was acknowledged if they were told.
-        acknowledgeUIState: () => {
-          for (const c of childUIStateControllerArray) {
-            if (shouldPropagateStateToChild(c)) {
-              c.acknowledgeUIState();
-            }
-          }
-          controller.followDefaultValue();
-        },
-        // A group holds no value of its own to have edited: it holds an edit
-        // when one of its children does.
-        holdsEdit: () => {
-          return childUIStateControllerArray.some(
-            (c) => shouldPropagateStateToChild(c) && c.holdsEdit(),
-          );
-        },
-        // The leaf's rule (see useUIStateController), for a group given a
-        // plain `defaultValue`: a new one is placed on the children the way
-        // the first one was as they registered, while none of them holds an
-        // edit — or, for an object, key by key (see placeAroundEdits). A
-        // signal's own default is followed by the update below.
-        followDefaultValue: () => {
-          if (controller.hasValueProp || controller.props.signal) {
-            return;
-          }
-          const { defaultValue } = controller;
-          if (compareTwoJsValues(defaultValue, controller.defaultValueTaken)) {
-            return;
-          }
-          const holdsEdit = controller.holdsEdit();
-          if (holdsEdit && !controller.placeAroundEdits) {
-            return;
-          }
-          controller.defaultValueTaken = defaultValue;
-          const followEvent = new CustomEvent("outside_value_follow", {
-            detail: {},
-          });
-          const placeEvent = new CustomEvent("initial_state_push", {
-            detail: {},
-          });
-          chainEvent(placeEvent, followEvent);
-          const newUIState =
-            defaultValue === undefined ? fallbackState : defaultValue;
-          if (holdsEdit) {
-            controller.placeAroundEdits(newUIState, placeEvent);
-          } else {
-            controller.setUIState(newUIState, placeEvent);
-          }
-          s.parentUIStateController?.onChildUIAction(controller, followEvent, {
-            stateChanged: true,
-            silent: true,
-          });
-        },
-        // An object's keys are separate answers, so a new default is taken
-        // key by key: what nobody touched shows it, and a field holding an
-        // edit keeps showing the edit, measured from then on against its
-        // share of the default — where a rollback takes it, and what makes it
-        // hold no edit once both say the same. Waiting for the edit instead
-        // would send the old value of every other key with it: a record
-        // someone else moved meanwhile, overwritten by an untouched field.
-        // Not for one value spread over its children (a radio, a list): two
-        // of them would each end up claiming it.
-        placeAroundEdits:
-          defaults === GROUP_DEFAULTS.object && stateShapeIsTheDefaultOne
-            ? (newUIState, e) => {
-                if (newUIState === undefined) {
-                  newUIState = fallbackState;
-                }
-                controller.stateGivenFromAbove = true;
-                // An edit this group's run is sending is no edit any more: the
-                // default arriving while the run is out is the answer it waits
-                // for — a record saved, read back normalized.
-                const sendingUIState = controller.actionInFlight
-                  ? controller.pendingActionEvent?.detail.uiState
-                  : undefined;
-                for (const child of childUIStateControllerArray) {
-                  if (!shouldPropagateStateToChild(child)) {
-                    continue;
-                  }
-                  if (
-                    !child.holdsEdit() ||
-                    (sendingUIState !== undefined &&
-                      compareTwoJsValues(
-                        child.uiState,
-                        resolvedDistributeChildUIState(sendingUIState, child),
-                      ))
-                  ) {
-                    controller.placeChildUIState(child, newUIState, e);
-                    continue;
-                  }
-                  const childNewState = resolvedDistributeChildUIState(
-                    newUIState,
-                    child,
-                  );
-                  if (childNewState === CANNOT_DERIVE) {
-                    continue;
-                  }
-                  if (child.placeAroundEdits) {
-                    child.placeAroundEdits(childNewState, e);
-                    continue;
-                  }
-                  // Another kind of group goes on showing its edit as it stands.
-                  if (child.getChildControllers || child.hasStateProp) {
-                    continue;
-                  }
-                  // The default taken, behind the edit: where a rollback and a
-                  // reset of the field go from now on.
-                  child.state = childNewState;
-                  child.startState = childNewState;
-                }
-                controller.syncInternalState(aggregateGroupUIState(newUIState));
-              }
-            : undefined,
-        onActionEnd: (e) => {
-          acknowledgeOwnAction(controller, e);
-          controller.rules.validation.syncValidity(e);
-        },
-        onActionError: (e) => {
-          controller.rules.validation.syncValidity(e, { report: true });
-        },
-        // Whether `maxLengthGuard` stands between this child and the selection.
-        // A guard on the gesture only: what the group already holds is left
-        // alone, however long, and a selected child is never blocked — it must
-        // stay takeable back. Read off the signal so the other children learn
-        // about the group filling up and emptying again.
-        isChildBlockedByMaxLengthGuard: (childUIStateController) => {
-          const { maxLengthGuard } = controller.props;
-          if (maxLengthGuard === undefined) {
-            return false;
-          }
-          if (childUIStateController.uiState !== undefined) {
-            return false;
-          }
-          const uiState = uiStateSignal.value;
-          if (!Array.isArray(uiState)) {
-            return false;
-          }
-          return uiState.length >= maxLengthGuard;
-        },
-        findChildById: (searchId) => {
-          for (const c of childUIStateControllerArray) {
-            if (c.id === searchId) {
-              return c;
-            }
-          }
-          return null;
-        },
-        getChildControllers: () => childUIStateControllerArray,
-        getManagedControls: () => {
-          if (!cascadeValidationToChildren) {
-            return [];
-          }
-          return childUIStateControllerArray.slice();
-        },
-        // Group children sit next to the group itself: a busy one really does
-        // prevent the group from acting as a whole.
-        getInteractionBlockingControls: () => {
-          return controller.getManagedControls();
-        },
-        subscribe: subscribeUIState,
-      };
-      const rules = createControlRules(controller, {
-        debugPopup,
-        debugInteraction,
-        debugUIState: debugUIGroup,
-        debugFocus,
-      });
-      controller.rules = rules;
-
-      return {
-        controller,
-        _onChange: onChange,
-        ...liveValues(),
-      };
+    createGroupControllerScope,
+    updateGroupControllerScope,
+    {
+      ref,
+      parentUIStateController,
+      uiAction,
+      uiActionInternal,
+      id,
+      name,
+      value,
+      defaultValue,
+      hasValueProp,
+      hasDefaultValueProp,
+      // `props` is what writeBoundSignal reads to find the bound `signal`.
+      // Missing here, a group whose component never re-renders between mount
+      // and the first choice wrote nothing back into its signal — and said
+      // nothing about it: the list showed the choice, the signal stayed empty.
+      props,
     },
-    // ── update: runs every render after the first ─────────────────────────
-    (s) => {
-      const { controller } = s;
-      const prevDefaultValue = controller.defaultValue;
-      controller.props = props;
-      // Published like a leaf's (see the leaf update above): a child's named
-      // button reaches the group's owner through it (see the button branch of
-      // onUIAction).
-      controller.parentUIStateController = parentUIStateController;
-      controller.ref = ref;
-      controller.id = id;
-      controller.name = name;
-      controller.value = value;
-      controller.defaultValue = defaultValue;
-      controller.hasValueProp = hasValueProp;
-      controller.hasDefaultValueProp = hasDefaultValueProp;
-      // What the group holds, moved from outside — its `value` coming back
-      // down, its signal written elsewhere — and heard as a leaf hears its own
-      // (state_prop_change, see useUIStateController): its uiAction is told,
-      // since uiAction mirrors the state whoever moved it (docs/actions.md);
-      // no command, since nobody acted; the signal it follows left alone; and
-      // nobody above told, as for a leaf.
-      const placeChildrenFrom = (groupUIState) => {
-        const propagateDownEvent = new CustomEvent(
-          "propagate_down_set_ui_state",
-          { detail: {} },
-        );
-        const uiStateBefore = controller.uiState;
-        controller.placeChildrenUIState(groupUIState, propagateDownEvent);
-        controller.syncInternalState(groupUIState);
-        if (!compareTwoJsValues(controller.uiState, uiStateBefore)) {
-          controller.onUIAction(new CustomEvent("state_prop_change"), {
-            skipCommand: true,
-            skipBoundSignal: true,
-          });
-        }
-      };
-      // A controlled group goes on showing the value it is given. A child
-      // answering for itself moves what the group is worth — that is what
-      // `uiAction` reports — but the value stays the owner's, so the test is
-      // against what the children are showing, not against the value handed
-      // down last time. A popup reopened on another subject hands down the very
-      // same empty value it did before, and the selection left inside it from
-      // the previous opening is what has to go.
-      //
-      // Except while the group is asking about that very difference: the run in
-      // flight carries what the user just chose, and the value is what the
-      // owner holds until it answers. Putting the children back on it here
-      // would take the choice off the screen on the first re-render — which the
-      // run itself causes, by making the group busy — so the press would appear
-      // to do nothing until the answer arrived, and the rollback on a refusal
-      // would have nothing left to undo.
-      const askingAboutIt =
-        controller.actionInFlight || controller.queuedActionAllowedEvent;
-      if (
-        hasValueProp &&
-        !askingAboutIt &&
-        !compareTwoJsValues(value, controller.uiState)
-      ) {
-        placeChildrenFrom(value);
-      }
-      if (
-        boundSignal &&
-        !hasValueProp &&
-        !compareTwoJsValues(defaultValue, prevDefaultValue) &&
-        !compareTwoJsValues(defaultValue, controller.uiState)
-      ) {
-        // The signal moved from the outside: the children are placed from it
-        // again, exactly as they were when they registered. Without this a
-        // group would answer a write to its own signal by silently writing its
-        // former value back over it on the next child interaction. What the
-        // group wrote itself comes back here on the next render too, already
-        // shown by its children: placing it again would set every child to
-        // what it holds, at each keystroke.
-        placeChildrenFrom(defaultValue);
-      }
-      controller.followDefaultValue();
-
-      return liveValues();
+    {
+      controlType,
+      stateType,
+      stateInitial,
+      fallbackState,
+      stateShapeIsTheDefaultOne,
+      defaults,
+      resolvedChildControlFilter,
+      resolvedAggregateChildStates,
+      resolvedDistributeChildUIState,
+      resolvedDistributeChildStates,
+      resolvedChoosesOption,
+      wantRequesterButtonState,
+      allowCapture,
+      cascadeValidationToChildren,
+      groupIsRenderingRef,
+      pendingChangeRef,
+      debugPopup,
+      debugInteraction,
+      debugUIGroup,
+      debugFocus,
     },
   );
 
@@ -2647,6 +1661,1003 @@ export const useUIGroupStateController = (
 
   return controller;
 };
+const createGroupControllerScope = (
+  s,
+  {
+    controlType,
+    stateType,
+    stateInitial,
+    fallbackState,
+    stateShapeIsTheDefaultOne,
+    defaults,
+    resolvedChildControlFilter,
+    resolvedAggregateChildStates,
+    resolvedDistributeChildUIState,
+    resolvedDistributeChildStates,
+    resolvedChoosesOption,
+    wantRequesterButtonState,
+    allowCapture,
+    cascadeValidationToChildren,
+    groupIsRenderingRef,
+    pendingChangeRef,
+    debugPopup,
+    debugInteraction,
+    debugUIGroup,
+    debugFocus,
+  },
+) => {
+  const childUIStateControllerArray = [];
+  // Tracks children rejected by the filter and delegated upward (bubble-up).
+  const delegatedChildren = new Map();
+  const isMonitoringChild = (childUIStateController) => {
+    if (childUIStateController.isProxy) {
+      return false;
+    }
+    if (
+      resolvedChildControlFilter &&
+      !resolvedChildControlFilter(childUIStateController)
+    ) {
+      return false;
+    }
+    return true;
+  };
+  const shouldPropagateStateToChild = (childUIStateController) => {
+    if (!isMonitoringChild(childUIStateController)) {
+      return false;
+    }
+    if (childUIStateController.controlType === "button") {
+      return false;
+    }
+    if (childUIStateController.controlType === "link") {
+      return false;
+    }
+    return true;
+  };
+
+  debugUIGroup(
+    `Creating "${controlType}" ui state controller (monitoring some descendants ui state(s))"`,
+  );
+  const [publishUIState, subscribeUIState] = createPubSub();
+  const uiStateSignal = signal(stateInitial);
+  // Whether one of its children answers — a field, a group of them — and
+  // not only buttons and links. Assumed until the group's commit has
+  // counted them, since they register after it rendered; then kept as they
+  // come and go. A form reads it: holding no field, it has no answer to
+  // measure a send against (see form.jsx).
+  const holdsFieldSignal = signal(true);
+  const countFields = () => {
+    holdsFieldSignal.value = childUIStateControllerArray.some(
+      shouldPropagateStateToChild,
+    );
+  };
+  s.countFields = countFields;
+
+  // What the group is worth right now, and what it keeps when there is
+  // nobody to ask: a list whose items have not arrived yet, a popup built
+  // at open, a group whose children are still mounting. Such a group has
+  // no opinion — its aggregate falls back to the empty of its type, and
+  // taking that for an answer is how a value handed to it evaporates on
+  // the way in, and how that emptiness then travels back up to whoever
+  // handed it (a picker showing its row as unanswered).
+  //
+  // `stateNow` is what the group is worth as it is asked: what it keeps
+  // when there is nobody to ask, and what an aggregate reads to answer for
+  // what its children do not say — a selection whose row is not drawn (see
+  // ListSelectable) lives there and nowhere else.
+  const aggregateGroupUIState = (stateNow) => {
+    const someChildCanAnswer = childUIStateControllerArray.some(
+      shouldPropagateStateToChild,
+    );
+    if (!someChildCanAnswer) {
+      return stateNow;
+    }
+    const aggChildState = resolvedAggregateChildStates(
+      childUIStateControllerArray,
+      fallbackState,
+      stateNow,
+    );
+    if (aggChildState !== undefined) {
+      return aggChildState;
+    }
+    // A group with an aggregate of its own is the one who knows what its
+    // children add up to, `undefined` included — half a time is not a time,
+    // wheels nobody turned have settled nothing. Only the default shapes
+    // fall back to the empty of their type, where "no child says anything"
+    // and "the value is empty" are the same sentence.
+    //
+    // Not `fallbackState !== undefined`, tempting as it looks: `stateType`
+    // is what the group's OWN shape would be, and a caller-supplied
+    // aggregate is free to hold another one — TimeSpin and WheelTime are
+    // "HH:MM" strings inside groups declared `stateType: "object"`, and
+    // handing them `{}` for "unanswered" would empty a signal holding a
+    // time. An aggregate that does want the empty of the declared type
+    // takes it: it is handed `fallbackState` as its second argument (see
+    // ListSelectable, which returns it for an emptied multiple list).
+    return stateShapeIsTheDefaultOne ? fallbackState : undefined;
+  };
+
+  // onChange and applyState live inside init so they close over the stable
+  // signals/pubsub without needing external refs.
+  const onChange = (e, { notifyExternal, actingChild }) => {
+    if (groupIsRenderingRef.current) {
+      // Held until the layout effect below, WITH what it asked for: a child
+      // whose bound signal was written from the outside changes during the
+      // render that follows, and replaying that as a mount sync is what
+      // makes a group silently drift — its own state comes up to date while
+      // the form around it is never told anything moved. A real change
+      // deferred alongside a mount sync stays a real change.
+      const pendingChange = pendingChangeRef.current;
+      pendingChangeRef.current = {
+        // A default followed is not replaced by a mount deferred beside
+        // it: the event is what lets the sync below read the children.
+        e:
+          pendingChange && isOutsideValueFollow(pendingChange.e)
+            ? pendingChange.e
+            : e,
+        notifyExternal:
+          pendingChange?.notifyExternal === true ? true : notifyExternal,
+        actingChild,
+      };
+      return;
+    }
+    const { controller } = s;
+    if (isOutsideValueFollow(e)) {
+      // Not a partial reading: the child was there already and its value
+      // moved, told by the outside. The group is worth what its children
+      // show, whatever it was handed before — kept, the value it sends
+      // would be one the screen no longer shows.
+      controller.stateGivenFromAbove = false;
+    }
+    // A child mounting or unmounting is not somebody answering: while the
+    // children of a group are still arriving, their aggregate is a partial
+    // reading, and taking it for the truth is how the value the group was
+    // given gets destroyed one row at a time — the first row to register
+    // aggregates alone, the group drops to that, and every row after it is
+    // placed from what is left. A group that derived its own value has
+    // nothing to protect and aggregates as usual.
+    const groupUIState =
+      notifyExternal === "silent" && controller.stateGivenFromAbove
+        ? controller.uiState
+        : aggregateGroupUIState(controller.uiState);
+    if (!isDebugNoop(debugUIGroup)) {
+      debugUIGroup(
+        e,
+        `${controlType}.getUIState -> ${JSON.stringify(groupUIState)}`,
+      );
+    }
+    if (notifyExternal === true || notifyExternal === "if-it-moves") {
+      if (
+        notifyExternal === "if-it-moves" &&
+        compareTwoJsValues(groupUIState, controller.announcedUIState)
+      ) {
+        // A child confirming what it already shows, to a group that has
+        // already said it: the value arrived while the popup was open and
+        // the group reacted then. One trip through a picker is one answer,
+        // so there is nothing left to say here. Measured against what was
+        // announced rather than against what the group holds — a picker
+        // mounting into a form folds its suggestion into that silently, and
+        // a value nobody was ever told is not one that has been said.
+        return;
+      }
+      // Somebody answered: what the group is worth is what its children say
+      // between them, from here on.
+      controller.stateGivenFromAbove = false;
+      if (resolvedDistributeChildStates) {
+        if (compareTwoJsValues(groupUIState, controller.uiState)) {
+          // The aggregate answered what the group already holds, which is
+          // how such a group says "not yet, ask me again". Some gestures
+          // cannot avoid an in-between — two people swapping seats means one
+          // leaves before the other arrives — and the aggregate is where
+          // that half-state is recognised. Placing the children from it
+          // would undo the half of the gesture that has already landed, and
+          // publishing it would hand a half-answer to the row above.
+          return;
+        }
+        // A group answering for all its children at once holds ONE answer
+        // its children are views OF, rather than a value that IS what they
+        // said: a list saying who plays and four seats saying who sits
+        // where. One view speaking moves the answer, so the others have to
+        // show it again — the same rule as a child arriving after the value
+        // did, for a child that was there when the value moved without it.
+        // The one that just acted is left alone: it is where the user put
+        // it.
+        controller.placeChildrenUIState(
+          groupUIState,
+          new CustomEvent("propagate_down_set_ui_state", { detail: {} }),
+          { except: actingChild },
+        );
+      }
+      applyState(groupUIState, e, { actingChild });
+    } else if (notifyExternal === "silent") {
+      const uiStateBefore = controller.uiState;
+      controller.syncInternalState(groupUIState);
+      if (
+        !controller.stateGivenFromAbove &&
+        !compareTwoJsValues(groupUIState, uiStateBefore)
+      ) {
+        // A group that works out its own value gains a key when a control
+        // arrives holding something — one revealed by a button, a picker
+        // mounted once the screen has something to ask about. Nobody is
+        // TOLD (that is what silent means: announcedUIState stays where it
+        // was, no action runs), but a bound signal is not somebody being
+        // told, it is where the value is read: left behind it says the
+        // group holds less than it does, and the difference only surfaces
+        // on send.
+        //
+        // Only when the value really moved, and only for a group that
+        // derived it: one still showing a value it was handed holds that
+        // value unchanged here (see above), and a child coming or going
+        // without changing what the group is worth — a row scrolled out of
+        // a virtualized list whose selection the aggregate keeps — has
+        // nothing to write back.
+        writeBoundSignal(groupUIState);
+      }
+      s.parentUIStateController?.onChildUIAction(controller, e, {
+        stateChanged: true,
+        silent: true,
+      });
+    } else {
+      controller.syncInternalState(groupUIState);
+      writeBoundSignal(groupUIState);
+    }
+  };
+
+  // The two-way half of a bound `signal`: the same write a leaf control
+  // makes from its own setUIState (see useUIStateController's boundSignal),
+  // for a group whose value is its children's put together.
+  //
+  // Called from every path where what the group holds really moves:
+  // applyState when the change is notified outward, the mount/unmount syncs
+  // when the group only brings itself up to date, and the value arriving
+  // from above (see isPropagateDownEvent). Which one it is gets decided at
+  // each call site rather than guessed at here — the initial push, and any
+  // sync of a group that is showing a value it was handed, leave the signal
+  // alone.
+  const writeBoundSignal = (newUIState) => {
+    const boundSignal = s.props?.signal;
+    if (boundSignal) {
+      boundSignal.value = newUIState;
+    }
+  };
+
+  // What putting a value on a child comes down to, whichever way the group
+  // worked out that value (one child at a time, or all of them at once).
+  const placeOneChild = (childUIStateController, childNewState, e) => {
+    if (
+      childUIStateController.hasStateProp &&
+      !childUIStateController.props.signal
+    ) {
+      // A child bound to a signal is placed like any other: bound is not
+      // frozen, and the placement writes the signal, so both ends keep
+      // saying the same thing. Only a child controlled by a `value` /
+      // `checked` prop cannot be moved — its owner decides. Worth saying
+      // out loud only when the two disagree: a child already showing what
+      // the group would put there has lost nothing, and both being fed from
+      // the same value is a legitimate way to write a group.
+      if (!compareTwoJsValues(childNewState, childUIStateController.uiState)) {
+        warnChildAnswersForItself(s.controller, childUIStateController);
+      }
+      return;
+    }
+    placingChildrenDepth++;
+    try {
+      childUIStateController.setUIState(childNewState, e);
+    } finally {
+      placingChildrenDepth--;
+    }
+  };
+  // While the group puts values on its children (placing, resetting,
+  // rolling back, clearing them), a nested group among them tells the
+  // group its value moved, as it does when someone answers in it. That is
+  // the group's own placement coming back: the group works out what it
+  // holds once its children are placed, and taken for an answer the echo
+  // would clear stateGivenFromAbove and run the group's uiAction and
+  // command, then its parent's. A leaf handed a value tells nobody (see
+  // useUIStateController); this is where a nested group's telling stops.
+  let placingChildrenDepth = 0;
+  const whilePlacingChildren = (place) => {
+    placingChildrenDepth++;
+    try {
+      place();
+    } finally {
+      placingChildrenDepth--;
+    }
+  };
+
+  const applyState = (
+    newUIState,
+    e,
+    { internalBehavior = false, actingChild } = {},
+  ) => {
+    const { controller } = s;
+    const currentUIState = controller.uiState;
+    controller.uiState = newUIState;
+    // What the outside was last told, which is not what the group is worth:
+    // a child mounting into a group that derived its own value moves that
+    // value through syncInternalState, deliberately without telling anybody
+    // (see onChange). Only what goes through here has been said out loud.
+    controller.announcedUIState = newUIState;
+    uiStateSignal.value = newUIState;
+    if (!isDebugNoop(debugUIGroup)) {
+      debugUIGroup(
+        e,
+        `${controlType}.applyState(${JSON.stringify(newUIState)}, "${e.type}") -> updates from ${JSON.stringify(currentUIState)} to ${JSON.stringify(newUIState)}`,
+      );
+    }
+    publishUIState(newUIState);
+    if (!internalBehavior) {
+      writeBoundSignal(newUIState);
+    }
+    s.parentUIStateController?.onChildUIAction(controller, e, {
+      stateChanged: true,
+    });
+    controller.onUIAction(e, {
+      skipCommand: internalBehavior || nobodyActedOnTheGroup(e),
+      actingChild,
+    });
+    const el = controller.ref.current;
+    if (el) {
+      dispatchInternalCustomEvent(el, "navi_ui_state_change", {
+        event: e,
+        value: newUIState,
+      });
+    }
+  };
+
+  const controller = {
+    controlType,
+    // Published from the first render, like a leaf's: a group asks its
+    // parent whether anyone listens before its first update.
+    parentUIStateController: s.parentUIStateController,
+    id: s.id,
+    name: s.name,
+    value: s.value,
+    defaultValue: s.defaultValue,
+    // Same as the leaf's (see useUIStateController): the default last
+    // placed on the children, behind `defaultValue` while an edit waits.
+    defaultValueTaken: s.defaultValue,
+    hasValueProp: s.hasValueProp,
+    hasDefaultValueProp: s.hasDefaultValueProp,
+    props: s.props,
+    uiState: stateInitial,
+    announcedUIState: stateInitial,
+    // Whether what the group holds was HANDED to it (a parent distributing,
+    // a picker filling its popup, a value prop) rather than worked out from
+    // its children. What it protects is read in onChange.
+    stateGivenFromAbove: s.hasValueProp || s.hasDefaultValueProp,
+    // Its value carries keys none of its controls answers for (see
+    // keptAndNamedChildUIStates): a group merging it as a nameless
+    // grouping reads its controls instead of its value.
+    keepsUnansweredKeys:
+      resolvedAggregateChildStates === keptAndNamedChildUIStates,
+    uiStateSignal,
+    holdsFieldSignal,
+    wantRequesterButtonState,
+    ref: s.ref,
+    getPropFromState: (uiState) => uiState,
+    distributeChildUIState: resolvedDistributeChildUIState,
+    // One pass over every child, which is what a plural distribute needs:
+    // it is asked once, sees the whole group, and answers for all of them.
+    placeChildrenUIState: (groupUIState, e, { except } = {}) => {
+      if (!resolvedDistributeChildStates) {
+        for (const childUIStateController of childUIStateControllerArray) {
+          controller.placeChildUIState(childUIStateController, groupUIState, e);
+        }
+        return;
+      }
+      const monitoredChildren = childUIStateControllerArray.filter(
+        shouldPropagateStateToChild,
+      );
+      const stateByChild = resolvedDistributeChildStates(
+        groupUIState,
+        monitoredChildren,
+      );
+      if (!stateByChild) {
+        return;
+      }
+      for (const childUIStateController of monitoredChildren) {
+        if (childUIStateController === except) {
+          continue;
+        }
+        if (!stateByChild.has(childUIStateController)) {
+          // Not named by the answer: left where it is, the way
+          // CANNOT_DERIVE leaves a child a per-child distribute says
+          // nothing about.
+          continue;
+        }
+        placeOneChild(
+          childUIStateController,
+          stateByChild.get(childUIStateController),
+          e,
+        );
+      }
+    },
+    // Where the group puts a value on ONE child: the only place that knows
+    // what each child gets, and the only one that sees a child it cannot
+    // place — see warnChildAnswersForItself.
+    placeChildUIState: (childUIStateController, groupUIState, e) => {
+      if (!shouldPropagateStateToChild(childUIStateController)) {
+        return;
+      }
+      const childNewState = resolvedDistributeChildUIState(
+        groupUIState,
+        childUIStateController,
+      );
+      if (childNewState === CANNOT_DERIVE) {
+        return;
+      }
+      placeOneChild(childUIStateController, childNewState, e);
+    },
+    setUIState: (newUIState, e) => {
+      // `undefined` is how a parent empties a child (see the object
+      // group's distributeChildUIState): what a leaf holds when it holds
+      // nothing, and for a group of the default shape, the empty of its
+      // type — not a value of the wrong shape to refuse.
+      if (newUIState === undefined && stateShapeIsTheDefaultOne) {
+        newUIState = fallbackState;
+      }
+      if (
+        stateType === "object" &&
+        stateShapeIsTheDefaultOne &&
+        (newUIState === null || typeof newUIState !== "object")
+      ) {
+        console.warn(
+          `[${controlType}] setUIState received a non-object value: ${JSON.stringify(newUIState)} (expected an object). Ignoring.`,
+          newUIState,
+        );
+        return;
+      }
+      if (
+        stateType === "array" &&
+        stateShapeIsTheDefaultOne &&
+        !Array.isArray(newUIState)
+      ) {
+        console.warn(
+          `[${controlType}] setUIState received a non-array value: ${JSON.stringify(newUIState)} (expected an array). Ignoring.`,
+          newUIState,
+        );
+        return;
+      }
+      controller.stateGivenFromAbove = true;
+      const propagateEventType =
+        e.type === "initial_state_push"
+          ? "initial_state_push"
+          : "propagate_down_set_ui_state";
+      const propagateDownEvent = new CustomEvent(propagateEventType, {
+        detail: {},
+      });
+      chainEvent(propagateDownEvent, e);
+      controller.placeChildrenUIState(newUIState, propagateDownEvent);
+      const groupUIState = aggregateGroupUIState(newUIState);
+      if (e.type === "initial_state_push") {
+        const moved = !compareTwoJsValues(groupUIState, controller.uiState);
+        controller.syncInternalState(groupUIState);
+        writeBoundSignal(groupUIState);
+        if (moved) {
+          // Heard as a leaf hears it (see useUIStateController): nobody
+          // acted, but what the group holds moved.
+          controller.onUIAction(e, { skipCommand: true });
+        }
+        return;
+      }
+      applyState(groupUIState, e, { internalBehavior: true });
+      if (isPropagateDownEvent(e)) {
+        writeBoundSignal(groupUIState);
+      }
+    },
+    syncInternalState: (newUIState) => {
+      const currentUIState = controller.uiState;
+      if (newUIState === currentUIState) {
+        return;
+      }
+      controller.uiState = newUIState;
+      uiStateSignal.value = newUIState;
+      publishUIState(newUIState);
+    },
+    onUIAction: (e, { skipCommand, skipBoundSignal, actingChild } = {}) => {
+      const currentUIState = controller.uiState;
+      // The same write applyState/onChange make (see writeBoundSignal), for
+      // the case where the state did not move but the user acted all the
+      // same — a picker whose suggestion was confirmed untouched, say. A
+      // leaf control writes its signal from its own onUIAction for exactly
+      // this reason; setting a signal to what it already holds is a no-op,
+      // so the paths that write twice cost nothing. Not for a value the
+      // group follows (its signal moved, its `value` came back down): the
+      // signal is what it follows.
+      if (!skipBoundSignal) {
+        writeBoundSignal(currentUIState);
+      }
+      s.uiAction?.(currentUIState, e);
+      s.uiActionInternal?.(currentUIState, e);
+      if (!skipCommand && controller.props.command) {
+        const el = controller.ref.current;
+        if (el) {
+          // The command is the GROUP's — what it aims at is read around the
+          // group, not around the child — but the child is who asked, and a
+          // refusal is drawn on whoever asked (see triggerNaviCommand's
+          // `requester`). Without it a list refusing a name says so at its
+          // own foot, rows away from the name that was touched.
+          triggerNaviCommand(el, controller.props.command, e, {
+            requester: actingChild?.ref.current,
+          });
+        }
+      }
+    },
+    registerChild: (childUIStateController) => {
+      if (!isMonitoringChild(childUIStateController)) {
+        const currentParent = s.parentUIStateController;
+        if (!allowCapture && currentParent) {
+          delegatedChildren.set(childUIStateController, currentParent);
+          currentParent.registerChild(childUIStateController);
+        }
+        return;
+      }
+      const childControlType = childUIStateController.controlType;
+      childUIStateControllerArray.push(childUIStateController);
+      countFields();
+      debugUIGroup(
+        `${controlType}.registerChild("${childControlType}") -> registered (total: ${childUIStateControllerArray.length})`,
+      );
+      const stateToPlaceChildFrom = controller.hasValueProp
+        ? controller.value
+        : controller.hasDefaultValueProp
+          ? controller.defaultValue
+          : // What the group HOLDS, for a child arriving after the value
+            // did: a list item loaded later, a row scrolled back into a
+            // virtualized list, a popup built at open. Two conditions, and
+            // both are about not overwriting an answer with a silence — the
+            // group must actually hold something, and the child must have
+            // nothing of its own to show (one arriving with its own default
+            // is answering, and the group is what its answers add up to).
+            uiStateHoldsNothing(controller.uiState) ||
+              !uiStateHoldsNothing(childUIStateController.uiState)
+            ? undefined
+            : controller.uiState;
+      if (stateToPlaceChildFrom !== undefined) {
+        const initialEvent = new CustomEvent("initial_state_push", {
+          detail: {},
+        });
+        if (resolvedDistributeChildStates) {
+          // A group answering for all its children at once has to be asked
+          // again now that there is one more: what each of them shows may
+          // depend on who else is there.
+          controller.placeChildrenUIState(stateToPlaceChildFrom, initialEvent);
+        } else {
+          controller.placeChildUIState(
+            childUIStateController,
+            stateToPlaceChildFrom,
+            initialEvent,
+          );
+        }
+      }
+      onChange(new CustomEvent(`${childControlType}_mount`), {
+        notifyExternal: "silent",
+      });
+    },
+    // A radio/checkbox given another value, when what the group holds
+    // says which option it is: placed from that, the way one arriving is
+    // placed above. Preact reusing a row for another option (rows keyed by
+    // position) must show what a row built for it would.
+    onChildValueChange: (childUIStateController) => {
+      const delegatedTo = delegatedChildren.get(childUIStateController);
+      if (delegatedTo) {
+        return delegatedTo.onChildValueChange(childUIStateController);
+      }
+      if (!isMonitoringChild(childUIStateController)) {
+        return false;
+      }
+      if (!resolvedChoosesOption(childUIStateController)) {
+        return false;
+      }
+      const placeEvent = new CustomEvent("initial_state_push", {
+        detail: {},
+      });
+      if (resolvedDistributeChildStates) {
+        controller.placeChildrenUIState(controller.uiState, placeEvent);
+      } else {
+        controller.placeChildUIState(
+          childUIStateController,
+          controller.uiState,
+          placeEvent,
+        );
+      }
+      return true;
+    },
+    // registerChild above, asked ahead: monitored here, handed up, or
+    // captured and dropped.
+    collectsChild: (childUIStateController) => {
+      if (isMonitoringChild(childUIStateController)) {
+        return true;
+      }
+      const currentParent = s.parentUIStateController;
+      if (allowCapture || !currentParent) {
+        return false;
+      }
+      return currentParent.collectsChild(childUIStateController);
+    },
+    onChildUIAction: (
+      childUIStateController,
+      e,
+      { stateChanged, silent, onlyIfGroupValueMoves },
+    ) => {
+      const delegatedTo = delegatedChildren.get(childUIStateController);
+      if (delegatedTo) {
+        delegatedTo.onChildUIAction(childUIStateController, e, {
+          stateChanged,
+          silent,
+          onlyIfGroupValueMoves,
+        });
+        return;
+      }
+      if (!isMonitoringChild(childUIStateController)) {
+        return;
+      }
+      if (placingChildrenDepth > 0) {
+        // The echo of this group's own placement (see whilePlacingChildren).
+        return;
+      }
+      const childControlType = childUIStateController.controlType;
+      if (!isDebugNoop(debugUIGroup)) {
+        debugUIGroup(
+          `${controlType}.onChildUIAction("${childControlType}") stateChanged=${stateChanged} -> child state: ${JSON.stringify(
+            childUIStateController.uiState,
+          )}`,
+        );
+      }
+      if (stateChanged) {
+        onChange(e, {
+          notifyExternal: silent
+            ? "silent"
+            : onlyIfGroupValueMoves
+              ? "if-it-moves"
+              : true,
+          actingChild: childUIStateController,
+        });
+      } else {
+        controller.onUIAction(e, { actingChild: childUIStateController });
+      }
+    },
+    unregisterChild: (childUIStateController) => {
+      const delegatedTo = delegatedChildren.get(childUIStateController);
+      if (delegatedTo) {
+        delegatedChildren.delete(childUIStateController);
+        delegatedTo.unregisterChild(childUIStateController);
+        return;
+      }
+      if (!isMonitoringChild(childUIStateController)) {
+        return;
+      }
+      const childControlType = childUIStateController.controlType;
+      const index = childUIStateControllerArray.indexOf(childUIStateController);
+      if (index === -1) {
+        debugUIGroup(
+          `${controlType}.unregisterChild("${childControlType}") -> not found`,
+        );
+        return;
+      }
+      childUIStateControllerArray.splice(index, 1);
+      countFields();
+      debugUIGroup(
+        `${controlType}.unregisterChild("${childControlType}") -> unregistered (remaining: ${childUIStateControllerArray.length})`,
+      );
+      onChange(new CustomEvent(`${childControlType}_unmount`), {
+        notifyExternal: "silent",
+      });
+    },
+    resetUIState: (e) => {
+      const ev = new CustomEvent("propagate_down_reset_ui_state", {
+        detail: {},
+      });
+      chainEvent(ev, e);
+      whilePlacingChildren(() => {
+        for (const c of childUIStateControllerArray) {
+          if (shouldPropagateStateToChild(c)) {
+            c.resetUIState(ev);
+          }
+        }
+      });
+      onChange(e, { notifyExternal: true });
+      controller.followDefaultValue();
+    },
+    rollbackUIState: (e) => {
+      const ev = new CustomEvent("propagate_down_rollback_ui_state", {
+        detail: {},
+      });
+      chainEvent(ev, e);
+      whilePlacingChildren(() => {
+        for (const c of childUIStateControllerArray) {
+          if (shouldPropagateStateToChild(c)) {
+            c.rollbackUIState(ev);
+          }
+        }
+      });
+      onChange(e, { notifyExternal: true });
+      controller.followDefaultValue();
+    },
+    clearUIState: (e) => {
+      const ev = new CustomEvent("propagate_down_clear_ui_state", {
+        detail: {},
+      });
+      chainEvent(ev, e);
+      whilePlacingChildren(() => {
+        for (const c of childUIStateControllerArray) {
+          if (
+            !isMonitoringChild(c) ||
+            c.controlType === "button" ||
+            c.controlType === "link"
+          ) {
+            continue;
+          }
+          c.clearUIState(ev);
+        }
+      });
+      onChange(e, { notifyExternal: true });
+    },
+    // The group was told yes, so what each of its parts shows is accepted
+    // too: a group holds no value of its own — its rollback puts the
+    // children back where they were (see rollbackUIState), and they can
+    // only go back to what was acknowledged if they were told.
+    acknowledgeUIState: () => {
+      for (const c of childUIStateControllerArray) {
+        if (shouldPropagateStateToChild(c)) {
+          c.acknowledgeUIState();
+        }
+      }
+      controller.followDefaultValue();
+    },
+    // A group holds no value of its own to have edited: it holds an edit
+    // when one of its children does.
+    holdsEdit: () => {
+      return childUIStateControllerArray.some(
+        (c) => shouldPropagateStateToChild(c) && c.holdsEdit(),
+      );
+    },
+    // The leaf's rule (see useUIStateController), for a group given a
+    // plain `defaultValue`: a new one is placed on the children the way
+    // the first one was as they registered, while none of them holds an
+    // edit — or, for an object, key by key (see placeAroundEdits). A
+    // signal's own default is followed by the update below.
+    followDefaultValue: () => {
+      if (controller.hasValueProp || controller.props.signal) {
+        return;
+      }
+      const { defaultValue } = controller;
+      if (compareTwoJsValues(defaultValue, controller.defaultValueTaken)) {
+        return;
+      }
+      const holdsEdit = controller.holdsEdit();
+      if (holdsEdit && !controller.placeAroundEdits) {
+        return;
+      }
+      controller.defaultValueTaken = defaultValue;
+      const followEvent = new CustomEvent("outside_value_follow", {
+        detail: {},
+      });
+      const placeEvent = new CustomEvent("initial_state_push", {
+        detail: {},
+      });
+      chainEvent(placeEvent, followEvent);
+      const newUIState =
+        defaultValue === undefined ? fallbackState : defaultValue;
+      if (holdsEdit) {
+        controller.placeAroundEdits(newUIState, placeEvent);
+      } else {
+        controller.setUIState(newUIState, placeEvent);
+      }
+      s.parentUIStateController?.onChildUIAction(controller, followEvent, {
+        stateChanged: true,
+        silent: true,
+      });
+    },
+    // An object's keys are separate answers, so a new default is taken
+    // key by key: what nobody touched shows it, and a field holding an
+    // edit keeps showing the edit, measured from then on against its
+    // share of the default — where a rollback takes it, and what makes it
+    // hold no edit once both say the same. Waiting for the edit instead
+    // would send the old value of every other key with it: a record
+    // someone else moved meanwhile, overwritten by an untouched field.
+    // Not for one value spread over its children (a radio, a list): two
+    // of them would each end up claiming it.
+    placeAroundEdits:
+      defaults === GROUP_DEFAULTS.object && stateShapeIsTheDefaultOne
+        ? (newUIState, e) => {
+            if (newUIState === undefined) {
+              newUIState = fallbackState;
+            }
+            controller.stateGivenFromAbove = true;
+            // An edit this group's run is sending is no edit any more: the
+            // default arriving while the run is out is the answer it waits
+            // for — a record saved, read back normalized.
+            const sendingUIState = controller.actionInFlight
+              ? controller.pendingActionEvent?.detail.uiState
+              : undefined;
+            for (const child of childUIStateControllerArray) {
+              if (!shouldPropagateStateToChild(child)) {
+                continue;
+              }
+              if (
+                !child.holdsEdit() ||
+                (sendingUIState !== undefined &&
+                  compareTwoJsValues(
+                    child.uiState,
+                    resolvedDistributeChildUIState(sendingUIState, child),
+                  ))
+              ) {
+                controller.placeChildUIState(child, newUIState, e);
+                continue;
+              }
+              const childNewState = resolvedDistributeChildUIState(
+                newUIState,
+                child,
+              );
+              if (childNewState === CANNOT_DERIVE) {
+                continue;
+              }
+              if (child.placeAroundEdits) {
+                child.placeAroundEdits(childNewState, e);
+                continue;
+              }
+              // Another kind of group goes on showing its edit as it stands.
+              if (child.getChildControllers || child.hasStateProp) {
+                continue;
+              }
+              // The default taken, behind the edit: where a rollback and a
+              // reset of the field go from now on.
+              child.state = childNewState;
+              child.startState = childNewState;
+            }
+            controller.syncInternalState(aggregateGroupUIState(newUIState));
+          }
+        : undefined,
+    onActionEnd: (e) => {
+      acknowledgeOwnAction(controller, e);
+      controller.rules.validation.syncValidity(e);
+    },
+    onActionError: (e) => {
+      controller.rules.validation.syncValidity(e, { report: true });
+    },
+    // Whether `maxLengthGuard` stands between this child and the selection.
+    // A guard on the gesture only: what the group already holds is left
+    // alone, however long, and a selected child is never blocked — it must
+    // stay takeable back. Read off the signal so the other children learn
+    // about the group filling up and emptying again.
+    isChildBlockedByMaxLengthGuard: (childUIStateController) => {
+      const { maxLengthGuard } = controller.props;
+      if (maxLengthGuard === undefined) {
+        return false;
+      }
+      if (childUIStateController.uiState !== undefined) {
+        return false;
+      }
+      const uiState = uiStateSignal.value;
+      if (!Array.isArray(uiState)) {
+        return false;
+      }
+      return uiState.length >= maxLengthGuard;
+    },
+    findChildById: (searchId) => {
+      for (const c of childUIStateControllerArray) {
+        if (c.id === searchId) {
+          return c;
+        }
+      }
+      return null;
+    },
+    getChildControllers: () => childUIStateControllerArray,
+    getManagedControls: () => {
+      if (!cascadeValidationToChildren) {
+        return [];
+      }
+      return childUIStateControllerArray.slice();
+    },
+    // Group children sit next to the group itself: a busy one really does
+    // prevent the group from acting as a whole.
+    getInteractionBlockingControls: () => {
+      return controller.getManagedControls();
+    },
+    subscribe: subscribeUIState,
+  };
+  const rules = createControlRules(controller, {
+    debugPopup,
+    debugInteraction,
+    debugUIState: debugUIGroup,
+    debugFocus,
+  });
+  controller.rules = rules;
+
+  return {
+    controller,
+    _onChange: onChange,
+  };
+};
+const updateGroupControllerScope = (
+  { controller },
+  {
+    ref,
+    parentUIStateController,
+    id,
+    name,
+    value,
+    defaultValue,
+    hasValueProp,
+    hasDefaultValueProp,
+    props,
+  },
+) => {
+  const prevDefaultValue = controller.defaultValue;
+  controller.props = props;
+  // Published like a leaf's (see the leaf update above): a child's named
+  // button reaches the group's owner through it (see the button branch of
+  // onUIAction).
+  controller.parentUIStateController = parentUIStateController;
+  controller.ref = ref;
+  controller.id = id;
+  controller.name = name;
+  controller.value = value;
+  controller.defaultValue = defaultValue;
+  controller.hasValueProp = hasValueProp;
+  controller.hasDefaultValueProp = hasDefaultValueProp;
+  // What the group holds, moved from outside — its `value` coming back
+  // down, its signal written elsewhere — and heard as a leaf hears its own
+  // (state_prop_change, see useUIStateController): its uiAction is told,
+  // since uiAction mirrors the state whoever moved it (docs/actions.md);
+  // no command, since nobody acted; the signal it follows left alone; and
+  // nobody above told, as for a leaf.
+  const placeChildrenFrom = (groupUIState) => {
+    const propagateDownEvent = new CustomEvent("propagate_down_set_ui_state", {
+      detail: {},
+    });
+    const uiStateBefore = controller.uiState;
+    controller.placeChildrenUIState(groupUIState, propagateDownEvent);
+    controller.syncInternalState(groupUIState);
+    if (!compareTwoJsValues(controller.uiState, uiStateBefore)) {
+      controller.onUIAction(new CustomEvent("state_prop_change"), {
+        skipCommand: true,
+        skipBoundSignal: true,
+      });
+    }
+  };
+  // A controlled group goes on showing the value it is given. A child
+  // answering for itself moves what the group is worth — that is what
+  // `uiAction` reports — but the value stays the owner's, so the test is
+  // against what the children are showing, not against the value handed
+  // down last time. A popup reopened on another subject hands down the very
+  // same empty value it did before, and the selection left inside it from
+  // the previous opening is what has to go.
+  //
+  // Except while the group is asking about that very difference: the run in
+  // flight carries what the user just chose, and the value is what the
+  // owner holds until it answers. Putting the children back on it here
+  // would take the choice off the screen on the first re-render — which the
+  // run itself causes, by making the group busy — so the press would appear
+  // to do nothing until the answer arrived, and the rollback on a refusal
+  // would have nothing left to undo.
+  const askingAboutIt =
+    controller.actionInFlight || controller.queuedActionAllowedEvent;
+  if (
+    hasValueProp &&
+    !askingAboutIt &&
+    !compareTwoJsValues(value, controller.uiState)
+  ) {
+    placeChildrenFrom(value);
+  }
+  if (
+    props.signal &&
+    !hasValueProp &&
+    !compareTwoJsValues(defaultValue, prevDefaultValue) &&
+    !compareTwoJsValues(defaultValue, controller.uiState)
+  ) {
+    // The signal moved from the outside: the children are placed from it
+    // again, exactly as they were when they registered. Without this a
+    // group would answer a write to its own signal by silently writing its
+    // former value back over it on the next child interaction. What the
+    // group wrote itself comes back here on the next render too, already
+    // shown by its children: placing it again would set every child to
+    // what it holds, at each keystroke.
+    placeChildrenFrom(defaultValue);
+  }
+  controller.followDefaultValue();
+};
 // Stable reference for an empty selection so the action always receives an
 // array (never undefined) and callers don't get a new reference each render.
 const EMPTY_ARRAY = [];
@@ -2668,259 +2679,257 @@ const EMPTY_OBJECT = {};
  *   before any layout effect, which places the value on the child with
  *   `initial_state_push` or `propagate_down_set_ui_state`.
  *
- * The `updatingRef` flag breaks the potential loop: the child changes → the
- * picker takes the value → it would push it back down → updatingRef is true →
+ * The `updating` flag breaks the potential loop: the child changes → the
+ * picker takes the value → it would push it back down → updating is true →
  * skipped.
  *
  * So a control placed inside the picker popup needs no
  * `command="--navi-update"` to reach the picker input.
  */
 export const useUIFacadeStateController = (props, realUIStateController) => {
-  const firstChildControllerRef = useRef(null);
-  const updatingRef = useRef(false);
   const debugPopup = useDebugPopup();
   const debugInteraction = useDebugInteraction();
   const debugUIState = useDebugUIState();
   const debugFocus = useDebugFocus();
 
   // The facade controller's closures (registerChild/unregisterChild/onChildUIAction)
-  // must not capture `realUIStateController` directly: that parameter can legitimately
-  // point to a different controller instance on a later render (e.g. the picker's own
-  // controller getting recreated). Instead, closures read `s.realUIStateController`
-  // from the stable scope object, which is kept current by `update` on every render.
+  // read `s.realUIStateController`: it can legitimately point to a different
+  // controller instance on a later render (e.g. the picker's own controller
+  // getting recreated).
   const scope = useRenderScope(
-    // ── init: runs once on mount ───────────────────────────────────────────
-    (s) => {
-      const canRegisterAsFacadeChild = (childController) => {
-        if (s.props.picksNothing) {
-          // The popup is a question, not a choice: a control in it (the "I
-          // understand" checkbox gating a confirm) holds its own value, and
-          // that value is not the picker's. Adopted, it would reach the
-          // picker's action as its params, over whatever the caller bound.
-          return false;
-        }
-        if (childController.controlType === "button") {
-          return false;
-        }
-        if (childController.controlType === "link") {
-          return false;
-        }
-        if (childController.controlType === "facade") {
-          return false;
-        }
-        if (childController.isProxy) {
-          return false;
-        }
-        if (childController.props["navi-list"]) {
-          // Controls with navi-list act as list navigators driving some other
-          // list, not as the picker's synced child.
-          return false;
-        }
-        return true;
-      };
-
-      // Picker → child. Handed to the real controller during THIS render so it
-      // is in place before any layout effect runs: the value a parent form
-      // distributes reaches its children from their registration effect, which
-      // fires before the picker's own effects — a façade that only started
-      // listening from an effect of its own was told nothing, and the popup
-      // opened empty on a value the picker already held.
-      const pushStateDownToChild = (newUIState, e) => {
-        if (updatingRef.current) {
-          return;
-        }
-        const child = firstChildControllerRef.current;
-        if (!child) {
-          return;
-        }
-        updatingRef.current = true;
-        const propagateEventType =
-          e.type === "initial_state_push"
-            ? "initial_state_push"
-            : "propagate_down_set_ui_state";
-        const propagateDownEvent = new CustomEvent(propagateEventType, {
-          detail: {},
-        });
-        chainEvent(propagateDownEvent, e);
-        warnIfChildCannotHold(props, child, newUIState);
-        child.setUIState(newUIState, propagateDownEvent);
-        updatingRef.current = false;
-      };
-      realUIStateController.pushStateDownToFacadeChild = pushStateDownToChild;
-
-      const facadeUIStateController = {
-        controlType: "facade",
-        props,
-        pushStateDownToChild,
-        ref: realUIStateController.ref,
-        // Nothing for a button in the popup to inherit. The picker's value is
-        // what its one child holds, and a button is refused as that child
-        // (canRegisterAsFacadeChild): it answers for itself. Handed the value,
-        // its action would run with the picker's selection over the params it
-        // was bound with — a "refresh" in a sort picker sending the sort order.
-        uiStateSignal: null,
-        controlHostProps: realUIStateController.controlHostProps,
-        readOnlyWithoutRun: realUIStateController.readOnlyWithoutRun,
-        registerChild: (child) => {
-          if (!canRegisterAsFacadeChild(child)) {
-            return;
-          }
-          const childType = child.controlType;
-          if (firstChildControllerRef.current) {
-            console.warn(
-              `[navi] a second control ("${childType}"${child.name ? ` name="${child.name}"` : ""}) registered in the ${describePicker(props)} popup. ` +
-                `A picker talks to ONE control: the first one receives the picker's whole value and is the only one read back, ` +
-                `so this one is neither filled nor collected. ` +
-                `A popup holding several values needs one group around them — wrap them in a <ControlGroup>, name each control inside it, and give the picker type="object". ` +
-                `A control that answers for itself rather than for the picker — a search box, a list acting on every touch — says so with standalone and steps out of the way.`,
-              child,
-            );
-          } else {
-            debugUIState(
-              `[useUIFacadeStateController] "${childType}"${child.name ? ` name="${child.name}"` : ""} registered as the first child in the picker facade.`,
-            );
-            firstChildControllerRef.current = child;
-            s.realUIStateController.facadeChild = child;
-            // If the picker already has a meaningful state (from value or defaultValue),
-            // push it to the child on registration so it reflects the pre-set value.
-            const initialState = s.realUIStateController.uiState;
-            if (initialState !== undefined) {
-              warnIfChildCannotHold(props, child, initialState);
-              updatingRef.current = true;
-              const initialEvent = new CustomEvent("initial_state_push", {
-                detail: {},
-              });
-              child.setUIState(initialState, initialEvent);
-              updatingRef.current = false;
-            }
-          }
-        },
-        unregisterChild: (child) => {
-          if (firstChildControllerRef.current === child) {
-            firstChildControllerRef.current = null;
-            s.realUIStateController.facadeChild = null;
-          }
-        },
-        // The picker holds what its one child is worth (registerChild
-        // above), not which option it is.
-        onChildValueChange: () => false,
-        // A refused child is not handed further up: the popup's controls
-        // answer to the picker or to nobody.
-        collectsChild: (child) => canRegisterAsFacadeChild(child),
-        getManagedControls: () => {
-          const child = firstChildControllerRef.current;
-          if (!child) {
-            return [];
-          }
-          return child.getManagedControls();
-        },
-        getInteractionBlockingControls: () => {
-          const child = firstChildControllerRef.current;
-          if (!child) {
-            return [];
-          }
-          return child.getInteractionBlockingControls();
-        },
-        // The popup's control left the page with its run out — the close it
-        // was optimistic about unmounted it (mount="while-opened") — and the
-        // run was refused: what it rolled back to comes here, the picker
-        // holding the value it adopted from it. A rollback, so nobody above
-        // hears an answer (see nobodyActedOnTheGroup).
-        takeBackFromLeftChild: (uiState, e) => {
-          updatingRef.current = true;
-          s.realUIStateController.setUIState(
-            uiStateOrEmpty(uiState, s.realUIStateController.emptyUIState),
-            e,
-          );
-          updatingRef.current = false;
-        },
-        onChildUIAction: (child, e, { stateChanged, silent = false }) => {
-          if (!stateChanged) {
-            return;
-          }
-          if (child !== firstChildControllerRef.current) {
-            return;
-          }
-          if (
-            silent &&
-            !isOutsideValueFollow(e) &&
-            uiStateHoldsNothing(child.uiState)
-          ) {
-            // A silent sync means the child's own structure changed (children
-            // mounted/unmounted), not that the user acted. A child that ends up
-            // with no value there is one that currently *cannot* express one —
-            // a <List loading> holds no items yet, a popup whose items are gone
-            // aggregates to the empty array its stateType falls back to — which
-            // must not read as the user clearing the picker, nor fire its
-            // uiAction. And when the picker holds nothing either, there is
-            // still nothing to adopt: the sync would only respell one nothing
-            // as another (an array picker's [] becoming undefined, say) and
-            // hand that to uiAction — an empty array picker opened its popup
-            // and told its owner the value changed. A default followed down to
-            // nothing is not that: the outside emptied a value the child held.
-            return;
-          }
-          updatingRef.current = true;
-          // Use a different event type for silent (mount/unmount) syncs so that
-          // the picker's setUIState does not fire navi_change or action pipelines.
-          const eventType = silent
-            ? "facade_child_mount_sync"
-            : "facade_propagate_up";
-          const propagateUpEvent = new CustomEvent(eventType, {
-            detail: {},
-          });
-          chainEvent(propagateUpEvent, e);
-          // What the popup aggregates arrives in the popup's terms, where an
-          // empty multiple list is `undefined`. The picker answers a question of
-          // its own shape (see resolveEmptyUIState): a <Picker type="array">
-          // whose last item was unselected holds [], the same thing clearing it
-          // leaves — not a value that changes type on its owner the moment it
-          // empties.
-          const uiStateToAdopt = uiStateOrEmpty(
-            child.uiState,
-            s.realUIStateController.emptyUIState,
-          );
-          s.realUIStateController.setUIState(uiStateToAdopt, propagateUpEvent);
-          updatingRef.current = false;
-        },
-      };
-      const rules = createControlRules(facadeUIStateController, {
-        debugPopup,
-        debugInteraction,
-        debugUIState,
-        debugFocus,
-      });
-      facadeUIStateController.rules = rules;
-
-      // No initial checkValidity() here — the facade has no controlHostProps and no children
-      // have registered yet, so any check would be a no-op. The real validity check happens
-      // when child controllers trigger UI actions through the facade.
-      return {
-        controller: facadeUIStateController,
-        realUIStateController,
-        props,
-      };
-    },
-    // ── update: runs every render after the first ─────────────────────────
-    (s) => {
-      s.controller.props = props;
-      s.controller.ref = realUIStateController.ref;
-      s.controller.controlHostProps = realUIStateController.controlHostProps;
-      s.controller.readOnlyWithoutRun =
-        realUIStateController.readOnlyWithoutRun;
-      s.controller.readOnlyMessageFromAbove =
-        realUIStateController.readOnlyMessageFromAbove;
-      realUIStateController.pushStateDownToFacadeChild =
-        s.controller.pushStateDownToChild;
-
-      return {
-        realUIStateController,
-        props,
-      };
-    },
+    createFacadeControllerScope,
+    updateFacadeControllerScope,
+    { realUIStateController, props },
+    { debugPopup, debugInteraction, debugUIState, debugFocus },
   );
 
   return scope.controller;
+};
+const createFacadeControllerScope = (
+  s,
+  { debugPopup, debugInteraction, debugUIState, debugFocus },
+) => {
+  let firstChildController = null;
+  let updating = false;
+
+  const canRegisterAsFacadeChild = (childController) => {
+    if (s.props.picksNothing) {
+      // The popup is a question, not a choice: a control in it (the "I
+      // understand" checkbox gating a confirm) holds its own value, and
+      // that value is not the picker's. Adopted, it would reach the
+      // picker's action as its params, over whatever the caller bound.
+      return false;
+    }
+    if (childController.controlType === "button") {
+      return false;
+    }
+    if (childController.controlType === "link") {
+      return false;
+    }
+    if (childController.controlType === "facade") {
+      return false;
+    }
+    if (childController.isProxy) {
+      return false;
+    }
+    if (childController.props["navi-list"]) {
+      // Controls with navi-list act as list navigators driving some other
+      // list, not as the picker's synced child.
+      return false;
+    }
+    return true;
+  };
+
+  // Picker → child. Handed to the real controller during THIS render so it
+  // is in place before any layout effect runs: the value a parent form
+  // distributes reaches its children from their registration effect, which
+  // fires before the picker's own effects — a façade that only started
+  // listening from an effect of its own was told nothing, and the popup
+  // opened empty on a value the picker already held.
+  const pushStateDownToChild = (newUIState, e) => {
+    if (updating) {
+      return;
+    }
+    const child = firstChildController;
+    if (!child) {
+      return;
+    }
+    updating = true;
+    const propagateEventType =
+      e.type === "initial_state_push"
+        ? "initial_state_push"
+        : "propagate_down_set_ui_state";
+    const propagateDownEvent = new CustomEvent(propagateEventType, {
+      detail: {},
+    });
+    chainEvent(propagateDownEvent, e);
+    warnIfChildCannotHold(s.props, child, newUIState);
+    child.setUIState(newUIState, propagateDownEvent);
+    updating = false;
+  };
+  s.realUIStateController.pushStateDownToFacadeChild = pushStateDownToChild;
+
+  const facadeUIStateController = {
+    controlType: "facade",
+    props: s.props,
+    pushStateDownToChild,
+    ref: s.realUIStateController.ref,
+    // Nothing for a button in the popup to inherit. The picker's value is
+    // what its one child holds, and a button is refused as that child
+    // (canRegisterAsFacadeChild): it answers for itself. Handed the value,
+    // its action would run with the picker's selection over the params it
+    // was bound with — a "refresh" in a sort picker sending the sort order.
+    uiStateSignal: null,
+    controlHostProps: s.realUIStateController.controlHostProps,
+    readOnlyWithoutRun: s.realUIStateController.readOnlyWithoutRun,
+    registerChild: (child) => {
+      if (!canRegisterAsFacadeChild(child)) {
+        return;
+      }
+      const childType = child.controlType;
+      if (firstChildController) {
+        console.warn(
+          `[navi] a second control ("${childType}"${child.name ? ` name="${child.name}"` : ""}) registered in the ${describePicker(s.props)} popup. ` +
+            `A picker talks to ONE control: the first one receives the picker's whole value and is the only one read back, ` +
+            `so this one is neither filled nor collected. ` +
+            `A popup holding several values needs one group around them — wrap them in a <ControlGroup>, name each control inside it, and give the picker type="object". ` +
+            `A control that answers for itself rather than for the picker — a search box, a list acting on every touch — says so with standalone and steps out of the way.`,
+          child,
+        );
+      } else {
+        debugUIState(
+          `[useUIFacadeStateController] "${childType}"${child.name ? ` name="${child.name}"` : ""} registered as the first child in the picker facade.`,
+        );
+        firstChildController = child;
+        s.realUIStateController.facadeChild = child;
+        // If the picker already has a meaningful state (from value or defaultValue),
+        // push it to the child on registration so it reflects the pre-set value.
+        const initialState = s.realUIStateController.uiState;
+        if (initialState !== undefined) {
+          warnIfChildCannotHold(s.props, child, initialState);
+          updating = true;
+          const initialEvent = new CustomEvent("initial_state_push", {
+            detail: {},
+          });
+          child.setUIState(initialState, initialEvent);
+          updating = false;
+        }
+      }
+    },
+    unregisterChild: (child) => {
+      if (firstChildController === child) {
+        firstChildController = null;
+        s.realUIStateController.facadeChild = null;
+      }
+    },
+    // The picker holds what its one child is worth (registerChild
+    // above), not which option it is.
+    onChildValueChange: () => false,
+    // A refused child is not handed further up: the popup's controls
+    // answer to the picker or to nobody.
+    collectsChild: (child) => canRegisterAsFacadeChild(child),
+    getManagedControls: () => {
+      const child = firstChildController;
+      if (!child) {
+        return [];
+      }
+      return child.getManagedControls();
+    },
+    getInteractionBlockingControls: () => {
+      const child = firstChildController;
+      if (!child) {
+        return [];
+      }
+      return child.getInteractionBlockingControls();
+    },
+    // The popup's control left the page with its run out — the close it
+    // was optimistic about unmounted it (mount="while-opened") — and the
+    // run was refused: what it rolled back to comes here, the picker
+    // holding the value it adopted from it. A rollback, so nobody above
+    // hears an answer (see nobodyActedOnTheGroup).
+    takeBackFromLeftChild: (uiState, e) => {
+      updating = true;
+      s.realUIStateController.setUIState(
+        uiStateOrEmpty(uiState, s.realUIStateController.emptyUIState),
+        e,
+      );
+      updating = false;
+    },
+    onChildUIAction: (child, e, { stateChanged, silent = false }) => {
+      if (!stateChanged) {
+        return;
+      }
+      if (child !== firstChildController) {
+        return;
+      }
+      if (
+        silent &&
+        !isOutsideValueFollow(e) &&
+        uiStateHoldsNothing(child.uiState)
+      ) {
+        // A silent sync means the child's own structure changed (children
+        // mounted/unmounted), not that the user acted. A child that ends up
+        // with no value there is one that currently *cannot* express one —
+        // a <List loading> holds no items yet, a popup whose items are gone
+        // aggregates to the empty array its stateType falls back to — which
+        // must not read as the user clearing the picker, nor fire its
+        // uiAction. And when the picker holds nothing either, there is
+        // still nothing to adopt: the sync would only respell one nothing
+        // as another (an array picker's [] becoming undefined, say) and
+        // hand that to uiAction — an empty array picker opened its popup
+        // and told its owner the value changed. A default followed down to
+        // nothing is not that: the outside emptied a value the child held.
+        return;
+      }
+      updating = true;
+      // Use a different event type for silent (mount/unmount) syncs so that
+      // the picker's setUIState does not fire navi_change or action pipelines.
+      const eventType = silent
+        ? "facade_child_mount_sync"
+        : "facade_propagate_up";
+      const propagateUpEvent = new CustomEvent(eventType, {
+        detail: {},
+      });
+      chainEvent(propagateUpEvent, e);
+      // What the popup aggregates arrives in the popup's terms, where an
+      // empty multiple list is `undefined`. The picker answers a question of
+      // its own shape (see resolveEmptyUIState): a <Picker type="array">
+      // whose last item was unselected holds [], the same thing clearing it
+      // leaves — not a value that changes type on its owner the moment it
+      // empties.
+      const uiStateToAdopt = uiStateOrEmpty(
+        child.uiState,
+        s.realUIStateController.emptyUIState,
+      );
+      s.realUIStateController.setUIState(uiStateToAdopt, propagateUpEvent);
+      updating = false;
+    },
+  };
+  const rules = createControlRules(facadeUIStateController, {
+    debugPopup,
+    debugInteraction,
+    debugUIState,
+    debugFocus,
+  });
+  facadeUIStateController.rules = rules;
+
+  // No initial checkValidity() here — the facade has no controlHostProps and no children
+  // have registered yet, so any check would be a no-op. The real validity check happens
+  // when child controllers trigger UI actions through the facade.
+  return { controller: facadeUIStateController };
+};
+const updateFacadeControllerScope = (
+  { controller },
+  { realUIStateController, props },
+) => {
+  controller.props = props;
+  controller.ref = realUIStateController.ref;
+  controller.controlHostProps = realUIStateController.controlHostProps;
+  controller.readOnlyWithoutRun = realUIStateController.readOnlyWithoutRun;
+  controller.readOnlyMessageFromAbove =
+    realUIStateController.readOnlyMessageFromAbove;
+  realUIStateController.pushStateDownToFacadeChild =
+    controller.pushStateDownToChild;
 };
 
 /**

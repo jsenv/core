@@ -225,34 +225,18 @@ export const Label = (props) => {
   if (!Object.hasOwn(props, "htmlFor") && controlId) {
     props.htmlFor = controlId;
   }
-  // A label pointing at its control by id is not inside it and does not contain
-  // it, so nothing in the DOM links the two — the control publishes its state
-  // under that id and this is where the label picks it up (see
-  // control_label_state.js). A label that wraps its control instead is told
-  // through the navi_control_state event below.
   const { htmlFor } = props;
-  useLayoutEffect(() => {
-    if (!htmlFor) {
-      return undefined;
-    }
-    return subscribeToControlState(htmlFor, (controlState) => {
-      setConnected(Boolean(controlState));
-      setDisabled(Boolean(controlState?.disabled));
-      setReadOnly(Boolean(controlState?.readOnly));
-      setRequired(Boolean(controlState?.required));
-      setNamesControlRoot(controlState?.nameOn === "root");
-    });
-  }, [htmlFor]);
+  useControlStateById(htmlFor, {
+    setConnected,
+    setDisabled,
+    setReadOnly,
+    setRequired,
+    setNamesControlRoot,
+  });
   // A control whose role is on its root (a wheel) is named by this label's id
   // rather than by `for`, which can only point at its aria-hidden host (see
   // control_label_state.js).
-  const labelId = props.id;
-  useLayoutEffect(() => {
-    if (!htmlFor || !namesControlRoot) {
-      return undefined;
-    }
-    return publishLabelToControl(htmlFor, labelId);
-  }, [htmlFor, namesControlRoot, labelId]);
+  useLabelPublishedToControl(namesControlRoot ? htmlFor : undefined, props.id);
   // …and without `for`, the press that focuses the control is this label's
   // to answer. A press on something interactive inside the label stays that
   // thing's, as the browser does for a label[for].
@@ -320,4 +304,40 @@ export const Label = (props) => {
       </MessagePropsRefContext.Provider>
     </Box>
   );
+};
+
+// The label's effects, each in a hook of its own that takes only what it
+// reads: created in Label, next to handlers reading `props`, an effect would
+// keep the props of the first render and the children in them for as long as
+// the label is mounted (see useRenderScope in ui_state_controller.js).
+
+// A label pointing at its control by id is not inside it and does not contain
+// it, so nothing in the DOM links the two — the control publishes its state
+// under that id and this is where the label picks it up (see
+// control_label_state.js). A label that wraps its control instead is told
+// through the navi_control_state event.
+const useControlStateById = (
+  controlId,
+  { setConnected, setDisabled, setReadOnly, setRequired, setNamesControlRoot },
+) => {
+  useLayoutEffect(() => {
+    if (!controlId) {
+      return undefined;
+    }
+    return subscribeToControlState(controlId, (controlState) => {
+      setConnected(Boolean(controlState));
+      setDisabled(Boolean(controlState?.disabled));
+      setReadOnly(Boolean(controlState?.readOnly));
+      setRequired(Boolean(controlState?.required));
+      setNamesControlRoot(controlState?.nameOn === "root");
+    });
+  }, [controlId]);
+};
+const useLabelPublishedToControl = (controlId, labelId) => {
+  useLayoutEffect(() => {
+    if (!controlId) {
+      return undefined;
+    }
+    return publishLabelToControl(controlId, labelId);
+  }, [controlId, labelId]);
 };
