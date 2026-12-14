@@ -24,7 +24,12 @@ export const ENGINES = (process.env.NAVI_TEST_ENGINES || "chromium,webkit")
   .map((engine) => engine.trim())
   .filter(Boolean);
 
-export const startNaviDevServer = ({ plugins = [] } = {}) =>
+// `preactDevtools: false` for a suite about memory: preact/debug links every
+// vnode to the one that created it, and keeps renders alive on its own.
+export const startNaviDevServer = ({
+  plugins = [],
+  preactDevtools = true,
+} = {}) =>
   startDevServer({
     logLevel: "off",
     serverLogLevel: "off",
@@ -36,7 +41,7 @@ export const startNaviDevServer = ({ plugins = [] } = {}) =>
     // It covers the page and takes its presses when a workspace package is
     // bumped before its dependents: a false red that says nothing about navi.
     dependencyStatus: false,
-    plugins: [jsenvPluginPreact(), ...plugins],
+    plugins: [jsenvPluginPreact({ preactDevtools }), ...plugins],
   });
 
 // The dev server fills its own cache directory while cooking the pages; those
