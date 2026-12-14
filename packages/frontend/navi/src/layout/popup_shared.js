@@ -6,12 +6,14 @@
 
 import {
   ELEMENT_SIZE_CHANGE,
+  elementIsFocusable,
   findEvent,
   getScrollContainer,
   isPressDisputedByDrag,
   scrollIntoViewScoped,
 } from "@jsenv/dom";
 
+import { isEditableTarget } from "../box/pseudo_styles.js";
 import { openedDuringThisPress } from "./open_controller.js";
 
 /**
@@ -337,6 +339,7 @@ const PICKER_POPUP_PROP_NAMES = {
   popupBorderRadius: "borderRadius",
   popupBoxShadow: "boxShadow",
   popupLayer: "layer",
+  popupAutoFocus: "autoFocus",
   popupTestId: "data-testid",
   popupAriaLabel: "aria-label",
   popupAriaLabelledBy: "aria-labelledby",
@@ -504,6 +507,35 @@ const onClickOfThisPress = (element, callback) => {
   };
   element.addEventListener("click", onClick);
   window.addEventListener("pointerdown", disarm, { capture: true });
+};
+
+/**
+ * A press on the own surface of a popup told to leave the keyboard where it is
+ * (`autoFocus={false}`): landing on nothing that takes the focus, it would give
+ * it to the popup element, which its tabIndex makes focusable.
+ *
+ * Only while a field outside the popup is being typed in: cancelling the
+ * mousedown also keeps a mouse from selecting the popup's text, worth giving up
+ * for a keyboard staying up and for nothing less.
+ */
+export const keepOutsideFieldFocused = (mouseDownEvent, popupEl) => {
+  if (mouseDownEvent.button !== 0) {
+    return;
+  }
+  const focusedElement = document.activeElement;
+  if (!isEditableTarget(focusedElement) || popupEl.contains(focusedElement)) {
+    return;
+  }
+  let element = mouseDownEvent.target;
+  // null once the press's own reactions took its target out of the document
+  while (element && element !== popupEl) {
+    if (elementIsFocusable(element) || isEditableTarget(element)) {
+      // The press is this one's, and the focus with it.
+      return;
+    }
+    element = element.parentElement;
+  }
+  mouseDownEvent.preventDefault();
 };
 
 /**

@@ -1002,8 +1002,8 @@ const armPressArbiter = (groupEl, group, engagement) => {
       return;
     }
     // A press on a peer goes on to it, so the close is told the pointerdown:
-    // told the mousedown, the focus restore cancels that mousedown, and the
-    // peer's own reaction to it with it (a picker opening at mousedown).
+    // told the mousedown, the close cancels that mousedown, and the peer's own
+    // reaction to it with it (a picker opening at mousedown).
     let closeEvent;
     if (isOnWall(event)) {
       closeEvent = event;

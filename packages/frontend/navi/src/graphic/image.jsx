@@ -1,4 +1,4 @@
-import { useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { Box } from "../box/box.jsx";
 
@@ -70,6 +70,7 @@ const IMAGE_ATTRIBUTE_PROP_SET = new Set(["width", "height"]);
  *   highlight to mix with black instead of white.
  */
 export const Image = ({
+  ref,
   placeholderColor,
   placeholderDark = false,
   srcset,
@@ -78,7 +79,19 @@ export const Image = ({
   ...rest
 }) => {
   import.meta.css = css;
-  const loadedRef = useRef();
+  const defaultRef = useRef(null);
+  const imageRef = ref || defaultRef;
+
+  // An image the browser has in memory is complete as soon as src is set, but
+  // its load event comes in a later task, after a frame is painted: waiting
+  // for it would show the placeholder over an image that is there.
+  useLayoutEffect(() => {
+    const imageEl = imageRef.current;
+    // A failed image is complete too, with no width: it keeps its placeholder.
+    if (imageEl.complete && imageEl.naturalWidth > 0) {
+      liftPlaceholder(imageEl);
+    }
+  }, [src, srcset, srcSet]);
 
   let resolvedPlaceholder = placeholderColor;
   if (resolvedPlaceholder === undefined) {
@@ -90,19 +103,20 @@ export const Image = ({
   return (
     <Box
       {...rest}
+      ref={imageRef}
       as="img"
       baseClassName="navi_image"
       childPropSet={IMAGE_ATTRIBUTE_PROP_SET}
-      navi-placeholder={loadedRef.current ? undefined : ""}
+      // Always "": a prop that never changes is left alone by later renders,
+      // so what liftPlaceholder does to the element stays.
+      navi-placeholder=""
       style={{
         "--placeholder-color": resolvedPlaceholder || undefined,
         "--placeholder-shimmer-color": placeholderDark ? "black" : "white",
         ...rest.style,
       }}
       onLoad={(e) => {
-        const imageEl = e.currentTarget;
-        imageEl.removeAttribute("navi-placeholder");
-        imageEl.setAttribute("navi-loaded", "");
+        liftPlaceholder(e.currentTarget);
         rest.onLoad?.(e);
       }}
       // Last, srcset before src: an <img> decides its request when they are
@@ -113,4 +127,9 @@ export const Image = ({
       src={src}
     />
   );
+};
+
+const liftPlaceholder = (imageEl) => {
+  imageEl.removeAttribute("navi-placeholder");
+  imageEl.setAttribute("navi-loaded", "");
 };

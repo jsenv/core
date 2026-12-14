@@ -173,9 +173,11 @@ start when unsure which export solves a problem.
   deriving `smallTouchScreenSignal` in an app, writing CSS to make a dialog
   fit, or building a list that collapses under a map.
 - `autofocus.md` — the ladder that hands out the keyboard, `autoFocus` on a
-  surface versus a field, the ring, `moveFocusTo`, `setTouchScreen` for an app
-  whose platform draws focus whatever the pointer. Before calling
-  `element.focus()` anywhere.
+  surface versus a field, a popup that leaves the keyboard to the field being
+  typed in beside it (`autoFocus={false}`, a `Picker`'s `popupAutoFocus`), the
+  ring, `moveFocusTo`, `setTouchScreen` for an app whose platform draws focus
+  whatever the pointer. Before calling `element.focus()` anywhere, or cancelling
+  a `mousedown` around a popup.
 
 ### Gestures
 

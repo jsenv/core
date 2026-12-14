@@ -2228,6 +2228,7 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   picksNothing?: boolean,
  *   standalone?: boolean,
  *   popupLayer?: "top" | "local",
+ *   popupAutoFocus?: boolean | "last-resort" | "restore",
  *   popupTestId?: string,
  *   popupAriaLabel?: string,
  *   popupAriaLabelledBy?: string,
@@ -2745,6 +2746,14 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   Dialog's own in dialog mode: `3appw` in the top layer, `3cqw` under
  *   `popupLayer="local"`, 0 for a dialog docked by
  *   `dockedOnSmallTouchScreen`.
+ * @param {boolean|"last-resort"|"restore"} [popupAutoFocus="last-resort"] The
+ *   popup's own `autoFocus` (see Popover's and Dialog's): where the keyboard
+ *   goes when it opens. `autoFocus` on the picker itself is about its trigger.
+ *   `false` leaves the keyboard to the field being typed in beside the picker,
+ *   the press on the trigger included, and needs `mode="popover"`: a dialog,
+ *   what a picker left to itself opens on a narrow screen, takes the keyboard
+ *   whatever this says. See "A popup opening beside a field being typed in" in
+ *   docs/autofocus.md. Not read by `mode="callout"`.
  * @param {string} [popupTestId] The `data-testid` of the popup element — the
  *   popover or dialog the children open in. A `data-testid` on the picker
  *   itself names the trigger (see docs/testid.md); this one is for a test that

@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.32.43",
+  "version": "0.32.44",
   "type": "module",
   "description": "Library of components including navigation to create frontend applications",
   "repository": {

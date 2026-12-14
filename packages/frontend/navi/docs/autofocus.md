@@ -13,6 +13,7 @@ the end of this page.
 - [On a touch device: the surface is what one arrives on](#on-a-touch-device-the-surface-is-what-one-arrives-on)
   - [When the pointer is not the device](#when-the-pointer-is-not-the-device)
   - [Opting a field back in](#opting-a-field-back-in)
+- [A popup opening beside a field being typed in](#a-popup-opening-beside-a-field-being-typed-in)
 - [What a field says about itself](#what-a-field-says-about-itself)
 - [When the opening places nothing](#when-the-opening-places-nothing)
 - [A page arriving, and a return](#a-page-arriving-and-a-return)
@@ -157,6 +158,53 @@ A popup holding one field is not necessarily a popup opened to fill it — it is
 often opened to READ what the field holds, and raising the keyboard over it then
 costs the reading for nothing. Nothing about the markup tells the two apart, so
 saying which is the caller's.
+
+## A popup opening beside a field being typed in
+
+Suggestions under a search box, a menu beside a message field, a toast: the user
+is typing, and goes on typing. Giving that popup the focus takes the keyboard
+down on a phone, and a press outside to dismiss it must not take it down either.
+`autoFocus={false}` on the `Popover` leaves the keyboard with whoever has it:
+
+- opening moves no focus, so closing has none to give back;
+- a press on the wall leaves the focus where it is, whether it closes the
+  popover or is only absorbed (`pressOutside="capture"`). With no wall
+  (`backdrop={false}`) the press is the page's, and what it lands on decides;
+- a press on the popover's own surface — its padding, a text — does not take the
+  focus from a field outside it. A mouse cannot select that text meanwhile; with
+  no field being typed in, it can.
+
+A control pressed inside the popover takes the focus, as it does anywhere on the
+page.
+
+The press that opens it counts too: the browser focuses a pressed button. A
+`Button` with a `command` cancels its own `mousedown`
+(`onMouseDown={(e) => e.preventDefault()}`); the trigger of a `Picker` has
+nothing to do. Its popup's `autoFocus` is named `popupAutoFocus`, the picker's
+own being about the trigger:
+
+```jsx
+import { Picker, touchScreenSignal } from "@jsenv/navi";
+
+<Picker
+  picksNothing
+  mode="popover"
+  popupAutoFocus={touchScreenSignal.value ? false : undefined}
+  aria-label="Attach"
+  ui={<PlusIcon />}
+>
+  …
+</Picker>;
+```
+
+Two things in there are not optional:
+
+- **`mode="popover"`.** Left out, the picker opens a dialog on a narrow screen,
+  and a `Dialog` hands out the focus whatever its `autoFocus` says.
+- **The condition on the touch screen.** A popover that does not hold the focus
+  hears no key: Escape and the arrows go to the field, and Tab leaves from it.
+  On a phone nobody presses those; with a hardware keyboard the transfer is what
+  makes the menu usable, and the field takes the focus back at the close.
 
 ## What a field says about itself
 

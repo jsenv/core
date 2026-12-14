@@ -332,6 +332,11 @@ export const createOpenController = (
     // focus and could not be remembered for the next open.
     focusedAtClose = document.activeElement;
 
+    // Here rather than in a close effect: it holds for a popup whose opening
+    // moved no focus (autoFocus={false}), and a close effect may run a frame
+    // later (see runChange), once the press has had its default.
+    preventFocusByPress(closeEvent, debugInteraction);
+
     prevent_reopen: {
       // Either event means the same thing here — a press closed this popup and
       // its click is still to come. Two of them because a press whose
@@ -617,20 +622,6 @@ export const createOpenController = (
               focusTransfer.restoreFocus(closeEvent);
             });
           } else {
-            // Only the mousedown, deliberately: a popup with no backdrop is
-            // closed by a `pointerdown` that belongs to the page (see
-            // armOutsidePressClose), and cancelling it would take away the
-            // very press it exists to let through — along with the click the
-            // page was going to answer. What that press lands on decides the
-            // focus then, as it would with no popup open at all.
-            const mousedownEvent = findEvent(closeEvent, "mousedown");
-            if (mousedownEvent) {
-              debugInteraction(
-                closeEvent,
-                "closed by mousedown -> prevent browser focus (mousedown.preventDefault())",
-              );
-              mousedownEvent.preventDefault();
-            }
             focusTransfer.restoreFocus();
           }
         };
@@ -705,15 +696,9 @@ export const createOpenController = (
         if (nativeCancelEvent) {
           nativeCancelEvent.preventDefault();
         }
-        // A press on the wall, answered by the popup staying, is spent as one
-        // answered by closing is (see transferFocusOnOpen's cleanup): its
-        // default would give the focus to what was pressed, the wall, taking
-        // it from where the refusal put it — a closeQuestion it opened, a
-        // callout. Only the mousedown, for the same reason as there.
-        const mousedownEvent = findEvent(requestCloseEvent, "mousedown");
-        if (mousedownEvent) {
-          mousedownEvent.preventDefault();
-        }
+        // The focus stays where the refusal put it: a closeQuestion it opened,
+        // a callout.
+        preventFocusByPress(requestCloseEvent, debugInteraction);
         return false;
       }
       performClose(requestCloseEvent);
@@ -733,6 +718,27 @@ export const createOpenController = (
     },
   };
   return controller;
+};
+
+// A press the popup answered, by closing or by staying, is spent: its default
+// would give the focus to what was pressed — the wall, which holds none, so
+// nobody — and take it from whoever has the keyboard.
+//
+// Only the mousedown, deliberately: a popup with no backdrop is closed by a
+// `pointerdown` that belongs to the page (see armOutsidePressClose), and
+// cancelling it would take away the very press it exists to let through — along
+// with the click the page was going to answer. What that press lands on decides
+// the focus then, as it would with no popup open at all.
+const preventFocusByPress = (closeEvent, debugInteraction) => {
+  const mousedownEvent = findEvent(closeEvent, "mousedown");
+  if (!mousedownEvent) {
+    return;
+  }
+  debugInteraction(
+    closeEvent,
+    "popup answered a mousedown -> prevent browser focus (mousedown.preventDefault())",
+  );
+  mousedownEvent.preventDefault();
 };
 
 // A click a keyboard made (detail 0) is not one: nothing pressed for it.

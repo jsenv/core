@@ -1114,6 +1114,9 @@ const PickerCustom = (props) => {
                 allowed: () => requestClose(e, { isCancel: true }),
               };
             }
+            if (!opensOnPress) {
+              return null;
+            }
             // The same dispute, said by a box AROUND the picker rather than
             // by the picker itself: a page that travels between tabs under the
             // finger, a panel that swipes closed, a card carried out of a
@@ -1122,11 +1125,15 @@ const PickerCustom = (props) => {
             // asked at every press, since what the picker sits in is not the
             // picker's to know at mount.
             if (
-              !opensOnPress ||
               interactionsDispute ||
               isPressDisputedByDrag(e.target) ||
               isPressDisputedByHold(ref.current)
             ) {
+              if (mode === "popover" && props.popupAutoFocus === false) {
+                // It opens at the click: until then this press would give the
+                // trigger the focus the popup is told to leave where it is.
+                e.preventDefault();
+              }
               return null;
             }
             pressAnsweredAtMouseDownRef.current = readPressCount();
@@ -1139,7 +1146,7 @@ const PickerCustom = (props) => {
                   `prevent browser giving focus to button (mousedown.preventDefault())`,
                 );
                 requestOpen(e);
-                e.preventDefault(); // prevent browser trying to give focus to the select (popover will take focus)
+                e.preventDefault(); // the focus is the popup's to take, or to leave where it is (popupAutoFocus={false})
               },
             };
           },
@@ -1348,6 +1355,8 @@ const renderPickerContentInsidePopup = (
     // but popupProps is built explicitly here, so it only travels if named.
     // "popupLayer" rather than "layer": the picker itself is not the popup.
     popupLayer,
+    // Same reason: `autoFocus` on the picker is about its trigger.
+    popupAutoFocus,
     // Same reason: a `data-testid` on the picker names the trigger (see
     // docs/testid.md) — this one names the popup.
     popupTestId,
@@ -1529,6 +1538,7 @@ const renderPickerContentInsidePopup = (
         maxHeight={isPopover ? popoverMaxHeight : dialogMaxHeight}
         mode={mode}
         layer={popupLayer}
+        autoFocus={popupAutoFocus}
         animation={animation}
         animationDuration={animationDuration}
         positionArea={

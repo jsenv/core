@@ -128,6 +128,7 @@ import {
   dropPickerPopupProps,
   handlePressOnOutsideRegion,
   keepFocusedElementVisible,
+  keepOutsideFieldFocused,
   mayHaveHiddenFocus,
   resolveAutoAnimationKind,
   resolveDirectionValue,
@@ -771,9 +772,12 @@ const css = /* css */ `
  *     focusable of its own.
  *   - `"restore"` — the popover stays out of the opening focus chain unless it
  *     held focus when it closed.
- *   - `false` — no open-time focus transfer at all: nothing inside the popover
- *     receives focus, whoever had the keyboard keeps it — the combobox case,
- *     where suggestions open under an input being typed in.
+ *   - `false` — no focus transfer at all: whoever had the keyboard keeps it, at
+ *     the opening, at the press on the wall that closes it, and at a press on
+ *     the popover's own surface while a field outside is being typed in —
+ *     suggestions under an input, a menu beside a message field. The popover
+ *     then hears no key (Escape included): see "A popup opening beside a field
+ *     being typed in" in `docs/autofocus.md`.
  *   Wherever the keyboard is a virtual one (a touch device), the surface is
  *   already what one arrives on: a popup is read before it is reached there, so
  *   the focus only leaves it for something that asked by name (`autoFocus` on
@@ -2338,6 +2342,9 @@ const usePopoverProps = (props) => {
           ? readPressOutsideInPopupGroup(pressOutside)
           : pressOutside,
       });
+      if (autoFocus === false) {
+        keepOutsideFieldFocused(e, ref.current);
+      }
     }),
     "onKeyDown": (e) => {
       onKeyDown?.(e);
