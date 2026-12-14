@@ -366,12 +366,7 @@ export const RouteTravel = ({
   // Counts the movements ended: endMovement renders through it.
   const [restCount, render] = useReducer((count) => count + 1, 0);
 
-  // Children that are one page of a window may be anything, a <Route> tree
-  // included: only a row of <Route> children is read for its pages.
-  const pagesFromChildren = useMemo(
-    () => (windowed ? null : collectRoutePages(children)),
-    [windowed, children],
-  );
+  const pagesFromChildren = usePagesFromChildren(children, windowed);
   const pagesFromProp = useMemo(
     () => routesProp && routesProp.map(normalizePage),
     [routesProp],
@@ -1397,9 +1392,7 @@ export const RouteTravel = ({
       row.removeEventListener("touchstart", onTouchStart);
     };
   }, []);
-  const paintsNeighbours = Boolean(renderNeighbour);
-
-  const rowContext = useMemo(() => ({ renderNeighbour }), [renderNeighbour]);
+  const rowContext = useRowContext(renderNeighbour);
   // With fewer than two pages there is nothing to scroll between, whatever the row
   // is made of: no scroller, so what sticks inside a page sticks to the document.
   const rowKind = pages.length < 2 ? "still" : travelByDrag ? "" : "code";
@@ -1421,20 +1414,11 @@ export const RouteTravel = ({
       >
         {windowed ? (
           <>
-            {pages.map((page, index) => {
-              const holdsNeighbour =
-                paintsNeighbours &&
-                isNeighbourPane(index, liveIndex, movementRef.current);
-              return (
-                <div key={index} data-route-row-pane="" inert={holdsNeighbour}>
-                  {holdsNeighbour && (
-                    <RouteRowNeighbour
-                      renderNeighbour={renderNeighbour}
-                      page={page}
-                    />
-                  )}
-                </div>
-              );
+            {renderWindowPanes({
+              pages,
+              liveIndex,
+              movement: movementRef.current,
+              renderNeighbour,
             })}
             <div ref={liveRef} data-route-row-live="">
               {children}
@@ -1449,6 +1433,36 @@ export const RouteTravel = ({
       </div>
     </div>
   );
+};
+
+// What reads the children or `renderNeighbour` in a closure is created in the
+// functions below, never in RouteTravel: its listeners last as long as the row, and
+// every closure created in a function holds the same context (see useRenderScope in
+// control/ui_state_controller.js) — the pages of the first render would stay.
+
+// Children that are one page of a window may be anything, a <Route> tree
+// included: only a row of <Route> children is read for its pages.
+const usePagesFromChildren = (children, windowed) => {
+  return useMemo(
+    () => (windowed ? null : collectRoutePages(children)),
+    [windowed, children],
+  );
+};
+const useRowContext = (renderNeighbour) => {
+  return useMemo(() => ({ renderNeighbour }), [renderNeighbour]);
+};
+const renderWindowPanes = ({ pages, liveIndex, movement, renderNeighbour }) => {
+  return pages.map((page, index) => {
+    const holdsNeighbour =
+      Boolean(renderNeighbour) && isNeighbourPane(index, liveIndex, movement);
+    return (
+      <div key={index} data-route-row-pane="" inert={holdsNeighbour}>
+        {holdsNeighbour && (
+          <RouteRowNeighbour renderNeighbour={renderNeighbour} page={page} />
+        )}
+      </div>
+    );
+  });
 };
 
 // The panes on each side of the live page, and, while the row moves, on each side

@@ -68,8 +68,21 @@
  */
 
 import { computed, signal, untracked } from "@preact/signals";
-import { cloneElement, createContext, createRef, h } from "preact";
-import { useContext, useLayoutEffect, useReducer, useRef } from "preact/hooks";
+import {
+  cloneElement,
+  Component,
+  createContext,
+  createRef,
+  h,
+  isValidElement,
+} from "preact";
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+} from "preact/hooks";
 
 import { useUITransitionContentId } from "../transition/ui_transition.jsx";
 import { markOutOfReach } from "../utils/focus/focus_hand_over.js";
@@ -253,19 +266,13 @@ export const RouteRowNeighbour = ({ renderNeighbour, page }) => (
 const RouteRowContainer = ({ children }) => {
   const { renderNeighbour } = useContext(RouteRowContext);
   const { activeBranch, leaves } = collectBranches(children);
-  const childrenRef = useRef(null);
-  childrenRef.current = children;
-  const readShownBranchRef = useRef(null);
-  if (!readShownBranchRef.current) {
-    readShownBranchRef.current = () =>
-      collectBranches(childrenRef.current).activeBranch;
-  }
+  const readShownBranch = useReadShownBranch(children);
   const parentPage = useContext(RoutePageContext);
   const pagesRef = useRef(new Map());
   const pageOf = (branch) => {
     let page = pagesRef.current.get(branch.id);
     if (!page) {
-      page = createRoutePage(readShownBranchRef.current, parentPage);
+      page = createRoutePage(readShownBranch, parentPage);
       pagesRef.current.set(branch.id, page);
     }
     page.branchId = branch.id;
@@ -285,11 +292,7 @@ const RouteRowContainer = ({ children }) => {
       routePage: branchRoutePage(activeBranch),
     });
   });
-  useLayoutEffect(() => {
-    return () => {
-      forgetContainer(containerKey);
-    };
-  }, []);
+  useContainerForgottenOnUnmount(containerKey);
   // The pane of each leaf, and the one on screen at the last commit.
   const paneRefsRef = useRef(new Map());
   const paneRefOf = (id) => {
@@ -387,20 +390,12 @@ const RouteRowContainer = ({ children }) => {
   ));
 };
 const RouteRowPane = ({ branch, page, paneRef, shown, renderNeighbour }) => {
-  // The very vnode rendered last, while not on screen: Preact does not look into
-  // it, and a page nobody can see costs nothing when the address moves.
-  const contentRef = useRef(null);
+  const builtRef = useRef(false);
   if (shown) {
-    contentRef.current = h(
-      RouteRowContext.Provider,
-      { value: false },
-      h(RoutePageContext.Provider, { value: page }, branch.node),
-    );
-  }
-  // Back on screen before what it holds renders: built here, or mounted again under
-  // it, that content runs its layout effects before this component's, and would
-  // otherwise read its page as leaving.
-  if (shown) {
+    builtRef.current = true;
+    // Back on screen before what it holds renders: built here, or mounted again
+    // under it, that content runs its layout effects before this component's, and
+    // would otherwise read its page as leaving.
     page.ownLeavingSignal.value = false;
   }
   useLayoutEffect(() => {
@@ -412,18 +407,38 @@ const RouteRowPane = ({ branch, page, paneRef, shown, renderNeighbour }) => {
     <div
       ref={paneRef}
       data-route-row-pane=""
-      data-built={contentRef.current ? "" : undefined}
+      data-built={builtRef.current ? "" : undefined}
     >
-      {contentRef.current ||
-        (renderNeighbour && (
+      {builtRef.current ? (
+        <RouteRowPaneContent branch={branch} page={page} shown={shown} />
+      ) : (
+        renderNeighbour && (
           <RouteRowNeighbour
             renderNeighbour={renderNeighbour}
             page={branchRoutePage(branch)}
           />
-        ))}
+        )
+      )}
     </div>
   );
 };
+// Left as it was while not on screen: a page nobody can see costs nothing when the
+// address moves. By refusing to update rather than by rendering the same vnode
+// again, for the reason said in RouteCopy.
+class RouteRowPaneContent extends Component {
+  shouldComponentUpdate({ shown }) {
+    return shown;
+  }
+  render({ branch, page }) {
+    return (
+      <RouteRowContext.Provider value={false}>
+        <RoutePageContext.Provider value={page}>
+          {renderBranch(branch)}
+        </RoutePageContext.Provider>
+      </RouteRowContext.Provider>
+    );
+  }
+}
 
 // RouteContainer: traverses children statically per render, finds the active branch,
 // and renders only that branch — or the fallback if nothing matches.
@@ -434,20 +449,11 @@ const RouteContainer = ({ id, element, elementProps, children }) => {
   const fallbackPage = fallbackBranch ? fallbackBranch.page : null;
 
   const branch = activeBranch;
-  // What this container would show if it rendered now, by the same rule as
-  // the render above — asked from outside any render (see isShown below).
-  const childrenRef = useRef(null);
-  childrenRef.current = children;
-  const readShownBranchRef = useRef(null);
-  if (!readShownBranchRef.current) {
-    readShownBranchRef.current = () => {
-      return collectBranches(childrenRef.current).activeBranch;
-    };
-  }
+  const readShownBranch = useReadShownBranch(children);
   const parentPage = useContext(RoutePageContext);
   const { content, page } = useContentKeepingLeavingPages(
     branch,
-    readShownBranchRef.current,
+    readShownBranch,
     parentPage,
   );
 
@@ -468,21 +474,8 @@ const RouteContainer = ({ id, element, elementProps, children }) => {
       routePage: branchRoutePage(branch),
     });
   });
-  useLayoutEffect(() => {
-    return () => {
-      forgetContainer(containerKey);
-    };
-  }, []);
-  // Being wired means the container holding it is on screen: a router taken out
-  // of the document leaves no fallback behind still claiming an address.
-  useLayoutEffect(() => {
-    if (!fallbackPage) {
-      return undefined;
-    }
-    return () => {
-      unwireRouteFallback(fallbackPage);
-    };
-  }, [fallbackPage]);
+  useContainerForgottenOnUnmount(containerKey);
+  useFallbackUnwiredOnUnmount(fallbackPage);
 
   debug(`[container "${id}"] RENDER, active=${branch ? branch.type : "none"}`);
 
@@ -494,6 +487,59 @@ const RouteContainer = ({ id, element, elementProps, children }) => {
   }
   return content;
 };
+
+// What a container keeps from one render to the next — a reader handed to its
+// pages, effects whose deps do not move — is created in the hooks below, each
+// taking only what it reads, and never in the container itself: every closure
+// created in a function holds the same context (see useRenderScope in
+// control/ui_state_controller.js), and one written there would keep the branch
+// and the page of the render that created it.
+
+// What the container would show if it rendered now, by the same rule as its
+// render — asked from outside any render (see isShown in createRoutePage).
+const useReadShownBranch = (children) => {
+  const childrenRef = useRef(null);
+  childrenRef.current = children;
+  return useCallback(
+    () => collectBranches(childrenRef.current).activeBranch,
+    [],
+  );
+};
+const useContainerForgottenOnUnmount = (containerKey) => {
+  useLayoutEffect(() => {
+    return () => {
+      forgetContainer(containerKey);
+    };
+  }, []);
+};
+// Being wired means the container holding it is on screen: a router taken out
+// of the document leaves no fallback behind still claiming an address.
+const useFallbackUnwiredOnUnmount = (fallbackPage) => {
+  useLayoutEffect(() => {
+    if (!fallbackPage) {
+      return undefined;
+    }
+    return () => {
+      unwireRouteFallback(fallbackPage);
+    };
+  }, [fallbackPage]);
+};
+// Also run when a Suspense boundary above parks the container — a page
+// arriving that suspends to a `<Loading>` around both pages: every hook of
+// the pages kept while leaving has then been cleaned up, which is all that
+// keeping them saved. Dropped, so the render resuming the container takes
+// them down, rather than re-running every effect of a hidden page.
+const useLeavingPagesDroppedOnUnmount = (leavingRef, rerender) => {
+  useLayoutEffect(() => {
+    return () => {
+      for (const entry of leavingRef.current) {
+        entry.hold.containers.delete(rerender);
+      }
+      leavingRef.current = [];
+    };
+  }, []);
+};
+
 // What a container renders: the page it shows and, while a route transition
 // keeps them (see keepLeavingPages), the pages it has left — each the very
 // vnode rendered last time, which Preact does not look into, between two
@@ -556,7 +602,7 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       RoutePageContext.Provider,
       { key, value: page },
       h("template", { ref: page.startMarkerRef }),
-      branch.node,
+      renderBranch(branch),
       h("template", { ref: page.endMarkerRef }),
     );
   }
@@ -582,19 +628,7 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       isShown: page.isShown,
     });
   });
-  // Also run when a Suspense boundary above parks this container — a page
-  // arriving that suspends to a `<Loading>` around both pages: every hook of
-  // the pages kept while leaving has then been cleaned up, which is all that
-  // keeping them saved. Dropped, so the render resuming the container takes
-  // them down, rather than re-running every effect of a hidden page.
-  useLayoutEffect(() => {
-    return () => {
-      for (const entry of leavingRef.current) {
-        entry.hold.containers.delete(rerender);
-      }
-      leavingRef.current = [];
-    };
-  }, []);
+  useLeavingPagesDroppedOnUnmount(leavingRef, rerender);
 
   if (leaving.length === 0) {
     return { content: vnode ? [vnode] : null, page };
@@ -729,11 +763,10 @@ const createRoutePage = (readShownBranch, parentPage) => {
 // renders either way: the element the page is rendered with — a layout, for a
 // container branch.
 const branchElement = (branch) => {
-  const node = branchRouteNode(branch);
-  if (!node) {
+  if (!branch) {
     return null;
   }
-  const { element } = node.props;
+  const { element } = branch.node.props;
   if (element === undefined || typeof element === "function") {
     return element;
   }
@@ -748,19 +781,8 @@ const branchRoutePage = (branch) => {
   if (branch.type === "fallback") {
     return { route: branch.page, params: undefined };
   }
-  const { route, routeParams } = branchRouteNode(branch).props;
+  const { route, routeParams } = branch.node.props;
   return { route, params: routeParams };
-};
-const branchRouteNode = (branch) => {
-  if (!branch) {
-    return null;
-  }
-  let node = branch.node;
-  while (node && node.type !== Route) {
-    // A wrapper around the branch (see wrapBranch).
-    node = node.props.children;
-  }
-  return node;
 };
 
 // Walk JSX children vnodes (without rendering) to build a branch list and
@@ -770,7 +792,8 @@ const branchRouteNode = (branch) => {
 //
 // Each branch is given an id from where it is written among the children,
 // which is what tells a container it changed page: the vnodes themselves are
-// new at every render of the parent.
+// new at every render of the parent. `node` is the <Route> as written,
+// `wrappers` what is written between it and the container (see renderBranch).
 const collectBranches = (children, path = "") => {
   let matchingBranch = null;
   let childIndex = 0;
@@ -864,7 +887,7 @@ const collectBranches = (children, path = "") => {
       for (const pageChild of pagesChild) {
         pages.push(pageChild);
       }
-      const branch = { type: "container", id, node: child };
+      const branch = { type: "container", id, node: child, wrappers: [] };
       const guardMatching = route ? route.matchingSignal.value : false;
       if (!matchingBranch) {
         if (matchingChild) {
@@ -882,11 +905,12 @@ const collectBranches = (children, path = "") => {
           type: "fallback",
           id,
           node: child,
+          wrappers: [],
           page: fallback.isRouteFallback ? fallback : null,
         };
       }
     } else {
-      const branch = { type: "leaf", id, node: child };
+      const branch = { type: "leaf", id, node: child, wrappers: [] };
       leaves.push(branch);
       pages.push({ route, params: routeParams });
       // every signal is read even once a match is found: reading is what
@@ -920,11 +944,36 @@ const describeContainer = ({ props }) => {
   return name ? `<Route element={${name}}>` : `<Route>`;
 };
 const wrapBranch = (branch, wrapper) => {
-  return {
-    ...branch,
-    node: cloneElement(wrapper, null, branch.node),
-  };
+  return { ...branch, wrappers: [...branch.wrappers, wrapper] };
 };
+// The route of a branch inside what is written around it, the innermost first.
+const renderBranch = (branch) => {
+  let node = <RouteCopy routeNode={branch.node} />;
+  for (const wrapper of branch.wrappers) {
+    node = cloneElement(wrapper, null, node);
+  }
+  return node;
+};
+/**
+ * Mounts a copy of the <Route> the application wrote, never that one. Preact
+ * leaves on a vnode what it mounted there — the vnodes of the whole page with
+ * their props, and up to 11.2 their DOM. Routes written by a component that
+ * renders once are there for good: they would keep every page visited.
+ *
+ * A component that refuses to update, so that Preact does not look into a page
+ * whose <Route> is the same vnode, rather than a copy held by the container and
+ * rendered again. A vnode held from one render to the next leads to the render
+ * that first mounted it (up to 11.2, its parent), hence to the page that was
+ * leaving in that render, and from there to every page visited.
+ */
+class RouteCopy extends Component {
+  shouldComponentUpdate({ routeNode }) {
+    return routeNode !== this.props.routeNode;
+  }
+  render({ routeNode }) {
+    return cloneElement(routeNode);
+  }
+}
 const RouteLeaf = (props) => {
   if (props.route) {
     return <RouteLeafRoute {...props} />;
@@ -942,9 +991,16 @@ const RouteLeafRoute = (props) => {
 const RouteLeafFallback = (props) => {
   return <RouteUI {...props} />;
 };
-const RouteUI = ({ element, elementProps }) => {
-  if (typeof element === "function") {
-    return h(element, elementProps);
+// An element given as a vnode is the application's like the <Route> it is on:
+// mounted as a copy, and left alone while it is the same (see RouteCopy).
+class RouteUI extends Component {
+  shouldComponentUpdate({ element }) {
+    return typeof element === "function" || element !== this.props.element;
   }
-  return element;
-};
+  render({ element, elementProps }) {
+    if (typeof element === "function") {
+      return h(element, elementProps);
+    }
+    return isValidElement(element) ? cloneElement(element) : element;
+  }
+}
