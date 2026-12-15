@@ -118,7 +118,7 @@ const LANDING_WAIT_MS = 300;
 // the popup itself (dialog.jsx).
 const DURATION_PROPERTY = "--navi-popup-lift-duration";
 // The fixed bars (fixed_bar.jsx), painted over the page: a box in the page
-// shows between them only (see measureVisibleRoom).
+// shows between them only, unless it is in a bar (see measureVisibleRoom).
 const FIXED_BAR_SELECTOR = ".navi_fixed_bar";
 // What is shown in the top layer: above the page and its bars, and clipped by
 // nothing around it.
@@ -842,14 +842,16 @@ const measureRoomBetweenBars = () => {
 // Where `element` shows. Its picture is drawn on its own, above everything and
 // outside the boxes clipping it in the page, so what hides part of it there is
 // given back to the picture: the overflow of each ancestor it is placed in (a
-// scroller, a local dialog's frame, the popup holding it), and for a box in
-// the page the bars painted over it. Nothing around the top layer clips what
-// is in it, and the bars are under it. A box scrolled out of its scroller's
-// view gets a room it is not in: hidden at that end, it is hidden in its
-// picture too, and comes out from behind that edge on the way.
+// scroller, a local dialog's frame, the popup holding it), and for a box under
+// the bars the bars painted over it. Nothing around the top layer clips what
+// is in it, and the bars are under it; a box in a bar is painted with it, not
+// under it. A box scrolled out of its scroller's view gets a room it is not
+// in: hidden at that end, it is hidden in its picture too, and comes out from
+// behind that edge on the way.
 const measureVisibleRoom = (element, roomBetweenBars) => {
   const topLayerElement = element.closest(TOP_LAYER_SELECTOR);
-  const room = topLayerElement ? measureViewport() : { ...roomBetweenBars };
+  const underTheBars = !topLayerElement && !element.closest(FIXED_BAR_SELECTOR);
+  const room = underTheBars ? { ...roomBetweenBars } : measureViewport();
   let position = getComputedStyle(element).position;
   let child = element;
   while (child !== topLayerElement) {

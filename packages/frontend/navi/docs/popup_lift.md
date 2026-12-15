@@ -363,10 +363,11 @@ paint is
 - **Fixed bars stay in the page's picture**, under the wall like everything
   else. The popup is placed in the room between them. The moving box, drawn on
   its own above everything, is clipped at each end to where its box shows
-  there: between the bars for a box in the page, and inside every box it is
+  there: between the bars for a box under them, and inside every box it is
   scrolled or clipped in, the popup holding it included. A card half under the
   bottom bar leaves from under it and comes back under it; a crest scrolled
-  half under a dialog's header lands under it. Naming the bars to draw them
+  half under a dialog's header lands under it; an avatar in the top bar leaves
+  from the bar, whole. Naming the bars to draw them
   over the box was tried: a bar photographed on its own has no wall over it.
 - **The page is held still for the movement.** Its picture is frozen for the
   length of the transition while the browser keeps following the live anchor,
