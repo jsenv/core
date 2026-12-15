@@ -2751,9 +2751,9 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   goes when it opens. `autoFocus` on the picker itself is about its trigger.
  *   `false` leaves the keyboard to the field being typed in beside the picker,
  *   the press on the trigger included, and needs `mode="popover"`: a dialog,
- *   what a picker left to itself opens on a narrow screen, takes the keyboard
- *   whatever this says. See "A popup opening beside a field being typed in" in
- *   docs/autofocus.md. Not read by `mode="callout"`.
+ *   what a picker left to itself opens on a narrow screen, makes the page
+ *   behind it inert, the field with it. See "A popup opening beside a field
+ *   being typed in" in docs/autofocus.md. Not read by `mode="callout"`.
  * @param {string} [popupTestId] The `data-testid` of the popup element — the
  *   popover or dialog the children open in. A `data-testid` on the picker
  *   itself names the trigger (see docs/testid.md); this one is for a test that

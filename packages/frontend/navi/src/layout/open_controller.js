@@ -28,6 +28,7 @@ import {
   giveFocusBackAfterCommit,
   prepareFocusTransfer,
   markAutofocusRestoreOnClose,
+  moveFocusTo,
 } from "../utils/focus/focus_transfer.js";
 import { isEditableTarget } from "@jsenv/navi/src/box/pseudo_styles.js";
 import { useStableCallback } from "../utils/use_stable_callback.js";
@@ -571,6 +572,50 @@ export const createOpenController = (
         requestOpenEvent,
         debugInteraction,
       );
+      // What holds the focus, as it is. focusTransfer reads the element a
+      // press landed on instead, where the focus would have gone: the right
+      // answer for a transfer, the wrong one for an opening that moves no
+      // focus (see leaveFocusOnOpen).
+      const focusedAtOpen = document.activeElement;
+      // The counterpart for an opening that leaves the focus where it is
+      // (Popover's autoFocus={false}): the field being typed in beside the
+      // popup keeps it. A control pressed inside takes it all the same, as it
+      // does anywhere on the page, and the popup would then hide with it: the
+      // field gets it back. Nothing to do when the focus is elsewhere by then,
+      // or when no field had it.
+      controller.leaveFocusOnOpen = (el) => {
+        const field =
+          isEditableTarget(focusedAtOpen) && !el.contains(focusedAtOpen)
+            ? focusedAtOpen
+            : null;
+        return (closeEvent) => {
+          if (!field) {
+            return;
+          }
+          if (findEvent(closeEvent, "focusout")) {
+            return;
+          }
+          // Read when the close was decided (see performClose): the close
+          // effects hide the popup, and the focus with it.
+          if (!focusedAtClose || !el.contains(focusedAtClose)) {
+            return;
+          }
+          if (findEvent(closeEvent, UNMOUNT_EVENT_TYPE)) {
+            giveFocusBackAfterCommit(field, () => {
+              moveFocusTo(field);
+            });
+            return;
+          }
+          if (!field.isConnected) {
+            return;
+          }
+          debugInteraction(
+            closeEvent,
+            `closed with the focus inside -> give it back to the field focused at open`,
+          );
+          moveFocusTo(field);
+        };
+      };
       controller.transferFocusOnOpen = (el) => {
         // requestOpenEvent, not the raw `e` — getFocusedBeforeTransfer needs
         // e.detail.eventChain (built by chainEvent above) to recover the

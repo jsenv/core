@@ -166,7 +166,7 @@ is typing, and goes on typing. Giving that popup the focus takes the keyboard
 down on a phone, and a press outside to dismiss it must not take it down either.
 `autoFocus={false}` on the `Popover` leaves the keyboard with whoever has it:
 
-- opening moves no focus, so closing has none to give back;
+- opening moves no focus;
 - a press on the wall leaves the focus where it is, whether it closes the
   popover or is only absorbed (`pressOutside="capture"`). With no wall
   (`backdrop={false}`) the press is the page's, and what it lands on decides;
@@ -174,8 +174,17 @@ down on a phone, and a press outside to dismiss it must not take it down either.
   focus from a field outside it. A mouse cannot select that text meanwhile; with
   no field being typed in, it can.
 
-A control pressed inside the popover takes the focus, as it does anywhere on the
-page.
+A control pressed inside the popover does take the focus from the field, as it
+does anywhere on the page: an entry, a file input, the trigger of a dialog. When
+the popover closes with the focus still inside — the file picked, the dialog's
+choice made — the focus goes back to the field that had it at the opening, and
+the user types on where they left off. A focus that left the popover meanwhile
+stays where it went; with no field focused at the opening, nothing is given.
+
+The keyboard still goes down while the entry holds the focus, and a phone may
+not raise it again for a focus that no press asked for. A menu whose keyboard
+must stay up through the choice holds its entries in a `Box` that cancels its
+`mousedown` (a dialog an entry opens takes the focus all the same).
 
 The press that opens it counts too: the browser focuses a pressed button. A
 `Button` with a `command` cancels its own `mousedown`
@@ -200,11 +209,13 @@ import { Picker, touchScreenSignal } from "@jsenv/navi";
 Two things in there are not optional:
 
 - **`mode="popover"`.** Left out, the picker opens a dialog on a narrow screen,
-  and a `Dialog` hands out the focus whatever its `autoFocus` says.
+  and a modal dialog makes the page behind it inert: the field loses the focus
+  whatever `popupAutoFocus` says.
 - **The condition on the touch screen.** A popover that does not hold the focus
   hears no key: Escape and the arrows go to the field, and Tab leaves from it.
   On a phone nobody presses those; with a hardware keyboard the transfer is what
-  makes the menu usable, and the field takes the focus back at the close.
+  makes the menu usable, and closing it gives the focus to the trigger, as for
+  any popup.
 
 ## What a field says about itself
 

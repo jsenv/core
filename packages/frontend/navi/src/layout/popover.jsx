@@ -775,9 +775,11 @@ const css = /* css */ `
  *   - `false` — no focus transfer at all: whoever had the keyboard keeps it, at
  *     the opening, at the press on the wall that closes it, and at a press on
  *     the popover's own surface while a field outside is being typed in —
- *     suggestions under an input, a menu beside a message field. The popover
- *     then hears no key (Escape included): see "A popup opening beside a field
- *     being typed in" in `docs/autofocus.md`.
+ *     suggestions under an input, a menu beside a message field. A control
+ *     pressed inside still takes it; closing with the focus inside gives it
+ *     back to the field that had it at the opening. The popover hears no key
+ *     (Escape included): see "A popup opening beside a field being typed in"
+ *     in `docs/autofocus.md`.
  *   Wherever the keyboard is a virtual one (a touch device), the surface is
  *   already what one arrives on: a popup is read before it is reached there, so
  *   the focus only leaves it for something that asked by name (`autoFocus` on
@@ -2053,11 +2055,11 @@ const usePopoverProps = (props) => {
     // autoFocus={false}: opening moves no focus at all — whoever has the
     // keyboard keeps it (combobox-style suggestions under an input being
     // typed in). The element-level useAutoFocus hook is already a no-op for
-    // false; this skips the open transfer too, and with no transfer there is
-    // nothing to restore on close.
+    // false; this skips the open transfer too. Closing gives the focus back
+    // only when something pressed inside took it from a field.
     const restoreFocus =
       autoFocus === false
-        ? null
+        ? openController.leaveFocusOnOpen(popoverEl)
         : openController.transferFocusOnOpen(popoverEl);
     debugPopup(
       e,
@@ -2232,9 +2234,12 @@ const usePopoverProps = (props) => {
       if (openedDuringThisPress(openController)) {
         return;
       }
-      // Ignore clicks that land inside the popover's bounding rect
-      // (padding and border area are part of the popover box but can
-      // forward pointer events to the backdrop behind them).
+      // A press inside the popover's bounding rect is a press on the popover
+      // as far as the eye goes, even when the wall is what heard it: a corner
+      // its border-radius cuts off, or the whole popover while a transition
+      // keeps it out of hit-testing (see suppressPointerEventsDuringTransition).
+      // It closes nothing, and its default would give the focus to the wall,
+      // which holds none: whoever has the focus would lose it to nobody.
       const rect = ref.current.getBoundingClientRect();
       const isOutside =
         mouseDownEvent.clientX < rect.left ||
@@ -2242,6 +2247,7 @@ const usePopoverProps = (props) => {
         mouseDownEvent.clientY < rect.top ||
         mouseDownEvent.clientY > rect.bottom;
       if (!isOutside) {
+        mouseDownEvent.preventDefault();
         return;
       }
       // "capture" absorbs the click so it doesn't reach whatever's
