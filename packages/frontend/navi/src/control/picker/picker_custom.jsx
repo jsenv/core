@@ -655,6 +655,18 @@ const PickerCustom = (props) => {
             onInvalid: () => {
               requestCloseEvent.preventDefault();
             },
+            // The close is decided: nothing past this gate refuses it. A
+            // replaced open state is left now, before the action runs: an
+            // action that pushes an entry (a sheet the choice opens) would
+            // carry it there, and the entry the picker was opened from would
+            // keep it, so closing that sheet would open the picker again.
+            // A pushed one is left by a back, which that push must not race:
+            // onClose leaves it.
+            onValid: () => {
+              if (pickerNavType === "replace") {
+                leaveExpanded();
+              }
+            },
           });
           if (requestCloseEvent.defaultPrevented) {
             // Refused: the popup stays, and the yes that asked for this close

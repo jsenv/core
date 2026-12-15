@@ -188,6 +188,9 @@ export const tryActionAfterInteractionAllowed = (
     meta = {},
     reportOnInvalid,
     onInvalid,
+    // Past the last gate: what was asked goes through, and the action, when
+    // there is one to run, starts right after.
+    onValid,
   },
 ) => {
   const controlHost = findControlHost(element) || element;
@@ -234,6 +237,7 @@ export const tryActionAfterInteractionAllowed = (
       return false;
     }
   }
+  onValid?.();
 
   // Which button sent is part of what is sent: this send's own requester,
   // whatever an earlier press left in the value (see
