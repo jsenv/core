@@ -31,6 +31,7 @@ them by hand — see [resource.md](./resource.md).
 - [The instance a control runs](#the-instance-a-control-runs)
 - [`action` or `uiAction`](#action-or-uiaction)
 - [A press that opens something and waits for the answer](#a-press-that-opens-something-and-waits-for-the-answer)
+  - [Until the answer, the person stays where they acted](#until-the-answer-the-person-stays-where-they-acted)
   - [Deleting something, then leaving the page it was on](#deleting-something-then-leaving-the-page-it-was-on)
 - [`uiAction` mirrors the state, it does not report a gesture](#uiaction-mirrors-the-state-it-does-not-report-a-gesture)
 - [Reruns](#reruns)
@@ -467,6 +468,44 @@ anyone on a list they are still in — a failure or an abort drops the command a
 the error stays on the control, where the user is looking. `<Picker
 type="confirm">` follows the same rule with its `action` and `command`, and so
 does `<Form command>`, which follows a submission only once it went through.
+
+### Until the answer, the person stays where they acted
+
+That order is one face of what an `action` does by default: **the place the
+person acted in stays as they left it until the answer comes.** The control is
+busy, a popup around it refuses to close, the command waits, and a failure is
+drawn on the control with what was typed or chosen still in front of the person.
+Nobody has to look elsewhere to learn whether it went through, and nothing they
+need to try again has gone.
+
+Letting go of that place sooner is something the app says. It is never the
+default. Either the action moves to what should wait, or nobody waits:
+
+- **Put the action on what should wait.** The control holding the `action` is
+  the one that waits, as in a list ([list_action.md](./list_action.md)). A
+  `Picker`'s `action` runs on its trigger once its popup has closed: the popup
+  goes, and the trigger waits and refuses in its place
+  ([popup_open.md](./popup_open.md#the-trigger-wears-the-wait)).
+- **Let nobody wait: `optimistic`.** The command runs as soon as the action has
+  started, and a failure is drawn on what surrounds the closed popup. Keep it
+  for a write not worth waiting for
+  ([popup_open.md](./popup_open.md#closing-when-a-button-also-runs-an-action)).
+
+What that place carried then needs another home, said as explicitly:
+
+- **The failure.** `errorMapping` returning `{ target }` points the message at
+  another element, and `actionErrorEffect="none"` leaves it to what
+  `onActionError` draws, a toast for instance
+  ([error_handling.md](./error_handling.md#someone-just-acted--a-controls-action)).
+- **The wait.** Another control wears the run through its `loading`, following
+  the acting control's `onActionStart` and how the run ends (`onActionEnd`,
+  `onActionError`, `onActionAborted`).
+
+What the action does happens in that place too. An action that opens a sheet
+pushing a history entry, or that navigates to another page, runs with the
+popup around it still open. Where the history holds that popup's open state,
+the entry it leaves still says open, and Back finds the popup there (see
+[popup_open.md](./popup_open.md#closing-when-a-button-also-runs-an-action)).
 
 ### Deleting something, then leaving the page it was on
 

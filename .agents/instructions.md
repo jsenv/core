@@ -65,7 +65,10 @@ next reader to reason through, and the next report lands on top of it.
   another caller. A fix that covers one of them and leaves the others is a
   symptom fix, however clean it looks. For each shape left out, say why it is
   not the same bug. Some shapes follow a rule the project chose on purpose: say
-  that rather than "fixing" them, because they are a question for the user.
+  that rather than "fixing" them, because they are a question for the user. The
+  package's guideline docs record those rules (navi lists them in
+  `docs/AI_INSTRUCTIONS.md`). Read the ones for the area before calling a shape
+  a bug, and before asking the user to decide something already decided there.
 - **Suspect a branch that makes the case pass.** An `if` whose condition names
   one storage, one mode or one type ("only when the state is a replace") often
   stands in for a concept that has not been found yet. A branch is the right

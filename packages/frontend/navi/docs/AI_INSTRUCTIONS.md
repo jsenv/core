@@ -89,7 +89,10 @@ start when unsure which export solves a problem.
 - `actions.md` — calling versus binding, what a binding holds while its params
   move (`inheritData`), a failing run rejects, reading is not running
   (`{ run: true }` is the fallback), `action` versus `uiAction`, an action and a
-  command on one press. Before running an action from a component.
+  command on one press; until the answer the person stays where they acted
+  (popup held open, control busy, error on it), and the explicit ways to let go
+  sooner. Before running an action from a component, and before putting a
+  `Button` with an `action` inside a popup.
 - `resource.md` — `resource()` and its relations (never an `op` discriminator),
   a row pairing an entity with fields of its own (the entity under `.one()`,
   never spread in), what a copy of a relation keeps, what a parent shows once
@@ -154,7 +157,9 @@ start when unsure which export solves a problem.
 
 - `popup_open.md` — a popup owns its open state; `command` + `commandFor`,
   `triggerNaviCommand` as the last resort; opening ON something; a press that
-  opens and acts is a `Picker`; Escape cancels; the close cross; its name
+  opens and acts is a `Picker`; a menu row that opens something goes through
+  the picker's `action`, which starts once the menu is closed; Escape cancels;
+  the close cross; its name
   (`Popup.Title`); `signal`/`navState`/`open`; a popup that loads data; `mount`; a closed
   `Dialog` costs one element until asked (a row may hold the dialogs of its
   own actions). Before passing `open`, calling `triggerNaviCommand`, or

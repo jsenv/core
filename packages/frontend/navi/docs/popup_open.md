@@ -343,14 +343,15 @@ let the work keep its result.
 
 ### The trigger wears the wait
 
-The picker's `action` runs on the trigger, not in the popup: it is dispatched on
-the close that keeps, and the popup goes while it runs. So what is still on
-screen answers for the write — `aria-busy` and the loading outline on the
-trigger while the request is out, the error callout on it if the server refuses,
-and the value rolled back to the last accepted one (`resetOnError`, on by
-default for a picker). Nobody is left mid-edit behind a closed popup, and a card
-that IS the trigger (`variant="bare"`, the card as `ui`) waits as a card and is
-refused as a card, wherever in the tree the sheet was written.
+The picker's `action` runs on the trigger, not in the popup: it starts once a
+close that keeps has closed the popup, and the popup goes while it runs. So
+what is still on screen answers for the write — `aria-busy` and the loading
+outline on the trigger while the request is out, the error callout on it if the
+server refuses, and the value rolled back to the last accepted one
+(`resetOnError`, on by default for a picker). Nobody is left mid-edit behind a
+closed popup, and a card that IS the trigger (`variant="bare"`, the card as
+`ui`) waits as a card and is refused as a card, wherever in the tree the sheet
+was written.
 
 ```jsx
 <Picker
@@ -587,6 +588,16 @@ open, and the first Escape afterwards dismisses that callout rather than the
 popup — which reads as a popup that no longer closes at all. `command` next to
 `action` is the way: it runs at the one moment the action has settled.
 
+The same order holds for what the action does. It runs while the popup is still
+open, so an action that opens a sheet pushing a history entry, or navigates to
+another page, leaves behind an entry where the popup is open, wherever the
+history holds that state (`navState`, a `Picker`, a signal in the url). Back
+finds the popup there, as it finds one a link left
+([navState](#navstate--the-history-entry-holds-it)). `optimistic` (below)
+changes when the command runs, not this order: the action still starts first.
+When the press is a choice that ends the popup and THEN leads somewhere, it is
+a picker's answer ([below](#a-picker-that-holds-nothing-and-shows-nothing)).
+
 When what opened the popup is still on screen and should answer for the write,
 the popup was a picker's all along (see
 [the trigger wears the wait](#the-trigger-wears-the-wait)). For a popup nobody
@@ -677,6 +688,13 @@ choosing runs no action, and only an explicit choice sends.
 `value={undefined}` is not holding nothing: a `value` prop is held whatever is in
 it, and navi puts it back after each click — the rows then appear to do nothing.
 Drop the prop instead of passing it empty.
+
+A row that opens something — a sheet, another page — is answered the same way:
+the row says which, and the picker's `action` opens it. That action starts once
+the menu is closed and written closed, so closing the sheet, or Back, comes to
+the screen without the menu. A row `<Button action command="--navi-close">`
+runs its action with the menu still open, and Back finds the menu
+([above](#closing-when-a-button-also-runs-an-action)).
 
 ### `escapeEffect="close"`, and why it is a last resort
 
