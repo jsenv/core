@@ -53,11 +53,14 @@
  * purpose: the wall and what the popup holds around the lifted node live in
  * the top layer, which the browser paints during a transition only as part of
  * the root's picture (see the css below). The fixed bars are part of
- * that picture, under the wall like the rest of the page. The popup is placed
- * between the bars, and its picture keeps to the room between them on the
- * way as well: the moving box is clipped to that room (animateMovingBox),
- * so a card half under the bottom bar leaves from under it and comes back
- * under it.
+ * that picture, under the wall like the rest of the page.
+ *
+ * The moving box is drawn on its own, above everything and outside the boxes
+ * clipping it in the page, so what hides part of it at either end is given
+ * back to its picture (measureVisibleRoom): the bars over a box in the page,
+ * and every box it is scrolled or clipped in, up to the top layer. A card half
+ * under the bottom bar leaves from under it and comes back under it; a crest
+ * scrolled half under a dialog's header lands under it.
  */
 
 import { trapScrollInside } from "@jsenv/dom";
@@ -114,9 +117,12 @@ const LANDING_WAIT_MS = 300;
 // The popup's own animation duration, for the pictures; the wall reads it off
 // the popup itself (dialog.jsx).
 const DURATION_PROPERTY = "--navi-popup-lift-duration";
-// The fixed bars (fixed_bar.jsx): the popup is placed in the room between
-// them, and the moving picture is clipped to that room on the way.
+// The fixed bars (fixed_bar.jsx), painted over the page: a box in the page
+// shows between them only (see measureVisibleRoom).
 const FIXED_BAR_SELECTOR = ".navi_fixed_bar";
+// What is shown in the top layer: above the page and its bars, and clipped by
+// nothing around it.
+const TOP_LAYER_SELECTOR = ":modal, :popover-open";
 // The paint of the lifted node: the box wears the card's own background, so
 // where it has grown past the picture it carries it is the card that has
 // grown, not a picture fading into a bigger one. Read off the lifted node
@@ -266,16 +272,15 @@ export const installPopupLiftCss = () => {
 
 let releaseLiftInProgress = null;
 // What the moving box is told frame by frame on top of the browser's own morph
-// (animateMovingBox: its corners, its clip to the room between the bars),
+// (animateMovingBox: its corners, its clip to where each box shows),
 // cancelled with the movement so a finished one cannot go on applying its
 // last values to the next movement's picture.
 let boxAnimationInProgress = null;
 // The page held still from the first read about it to the end of the
 // movement. Its picture is frozen anyway, and the browser keeps following the
 // live anchor: a scroll would carry the arriving box along under a page that
-// does not move, and past the clip to the room between the bars, computed
-// where the boxes stood — and read once, before the opening waits for its
-// target (see liftPopupFromAnchor).
+// does not move, and past its clip, computed where the boxes stood — and read
+// once, before the opening waits for its target (see liftPopupFromAnchor).
 let releaseScrollHold = null;
 // Who is waiting for the page to hold still (see afterPopupLift).
 const liftOverCallbackSet = new Set();
@@ -339,8 +344,9 @@ export const liftPopupFromAnchor = (
     .getPropertyValue("--popup-animation-duration")
     .trim();
   const cornersLeaving = readCorners(elementLeaving);
-  const room = measureRoomBetweenBars();
+  const roomBetweenBars = measureRoomBetweenBars();
   const boxLeaving = elementLeaving.getBoundingClientRect();
+  const roomLeaving = measureVisibleRoom(elementLeaving, roomBetweenBars);
   const paintLeaving = opened ? null : readBoxPaint(elementLeaving);
   const sceneCutLeaving =
     opened && lift === "scene" ? readSceneCut(elementLeaving) : null;
@@ -397,6 +403,7 @@ export const liftPopupFromAnchor = (
 
   const startMovement = (change, resolveElementArriving) => {
     let boxArriving = null;
+    let roomArriving = null;
     let cornersArriving = null;
     // The page is photographed whole, at the next frame (see rendering_hold.js):
     // a render queued with the press that closes — what it wrote beside the
@@ -422,6 +429,7 @@ export const liftPopupFromAnchor = (
         giveBackNameArriving = wearLiftName(elementArriving);
         cornersArriving = readCorners(elementArriving);
         boxArriving = elementArriving.getBoundingClientRect();
+        roomArriving = measureVisibleRoom(elementArriving, roomBetweenBars);
         const sceneCutArriving =
           !opened && lift === "scene" ? readSceneCut(elementArriving) : null;
         if (picturesFitTheBox(lift, boxLeaving, boxArriving)) {
@@ -444,7 +452,8 @@ export const liftPopupFromAnchor = (
       animateMovingBox({
         cornersFrom: cornersLeaving,
         cornersTo: cornersArriving,
-        room,
+        roomFrom: roomLeaving,
+        roomTo: roomArriving,
         boxFrom: boxLeaving,
         boxTo: boxArriving,
       });
@@ -798,16 +807,23 @@ const whenAnchorAppears = (resolveAnchor, callback) => {
 
 const ignore = () => {};
 
-// The room the fixed bars leave, in viewport coordinates; null without bars.
-// A side with no bar is open to infinity, so the clip below never bites there.
+// The rooms below are in viewport coordinates, and bounded by the viewport on
+// a side nothing else bounds: the clip slides from one end's room to the
+// other's (see animateMovingBox), and a side open to infinity at one end would
+// only reach the other end's edge on the last frame.
+const measureViewport = () => {
+  return {
+    top: 0,
+    right: window.innerWidth,
+    bottom: window.innerHeight,
+    left: 0,
+  };
+};
+
+// The room the fixed bars leave in the viewport.
 const measureRoomBetweenBars = () => {
-  const bars = document.querySelectorAll(FIXED_BAR_SELECTOR);
-  if (bars.length === 0) {
-    return null;
-  }
-  const far = 1e6;
-  const room = { top: -far, right: far, bottom: far, left: -far };
-  for (const bar of bars) {
+  const room = measureViewport();
+  for (const bar of document.querySelectorAll(FIXED_BAR_SELECTOR)) {
     const rect = bar.getBoundingClientRect();
     const area = bar.getAttribute("data-area");
     if (area === "top" && rect.bottom > room.top) {
@@ -823,17 +839,135 @@ const measureRoomBetweenBars = () => {
   return room;
 };
 
+// Where `element` shows. Its picture is drawn on its own, above everything and
+// outside the boxes clipping it in the page, so what hides part of it there is
+// given back to the picture: the overflow of each ancestor it is placed in (a
+// scroller, a local dialog's frame, the popup holding it), and for a box in
+// the page the bars painted over it. Nothing around the top layer clips what
+// is in it, and the bars are under it. A box scrolled out of its scroller's
+// view gets a room it is not in: hidden at that end, it is hidden in its
+// picture too, and comes out from behind that edge on the way.
+const measureVisibleRoom = (element, roomBetweenBars) => {
+  const topLayerElement = element.closest(TOP_LAYER_SELECTOR);
+  const room = topLayerElement ? measureViewport() : { ...roomBetweenBars };
+  let position = getComputedStyle(element).position;
+  let child = element;
+  while (child !== topLayerElement) {
+    const ancestor = child.parentElement;
+    // Their overflow is the viewport's, or clips at the document's whole size:
+    // nothing that hides a box.
+    if (
+      !ancestor ||
+      ancestor === document.body ||
+      ancestor === document.documentElement
+    ) {
+      break;
+    }
+    child = ancestor;
+    const style = getComputedStyle(ancestor);
+    // No box of its own: it neither clips nor places anything.
+    if (style.display === "contents") {
+      continue;
+    }
+    if (!placesBox(style, position)) {
+      continue;
+    }
+    position = style.position;
+    cutRoomToOverflow(room, ancestor, style);
+  }
+  return room;
+};
+
+// Whether a box positioned `position` is placed in the element of `style`, or
+// in a box inside it, so that this element's overflow clips it: an absolute
+// box escapes the static ancestors up to the positioned one it is placed
+// against, a fixed box every ancestor up to one framing fixed boxes.
+const placesBox = (style, position) => {
+  if (position === "absolute") {
+    return style.position !== "static" || framesFixedBoxes(style);
+  }
+  if (position === "fixed") {
+    return framesFixedBoxes(style);
+  }
+  return true;
+};
+
+// What makes an element the frame of the fixed boxes inside it, the viewport
+// being their frame otherwise: a transform, a filter, a containment.
+const FIXED_FRAME_PROPERTIES = [
+  "transform",
+  "translate",
+  "rotate",
+  "scale",
+  "perspective",
+  "filter",
+];
+const framesFixedBoxes = (style) => {
+  for (const property of FIXED_FRAME_PROPERTIES) {
+    if (style[property] !== "none") {
+      return true;
+    }
+  }
+  return (
+    /paint|layout|strict|content/.test(style.contain) ||
+    /transform|perspective|filter/.test(style.willChange)
+  );
+};
+
+// Cuts `room` to the padding box of `element` on each axis its overflow clips:
+// what it holds shows there, its border and scrollbars stay outside. An inline
+// box clips nothing, overflow not applying to it.
+const cutRoomToOverflow = (room, element, style) => {
+  const { overflowX, overflowY } = style;
+  if (style.display === "inline") {
+    return;
+  }
+  if (overflowX === "visible" && overflowY === "visible") {
+    return;
+  }
+  const rect = element.getBoundingClientRect();
+  const left = rect.left + element.clientLeft;
+  const top = rect.top + element.clientTop;
+  if (overflowY !== "visible") {
+    const bottom = top + element.clientHeight;
+    if (top > room.top) {
+      room.top = top;
+    }
+    if (bottom < room.bottom) {
+      room.bottom = bottom;
+    }
+  }
+  if (overflowX !== "visible") {
+    const right = left + element.clientWidth;
+    if (left > room.left) {
+      room.left = left;
+    }
+    if (right < room.right) {
+      room.right = right;
+    }
+  }
+};
+
 // What the moving picture is told on top of the browser's own morph, from one
 // end of the movement to the other, on the group's own clock: its corners,
-// from those of the box it leaves to those of the box it arrives on; and, when
-// there are fixed bars, its clip to the room between them. The clip is written
-// in the moving box's own coordinates, and the box goes from one rectangle to
-// the other along the browser's own easing: each inset is an affine function
-// of that progress, so two keyframes with the group's timing follow the box
-// exactly, and a negative inset — the box clear of that bar — clips nothing.
+// from those of the box it leaves to those of the box it arrives on; and its
+// clip, from where the box it leaves shows to where the box it arrives on
+// shows (measureVisibleRoom). The clip is written in the moving box's own
+// coordinates, and the box goes from one rectangle to the other along the
+// browser's own easing: each inset is an affine function of that progress, so
+// two keyframes with the group's timing follow the box exactly, the room
+// itself sliding from one end's to the other's, and a negative inset — the box
+// clear of that edge — clips nothing.
 // The easing is the one on the group's keyframes: a CSS animation carries it
 // there, and the animation's own timing reads linear.
-const animateMovingBox = ({ cornersFrom, cornersTo, room, boxFrom, boxTo }) => {
+const animateMovingBox = ({
+  cornersFrom,
+  cornersTo,
+  roomFrom,
+  roomTo,
+  boxFrom,
+  boxTo,
+}) => {
   const groupAnimation = document
     .getAnimations()
     .find(
@@ -846,12 +980,15 @@ const animateMovingBox = ({ cornersFrom, cornersTo, room, boxFrom, boxTo }) => {
   const { duration } = groupAnimation.effect.getTiming();
   const [firstKeyframe] = groupAnimation.effect.getKeyframes();
   const easing = firstKeyframe?.easing || "ease";
-  const from = { borderRadius: cornersFrom, easing };
-  const to = { borderRadius: cornersTo };
-  if (room && boxFrom && boxTo) {
-    from.clipPath = insetToRoom(room, boxFrom);
-    to.clipPath = insetToRoom(room, boxTo);
-  }
+  const from = {
+    borderRadius: cornersFrom,
+    clipPath: insetToRoom(roomFrom, boxFrom),
+    easing,
+  };
+  const to = {
+    borderRadius: cornersTo,
+    clipPath: insetToRoom(roomTo, boxTo),
+  };
   boxAnimationInProgress?.cancel();
   boxAnimationInProgress = document.documentElement.animate([from, to], {
     duration,

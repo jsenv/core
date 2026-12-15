@@ -361,10 +361,13 @@ paint is
   modal wall at the opening, and for the popup's animation duration at the
   closing.
 - **Fixed bars stay in the page's picture**, under the wall like everything
-  else. The popup is placed in the room between them, and the moving box is
-  clipped to that room on the way, so a card half under the bottom bar leaves
-  from under it and comes back under it. Naming the bars to draw them over the
-  box was tried: a bar photographed on its own has no wall over it.
+  else. The popup is placed in the room between them. The moving box, drawn on
+  its own above everything, is clipped at each end to where its box shows
+  there: between the bars for a box in the page, and inside every box it is
+  scrolled or clipped in, the popup holding it included. A card half under the
+  bottom bar leaves from under it and comes back under it; a crest scrolled
+  half under a dialog's header lands under it. Naming the bars to draw them
+  over the box was tried: a bar photographed on its own has no wall over it.
 - **The page is held still for the movement.** Its picture is frozen for the
   length of the transition while the browser keeps following the live anchor,
   so a scroll would carry the arriving box along under a page that does not
