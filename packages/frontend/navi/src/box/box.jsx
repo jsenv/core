@@ -118,15 +118,20 @@ import.meta.css = /* css */ `
      that ASKED for overflow auto/scroll (see below), never by one that merely
      clips: containing it costs nothing on the engines where the rule above
      already covers it, and on Blink it is what keeps a list inside a travelling
-     page from taking the page with it. What is left over is a scroller nobody
-     declared — a bare div with an overflow of its own, a widget from
-     elsewhere: those still hand their leftovers up, on Blink, under a box that
-     is not a scroll container. The native ones (a textarea, a select list)
-     are contained by name in drag_to_travel. */
-  [data-drag-travel*="x"] [data-scrollable] {
+     page from taking the page with it. Its value names the axes the box
+     scrolls along, and those alone are contained: on another axis it is still
+     a scroll container (hidden), and Blink contained there takes the gesture
+     without moving — a row of cards scrolling sideways inside a sheet that
+     travels up and down would hold every vertical swipe started on a card.
+     What is left over is a scroller nobody declared — a bare div with an
+     overflow of its own, a widget from elsewhere: those still hand their
+     leftovers up, on Blink, under a box that is not a scroll container. The
+     native ones (a textarea, a select list) are contained by name in
+     drag_to_travel. */
+  [data-drag-travel*="x"] [data-scrollable*="x"] {
     overscroll-behavior-x: contain !important;
   }
-  [data-drag-travel*="y"] [data-scrollable] {
+  [data-drag-travel*="y"] [data-scrollable*="y"] {
     overscroll-behavior-y: contain !important;
   }
 
@@ -724,7 +729,10 @@ const computeBox = (props, parentBoxFlow) => {
       ? rest.id
       : null;
   if (scrolls) {
-    rest["data-scrollable"] = "";
+    // An axis given its own value takes it over the shorthand, as in CSS.
+    const scrollsX = isScrollingOverflow(rest.overflowX ?? rest.overflow);
+    const scrollsY = isScrollingOverflow(rest.overflowY ?? rest.overflow);
+    rest["data-scrollable"] = `${scrollsX ? "x" : ""}${scrollsY ? "y" : ""}`;
     if (rest.overflow === "auto" || rest.overflow === "scroll") {
       // Handed over to CSS rather than kept as an inline style: a body inside
       // makes the body the only thing that scrolls, and an inline overflow
