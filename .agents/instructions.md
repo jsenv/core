@@ -2,6 +2,7 @@
 
 - [Communication Style](#communication-style)
 - [Constraints](#constraints)
+- [Fixing a bug](#fixing-a-bug-the-cause-not-the-symptom)
 - [Temporary Files](#temporary-files)
 - [Writing Skill Files](#writing-skill-files)
 - [Project Overview](#project-overview)
@@ -26,7 +27,7 @@
 - **Never write documentation on your initiative** — and when it is asked for, where it goes (guideline doc, JSDoc, demo, code comment, or nowhere) is decided by [.agents/skills/knowledge-placement/SKILL.md](skills/knowledge-placement/SKILL.md)
 - **Never verify on your own initiative**: don't run regression checks against unrelated demos/features, and don't open a demo file you just wrote/edited in Playwright or a browser to confirm it works. The user drives verification and will explicitly ask (e.g. "test this in the browser", "run the demo") when they want it. This applies even when a skill (e.g. demo-files) says to prefer checking behavior over reading code — that guidance only kicks in once the user has asked for verification.
 - **Keep Playwright for the genuinely tricky cases**: driving a browser with Playwright to inspect/measure/screenshot is heavy and breaks the iterative rhythm, so it is not the default way to check work. Be optimistic about what you just wrote and hand it back. Reach for Playwright when the situation has earned it: the user came back a second time about the same thing, the iteration has been going on for a while and the behavior is subtle (positioning, animation, focus, keyboard), or reading the code genuinely cannot answer the question. A quick measurement then beats another wrong guess — but not on the first pass.
-- **Fix the cause, never the symptom**: when something happens twice, arrives in the wrong order, or shows up where it should not, find out WHY before touching anything. A guard that swallows the second occurrence ("already handled, skip"), a flag that remembers what was done, a check for the exact shape of the bad case — those hide the bug instead of removing it, and the next one of the same family lands quietly. Follow it back to the place where two things ask for the same work (two listeners on one event, two owners of one state, a value computed in two places) and make that place right, so there IS no second occurrence to guard against. A defensive guard is acceptable only once the cause is understood and named, and only when the cause genuinely cannot be removed — say so in a comment, next to the guard.
+- **Fix the cause, never the symptom**: read [Fixing a bug](#fixing-a-bug-the-cause-not-the-symptom) before changing code to make a bug go away.
 - **Backward Compatibility**: Do not try to maintain it. Breaking changes are fine and desired. Always. So always write code targeting what we want even if that means renaming usages in the codebase.
 - **Migration Guides**: Do not proactively document upgrade paths for breaking changes — only on request
 - **Don't run the test suite defensively**: only run it (`npm run test`, `npm run test:packages`, etc.) when the task is actually about tests — writing new ones or working on existing ones. The goal of a session is to iterate quickly, not necessarily to reach zero errors; time-consuming verification should happen when it concretely makes sense for the task, not by default. Same spirit as the "never verify on your own initiative" rule above.
@@ -37,6 +38,63 @@
   - A rule like `no-void` or `no-eval` exists to **discourage** a pattern, not to forbid it. Sometimes the discouraged pattern is the only solution, or exactly what this line needs. Then write it plainly, disable the rule on that line and say why. Even `eval` qualifies, as an exception.
   - Never rewrite the pattern into a form the rule cannot see. `el.getBoundingClientRect();` standing in for `void el.offsetWidth` is still a read made for its side effect, and `new Function(...)` is still `eval`. The disguise does the same thing while hiding it from the linter and from the reader. The disable comment is what tells the reader it is deliberate.
 - **Run prettier/eslint silently**: after editing files, running `prettier --write`/`eslint` to check/fix them is fine and expected, but don't report on it in chat (no "ran prettier, all clean" messages) — it's a mechanical detail the user doesn't want to see.
+
+## Fixing a bug: the cause, not the symptom
+
+**A bug shows where the code's model of the problem disagrees with what the
+problem is: an order of events, who owns a state, which phase a piece of work
+belongs to.** The fix puts that place right, and then every case that went
+through it works, including the ones nobody reported yet. The reported case
+passing comes out of that; it is not the goal. A fix shaped around the reported
+case leaves the rest of the family broken, adds one more special case for the
+next reader to reason through, and the next report lands on top of it.
+
+### How to get there
+
+- **Name the mechanism before touching anything.** Name what happens, in what
+  order, written by whom: "the action pushes an entry, then the close removes the
+  key from that new entry", not "the menu comes back". When something happens
+  twice, arrives in the wrong order, or shows up where it should not, this is
+  where you find out why.
+- **Then name what it breaks.** Is the work in the wrong phase? Does one state
+  have two owners, or one value two computations? Is an order the code
+  imposes not the order the user perceives? The fix lives at that concept, which
+  is often in a different file from the symptom.
+- **List the family before choosing.** Find the other ways in to the same
+  mechanism: another storage for the same state, another trigger, another mode,
+  another caller. A fix that covers one of them and leaves the others is a
+  symptom fix, however clean it looks. For each shape left out, say why it is
+  not the same bug. Some shapes follow a rule the project chose on purpose: say
+  that rather than "fixing" them, because they are a question for the user.
+- **Suspect a branch that makes the case pass.** An `if` whose condition names
+  one storage, one mode or one type ("only when the state is a replace") often
+  stands in for a concept that has not been found yet. A branch is the right
+  fix when it matches a real difference in the domain, such as a back that is
+  asynchronous and a replace that is not, or two meanings the product defines
+  differently. Name that difference in a comment next to the branch.
+- **Move work to its place rather than adding work.** Guards that swallow a
+  second occurrence ("already handled, skip"), flags that remember what was
+  done, an extra write in one path, a check for the exact shape of the bad case:
+  each of these hides the bug instead of removing it. Follow the bug back to
+  where the order, the owner or the phase is wrong, and correct it there, so
+  there is nothing left to guard against. A defensive guard is acceptable only
+  once the cause is understood and named, and only when the cause cannot be
+  removed. Say so in a comment, next to the guard.
+- **A report's proposed fix is a hypothesis.** Whoever wrote it saw the symptom
+  from the outside. Weigh their proposal against the mechanism; don't implement
+  it as a spec.
+- **Hand back the family, not only the fix.** Say which shapes the change
+  covers, which it leaves and why, and what was decided on the way that the
+  user may want to decide otherwise.
+
+### Reference
+
+A popover picker whose action opened a pushed sheet came back open when the
+sheet closed: the action ran before the close wrote the picker closed, so the
+entry the sheet left kept it open. The first fix cleared the state early, in
+one branch for one storage and one mode, and missed the other shapes. The cause
+was a phase: what a popup's answer leads to has to start once the close is
+written. It runs in `onClosed`, `layout/open_controller.js` in navi.
 
 ## Temporary Files
 
@@ -230,6 +288,9 @@ version) comes from wematch, the app built on it. Its frontend source is at
 routes and route actions). Open the app's actual code there before reasoning
 about a report from its description alone — a report describes what its author
 believes the shape is, and the shell decides which boundary a wait reaches.
+The fix a report proposes, and the cases it lists, are where the assessment
+starts, not where it ends (see
+[Fixing a bug](#fixing-a-bug-the-cause-not-the-symptom)).
 
 A report that something is slow is measured in wematch before anything is
 changed, and a fix is proved there: read

@@ -472,7 +472,7 @@ const PickerCustom = (props) => {
   popupProps.ref = popupRef;
   // The `navi_request_confirm` a `--navi-confirm` dispatches right before its
   // `navi_request_close`: remembered here, answered once the popup has really
-  // closed (see onClose below) — a press that ran before the close would make
+  // closed (see onClosed below) — a press that ran before the close would make
   // the picker busy, and a busy picker refuses the very close that follows.
   const confirmEventRef = useRef(null);
   // The close is built once per opening (see useOpenController below), but
@@ -577,6 +577,11 @@ const PickerCustom = (props) => {
         "navi_ui_state_change",
         followOutsideUntilEdited,
       );
+      // What this opening's answer leads to — its action, a confirmed press —
+      // kept by the close for onClosed: it starts from the screen the close
+      // leaves, never under the popup still being written open.
+      let startAnswerAction = null;
+      let confirmEventOfClose = null;
       debugPopup(
         openEvent,
         `picker opened, store value at open`,
@@ -655,17 +660,8 @@ const PickerCustom = (props) => {
             onInvalid: () => {
               requestCloseEvent.preventDefault();
             },
-            // The close is decided: nothing past this gate refuses it. A
-            // replaced open state is left now, before the action runs: an
-            // action that pushes an entry (a sheet the choice opens) would
-            // carry it there, and the entry the picker was opened from would
-            // keep it, so closing that sheet would open the picker again.
-            // A pushed one is left by a back, which that push must not race:
-            // onClose leaves it.
-            onValid: () => {
-              if (pickerNavType === "replace") {
-                leaveExpanded();
-              }
+            startAction: (start) => {
+              startAnswerAction = start;
             },
           });
           if (requestCloseEvent.defaultPrevented) {
@@ -749,11 +745,10 @@ const PickerCustom = (props) => {
               commitUIStateAsAnswer(controller, closeEvent);
             }
           }
-          const confirmEvent = confirmEventRef.current;
+          confirmEventOfClose = closeEvent.detail.isCancel
+            ? null
+            : confirmEventRef.current;
           confirmEventRef.current = null;
-          if (confirmEvent && !closeEvent.detail.isCancel) {
-            closePropsRef.current.onConfirm?.(confirmEvent);
-          }
           // After the value bookkeeping above — whoever listens reads the
           // picker's value as it ends up, committed or restored on a cancel —
           // and before leaveExpanded below, which is where the caller's
@@ -767,6 +762,12 @@ const PickerCustom = (props) => {
           leaveExpanded({ isBack: closeEvent.detail.isCancel });
           // Reset so the next opening re-evaluates screen size
           resetMode();
+        },
+        onClosed: () => {
+          startAnswerAction?.();
+          if (confirmEventOfClose) {
+            closePropsRef.current.onConfirm?.(confirmEventOfClose);
+          }
         },
       };
     });

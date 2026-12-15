@@ -120,21 +120,28 @@ const FOCUS_DELAY_ON_KEYBOARD_MS = 250;
  * their own internal triggers (backdrop click, Escape).
  *
  * `openHandler` is the popup owner's own business logic, passed once to
- * `createOpenController`. Its return value is `{ onRequestClose, onClose }`,
+ * `createOpenController`. Its return value is
+ * `{ onRequestClose, onClose, onClosed }`,
  * in the spirit of CloseWatcher
  * (https://developer.mozilla.org/en-US/docs/Web/API/CloseWatcher) but with
  * clearer naming than its cancel/close pair:
  * - `onRequestClose(e)`: about to close — call `e.preventDefault()` to stay
  *   open. Validation lives here.
  * - `onClose(e)`: actually closing, not preventable — final reactions live here.
+ * - `onClosed(e)`: closed, the open state written where it is held, and a back
+ *   that write asked for landed — what the close leads to starts here. A
+ *   navigation made from here stacks on an entry that says the popup is
+ *   closed. Made sooner, it would carry the popup open onto the new entry and
+ *   leave the entry behind holding it open, for a back to find.
  *
  * The controller exposes matching action methods:
  * - `open()`: requests opening — calls the caller's `onOpen` (see below), then
  *   `mountContent`/`openEffect`, then `openHandler`.
- * - `requestClose()`: requests closing — calls `onRequestClose` then `onClose`,
- *   stopping after the first if denied. The popup may choose to stay open,
- *   which is what a `false` return says (`true`: closed, or closed already).
- * - `close()`: closes for real — calls only `onClose`, skipping
+ * - `requestClose()`: requests closing — calls `onRequestClose` then `onClose`
+ *   and `onClosed`, stopping after the first if denied. The popup may choose
+ *   to stay open, which is what a `false` return says (`true`: closed, or
+ *   closed already).
+ * - `close()`: closes for real — calls `onClose` and `onClosed`, skipping
  *   `onRequestClose` entirely. Used when there really is no choice (e.g. the
  *   popup unmounting).
  */
@@ -142,7 +149,7 @@ export const createOpenController = (
   openHandler,
   { debugInteraction } = {},
 ) => {
-  let closeHandlers = null; // { onRequestClose, onClose } returned by openHandler
+  let closeHandlers = null; // { onRequestClose, onClose, onClosed } returned by openHandler
   let openEffectCleanup = null; // function returned by openEffect, undoes its DOM side effects
   let focusedAtClose = null; // what held the focus when the close was decided, see performClose
   let pendingAsk = null; // the askPopup() this opening answers, see popup_ask.js
@@ -429,6 +436,7 @@ export const createOpenController = (
         // still active).
         openEffectCleanup?.(closeEvent);
         openEffectCleanup = null;
+        const onClosed = closeHandlers?.onClosed;
         closeHandlers?.onClose?.(closeEvent);
         closeHandlers = null;
         // Last: the close effects above are what starts the exit transition the
@@ -438,6 +446,9 @@ export const createOpenController = (
         const ask = pendingAsk;
         pendingAsk = null;
         ask?.answer(closeEvent);
+        if (onClosed) {
+          whenBackLanded(() => onClosed(closeEvent));
+        }
       },
       { opened: false, event: closeEvent },
     );
