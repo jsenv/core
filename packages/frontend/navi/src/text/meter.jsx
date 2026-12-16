@@ -6,6 +6,14 @@ import { useAccentColorAttributes } from "../utils/use_accent_color_attributes.j
 import { Quantity } from "./quantity.jsx";
 
 const css = /* css */ `
+  /* Typed so that [data-transition] can move the fill's edge: a mask's
+     gradient does not interpolate, a length does. */
+  @property --x-meter-fill-end {
+    syntax: "<length-percentage>";
+    inherits: false;
+    initial-value: 0px;
+  }
+
   @layer navi {
     .navi_meter {
       --loader-color: var(--navi-loader-color);
@@ -62,13 +70,22 @@ const css = /* css */ `
         /* The ratio spans the content box: the fill paints inside its own
            transparent border, so measuring from the border box would eat
            --border-width out of an already tiny fill. */
-        clip-path: inset(
-          0
-            calc(
-              100% - var(--border-width) - var(--x-fill-ratio, 0) *
-                (100% - var(--border-width) * 2)
-            )
-            0 0
+        --x-meter-fill-end: calc(
+          var(--border-width) + var(--x-fill-ratio, 0) *
+            (100% - var(--border-width) * 2)
+        );
+        /* A mask, not a clip-path: in a page, a clip-path takes a layer of its
+           own when a route transition starts, and Chrome for Android can
+           photograph it undrawn (docs/view_transitions.md). */
+        -webkit-mask-image: linear-gradient(
+          to right,
+          #000 var(--x-meter-fill-end),
+          transparent 0
+        );
+        mask-image: linear-gradient(
+          to right,
+          #000 var(--x-meter-fill-end),
+          transparent 0
         );
       }
 
@@ -118,7 +135,8 @@ const css = /* css */ `
           var(--x-fill-ratio) * (100% - var(--border-width) * 2) +
             var(--border-width) * 2
         );
-        clip-path: unset;
+        -webkit-mask-image: none;
+        mask-image: none;
       }
     }
     /* borderless: remove border */
@@ -129,7 +147,7 @@ const css = /* css */ `
     }
     &[data-transition] {
       .navi_meter_fill {
-        transition: clip-path 0.4s ease;
+        transition: --x-meter-fill-end 0.4s ease;
       }
       &[data-fill-round] .navi_meter_fill {
         transition: width 0.4s ease;

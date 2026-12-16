@@ -188,14 +188,18 @@ layers, so only a phone shows any of it.
 Every element of a page in a route transition is a descendant of a captured
 element, since navi names the area the pages live in. So is an element the app
 marks with `data-navi-furniture`, or names itself. In there, draw a shape without
-a `clip-path`:
+a `clip-path`. None of these takes a layer when the movement starts:
 
 - a triangle: a hard-stop gradient,
   `linear-gradient(to bottom left, <color> 50%, transparent 50%)`. The corner
   keywords put the line on the box's diagonal;
 - a bevel: `corner-shape: bevel`, under `@supports`;
-- a rounded cut: `overflow: clip` with a `border-radius`, which makes no layer;
-- any other shape: a `mask-image`.
+- a rounded cut: `overflow: clip` with a `border-radius`;
+- any other shape, a fill cut at a value included: a `mask-image`.
+
+A `clip-path` that cuts its element down to nothing, the usual way to hide a
+label from the eye and not from a screen reader (`inset(50%)`), takes no layer
+either.
 
 A clip that has to stay can keep its layer at rest, so that no frame of the
 movement makes or drops it:

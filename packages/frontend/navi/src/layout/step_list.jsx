@@ -43,8 +43,11 @@
  * (the usual JSX), not a memoized array a bailout would keep from rendering.
  *
  * The dots are drawn in SVG, twice: a muted layer, and a filled layer
- * clipped at the path's edge — the clip is what makes the path's progress a
+ * cut at the path's edge — the cut is what makes the path's progress a
  * single sweep that fills the line and the dots it crosses in one movement.
+ * It is a mask, never a clip-path: in a page, a clip-path takes a layer of its
+ * own when a route transition starts, what is painted over it another, and
+ * Chrome for Android can photograph them undrawn (docs/view_transitions.md).
  * The line is drawn as segments between the dots (never through them), so the
  * dots need no background of their own and the component sits on any
  * surface. Every segment is painted before every dot: where a segment
@@ -75,6 +78,13 @@ import {
 } from "./use_slide_container.js";
 
 const css = /* css */ `
+  /* Typed so that the edge can be transitioned: a mask's gradient does not
+     interpolate, a length does. */
+  @property --x-step-list-fill-end {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
   .navi_step_list {
     /* The knobs: one accent for everything filled — the dots and the line
        share it, because the fill has ONE meaning (answered) and a meaning
@@ -150,10 +160,20 @@ const css = /* css */ `
   }
   /* The path: same drawing, filled, revealed up to the fill's edge — the
      answered prefix plus its segment of appetite (see the top comment). The
-     clip is set inline (a width in px); transitioning it is what makes an
+     edge is set inline (a length in px); transitioning it is what makes an
      answered step SWEEP its dot and the line onward rather than pop. */
   .navi_step_list_rail_filled {
-    transition: clip-path var(--x-step-list-duration) ease;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 var(--x-step-list-fill-end),
+      transparent 0
+    );
+    mask-image: linear-gradient(
+      to right,
+      #000 var(--x-step-list-fill-end),
+      transparent 0
+    );
+    transition: --x-step-list-fill-end var(--x-step-list-duration) ease;
   }
   .navi_step_list_rail_filled line {
     stroke: var(--x-step-list-accent);
@@ -510,9 +530,7 @@ export const StepList = ({
           ? "navi_step_list_rail navi_step_list_rail_filled"
           : "navi_step_list_rail"
       }
-      style={
-        filled ? { clipPath: `inset(0 ${width - fillX}px 0 0)` } : undefined
-      }
+      style={filled ? { "--x-step-list-fill-end": `${fillX}px` } : undefined}
       width={width}
       height={RAIL_H}
       viewBox={`0 0 ${width} ${RAIL_H}`}

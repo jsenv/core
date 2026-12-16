@@ -251,7 +251,20 @@ const css = /* css */ `
       border-top-right-radius: var(--x-range-corner-top-right);
       border-bottom-right-radius: var(--x-range-corner-bottom-right);
       border-bottom-left-radius: var(--x-range-corner-bottom-left);
-      clip-path: inset(0 calc((1 - var(--x-fill-ratio)) * 100%) 0 0);
+      /* A mask, not a clip-path: in a page, a clip-path takes a layer of its
+         own when a route transition starts, the thumb over it another, and
+         Chrome for Android can photograph them undrawn
+         (docs/view_transitions.md). */
+      -webkit-mask-image: linear-gradient(
+        to right,
+        #000 calc(var(--x-fill-ratio) * 100%),
+        transparent 0
+      );
+      mask-image: linear-gradient(
+        to right,
+        #000 calc(var(--x-fill-ratio) * 100%),
+        transparent 0
+      );
     }
     .navi_input_range_thumb {
       position: absolute;

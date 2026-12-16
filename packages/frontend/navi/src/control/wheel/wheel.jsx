@@ -204,8 +204,11 @@ const css = /* css */ `
   /* TWO COPIES OF THE SAME ROWS, stacked and moved together. The base layer
      paints every row in the neighbour colour and wears the fade (and, with
      [data-zoom], is the one scaled down); the center layer paints the same rows
-     in the wheel's colour, clipped to the emphasis band — so what is inside the
-     band is emphasised and nothing else is.
+     in the wheel's colour, cut to the emphasis band — so what is inside the
+     band is emphasised and nothing else is. Cut by a mask, never a clip-path:
+     in a page, a clip-path takes a layer of its own when a route transition
+     starts, and Chrome for Android can photograph it undrawn
+     (docs/view_transitions.md).
      Emphasis is thus a property of the WINDOW, not of a row: a row gains it
      progressively as it slides in — half in, half emphasised — which no
      per-row style could do, and it survives resting between two rows (where a
@@ -230,6 +233,10 @@ const css = /* css */ `
     position: absolute;
     inset: 0;
     color: var(--wheel-color-resolved);
+    -webkit-mask-image: var(--wheel-band);
+    mask-image: var(--wheel-band);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
     /* The base rows underneath take the clicks (this copy sits on top of them). */
     pointer-events: none;
   }
@@ -319,6 +326,14 @@ const css = /* css */ `
       rgba(0, 0, 0, 0.6) 68%,
       transparent 100%
     );
+    /* The center layer's mask: the band alone. */
+    --wheel-band: linear-gradient(
+      var(--wheel-fade-direction),
+      transparent var(--wheel-band-inset),
+      #000 var(--wheel-band-inset),
+      #000 calc(100% - var(--wheel-band-inset)),
+      transparent calc(100% - var(--wheel-band-inset))
+    );
 
     /* Two invisible panes cover the rows on each side of the center window, used
        only for optional effects (the fade already dims): [data-glass] frosts
@@ -387,6 +402,11 @@ const css = /* css */ `
       /* Distance from a viewport edge to the center window / to the emphasis
          band (the band is the narrower of the two, see --wheel-emphasis-size). */
       --wheel-window-inset: calc((100% - var(--wheel-item-height)) / 2);
+      /* Around the GLYPH, not around the row: a row is taller than the digits
+         it holds (line box + padding), so a row-sized band would keep a value
+         fully emphasised for the first third of a scroll and only then start
+         cutting it. Sized on the glyph, it starts changing as soon as the
+         wheel moves. */
       --wheel-band-inset: calc((100% - var(--wheel-emphasis-size)) / 2);
 
       /* As wide as the rows ON SCREEN, which is not the same as "as wide as
@@ -410,14 +430,6 @@ const css = /* css */ `
            it and is clipped by the viewport. Only the cross axis (width) is left
            to the content, since that is what sizes the wheel. */
         height: 100%;
-      }
-      .navi_wheel_layer[data-layer="center"] {
-        /* Around the GLYPH, not around the row: a row is taller than the digits
-           it holds (line box + padding), so a row-sized band would keep a value
-           fully emphasised for the first third of a scroll and only then start
-           cutting it. Sized on the glyph, it starts changing as soon as the
-           wheel moves. */
-        clip-path: inset(var(--wheel-band-inset) 0);
       }
       .navi_wheel_list {
         flex-direction: column;
@@ -495,9 +507,6 @@ const css = /* css */ `
         /* Viewport-sized along the scroll axis so the fade spans it (see the
            vertical branch); the cross axis (height) follows the content. */
         width: 100%;
-      }
-      .navi_wheel_layer[data-layer="center"] {
-        clip-path: inset(0 var(--wheel-band-inset));
       }
       .navi_wheel_list {
         flex-direction: row;
