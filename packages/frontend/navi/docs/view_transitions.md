@@ -26,7 +26,7 @@ startViewTransition(() => setItems(next)).finished.then(done, done);
 - [An element captured in a view transition cannot be pointed at](#an-element-captured-in-a-view-transition-cannot-be-pointed-at)
 - [The top layer is painted through the root's picture](#the-top-layer-is-painted-through-the-roots-picture)
 - [Two frames show the live document](#two-frames-show-the-live-document)
-- [On Android, a captured element can be blank for one frame at the end](#on-android-a-captured-element-can-be-blank-for-one-frame-at-the-end)
+- [On Android, a captured element can be blank at either end](#on-android-a-captured-element-can-be-blank-at-either-end)
 - [What makes a transition restyle the whole document](#what-makes-a-transition-restyle-the-whole-document)
 - [A hidden element is not photographed, even in the top layer](#a-hidden-element-is-not-photographed-even-in-the-top-layer)
 
@@ -158,7 +158,7 @@ Two consequences for the switch itself:
   stand-in measures as a zero rect and lands in the wrong place; and on the
   capture frame it is displayed while the real thing is still there.
 
-## On Android, a captured element can be blank for one frame at the end
+## On Android, a captured element can be blank at either end
 
 While it is captured, an element is drawn in a layer of its own. When the
 pictures are dropped, Chrome groups it again with what it is drawn with at rest.
@@ -166,14 +166,39 @@ If that takes a layer it did not have, Chrome for Android shows the layer before
 drawing it: the movement is over, the page is in place, and the element is
 missing for one frame. Seen on a phone only, and only on pages heavy enough.
 
-**A `clip-path` covering the element is enough to cause it.** Chrome draws a clipped
-descendant of a captured element in a layer of its own for the length of the
-movement. A clipped shadow or overlay the size of the element then stands between
-its background and its content, and all three are put back together at the end. A
-`clip-path` on a detail, an avatar in a strip, does no harm.
+**The start loses layers the same way, for the whole movement.** The layers a
+movement needs are made in the frame the old state is photographed, and Chrome
+for Android can take the picture before drawing them. Their area is then missing
+from the picture of what is being left, with whatever lies under them showing
+through, until the picture is dropped. The live page behind the picture is whole.
+It comes and goes with the phone's state: a page that showed it on nine returns in
+a row came out clean on the next four.
 
-Either cut it with `overflow: clip`, which makes no layer, or let it keep its
-layer at rest:
+**A `clip-path` inside a captured element is enough to cause both.** Chrome draws a
+clipped descendant of a captured element in a layer of its own for the length of
+the movement, its whole subtree with it, and what paints after it and over it
+moves to new layers too. A clipped shadow or overlay the size of the element then
+stands between its background and its content, and all three are put back
+together at the end. The clipped element's size does not limit the harm. What
+paints over it decides: a 32px triangle in a card's corner, under the card's
+content, put a 611 × 269px layer over itself as the movement started, and that
+rectangle was missing from the picture. Desktop Chrome makes none of these
+layers, so only a phone shows any of it.
+
+Every element of a page in a route transition is a descendant of a captured
+element, since navi names the area the pages live in. So is an element the app
+marks with `data-navi-furniture`, or names itself. In there, draw a shape without
+a `clip-path`:
+
+- a triangle: a hard-stop gradient,
+  `linear-gradient(to bottom left, <color> 50%, transparent 50%)`. The corner
+  keywords put the line on the box's diagonal;
+- a bevel: `corner-shape: bevel`, under `@supports`;
+- a rounded cut: `overflow: clip` with a `border-radius`, which makes no layer;
+- any other shape: a `mask-image`.
+
+A clip that has to stay can keep its layer at rest, so that no frame of the
+movement makes or drops it:
 
 ```css
 .my_strip::before {
@@ -183,10 +208,11 @@ layer at rest:
 ```
 
 The rule goes on the clipped descendant: on the captured element it changes
-nothing. `opacity` rather than `transform`, which would also become what the
-`position: fixed` elements inside are placed against. `FixedBar` does this for its
-own shadow. An element to look at is one the app marks with `data-navi-furniture`,
-or names itself.
+nothing. What paints over it then gets a layer at rest too, so on a row of cards
+that is two layers a card. On an element that holds others, `opacity` rather than
+`transform`: `transform` would also become what the `position: fixed` elements
+inside are placed against. `FixedBar` keeps its shadow's layer this way, with
+`transform`, since the shadow holds nothing.
 
 **A popup needs no `clip-path` for it.** The browser gives everything in the top
 layer a `::backdrop`, and while that one paints nothing, the popup's box shares its

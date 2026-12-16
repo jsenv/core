@@ -678,4 +678,5 @@ more frames. `Tracing.start` with `disabled-by-default-viz.quads` gives
 `compositing_reason_ids`) and `active_tiles` (`has_resource`). A variant injected
 as a `<style>` needs `!important`: navi's css is in `adoptedStyleSheets`, which
 wins at equal specificity. What it found:
-`navi/docs/view_transitions.md`, "On Android, a captured element can be blank"._
+`navi/docs/view_transitions.md`, "On Android, a captured element can be blank at
+either end"._
