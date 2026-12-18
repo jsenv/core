@@ -1,0 +1,7 @@
+#css_import[data-claims~="*"] {
+  outline-style: dashed;
+}
+
+#css_import:before {
+  content: "—";
+}

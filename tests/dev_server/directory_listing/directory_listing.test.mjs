@@ -30,6 +30,8 @@ const devServer = await startDevServer({
 const browser = await chromium.launch({
   headless: !debug,
   devtools: debug,
+  // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
+  args: ["--disable-partial-raster"],
 });
 const page = await browser.newPage({ ignoreHTTPSErrors: true });
 await page.setViewportSize({ width: 800, height: 500 }); // set a relatively small and predicatble size

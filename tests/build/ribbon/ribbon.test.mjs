@@ -32,7 +32,12 @@ const buildWithRibbon = async (ribbon) => {
   return String(readFileSync(new URL("./main.html", buildDirectoryUrl)));
 };
 
-const browser = await chromium.launch({ headless: !debug, devtools: debug });
+const browser = await chromium.launch({
+  headless: !debug,
+  devtools: debug,
+  // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
+  args: ["--disable-partial-raster"],
+});
 const page = await browser.newPage({ ignoreHTTPSErrors: true });
 await page.setViewportSize({ width: 800, height: 400 });
 const takeScreenshot = async (scenario) => {

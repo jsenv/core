@@ -1,0 +1,15 @@
+import { createImportMetaHot } from "/@fs@jsenv/core/src/plugins/import_meta_hot/client/import_meta_hot.js";import.meta.hot = createImportMetaHot(import.meta.url);import { installImportMetaCssDev as __installImportMetaCssDev__ } from "/@fs@jsenv/core/src/plugins/import_meta_css/client/import_meta_css_dev.js";
+
+__installImportMetaCssDev__(import.meta, import.meta.hot);
+
+// minified, ~="*" is written ~=\* by the css minifier
+import.meta.css = /* css */ `#import_meta_css[data-claims~="*"] {
+  outline-style: dashed;
+}
+
+#import_meta_css:before {
+  content: "—";
+}
+`;
+
+//# sourceMappingURL=data:application/json;charset=utf-8;base64,eyJ2ZXJzaW9uIjozLCJzb3VyY2VzIjpbImZpbGU6Ly8vVXNlcnMvZG1haWwvRG9jdW1lbnRzL2Rldi9qc2Vudi9jb3JlL3Rlc3RzL2Rldl9hbmRfYnVpbGQvYmFja3NsYXNoX2luX2lubGluZV9jb250ZW50L2NsaWVudC9pbXBvcnRfbWV0YV9jc3MuanMiXSwic291cmNlc0NvbnRlbnQiOlsiLy8gbWluaWZpZWQsIH49XCIqXCIgaXMgd3JpdHRlbiB+PVxcKiBieSB0aGUgY3NzIG1pbmlmaWVyXG5pbXBvcnQubWV0YS5jc3MgPSAvKiBjc3MgKi8gYFxuICAjaW1wb3J0X21ldGFfY3NzW2RhdGEtY2xhaW1zfj1cIipcIl0ge1xuICAgIG91dGxpbmUtc3R5bGU6IGRhc2hlZDtcbiAgfVxuICAjaW1wb3J0X21ldGFfY3NzOjpiZWZvcmUge1xuICAgIGNvbnRlbnQ6IFwiXFxcXDIwMTRcIjtcbiAgfVxuYDtcbiJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiOzs7O0FBQUEsQ0FBQyxDQUFDLENBQUMsUUFBUSxDQUFDLENBQUMsQ0FBQyxDQUFDLENBQUMsQ0FBQyxDQUFDLENBQUMsRUFBRSxDQUFDLE9BQU8sQ0FBQyxDQUFDLENBQUMsQ0FBQyxDQUFDLENBQUMsRUFBRSxDQUFDLEdBQUcsQ0FBQyxHQUFHLENBQUM7QUFDOUMsTUFBTSxDQUFDLElBQUksQ0FBQyxHQUFHLENBQUMsQ0FBQyxDQUFDLENBQUMsQ0FBQyxDQUFDLEdBQUcsQ0FBQyxDQUFDLENBQUMsQ0FBQztBQUFBO0FBQUE7QUFBQTtBQUFBO0FBQUE7QUFBQTtBQUFBLENBTzNCIn0=

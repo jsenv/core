@@ -34,6 +34,29 @@ without it you test the stale `dist/` bundle instead of your source edits.
 - **No workflow runs the tests or eslint on GitHub**: a regression is seen only
   by running the tests a change concerns and reading their diff.
 
+## Screenshots
+
+A screenshot kept in a snapshot shows the page as its final DOM paints it, the
+same on every run: a pixel that changes in the diff means the page changed.
+
+Chromium's partial raster breaks that. A repaint redraws the tiles around what
+changed and keeps the pixels of earlier frames, so anti-aliasing at the edge of
+a repainted region depends on which transient states got painted, and that
+depends on timing: the same DOM gives screenshots a few pixels apart from one
+run to the next. Every Chromium launch that takes screenshots turns it off:
+
+```js
+const browser = await chromium.launch({
+  headless: !debug,
+  args: ["--disable-partial-raster"],
+});
+```
+
+The flag is Chromium's alone: a launch shared by several engines passes it to
+chromium only (`tests/dev_server/errors/dev_errors_snapshots.test.mjs`). It was
+measured on `packages/frontend/service-worker/tests/update/`: forcing a repaint
+of the same DOM changed pixels without the flag and never with it.
+
 ## Browser suites of navi
 
 `packages/frontend/navi/tests/browser_harness.mjs` is what every browser suite

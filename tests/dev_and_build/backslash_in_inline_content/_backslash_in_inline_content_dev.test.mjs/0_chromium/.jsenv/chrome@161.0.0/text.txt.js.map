@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "base/client/text.txt"
+  ],
+  "sourcesContent": [
+    "\nimport \"@jsenv/core/src/kitchen/client/inline_content.js\";\n\nconst inlineContent = new __InlineContent__(\n  \"C:\\\\temp\\\\new\\n\",\n  { type: \"text/plain\"},\n  //# inlinedFromUrl=base/client/text.txt\n);\n\nexport default inlineContent.text;"
+  ],
+  "names": [],
+  "mappings": ";AACA,MAAM,CAAC,gFAAmF;;AAE1F,KAAK,CAAC,aAAa,CAAC,CAAC,CAAC,GAAG,CAAC,iBAAiB;AAC3C,CAAC,CAAC,iBAAiB;AACnB,CAAC,CAAC,CAAC,CAAC,IAAI,CAAC,CAAC,CAAC,IAAI,CAAC,KAAK,CAAC,CAAC;AACvB,CAAC,CAAC,CAAC,CAAC,CAAC,CAAC,cAAc,CAAC,IAAI,CAAC,CAAC,CAAC,CAAC,KAAK,CAAC,KAAK,CAAC,SAAS,CAAC,GAAG,CAAC,KAAK,CAAC,IAAI,CAAC,KAAK,CAAC,aAAa,CAAC,2BAA2B,CAAC,MAAM,CAAC,IAAI,CAAC;AAC9H,CAAC;;AAED,MAAM,CAAC,OAAO,CAAC,aAAa,CAAC,IAAI"
+}

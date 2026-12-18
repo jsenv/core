@@ -1,0 +1,5 @@
+{
+  "quote": "b\"c",
+  "newline": "x\ny",
+  "backslash": "a\\b"
+}

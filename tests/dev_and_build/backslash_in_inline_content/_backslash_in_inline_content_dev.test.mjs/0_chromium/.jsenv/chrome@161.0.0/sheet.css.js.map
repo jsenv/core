@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "base/client/sheet.css"
+  ],
+  "sourcesContent": [
+    "import \"@jsenv/core/src/kitchen/client/inline_content.js\";\n\nconst inlineContent = new __InlineContent__(\n  '#css_import[data-claims~=\"*\"] {\\n  outline-style: dashed;\\n}\\n\\n#css_import:before {\\n  content: \"—\";\\n}\\n',\n  { type: \"text/css\" },\n  //# inlinedFromUrl=base/client/sheet.css\n);\nconst stylesheet = new CSSStyleSheet({ baseUrl: \"/sheet.css\" });\nstylesheet.replaceSync(inlineContent.text);\n\nexport default stylesheet;"
+  ],
+  "names": [],
+  "mappings": "AAAA,MAAM,CAAC,gFAAmF;;AAE1F,KAAK,CAAC,aAAa,CAAC,CAAC,CAAC,GAAG,CAAC,iBAAiB;AAC3C,CAAC,CAAC,4GAA4G;AAC9G,CAAC,CAAC,CAAC,CAAC,IAAI,CAAC,CAAC,CAAC,IAAI,CAAC,GAAG,CAAC,CAAC,CAAC;AACtB,CAAC,CAAC,CAAC,CAAC,CAAC,CAAC,cAAc,CAAC,IAAI,CAAC,CAAC,CAAC,CAAC,KAAK,CAAC,KAAK,CAAC,SAAS,CAAC,GAAG,CAAC,KAAK,CAAC,IAAI,CAAC,KAAK,CAAC,aAAa,CAAC,2BAA2B,CAAC,MAAM,CAAC,KAAK,CAAC;AAC/H,CAAC;AACD,KAAK,CAAC,UAAU,CAAC,CAAC,CAAC,GAAG,CAAC,aAAa,CAAC,CAAC,CAAC,OAAO,CAAC,CAAC,CAAC,CAAC,KAAK,CAAC,GAAG,CAAC,CAAC,CAAC,CAAC;AAC/D,UAAU,CAAC,WAAW,CAAC,aAAa,CAAC,IAAI,CAAC;;AAE1C,MAAM,CAAC,OAAO,CAAC,UAAU"
+}

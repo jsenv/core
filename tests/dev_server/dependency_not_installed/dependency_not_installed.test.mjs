@@ -32,7 +32,11 @@ const run = async () => {
     ribbon: false,
     port: 0,
   });
-  const browser = await chromium.launch({ headless: !debug });
+  const browser = await chromium.launch({
+    headless: !debug,
+    // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
+    args: ["--disable-partial-raster"],
+  });
   const page = await launchBrowserPage(browser, { pageErrorEffect: "none" });
   try {
     await page.setViewportSize({ width: 900, height: 550 });

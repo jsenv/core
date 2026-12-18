@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "base/client/import_meta_css.js"
+  ],
+  "sourcesContent": [
+    "// minified, ~=\"*\" is written ~=\\* by the css minifier\nimport.meta.css = /* css */ `\n  #import_meta_css[data-claims~=\"*\"] {\n    outline-style: dashed;\n  }\n  #import_meta_css::before {\n    content: \"\\\\2014\";\n  }\n`;\n"
+  ],
+  "names": [],
+  "mappings": ";;;;AAAA,CAAC,CAAC,CAAC,QAAQ,CAAC,CAAC,CAAC,CAAC,CAAC,CAAC,CAAC,CAAC,EAAE,CAAC,OAAO,CAAC,CAAC,CAAC,CAAC,CAAC,CAAC,EAAE,CAAC,GAAG,CAAC,GAAG,CAAC;AAC9C,MAAM,CAAC,IAAI,CAAC,GAAG,CAAC,CAAC,CAAC,CAAC,CAAC,CAAC,GAAG,CAAC,CAAC,CAAC,CAAC;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA,CAO3B"
+}

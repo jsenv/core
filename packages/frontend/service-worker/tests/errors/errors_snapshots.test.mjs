@@ -26,8 +26,12 @@ const debug = false;
 const test = async () => {
   const browser = await chromium.launch({
     headless: !debug,
-    // needed because https-localhost fails to trust cert on chrome + linux (ubuntu 20.04)
-    args: ["--ignore-certificate-errors"],
+    args: [
+      // needed because https-localhost fails to trust cert on chrome + linux (ubuntu 20.04)
+      "--ignore-certificate-errors",
+      // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
+      "--disable-partial-raster",
+    ],
   });
   try {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });

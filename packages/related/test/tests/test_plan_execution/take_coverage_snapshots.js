@@ -9,7 +9,10 @@ export const takeCoverageSnapshots = async (
   fileRelativeUrls,
   { screenshotDirectoryUrl, htmlDirectoryUrl } = {},
 ) => {
-  const browser = await playwrightChromium.launch();
+  const browser = await playwrightChromium.launch({
+    // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
+    args: ["--disable-partial-raster"],
+  });
   const page = await browser.newPage();
   const fileServer = await startFileServer({
     rootDirectoryUrl: coverageDirectoryUrl,

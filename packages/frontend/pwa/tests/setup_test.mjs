@@ -8,9 +8,11 @@ export const setupTest = async ({ debug, ...rest }) => {
   });
   const browser = await chromium.launch({
     headless: !debug,
-    // needed because https-localhost fails to trust cert on chrome + linux (ubuntu 20.04)
     args: [
+      // needed because https-localhost fails to trust cert on chrome + linux (ubuntu 20.04)
       "--ignore-certificate-errors",
+      // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
+      "--disable-partial-raster",
       // `--unsafely-treat-insecure-origin-as-secure=https://localhost:3456`,
       // `--user-data-dir=${}`,
     ],

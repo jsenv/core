@@ -12,7 +12,11 @@ if (process.platform === "win32") {
 process.env.GENERATING_SNAPSHOTS = "true"; // for dev server
 const { devServer } = await import("./start_dev_server.mjs");
 const run = async ({ browserLauncher, browserName }) => {
-  const browser = await browserLauncher.launch({ headless: true });
+  const browser = await browserLauncher.launch({
+    headless: true,
+    // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
+    args: browserName === "chromium" ? ["--disable-partial-raster"] : [],
+  });
   const takeSnapshotsForStory = async (story) => {
     const page = await browser.newPage();
     try {

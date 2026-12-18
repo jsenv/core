@@ -21,9 +21,7 @@ const test = async () => {
     headless: !debug, // needed because https-localhost fails to trust cert on chrome + linux (ubuntu 20.04)
     args: [
       "--ignore-certificate-errors",
-      // with partial raster a repaint keeps pixels of earlier frames around
-      // what changed: anti-aliasing then depends on which transient states got
-      // painted, and a screenshot can differ by a few pixels between runs
+      // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
       "--disable-partial-raster",
     ],
   });

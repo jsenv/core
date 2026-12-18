@@ -10,7 +10,11 @@ writeFileStructureSync(new URL("./output/screenshots/", import.meta.url), {});
 
 let debug = false;
 const { server } = await import("./start_server.mjs");
-const browser = await chromium.launch({ headless: !debug });
+const browser = await chromium.launch({
+  headless: !debug,
+  // a screenshot must not depend on paint history: see "Screenshots" in .agents/skills/testing/SKILL.md
+  args: ["--disable-partial-raster"],
+});
 const page = await browser.newPage();
 try {
   await page.goto(`${server.origin}/public/index.html`);
