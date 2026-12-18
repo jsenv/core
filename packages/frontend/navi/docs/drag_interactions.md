@@ -9,6 +9,7 @@ stands in a box that travels is in [drag_to_travel.md](./drag_to_travel.md).
 
 - [Carrying something: `move`, `reorder`, `land`, `toss`, `leave`](#carrying-something-move-reorder-land-toss-leave)
   - [While it is being moved: `moving`](#while-it-is-being-moved-moving)
+  - [While a copy is carried: `carrying`](#while-a-copy-is-carried-carrying)
   - [Let go of away from every place: `leave`](#let-go-of-away-from-every-place-leave)
   - [A finger that does not have to wait: `data-drag-on-contact`](#a-finger-that-does-not-have-to-wait-data-drag-on-contact)
   - [Landing on a place: `land`](#landing-on-a-place-land)
@@ -37,7 +38,8 @@ let go of away from every place it leaves. `leave` combines with `move` as well.
 `reorder` and `land` with each other — one release cannot mean two of those.
 Declared together, the copy-carrying one wins and the element itself never
 travels; of `reorder` and `land`, `land` wins. `moving` goes with `move` and
-`leave`, never with a copy. A dev warning says so in each case.
+`leave`, never with a copy; `carrying` is the same moment told of the copy. A dev
+warning says so in each case.
 
 ```jsx
 <Box
@@ -59,6 +61,7 @@ carry began with, for the release as well (unlike a swipe's), except for
 | `land`           | `{ fromId, toId, x, y, width, height, syncCloneWithDropTarget }`                 |
 | `toss`           | `{ id, velocity, x, y }`                                                         |
 | `leave`          | `{ id, x, y }`                                                                   |
+| `carrying`       | `{ id, x, y, rect, toId }`, the copy in the viewport, on every frame             |
 | `grab`           | `{ pointerType, gestureInfo }`                                                   |
 | `release`        | `{ id, x, y, velocityX, velocityY, outcome }`                                    |
 | `settle`         | `{ id, outcome, refused }`                                                       |
@@ -73,7 +76,7 @@ down.
 Items and places are named by their `id`. **What an outcome returns is waited
 on**: the gesture holds what it carries until that promise settles, and a
 rejection sends it home — a place the application would not accept must not stay
-on screen as if it had. `moving`, `grab`, `release`, `settle` and `refuse`
+on screen as if it had. `moving`, `carrying`, `grab`, `release`, `settle` and `refuse`
 **report, they do not ask**: what they return is not waited on, and preventing
 their event calls nothing off.
 
@@ -219,6 +222,30 @@ axes, the threshold, the hold a finger owes, `data-drag-free`,
 when the release settles something the frames did not. Nothing travels back: a
 refused `move` or `leave` beside it has no home to send the element to, so what
 the frames wrote is the caller's to put back.
+
+### While a copy is carried: `carrying`
+
+What `moving` is for the element itself, told of the copy a `reorder`, a `land`
+or a `toss` carries: for something drawn by hand that follows it, such as a
+ghost of the booking under the slot it hovers. The copy is navi's to draw; the
+caller is told where it is and where a release would put it.
+
+```jsx
+<Box
+  id={booking.id}
+  interactions={{
+    land: (event) => book(event.detail.toId),
+    carrying: (event) => drawGhost(event.detail), // { x, y, rect, toId }
+  }}
+/>
+```
+
+`rect` is the copy's box and `x`/`y` its centre, in the viewport: the point
+places are found at, by what is drawn there, so a place clipped out of its
+scroller's view is not one, and what the caller draws agrees with what lands.
+`toId` is what the outcome would get now: the place for `land`, the item it
+would go before for `reorder` (`null` at the end), and `undefined` over no
+place. Told on every frame, not asked.
 
 ### Let go of away from every place: `leave`
 

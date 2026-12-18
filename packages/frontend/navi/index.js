@@ -354,7 +354,11 @@ export {
   SlideContainer,
   useSlideValue,
 } from "./src/layout/slide_container.jsx";
-export { useSlideContainer } from "./src/layout/use_slide_container.js";
+export {
+  readSlideContainerState,
+  SLIDE_STATE_EVENT,
+  useSlideContainer,
+} from "./src/layout/use_slide_container.js";
 export { Step, StepList } from "./src/layout/step_list.jsx";
 export { ViewportLayout } from "./src/layout/viewport_layout.jsx";
 export { useDisplayedLayoutEffect } from "./src/utils/use_displayed_layout_effect.js";

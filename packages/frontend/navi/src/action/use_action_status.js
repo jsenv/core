@@ -7,8 +7,15 @@ import { ABORTED, COMPLETED, IDLE, RUNNING } from "./action_run_states.js";
  * route's); `useAsyncData` is the one for the data a component asks for.
  * Without an action, everything reads idle.
  *
+ * `answered` is whether `data` is the instance's own answer to its params,
+ * given in this document: false while it holds what stands in for one (a
+ * provisional value, a `persist` copy, a value inherited from other params),
+ * true from the first run that completes, and kept while it is asked again.
+ * What is read once and kept (a form seeded from the row) waits for it, or it
+ * keeps what was true before the reload.
+ *
  * @param {object} [action]
- * @returns {{ params: any, runningState: object, isPrerun: boolean, idle: boolean, loading: boolean, aborted: boolean, error: any, completed: boolean, data: any }}
+ * @returns {{ params: any, runningState: object, isPrerun: boolean, idle: boolean, loading: boolean, aborted: boolean, error: any, completed: boolean, answered: boolean, data: any }}
  */
 export const useActionStatus = (action) => {
   if (!action) {
@@ -21,6 +28,7 @@ export const useActionStatus = (action) => {
       aborted: false,
       error: undefined,
       completed: false,
+      answered: false,
       data: undefined,
     };
   }
@@ -28,6 +36,7 @@ export const useActionStatus = (action) => {
     paramsSignal,
     runningStateSignal,
     isPrerunSignal,
+    answeredSignal,
     errorSignal,
     dataSignal,
   } = action;
@@ -39,6 +48,7 @@ export const useActionStatus = (action) => {
   const error = errorSignal.value;
   const loading = runningState === RUNNING;
   const completed = runningState === COMPLETED;
+  const answered = answeredSignal.value;
   const data = dataSignal.value;
 
   return {
@@ -50,6 +60,7 @@ export const useActionStatus = (action) => {
     aborted,
     error,
     completed,
+    answered,
     data,
   };
 };

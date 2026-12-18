@@ -190,6 +190,25 @@
  * It is the element that is carried, so it goes with `move` and `leave` and not
  * with the three that carry a copy.
  *
+ * WHILE A COPY IS CARRIED: `carrying`.
+ *
+ *   interactions={{
+ *     land: book,
+ *     carrying: (event) => drawGhostUnder(event.detail),
+ *   }}
+ *
+ * What `moving` is for the element itself, said of the copy a `reorder`, a
+ * `land` or a `toss` carries: something drawn by hand that follows it — a
+ * ghost of the booking under the slot it hovers. The copy is navi's, so the
+ * caller does not draw it: it is told where it is and where a release would
+ * put it, and draws the rest.
+ *
+ * Its detail is `{ id, x, y, rect, toId }`: the copy's box and its centre, in
+ * the viewport — the point places are found at, so what is drawn agrees with
+ * what lands — and the place a release now would answer with, the `toId` the
+ * outcome would get (`null` for a `reorder` at the end, `undefined` over no
+ * place). Told, not asked, on every frame.
+ *
  * WHEN THE PRESS BECOMES A HOLD: `grab`.
  *
  *   interactions={{ toss: remove, grab: () => navigator.vibrate?.(10) }}
@@ -390,6 +409,8 @@ import {
 const MOVE = "move";
 // The same carry, told while it happens instead of once it is over.
 const MOVING = "moving";
+// The carry of a copy, told while it happens.
+const CARRYING = "carrying";
 const REORDER = "reorder";
 // "drop" is taken: it is the name of the platform's own drag-and-drop event, and
 // an interaction is dispatched as an event of its own name — so anything listening
@@ -445,6 +466,7 @@ defineInteractionDetector({
     type === LAND ||
     type === TOSS ||
     type === LEAVE ||
+    type === CARRYING ||
     type === GRAB ||
     type === RELEASE ||
     type === REFUSE ||
@@ -505,6 +527,7 @@ defineInteractionDetector({
       if (import.meta.dev && !isDeclared("pan") && !isDeclared("zoom")) {
         const moments = types.filter(
           (type) =>
+            type === CARRYING ||
             type === GRAB ||
             type === RELEASE ||
             type === REFUSE ||
@@ -521,6 +544,7 @@ defineInteractionDetector({
     const tellsWhenReleased = types.includes(RELEASE);
     const tellsWhenRefused = types.includes(REFUSE);
     const tellsWhenSettled = types.includes(SETTLE);
+    const tellsWhileCarrying = types.includes(CARRYING);
     // `startDragTo` arbitrates the same conflicts and says so too, and that voice
     // is not heard from here: @jsenv/dom publishes one build with `import.meta.dev`
     // false, so nothing of its dev code exists for whoever consumes navi. What a
@@ -627,6 +651,11 @@ defineInteractionDetector({
     // `moving`, and for a `leave` beside either.
     const carriesCopy =
       canReorder || canLand || canToss || (canLeave && !canMove && !canMoving);
+    if (import.meta.dev && tellsWhileCarrying && !carriesCopy) {
+      console.warn(
+        `interactions: "${CARRYING}" tells a copy being carried, and "${canMoving ? MOVING : MOVE}" carries the element itself — there is no copy to tell. What follows the element itself is "${MOVING}".`,
+      );
+    }
 
     // Whether there is anywhere to land, asked at the first release rather than
     // here or at the press: the places are drawn by whatever renders them, which
@@ -831,6 +860,18 @@ defineInteractionDetector({
           }),
         // Every frame, and nothing is waited on: the caller is drawing, and a
         // draw that has to be awaited before the next frame is one frame late.
+        onCarrying:
+          tellsWhileCarrying && carriesCopy
+            ? ({ x, y, rect, toId }) => {
+                trigger(CARRYING, causeEvent, {
+                  id: element.id,
+                  x,
+                  y,
+                  rect,
+                  toId,
+                });
+              }
+            : undefined,
         onMoving: canMoving
           ? ({ gestureInfo, x, y }) => {
               trigger(MOVING, causeEvent, {

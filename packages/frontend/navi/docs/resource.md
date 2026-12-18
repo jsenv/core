@@ -203,6 +203,12 @@ What stays the app's, because only the app knows:
 - **the veil.** A loading screen waiting on the `GET` being `running` stays over
   the drawn row for the whole request. It waits on `data` being set — the
   emptiness test of data_states.md — and the refresh is shown as usual.
+- **what is read once.** The kept row is drawn as data, so a value taken from
+  it once and then held — a form seeded with the phone number, a choice made
+  from the row as it opened — freezes the previous session's answer. Such a
+  reader waits for `answered` (`useActionStatus(ME.GET).answered`, or
+  `ME.GET.answeredSignal`): false while the kept copy stands in, true once
+  this document's `GET` has landed.
 
 **An identity change is a fresh document.** Sign-out, switching to another
 account, taking an invited account, leaving a "view as": write `undefined` into

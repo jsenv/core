@@ -937,6 +937,16 @@ const warnAboutTransformsOutsideTransform = (element) => {
  *   release. Told, not asked: what comes back is not waited on. Only on the move
  *   path — a copy is what travels for `reorder`/`land`/`toss`, and the original
  *   is not going anywhere to be told about.
+ * @param {(detail: {gestureInfo: object, x: number, y: number, rect: DOMRect, toId: string|null|undefined}) => void} [options.onCarrying]
+ *   The copy is being carried: told on every frame of a `reorder`, `land` or
+ *   `toss` (and of a `leave` that carries a copy), with where the copy is and
+ *   the place a release would take it to — what drawing something that
+ *   follows the copy needs, and what `onMoving` is for the element itself.
+ *   `rect` is the copy's box and `x`/`y` its centre, in the viewport, the point
+ *   places are found at. `toId` is what the answer would get: for `land` the
+ *   place it would come down on, for `reorder` the item it would go before
+ *   (`null` at the end), `undefined` over no place. Told, not asked: what
+ *   comes back is not waited on.
  * @param {(detail: {gestureInfo: object, x: number, y: number}) => Promise|void} [options.onMove]
  *   It was put somewhere. It is left where the hand let go of it while this
  *   runs, and travels back if the promise rejects. Once it resolves the position
@@ -1232,6 +1242,10 @@ const startDragToMoveElement = (
     onLeave,
     onRelease,
     onCarryEnd,
+    // A copy's, and nothing is copied here: taken out so it never reaches the
+    // gesture below, which reads its options as its own.
+    // eslint-disable-next-line no-unused-vars
+    onCarrying,
     outsideOf,
     // A thing that can be let go of outside has to be able to get there. Same
     // reason and same shape as the default of the copy path below.
@@ -1497,6 +1511,7 @@ const startDragToCarryCopy = (
     onLeave,
     onRelease,
     onCarryEnd,
+    onCarrying,
     outsideOf,
     tossDistance,
     tossSpeed,
@@ -1807,6 +1822,29 @@ const startDragToCarryCopy = (
             `${anchorRect.height}px`,
           );
         });
+
+        // After the callback above, which finds the place this frame is over.
+        if (onCarrying) {
+          dragGesture.addDragCallback((gestureInfo) => {
+            const rect = cloneWrapper.getBoundingClientRect();
+            const toId = canLand
+              ? currentReleaseElement
+                ? getItemId(currentReleaseElement)
+                : undefined
+              : currentBeforeElement === undefined
+                ? undefined
+                : currentBeforeElement
+                  ? getItemId(currentBeforeElement)
+                  : null;
+            onCarrying({
+              gestureInfo,
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height / 2,
+              rect,
+              toId,
+            });
+          });
+        }
 
         dragGesture.addReleaseCallback(async (gestureInfo) => {
           clearDropHintDOM();

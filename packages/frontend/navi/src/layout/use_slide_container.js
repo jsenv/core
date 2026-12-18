@@ -91,6 +91,28 @@ export const readSlideOnScreen = (element) =>
   element.getAttribute(SLIDE_CURRENT_ATTRIBUTE) ??
   undefined;
 
+/**
+ * Where a SlideContainer stands, read off the box at the moment it is asked:
+ * for what is painted by hand around the box, without a render, in a listener
+ * of `SLIDE_STATE_EVENT` on the box or on one of its followers. A component
+ * reads the same facts with `useSlideContainer`, which leaves out `base`.
+ *
+ * @param {Element} element - the SlideContainer's own element.
+ * @returns {{
+ *   known: true,
+ *   current: string|undefined,
+ *   toward: string|undefined,
+ *   base: string|undefined,
+ *   areas: string[],
+ *   ways: string[],
+ *   held: string[],
+ * }} `current` is the slide on screen, the one the row is heading to once a
+ *   hand has let go. `base` is the slide `--slide-travel-progress` counts from
+ *   and `toward` the other slide in the frame while the picture is between
+ *   two: what something drawing the travel measures from and towards.
+ *   `ways` and `held` are the ways out as words (`useSlideContainer` asks them
+ *   with `can` and `held`).
+ */
 export const readSlideContainerState = (element) => ({
   known: true,
   current: readSlideOnScreen(element),

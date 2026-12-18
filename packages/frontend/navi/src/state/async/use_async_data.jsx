@@ -519,12 +519,12 @@ const readActionAsyncData = (
   // only replaces the one on screen. So the answer held stays drawn, as for a
   // poll. Not what stands in for an answer — inherited from other params,
   // provisional, kept from the previous document: a first load and new params
-  // still wait (see hasAnswered). A component drawing its own wait still says
+  // still wait (see answeredSignal). A component drawing its own wait still says
   // `loading`.
   if (
     loadingEffect !== "use" &&
     (runningState === RUNNING || runningState === IDLE) &&
-    getActionPrivateProperties(instance).hasAnswered()
+    instance.answeredSignal.peek()
   ) {
     const dataHeld = action.dataSignal.peek();
     if (dataHeld !== undefined) {

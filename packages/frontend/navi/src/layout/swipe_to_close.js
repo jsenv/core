@@ -95,6 +95,16 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
     if (popupEl.getAttribute("aria-expanded") !== "true") {
       return;
     }
+    // A popup opens inside its opener's own subtree, so a press in a popup
+    // nested in this one bubbles through here too: it is that popup's to push,
+    // or nobody's.
+    if (
+      pointerDownEvent.target.closest(
+        `[navi-control="dialog"], [navi-control="popover"]`,
+      ) !== popupEl
+    ) {
+      return;
+    }
     const isPart = panelEl !== popupEl;
     if (grip) {
       // Read from the press outwards rather than by looking the grip up in the

@@ -1113,6 +1113,13 @@ export const createAction = (callback, rootOptions = {}) => {
     const paramsSignal = signal(params);
     const isPrerunSignal = signal(isPrerun);
     const runningStateSignal = signal(runningState);
+    // Whether what the instance holds is its own answer to its params: set
+    // when a run completes, kept while it is asked again (a rerun keeps the
+    // value), dropped by the reset that drops the value. What stands in for
+    // an answer — a value inherited from other params, a provisional one, one
+    // kept from the previous document — is set before any run completes, and
+    // is not one (see readActionAsyncData).
+    const answeredSignal = signal(false);
     const errorSignal = signal(
       standInError === undefined ? error : standInError,
     );
@@ -1568,6 +1575,7 @@ export const createAction = (callback, rootOptions = {}) => {
       paramsSettlingSignal: NOT_SETTLING_SIGNAL,
       runningStateSignal,
       isPrerunSignal,
+      answeredSignal,
       valueSignal,
       dataSignal,
       errorSignal,
@@ -1588,6 +1596,7 @@ export const createAction = (callback, rootOptions = {}) => {
         enumerable: true,
         get: () => runningStateSignal.peek() === COMPLETED,
       },
+      answered: { enumerable: true, get: () => answeredSignal.peek() },
       error: { enumerable: true, get: () => errorSignal.peek() },
       value: { enumerable: true, get: () => valueSignal.peek() },
       data: { enumerable: true, get: () => dataSignal.peek() },
@@ -1601,13 +1610,6 @@ export const createAction = (callback, rootOptions = {}) => {
       // going until its callback settles, and must find nothing of the
       // instance to write into by then (see settleCalledOff).
       let currentRun = null;
-      // Whether what the instance holds is its own answer to its params: set
-      // when a run completes, kept while it is asked again (a rerun keeps the
-      // value), dropped by the reset that drops the value. What stands in for
-      // an answer — a value inherited from other params, a provisional one, one
-      // kept from the previous document — is set before any run completes, and
-      // is not one (see readActionAsyncData).
-      let answered = false;
 
       const performRun = (runParams) => {
         const {
@@ -1755,7 +1757,7 @@ export const createAction = (callback, rootOptions = {}) => {
               : runResult;
             errorSignal.value = undefined;
             valueSignal.value = value;
-            answered = true;
+            answeredSignal.value = true;
             runningStateSignal.value = COMPLETED;
             const data = dataSignal.value;
             onComplete?.(data, action);
@@ -1909,7 +1911,7 @@ export const createAction = (callback, rootOptions = {}) => {
         writeActionState(() => {
           errorSignal.value = undefined;
           valueSignal.value = valueInitial;
-          answered = false;
+          answeredSignal.value = false;
           isPrerunSignal.value = true;
           runningStateSignal.value = IDLE;
         });
@@ -1925,7 +1927,6 @@ export const createAction = (callback, rootOptions = {}) => {
         // Whether the last run answered with a promise, written by
         // updateActions: the tense a run joining this instance answers in.
         answeredAsync: false,
-        hasAnswered: () => answered,
 
         performRun,
         performReset,
@@ -2207,6 +2208,7 @@ const createActionProxyFromSignal = (
     paramsSettlingSignal,
     isPrerunSignal: proxySignal("isPrerunSignal"),
     runningStateSignal: proxySignal("runningStateSignal"),
+    answeredSignal: proxySignal("answeredSignal"),
     errorSignal: proxySignal("errorSignal"),
     valueSignal: proxySignal("valueSignal"),
     dataSignal: proxySignal("dataSignal"),
@@ -2219,6 +2221,7 @@ const createActionProxyFromSignal = (
     "runningState",
     "aborted",
     "completed",
+    "answered",
     "error",
     "value",
     "data",

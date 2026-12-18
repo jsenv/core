@@ -306,8 +306,9 @@ slide the row is on its way to in `data-slide-heading`, until it lands. When
 any of these changes, or the ways out (`data-slide-ways`, `data-slide-held`),
 the box and each follower receive a `navi_slide_state` event whose `detail`
 holds them all (`current` being the slide on screen: the heading one, if any).
-Something painted by hand listens to that event rather than watching the
-attributes, which a finger rewrites on every frame with the same values; a
+Something painted by hand listens to that event (`SLIDE_STATE_EVENT`) rather
+than watching the attributes, which a finger rewrites on every frame with the
+same values, and reads the box with `readSlideContainerState(element)`; a
 component reads the same facts with `useSlideContainer`.
 `RouteTravel` needs nothing: a `<Nav currentIndicator>` draws its bar under the hand
 for any row it holds tabs for.

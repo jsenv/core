@@ -271,8 +271,11 @@ both to the nearest `<Loading>` and `<ErrorBoundary>`; `{ loading: true }` or
 mounted — what it then draws is [data_states.md](./data_states.md), where a
 failure nobody takes goes is [error_handling.md](./error_handling.md).
 `useActionStatus(action)` gives the whole state of that very instance at once —
-`{ idle, loading, completed, aborted, error, data, params }` — for a component
-that needs to look at it rather than render it.
+`{ idle, loading, completed, aborted, answered, error, data, params }` — for a
+component that needs to look at it rather than render it. `answered` tells the
+instance's own answer from what stands in for one (a provisional value, a
+[`persist`](./resource.md#persist-the-last-answer-drawn-again-after-a-reload)
+copy).
 
 **Reading does not run.** `useAsyncData` waits for data someone else asked for
 — for a page, the route, through `routeAction`. A component reading an action
