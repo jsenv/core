@@ -375,8 +375,10 @@ press:
   top-layer element on the way up (`:popover-open`, `dialog:modal`,
   `:fullscreen`) takes everything.
 - **A scroller with room left that way** (`scrollRoomTowards`, which also stops
-  at the top layer): the consumer's `onStart` asks it (the `interactions` swipes do
-  not).
+  at the top layer, and reads a scroller from its top or left whichever side its
+  scroll origin is on: a `column-reverse` log starts at its bottom): the
+  consumer's `onStart` asks it. A stroke started where the scroller has room
+  scrolls it to the end and no further; one started at its end is the box's.
 - **A grip**: `createSwipeToClose(side, { grip })` reads the press only where
   `closest(grip)` finds one inside the popup.
 
@@ -473,10 +475,11 @@ events posted through the OS (CGEvent on macOS) do reach it.
 `SlideContainer` and `RouteTravel` are rows the browser scrolls. `swipe_to_close.js`
 pushes a docked `Dialog` (from its grip) or a `SidePanel` (from its whole surface)
 back towards its edge: one box, one way (a press pushing it further in gives the
-gesture up). The `interactions` swipes (`startSwipe`) differ most: no scroller-room
-check, a `commitRatio` of 0.33 tuned by `data-swipe-threshold`, a side nothing is
-declared for resisting, and `--swipe-pulled` / `--swipe-progress` painted for the
-caller to draw with. `BottomSheet` (navi `layout/bottom_sheet.jsx`) travels its own
+gesture up). The `interactions` swipes (`startSwipe`) differ most: a `commitRatio`
+of 0.33 tuned by `data-swipe-threshold`, a side nothing is declared for resisting,
+`--swipe-pulled` / `--swipe-progress` painted for the caller to draw with, and an
+element that comes back, once the answer settles, to wherever the answer's render
+laid it out, from where it is drawn. `BottomSheet` (navi `layout/bottom_sheet.jsx`) travels its own
 `height` both ways on a course and rests at `rest`. Its head is a grip; elsewhere
 the scroller-room check runs, except for the sheet's own scroll when the finger
 goes up on a sheet below its full height (`scrollRoomTowards` stopped at the

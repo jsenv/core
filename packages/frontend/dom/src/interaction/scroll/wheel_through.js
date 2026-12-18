@@ -4,7 +4,7 @@
  * finds and scrolls the appropriate scrollable container behind the overlay.
  */
 
-import { isScrollable } from "./is_scrollable.js";
+import { isScrollable, readScrollFromTopLeft } from "./is_scrollable.js";
 import { getScrollContainer } from "./scroll_container.js";
 
 export const allowWheelThrough = (element, connectedElement) => {
@@ -100,32 +100,14 @@ export const allowWheelThrough = (element, connectedElement) => {
 };
 
 const canApplyScrollDelta = (element, delta, axis) => {
-  const {
-    clientWidth,
-    clientHeight,
-    scrollWidth,
-    scrollHeight,
-    scrollLeft,
-    scrollTop,
-  } = element;
-
-  let size = axis === "x" ? clientWidth : clientHeight;
-  let currentScroll = axis === "x" ? scrollLeft : scrollTop;
-  let scrollEnd = axis === "x" ? scrollWidth : scrollHeight;
-
-  if (size === scrollEnd) {
-    // when scrollWidth === clientWidth, there is no scroll to apply
+  const { position, range } = readScrollFromTopLeft(element, axis);
+  if (range <= 0) {
     return false;
   }
-  if (delta < 0 && currentScroll <= 0) {
-    // when scrollLeft is 0, we can't scroll to the left
-    return false;
+  if (delta < 0) {
+    return position > 0;
   }
-  if (delta > 0 && currentScroll + size >= scrollEnd) {
-    // when scrollLeft + size >= scrollWidth, we can't scroll to the right
-    return false;
-  }
-  return true;
+  return position < range;
 };
 
 const applyWheelScrollThrough = (element, wheelEvent) => {

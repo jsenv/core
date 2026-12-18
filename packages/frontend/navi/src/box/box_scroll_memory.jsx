@@ -15,9 +15,14 @@
  * An offset further than the content goes is clamped, and the content can come
  * after the box: an answer, a deferred child, a popup not displayed yet. So the
  * offset is written as far as it goes, and again as the content grows, until it
- * fits or the reader reaches for the box — moved afterwards, they would lose
- * their place. Nothing is recorded meanwhile: what scrolls the box then is the
- * clamp.
+ * fits. Fitting is not the end of it: the box itself can still be laid out —
+ * a bar leaving in the frame the page mounts resizes it — and the browser's
+ * scroll anchoring then keeps a node still, which is not the offset kept (a
+ * column-reverse box growing at its bottom edge moves its offset by that much).
+ * Only one thing owns the scroll at a time: the position put back holds the box,
+ * anchoring off, until it fits and the page is at rest (whenPageAtRest), or
+ * until the reader reaches for the box — moved afterwards, they would lose their
+ * place. Nothing is recorded meanwhile: what scrolls the box then is a clamp.
  */
 
 import { useContext, useLayoutEffect, useRef } from "preact/hooks";
@@ -31,6 +36,7 @@ import {
   scrollerReturnSignal,
 } from "../nav/browser_integration/scroll_restoration.js";
 import { useWarnSharedScrollerName } from "../nav/browser_integration/scroller_name_warning.js";
+import { whenPageAtRest } from "../nav/route_action.js";
 import { RoutePageContext } from "../nav/route_page_context.js";
 import { LeaveWatcher } from "../utils/leave_watcher.jsx";
 
@@ -98,11 +104,11 @@ export const BoxScrollMemory = ({ boxRef, name }) => {
 };
 
 const followBoxScroll = (boxEl, name) => {
-  // Set while an offset waits for the content it stands on.
-  let stopWaiting = null;
+  // Set while a position put back is the box's (see putBack).
+  let stopHolding = null;
 
   const onScroll = ({ target }) => {
-    if (stopWaiting || !isScrollerOfBox(target, boxEl)) {
+    if (stopHolding || !isScrollerOfBox(target, boxEl)) {
       return;
     }
     rememberScrollerPosition(name, {
@@ -113,26 +119,57 @@ const followBoxScroll = (boxEl, name) => {
   // Captured: a scroll does not bubble, and the box's body may be what scrolls.
   boxEl.addEventListener("scroll", onScroll, { capture: true, passive: true });
 
+  // Anchoring stays out while the hold stands, as it does for a list holding
+  // itself somewhere (list.jsx).
   const putBack = (position) => {
-    if (stopWaiting) {
-      stopWaiting();
+    if (stopHolding) {
+      stopHolding();
     }
-    if (writePosition(boxEl, position)) {
+    const scrollerEl = getScrollerOfBox(boxEl);
+    // A list placing itself in this box holds it (see holdScroller): its item
+    // says where the box goes, and nothing is put back over it.
+    if (isScrollerHeld(scrollerEl)) {
       return;
     }
-    const stopObserving = observeContentAndReader(boxEl, {
-      onContentChange: () => {
-        if (writePosition(boxEl, position)) {
-          stopWaiting();
+    let fits = writePosition(scrollerEl, position);
+    let atRest = false;
+    let stopObservingContent = null;
+    const endIfSettled = () => {
+      if (fits && atRest) {
+        stopHolding();
+      }
+    };
+    if (!fits) {
+      stopObservingContent = observeContent(scrollerEl, () => {
+        if (isScrollerHeld(scrollerEl)) {
+          stopHolding();
+          return;
         }
-      },
-      onReaderReach: () => {
-        stopWaiting();
-      },
+        fits = writePosition(scrollerEl, position);
+        if (fits) {
+          stopObservingContent();
+          stopObservingContent = null;
+          endIfSettled();
+        }
+      });
+    }
+    const stopObservingReader = observeReaderReach(boxEl, () => {
+      stopHolding();
     });
-    stopWaiting = () => {
-      stopWaiting = null;
-      stopObserving();
+    const cancelRestWait = whenPageAtRest(() => {
+      atRest = true;
+      endIfSettled();
+    });
+    const overflowAnchorBefore = scrollerEl.style.overflowAnchor;
+    scrollerEl.style.overflowAnchor = "none";
+    stopHolding = () => {
+      stopHolding = null;
+      if (stopObservingContent) {
+        stopObservingContent();
+      }
+      stopObservingReader();
+      cancelRestWait();
+      scrollerEl.style.overflowAnchor = overflowAnchorBefore;
     };
   };
 
@@ -140,8 +177,8 @@ const followBoxScroll = (boxEl, name) => {
     putBack,
     stop: () => {
       boxEl.removeEventListener("scroll", onScroll, { capture: true });
-      if (stopWaiting) {
-        stopWaiting();
+      if (stopHolding) {
+        stopHolding();
       }
     },
   };
@@ -163,13 +200,8 @@ const getScrollerOfBox = (boxEl) => {
   return boxEl;
 };
 
-// Returns whether there is nothing left to wait for: the offset fits, or a list
-// is placing itself in this box and its item says where the box goes.
-const writePosition = (boxEl, { x, y }) => {
-  const scrollerEl = getScrollerOfBox(boxEl);
-  if (isScrollerHeld(scrollerEl)) {
-    return true;
-  }
+// Returns whether the offset fits in what the box holds.
+const writePosition = (scrollerEl, { x, y }) => {
   scrollerEl.scrollTo({ left: x, top: y, behavior: "instant" });
   // Not the offset read back: a snapping box lands beside the one written.
   // Measured without its sign, negative along x in a right-to-left box, and
@@ -179,11 +211,9 @@ const writePosition = (boxEl, { x, y }) => {
   return Math.abs(x) <= roomX + 1 && Math.abs(y) <= roomY + 1;
 };
 
-const READER_REACH_EVENTS = ["pointerdown", "wheel", "keydown"];
-const observeContentAndReader = (boxEl, { onContentChange, onReaderReach }) => {
+const observeContent = (scrollerEl, onContentChange) => {
   const resizeObserver = new ResizeObserver(onContentChange);
   const observeSizes = () => {
-    const scrollerEl = getScrollerOfBox(boxEl);
     // Its own size too: a box not displayed yet has no room at all.
     resizeObserver.observe(scrollerEl);
     for (const child of scrollerEl.children) {
@@ -195,8 +225,15 @@ const observeContentAndReader = (boxEl, { onContentChange, onReaderReach }) => {
     observeSizes();
     onContentChange();
   });
-  mutationObserver.observe(boxEl, { childList: true, subtree: true });
+  mutationObserver.observe(scrollerEl, { childList: true, subtree: true });
+  return () => {
+    resizeObserver.disconnect();
+    mutationObserver.disconnect();
+  };
+};
 
+const READER_REACH_EVENTS = ["pointerdown", "wheel", "keydown"];
+const observeReaderReach = (boxEl, onReaderReach) => {
   const onReach = (event) => {
     if (event.isTrusted) {
       onReaderReach();
@@ -205,10 +242,7 @@ const observeContentAndReader = (boxEl, { onContentChange, onReaderReach }) => {
   for (const type of READER_REACH_EVENTS) {
     boxEl.addEventListener(type, onReach, { capture: true, passive: true });
   }
-
   return () => {
-    resizeObserver.disconnect();
-    mutationObserver.disconnect();
     for (const type of READER_REACH_EVENTS) {
       boxEl.removeEventListener(type, onReach, { capture: true });
     }

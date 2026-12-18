@@ -308,7 +308,14 @@ again, and says why on it once it is back, read the way a refused drag's answer
 is ([drag_interactions.md](./drag_interactions.md#carrying-something-move-reorder-land-toss-leave)):
 rejecting with nothing comes back without a word. What a success does to it is
 yours (a list that redemands its rows, a row that leaves): navi does not make it
-disappear.
+disappear. It comes back to wherever your layout puts it by then, from where it
+is drawn: an answer whose render lays the element out where the hand left it (a
+bar growing under a row pulled down) moves nothing more. Render before the
+answer settles; a render that comes after it moves the element on its own.
+
+A swipe leaves the press to a scroller inside the element that still has room
+that way: the finger scrolls it, for the whole stroke, and a stroke started at
+its end is the swipe — a thread read up to its newest message, then pulled.
 
 ### Not on a popup's own element
 

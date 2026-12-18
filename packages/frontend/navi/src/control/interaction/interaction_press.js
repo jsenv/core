@@ -104,8 +104,10 @@
 
 import {
   dragSourceThatStoodDown,
+  getScrollContainer,
   isPressDrivenClick,
   keepTouchRefusable,
+  scrollRoomTowards,
   startDragToTravel,
   suppressClickAfterGesture,
   waitForPressHeld,
@@ -672,11 +674,17 @@ const startSwipe = (
     element,
     axes,
     commitRatio: threshold,
-    onStart: ({ axis }) => {
+    onStart: ({ axis, sign, target }) => {
       const { positive, negative } = SWIPE_TYPE_BY_AXIS[axis];
       const hasPositive = types.includes(positive);
       const hasNegative = types.includes(negative);
       if (!hasPositive && !hasNegative) {
+        return false;
+      }
+      // A scroller between the finger and the element, with room left that
+      // way, has the better claim: the press scrolls it, for the whole stroke.
+      // One that starts where it has nothing left that way is the swipe's.
+      if (scrollRoomTowards(target, element, axis, sign)) {
         return false;
       }
       const { width, height } = element.getBoundingClientRect();
@@ -731,6 +739,7 @@ const startSwipe = (
         settleTo(restingPlace);
         return;
       }
+      const laidOutAtRelease = readLaidOutAt(element, axis);
       // Out, and out is where it stays for as long as the answer takes: a row that
       // comes back and leaves again says the gesture was not understood.
       settleTo(
@@ -748,11 +757,28 @@ const startSwipe = (
         settleTo(restingPlace);
         return;
       }
-      // However it ended, the element comes back: a failure leaves the row in
-      // place and it can be tried again, and a success is the caller's to answer
-      // (a list that redemands its rows, a row that leaves). Nothing here makes it
-      // disappear — navi does not know what "put away" means.
+      // However it ended, the element comes back to where its layout puts it,
+      // from where it is drawn. A success is the caller's to answer (a list that
+      // redemands its rows, a row that leaves, a bar growing under the row to
+      // where the hand left it): its render, which comes before the answer
+      // settles, may have moved the element, and then it does not travel twice.
       const comeBack = () => {
+        if (!element.isConnected) {
+          forget();
+          return;
+        }
+        if (element.getClientRects().length) {
+          const moved = readLaidOutAt(element, axis) - laidOutAtRelease;
+          if (moved > 0.5 || moved < -0.5) {
+            const drawnAt = readTranslate(element, axis) - moved;
+            element.removeAttribute("data-swipe-settling");
+            paint({ pulled: drawnAt, progress: drawnAt / size, type });
+            // A read for its side effect: the settle below starts from the
+            // place painted here.
+            // eslint-disable-next-line no-void
+            void element.offsetWidth;
+          }
+        }
         settleTo(restingPlace);
       };
       pending.then(comeBack, (error) => {
@@ -805,4 +831,38 @@ const continuesTap = (tap, pointerDownEvent, delay, slop) => {
 const swipeTypeOf = (axis, pulled) => {
   const { positive, negative } = SWIPE_TYPE_BY_AXIS[axis];
   return pulled > 0 ? positive : negative;
+};
+
+// Where the layout puts the element along `axis`, without the translate a swipe
+// draws it with, in px of the content of what scrolls it: the reader scrolling
+// while an answer is asked is not the element moving.
+const readLaidOutAt = (element, axis) => {
+  const rect = element.getBoundingClientRect();
+  const drawnAt =
+    (axis === "x" ? rect.left : rect.top) - readTranslate(element, axis);
+  const scroller = getScrollContainer(element);
+  if (
+    !scroller ||
+    scroller === document.scrollingElement ||
+    scroller === document.documentElement
+  ) {
+    return drawnAt + (axis === "x" ? window.scrollX : window.scrollY);
+  }
+  const scrollerRect = scroller.getBoundingClientRect();
+  const contentAt =
+    axis === "x"
+      ? scrollerRect.left + scroller.clientLeft - scroller.scrollLeft
+      : scrollerRect.top + scroller.clientTop - scroller.scrollTop;
+  return drawnAt - contentAt;
+};
+// The translate the element is drawn with along `axis`, a running settle
+// included: px at both ends of it (see the rules painting the pull), so the
+// computed value is a plain length.
+const readTranslate = (element, axis) => {
+  const { translate } = getComputedStyle(element);
+  if (translate === "none") {
+    return 0;
+  }
+  const [x, y = "0px"] = translate.split(" ");
+  return parseFloat(axis === "x" ? x : y);
 };

@@ -1001,6 +1001,37 @@ export const recallScrollerPosition = (name) => {
   return positionByName.get(name);
 };
 
+/**
+ * Where a scroller of a page not on screen opens, read ahead: the position a
+ * `<List id={name}>` mounting under `page`'s address would put itself back on,
+ * or `undefined` when nothing is kept there (never scrolled, or forgotten by an
+ * arrival). For what stands in for the page until it is built — a `RouteTravel`
+ * neighbour — to open its list where the page will, so the page replaces it
+ * without moving:
+ *
+ * ```jsx
+ * renderNeighbour={(page) => (
+ *   <List defaultScrolled={scrolledAt(page, "clubs_list")}>…</List>
+ * )}
+ * ```
+ *
+ * The address is the one a hand bringing the page writes, as the document's
+ * offset ahead is (see landingOffsetOf). Read only: what the stand-in does is
+ * kept nowhere.
+ *
+ * @param {{route: object, params?: object}} page
+ * @param {string} name - the `id` of the scroller on that page
+ */
+export const scrolledAt = (page, name) => {
+  loadStore();
+  const url = keyOf(page.route.buildUrl(page.params));
+  const positionByName = scrollerPositionsByUrl.get(url);
+  if (!positionByName) {
+    return undefined;
+  }
+  return positionByName.get(name);
+};
+
 // A return to an address reaches the scrollers still mounted there too: a page
 // kept under a search param that went and came back (`?list=b`, then back), a
 // sidebar kept by every page. Each goes back where it was under that address,

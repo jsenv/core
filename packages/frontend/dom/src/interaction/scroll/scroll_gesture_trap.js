@@ -1,5 +1,5 @@
 import { getKeyboardEventDefaultAction, isMacPlatform } from "../keyboard.js";
-import { canScroll } from "./is_scrollable.js";
+import { canScroll, readScrollFromTopLeft } from "./is_scrollable.js";
 
 // A gesture on an element the browser paints in the top layer belongs to that
 // element, wherever it sits in the DOM.
@@ -316,54 +316,10 @@ export const trapScrollGestureInside = (
 };
 
 // Whether `scroller` has room left on `axis` the way `delta` goes, with a
-// pixel of slack against rounded sizes. Its scroll position counts from its
-// scroll origin, which is on the right of a right-to-left box and at the bottom
-// of some vertical writing modes: from there it reads 0, then negative.
+// pixel of slack against rounded sizes.
 const hasRoomToScroll = (scroller, axis, delta) => {
-  const range =
-    axis === "y"
-      ? scroller.scrollHeight - scroller.clientHeight
-      : scroller.scrollWidth - scroller.clientWidth;
-  const position = axis === "y" ? scroller.scrollTop : scroller.scrollLeft;
-  // From the top, or the left.
-  const fromStart = isScrollOriginAtTheEnd(getComputedStyle(scroller), axis)
-    ? range + position
-    : position;
-  return delta < 0 ? fromStart > 1 : fromStart < range - 1;
-};
-const isScrollOriginAtTheEnd = (
-  { writingMode, direction, display, flexDirection, flexWrap },
-  axis,
-) => {
-  const vertical =
-    writingMode.startsWith("vertical") || writingMode.startsWith("sideways");
-  let atTheEnd;
-  if (!vertical) {
-    atTheEnd = axis === "x" && direction === "rtl";
-  } else if (axis === "x") {
-    // Lines stacked from the right.
-    atTheEnd = writingMode.endsWith("-rl");
-  } else {
-    // sideways-lr runs its text bottom to top.
-    atTheEnd =
-      writingMode === "sideways-lr" ? direction !== "rtl" : direction === "rtl";
-  }
-  // A reversed flex container starts at the other end of that axis: its main
-  // axis for a reversed direction (a log resting on its newest item), its
-  // cross axis for wrap-reverse.
-  if (display === "flex" || display === "inline-flex") {
-    const inlineAxis = vertical ? "y" : "x";
-    const blockAxis = vertical ? "x" : "y";
-    const mainAxis = flexDirection.startsWith("row") ? inlineAxis : blockAxis;
-    const reversed =
-      axis === mainAxis
-        ? flexDirection.endsWith("-reverse")
-        : flexWrap === "wrap-reverse";
-    if (reversed) {
-      atTheEnd = !atTheEnd;
-    }
-  }
-  return atTheEnd;
+  const { position, range } = readScrollFromTopLeft(scroller, axis);
+  return delta < 0 ? position > 1 : position < range - 1;
 };
 
 // The way a key scrolls, as a wheel would: [deltaX, deltaY], or null for a key

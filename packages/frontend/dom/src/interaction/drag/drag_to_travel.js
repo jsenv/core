@@ -46,7 +46,11 @@ import {
   dragAfterIntent,
   dragSourceThatStoodDown,
 } from "./drag_after_intent.js";
-import { canScroll, pageScrolls } from "../scroll/is_scrollable.js";
+import {
+  canScroll,
+  pageScrolls,
+  readScrollFromTopLeft,
+} from "../scroll/is_scrollable.js";
 
 // While a pointer is on something that travels: said on the document, because
 // what has to be told is the document. The selector below writes it out rather
@@ -426,10 +430,10 @@ export const scrollRoomTowards = (fromElement, stopElement, axis, sign) => {
       const { overflowX, overflowY } = getComputedStyle(element);
       const overflow = axis === "x" ? overflowX : overflowY;
       if (overflow === "auto" || overflow === "scroll") {
-        const position = axis === "x" ? element.scrollLeft : element.scrollTop;
+        const { position, range } = readScrollFromTopLeft(element, axis);
         // Dragging the content one way reveals what is on the other side of
-        // it: to the right means going back up the scroll.
-        const room = sign > 0 ? position : scrollSize - size - position;
+        // it: to the right means bringing in what is on the left.
+        const room = sign > 0 ? position : range - position;
         if (room > 1) {
           return true;
         }

@@ -52,6 +52,59 @@ export const canScroll = (element, axis) => {
 };
 
 /**
+ * Where a scroller stands on `axis`, counted from the top (y) or the left (x)
+ * of its range: `{ position, range }`, `position` between 0 and `range`.
+ * scrollTop/scrollLeft count from the scroll origin instead, which is on the
+ * right of a right-to-left box, at the bottom of a `column-reverse` column (a
+ * log resting on its newest item): from there they read 0, then negative. Any
+ * question about the room left one way or the other goes through this reading.
+ */
+export const readScrollFromTopLeft = (element, axis) => {
+  const range =
+    axis === "y"
+      ? element.scrollHeight - element.clientHeight
+      : element.scrollWidth - element.clientWidth;
+  const position = axis === "y" ? element.scrollTop : element.scrollLeft;
+  if (isScrollOriginAtTheEnd(getComputedStyle(element), axis)) {
+    return { position: range + position, range };
+  }
+  return { position, range };
+};
+const isScrollOriginAtTheEnd = (
+  { writingMode, direction, display, flexDirection, flexWrap },
+  axis,
+) => {
+  const vertical =
+    writingMode.startsWith("vertical") || writingMode.startsWith("sideways");
+  let atTheEnd;
+  if (!vertical) {
+    atTheEnd = axis === "x" && direction === "rtl";
+  } else if (axis === "x") {
+    // Lines stacked from the right.
+    atTheEnd = writingMode.endsWith("-rl");
+  } else {
+    // sideways-lr runs its text bottom to top.
+    atTheEnd =
+      writingMode === "sideways-lr" ? direction !== "rtl" : direction === "rtl";
+  }
+  // A reversed flex container starts at the other end of that axis: its main
+  // axis for a reversed direction, its cross axis for wrap-reverse.
+  if (display === "flex" || display === "inline-flex") {
+    const inlineAxis = vertical ? "y" : "x";
+    const blockAxis = vertical ? "x" : "y";
+    const mainAxis = flexDirection.startsWith("row") ? inlineAxis : blockAxis;
+    const reversed =
+      axis === mainAxis
+        ? flexDirection.endsWith("-reverse")
+        : flexWrap === "wrap-reverse";
+    if (reversed) {
+      atTheEnd = !atTheEnd;
+    }
+  }
+  return atTheEnd;
+};
+
+/**
  * Whether `element` is a <body> whose overflow belongs to the viewport: when
  * the root leaves its own overflow visible, the body's values are the
  * viewport's (CSS overflow propagation), and body itself neither scrolls nor

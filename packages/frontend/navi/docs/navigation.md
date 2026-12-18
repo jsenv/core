@@ -739,6 +739,22 @@ since the browser moves the row whatever the main thread is doing. So it renders
 with the page, and is worth keeping light. It is not the page: its route does not
 match yet, so it asks for nothing.
 
+A page whose list scrolls in its own box arrives where that list was left under
+its address, while a neighbour is drawn from its start: the reader sees the list
+slide in, then jump. `scrolledAt(page, listId)` is where that list will open — the
+place kept for it under the address the hand writes, `undefined` when there is
+none — and handed to the neighbour's list as its `defaultScrolled`, the page
+replaces it without moving. The neighbour's list keeps no `id` of its own: the id
+names the page's list, and a stand-in records nothing.
+
+```jsx
+renderNeighbour={(page) => (
+  <List defaultScrolled={scrolledAt(page, "clubs_list")} expandY>
+    <List.Items items={clubs} renderItem={renderClub} />
+  </List>
+)}
+```
+
 **What a neighbour reads can be asked for ahead**, with `prefetch`. At rest, once
 the page on screen has its answers and has painted them, the box asks what the
 route actions of the next page will ask, then those of the previous one. The page
