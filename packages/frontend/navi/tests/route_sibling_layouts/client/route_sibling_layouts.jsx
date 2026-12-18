@@ -1,11 +1,13 @@
 /*
- * Two groups of routes side by side, each a container of its own whose pages
- * are written at the same places: one way of writing them per `?case=`. The map
- * page reads a route action while it runs, and must draw its answer.
+ * Pages side by side, one way of writing them per `?case=`: in two layouts, at
+ * the same places of each, in one layout written twice, around a wrapper they
+ * share. The map page reads a route action while it runs, and must draw its
+ * answer.
  */
 
 import {
   Link,
+  Loading,
   Route,
   route,
   routeAction,
@@ -14,6 +16,7 @@ import {
   whenPageAtRest,
 } from "@jsenv/navi";
 import { render } from "preact";
+import { useErrorBoundary } from "preact/hooks";
 
 const HOME_ROUTE = route("");
 const LOGIN_ROUTE = route("/login");
@@ -65,6 +68,22 @@ const WithAside = ({ children }) => (
   </>
 );
 
+const FailingPage = () => {
+  throw new Error("home failed");
+};
+// Holds its error until it is taken down: nothing in it watches the address.
+const AppBoundary = ({ children }) => {
+  const [error] = useErrorBoundary();
+  if (!error) {
+    return children;
+  }
+  return (
+    <main>
+      {error.message} <Link route={MAP_ROUTE}>map</Link>
+    </main>
+  );
+};
+
 const CASES = {
   "two layouts": () => (
     <Route>
@@ -104,6 +123,28 @@ const CASES = {
         <Route route={HOME_ROUTE} element={HomePage} />
         <Route route={MAP_ROUTE} element={MapPage} />
       </WithAside>
+    </Route>
+  ),
+  "one page component, in a <Loading> or not": () => (
+    <Route>
+      <Loading>
+        <Route route={HOME_ROUTE} element={AnyPage} />
+      </Loading>
+      <Route route={MAP_ROUTE} element={AnyPage} />
+    </Route>
+  ),
+  "one page component, a key per route": () => (
+    <Route>
+      <Route key="home" route={HOME_ROUTE} element={AnyPage} />
+      <Route key="map" route={MAP_ROUTE} element={AnyPage} />
+    </Route>
+  ),
+  "a boundary around the pages": () => (
+    <Route>
+      <AppBoundary>
+        <Route route={HOME_ROUTE} element={FailingPage} />
+        <Route route={MAP_ROUTE} element={MapPage} />
+      </AppBoundary>
     </Route>
   ),
 };

@@ -273,14 +273,13 @@ const RouteRowContainer = ({ branchId, children }) => {
   const pageOf = (branch) => {
     let page = pagesRef.current.get(branch.id);
     if (!page) {
-      page = createRoutePage(readShownBranch);
+      page = createRoutePage(readShownBranch, parentPage);
       pagesRef.current.set(branch.id, page);
     }
-    page.parentPageSignal.value = parentPage;
     page.branchId = branch.id;
     // Never answering for another pane: two leaves rendering the same element
     // are two pages here, each in its pane, where a container carries one over.
-    page.element = null;
+    page.mounting = null;
     return page;
   };
   const shownPage = activeBranch ? pageOf(activeBranch) : null;
@@ -560,13 +559,8 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   const shownRef = useRef(null);
   const leavingRef = useRef([]);
   const shown = shownRef.current;
-  const element = branchElement(branch);
-  let key;
   let page = null;
-  if (shown && isPageOfBranch(shown.page, branch, element)) {
-    // The same page, or one Preact carries over from it: the key it was
-    // mounted with, or it would be mounted again.
-    key = shown.key;
+  if (shown && isPageOfBranch(shown.page, branch)) {
     page = shown.page;
   } else if (shown && leavingPagesHold && !document.querySelector(":modal")) {
     // Never while a modal dialog is open: it keeps everything but itself out
@@ -588,41 +582,34 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
     };
     leavingRef.current.push(entry);
     leavingPagesHold.containers.add(rerender);
-    // Keyed apart from the page it takes the place of, which is still there.
-    key = `navi-route-${++leavingKeyCount}`;
   }
   let vnode = null;
   if (branch) {
     if (!page) {
-      page = createRoutePage(readShownBranch);
+      page = createRoutePage(readShownBranch, parentPage);
     }
-    // A page carried over follows the branch it is now the page of, and the
-    // page its container sits in (see createRoutePage).
-    page.parentPageSignal.value = parentPage;
+    // A page carried over follows the branch it is now the page of.
     page.branchId = branch.id;
-    page.element = element;
+    page.mounting = branchMounting(branch);
     // Between two markers: a page has no element of its own, and where it
     // starts and ends in the DOM is what the keyboard is handed to when it
     // arrives (see readRoots).
     vnode = h(
       RoutePageContext.Provider,
-      { key, value: page },
+      { key: page.key, value: page },
       h("template", { ref: page.startMarkerRef }),
       renderBranch(branch),
       h("template", { ref: page.endMarkerRef }),
     );
   }
-  shownRef.current = branch
-    ? { id: branch.id, element, key, vnode, page }
-    : null;
+  shownRef.current = branch ? { vnode, page } : null;
   // A kept page is never shown again (see createRoutePage), and the address
   // can come back to it while it is kept: a movement turned round, or one
   // taking over from the movement that kept it. The copy goes in the render
   // mounting the new page, and Preact takes it down before building that one:
   // kept beside it, both would be mounted at once under the same names.
   const leaving = leavingRef.current.filter(
-    (entry) =>
-      !entry.hold.released && !isPageOfBranch(entry.page, branch, element),
+    (entry) => !entry.hold.released && !isPageOfBranch(entry.page, branch),
   );
   leavingRef.current = leaving;
 
@@ -712,21 +699,23 @@ const hideNodesBetween = (start, end, observer) => {
 };
 // The page a container renders, as RoutePageContext hands it over (see
 // route_page_context.js). Shown while the container would pick its branch, or
-// a branch rendering the same element (it is then carried over), and while the
-// page it sits in is shown itself. Never again once kept while leaving: coming
-// back to its route mounts the page anew.
+// one the page is carried over to (see isPageOfBranch), and while the page it
+// sits in is shown itself. Never again once kept while leaving: coming back to
+// its route mounts the page anew.
 //
-// The page it sits in is written at every render of its container, which can
-// outlive it: Preact carries a container over from a layout to the one beside
-// it, and the one of a router written between the routes, beside their pages,
-// from page to page.
-const createRoutePage = (readShownBranch) => {
+// One page is one mount: the key is the page's for its whole life, so Preact
+// takes down what is in it when the container moves to another page. Nothing
+// in a page ever finds itself in another one, and can hold on to the page it
+// was mounted in: a container as the parent of its own pages, a list as the one
+// it holds its scroller for.
+let pageCount = 0;
+const createRoutePage = (readShownBranch, parentPage) => {
   const ownLeavingSignal = signal(false);
-  const parentPageSignal = signal(null);
   const page = {
-    parentPageSignal,
+    key: `navi-route-${++pageCount}`,
     branchId: null,
-    element: undefined,
+    // See branchMounting.
+    mounting: null,
     left: false,
     ownLeavingSignal,
     // Where a page of a route container starts and ends in the DOM (see
@@ -752,58 +741,65 @@ const createRoutePage = (readShownBranch) => {
     },
     // A page nested in one that left is hidden with it, even while its own
     // container goes on picking it (a route matching on both sides).
-    leavingSignal: computed(
-      () =>
-        ownLeavingSignal.value ||
-        Boolean(parentPageSignal.value?.leavingSignal.value),
-    ),
+    leavingSignal: parentPage
+      ? computed(() => ownLeavingSignal.value || parentPage.leavingSignal.value)
+      : ownLeavingSignal,
     hasLeft: () => {
       if (page.left) {
         return true;
       }
-      const parentPage = parentPageSignal.peek();
       return parentPage ? parentPage.hasLeft() : false;
     },
     isShown: () => {
       if (page.left) {
         return false;
       }
-      const parentPage = parentPageSignal.peek();
       if (parentPage && !parentPage.isShown()) {
         return false;
       }
-      const shownBranch = untracked(readShownBranch);
-      if (!shownBranch) {
-        return false;
-      }
-      return (
-        shownBranch.id === page.branchId ||
-        branchElement(shownBranch) === page.element
-      );
+      return isPageOfBranch(page, untracked(readShownBranch));
     },
   };
   return page;
 };
-// What Preact compares when a container changes page, below the <Route> it
-// renders either way: the element the page is rendered with — a layout, for a
-// container branch.
-const branchElement = (branch) => {
-  if (!branch) {
-    return null;
-  }
-  const { element } = branch.node.props;
-  if (element === undefined || typeof element === "function") {
-    return element;
-  }
-  return element.type;
-};
-// Whether `branch` shows `page`: its own branch, or one rendering the same
-// element, which Preact would carry the page over to.
-const isPageOfBranch = (page, branch, element) => {
+// Whether `branch` shows `page`: the branch it is on, or one Preact can carry
+// it over to. By its place first: an element written inline is another one at
+// every render, and the page is still the same.
+const isPageOfBranch = (page, branch) => {
   if (!branch) {
     return false;
   }
-  return page.branchId === branch.id || page.element === element;
+  if (page.branchId === branch.id) {
+    return true;
+  }
+  if (!page.mounting) {
+    return false;
+  }
+  const mounting = branchMounting(branch);
+  return (
+    mounting.length === page.mounting.length &&
+    mounting.every((part, index) => part === page.mounting[index])
+  );
+};
+// What Preact compares from the container down to the element a branch renders
+// (a layout, for a container branch): the same from one branch to another, the
+// page is the same instance carried over. One difference on the way — a
+// <Loading> around one of the two, a key of the application's — and all of it
+// would be mounted again.
+const branchMounting = (branch) => {
+  const mounting = [];
+  for (const wrapper of branch.wrappers) {
+    mounting.push(wrapper.type, wrapper.key);
+  }
+  const { element } = branch.node.props;
+  mounting.push(
+    branch.type,
+    branch.node.key,
+    element === undefined || typeof element === "function"
+      ? element
+      : element.type,
+  );
+  return mounting;
 };
 // The page a leaf or a fallback branch is, as rendered_page.js publishes it. A
 // container branch is a page only through the container it renders.
@@ -827,9 +823,10 @@ const branchRoutePage = (branch) => {
 // which is what tells a container it changed page: the vnodes themselves are
 // new at every render of the parent. The id starts with the one of what holds
 // the children (`holderId`, undefined for a container that is nobody's branch):
-// Preact carries a container over to the one of the branch beside it, where the
-// same place among the children is another page. `node` is the <Route> as
-// written, `wrappers` what is written between it and the container (see
+// two containers of one layout are one container to Preact, where the same
+// place among the children is another page. It holds the application's key
+// too: another key at the same place is mounted again. `node` is the <Route>
+// as written, `wrappers` what is written between it and the container (see
 // renderBranch).
 const collectBranches = (children, holderId) => {
   let matchingBranch = null;
@@ -854,8 +851,12 @@ const collectBranches = (children, holderId) => {
       }
       return;
     }
-    const index = childIndex++;
-    const id = holderId === undefined ? `${index}` : `${holderId}.${index}`;
+    const rank = childIndex++;
+    const place =
+      child.key === undefined || child.key === null
+        ? `${rank}`
+        : `${rank}#${child.key}`;
+    const id = holderId === undefined ? place : `${holderId}.${place}`;
     if (child.type !== Route) {
       // Anything else is a wrapper around branches, and the two that matter are
       // navi's own: a page says what it renders and delegates what it cannot —
@@ -866,7 +867,9 @@ const collectBranches = (children, holderId) => {
       //
       // The wrapper is kept around whatever it holds: the container renders the
       // active branch alone, so the branch has to carry the wrapper with it, or
-      // being selected would mean losing what was written around it.
+      // being selected would mean losing what was written around it. It is part
+      // of the page, mounted with each: a wait or a failure is the page's it
+      // happened in. What stays from a page to the next is a layout.
       const wrapperChildren = child.props && child.props.children;
       if (!wrapperChildren) {
         throw new Error(

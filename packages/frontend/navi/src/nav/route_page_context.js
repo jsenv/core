@@ -3,7 +3,8 @@ import { createContext } from "preact";
 /**
  * What a component can learn about the page it is rendered in, from the route
  * container rendering that page (see useContentKeepingLeavingPages in
- * route.jsx). `null` outside of any route container.
+ * route.jsx). `null` outside of any route container. The same page for as long
+ * as the component is mounted (see createRoutePage).
  *
  * - `isShown()` — whether the container would still show the page. False as
  *   soon as the address leads elsewhere: the page is about to be taken down, or

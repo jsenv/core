@@ -43,9 +43,11 @@
  * opens it at `openHeight`. The two come back together, the list scrolled in
  * a sheet at the height it was scrolled in.
  *
- * Collapsed, the sheet does not scroll (overflow hidden): open, it is the box
- * a `List scroller="parent"` inside it scrolls. The list hears the change
- * through the sheet's aria-expanded (see resolveScroller in list.jsx).
+ * Collapsed, the sheet holds its scroll at its start (overflow hidden). Open or
+ * not, it is the box that scrolls a `List scroller="parent"` inside it, which
+ * reads both from its aria-expanded and its overflow (see isClosedScroller in
+ * list.jsx): collapsed, the list draws what the strip shows of it and starts
+ * again from its top.
  */
 
 import {

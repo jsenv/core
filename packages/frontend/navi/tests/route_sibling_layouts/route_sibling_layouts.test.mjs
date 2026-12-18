@@ -1,8 +1,7 @@
 /*
- * Going from a page of one group of routes to a page of the group beside it,
- * with no route transition: the page arriving draws the answer of the action it
- * reads and is handed the keyboard, wherever it and the page being left are
- * written in their groups.
+ * Going from a page to the one beside it, with no route transition, wherever
+ * the two are written: the page arriving draws the answer of the action it
+ * reads, is handed the keyboard, and keeps nothing of the page being left.
  */
 
 "jsenv:allocate 90s";
@@ -63,7 +62,12 @@ const goToMapFrom = async (browser, path, caseName) => {
     const from = await readPage(page);
     await page.click(`main a`, { timeout: 2000 });
     await whenPageAtRest(page);
-    return { from, to: await readPage(page), errors };
+    return {
+      from,
+      to: await readPage(page),
+      // The stack holds the url of the server, another one at every run.
+      errors: errors.map((error) => error.split("\n")[0]),
+    };
   } finally {
     await page.close();
   }
@@ -100,6 +104,21 @@ try {
       "a router written beside the pages",
       home,
       "a router beside the pages",
+    );
+    testGoingToMap(
+      "one page component, in a <Loading> then outside of it",
+      home,
+      "one page component, in a <Loading> or not",
+    );
+    testGoingToMap(
+      "one page component, a key per route",
+      home,
+      "one page component, a key per route",
+    );
+    testGoingToMap(
+      "a boundary around the pages holding the error of the one left",
+      home,
+      "a boundary around the pages",
     );
   });
 } finally {

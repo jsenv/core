@@ -130,15 +130,15 @@ followed.
 A `BottomSheet` scrolls only while it is open. Collapsed, nothing scrolls in it:
 the strip shows its head, and a wheel over it does not scroll the rows through
 it. A list inside it is `scroller="parent"`, like any list in a box that
-scrolls. It follows the sheet as the sheet opens and collapses: the sheet is its
-scroller while open, and the list resolves its scroller again whenever an
-ancestor opens or closes (anything carrying `aria-expanded`, a `<details>`, a
-`<dialog>`, a popover).
+scrolls, and the prop does not change with the open state: the sheet is the
+list's scroller either way. Collapsed, its strip is the list's screen, so a run
+keeps one item built rather than a screen of them, and draws the others as the
+sheet grows. Nothing needs slicing the collection while the sheet is collapsed.
 
-So the prop does not change with the open state, and the sheet is not named
-(`scroller={sheetRef}`). Named, it would also be the scroller of a collapsed
-sheet: a list holding its place as its items arrive would scroll the strip, and
-the head would leave it.
+Collapsing sends the list back to its start, since the strip shows the head:
+opened again, the sheet shows the top of the list, whatever it holds by then. A
+list its caller holds somewhere (`scrolled`) is placed there each time the sheet
+opens, and never in the strip, whose head would leave it.
 
 Give both an `id`, and they come back together. A return to the page opens the
 sheet at the height a finger left it at, and the list where it was scrolled in
