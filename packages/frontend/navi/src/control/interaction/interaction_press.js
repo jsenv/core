@@ -121,7 +121,7 @@ import {
   sayHeldByNetworkPolicy,
   sayRefusal,
 } from "./interaction_refusal.js";
-import { isPressOnLayerOver } from "./press_target.js";
+import { isPressOnLayerOver, registerPressReader } from "./press_target.js";
 
 // The axis each swipe names, which is the whole reason they are named rather than
 // counted: an element that takes a horizontal swipe has to say so in the DOM
@@ -660,6 +660,10 @@ defineInteractionDetector({
     undo.push(() => {
       element.removeEventListener("pointerdown", onPointerDown);
     });
+    // The same reading, for a press that cannot reach the element: a bar
+    // photographed by a route transition, swiped through its picture (see
+    // transition_press.js).
+    undo.push(registerPressReader(element, onPointerDown));
 
     return () => {
       for (const undoOne of undo) {

@@ -30,14 +30,31 @@
  * rather than somewhere the reader did not aim. A control inside the area is
  * never furniture, and is warned about below.
  *
- * The click alone is re-aimed, not the pointer stream that leads to it: what
- * has to survive is the press meaning what it meant, and the press feedback is
- * lost anyway — the control is a picture, so nothing it paints for its own
- * `:active` state reaches the screen. Synthesising a pointerdown with no
- * pointer behind it would start gestures (a drag, a hold) that no pointerup
- * ever ends.
+ * The click is re-aimed, not the pointer stream that leads to it: what has to
+ * survive is the press meaning what it meant, and the press feedback is lost
+ * anyway — the control is a picture, so nothing it paints for its own `:active`
+ * state reaches the screen. Nothing is dispatched on the control: a pointerdown
+ * sent there would reach every listener it has, the button's pressed look and
+ * the application's own, each hearing a press the control never had.
+ *
+ * Except the gestures navi itself declared on the control or around it — a
+ * swipe along the bar, a hold on one of its entries. A swipe is not a click
+ * that comes late: it reads the whole stroke from the pointerdown, and a bar
+ * swiped again while the movement of its last swipe finishes is the very case
+ * where the hand is already moving. Those gestures are handed the press itself
+ * (findPressReaders, press_target.js), read as landing on the control: the
+ * same pointer, whose moves and lift they follow at the window as they do at
+ * rest. And the finger keeps its stroke. It landed on the root, whose
+ * touch-action lets the browser pan, and the browser takes a touch it may pan
+ * a few pixels in: the pointer cancelled, the gesture dead. So the moves of
+ * that one touch are refused at the root, by a listener put down when the
+ * movement starts, since whether a touchmove can be refused is settled when
+ * the touch begins (the same reach as letCopyBeCaught in @jsenv/dom). Not a
+ * touch-action on the root: changed there, it restyles every element of the
+ * page.
  */
 
+import { findPressReaders } from "../control/interaction/press_target.js";
 import { warnOnce } from "../utils/warn_once.js";
 import { pressLandsOnFurniture } from "./transition_furniture.js";
 
@@ -51,12 +68,22 @@ const PRESSABLE_SELECTOR = `[${PRESSABLE_ATTRIBUTE}]`;
 const AREA_ATTRIBUTE = "data-navi-route-transition-area";
 
 let pressOwner = null;
+// The finger whose press was handed to the gestures of a control, from its
+// pointerdown to its lift: it may outlive the movement it landed in.
+let touchHandedOver = null;
+let refusingPan = false;
 
 export const holdTransitionPress = (owner, areaElement) => {
   pressOwner = owner;
   // Adding the same listener twice is a no-op, so a movement taking over from
   // another needs nothing but the new owner.
   document.addEventListener("click", onDocumentClick, true);
+  document.addEventListener("pointerdown", onDocumentPointerDown, true);
+  // Only where there is a control to hand a touch to: the listener sends every
+  // touch of the movement through the main thread before the browser may pan.
+  if (document.querySelector(PRESSABLE_SELECTOR)) {
+    refusePan();
+  }
   if (import.meta.dev) {
     warnAboutPressablesThatMove(areaElement);
   }
@@ -68,6 +95,10 @@ export const releaseTransitionPress = (owner) => {
   }
   pressOwner = null;
   document.removeEventListener("click", onDocumentClick, true);
+  document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+  if (touchHandedOver === null) {
+    stopRefusingPan();
+  }
 };
 
 const onDocumentClick = (clickEvent) => {
@@ -77,16 +108,65 @@ const onDocumentClick = (clickEvent) => {
   if (!clickEvent.isTrusted) {
     return;
   }
-  const pressables = document.querySelectorAll(PRESSABLE_SELECTOR);
-  if (pressables.length === 0) {
+  const pressable = findPressableAimedAt(clickEvent);
+  if (!pressable) {
     return;
   }
-  const { target, clientX, clientY } = clickEvent;
+  // The document is not where this press was going. Stopped here so the
+  // application sees ONE click, on the control it was aimed at, rather than
+  // two: this one falling through and the one below.
+  clickEvent.stopPropagation();
+  const ClickEventConstructor = clickEvent.constructor;
+  pressable.dispatchEvent(
+    new ClickEventConstructor(clickEvent.type, clickEvent),
+  );
+};
+
+// The press the gestures of a control read (see the top of this file). Its
+// click, if it stays a tap, is re-aimed above like any other.
+const onDocumentPointerDown = (pointerDownEvent) => {
+  if (!pointerDownEvent.isTrusted || pointerDownEvent.button !== 0) {
+    return;
+  }
+  const pressable = findPressableAimedAt(pointerDownEvent);
+  if (!pressable) {
+    return;
+  }
+  const { target, pointerId, pointerType } = pointerDownEvent;
+  const readers = [];
+  for (const reader of findPressReaders(pressable)) {
+    // Around the root itself, the press reached it on its own.
+    if (!reader.element.contains(target)) {
+      readers.push(reader);
+    }
+  }
+  if (readers.length === 0) {
+    // Nothing reads a gesture there: the press can only be a tap.
+    return;
+  }
+  if (pointerType === "touch") {
+    // What the browser gives a finger at rest: a capture by what it landed on,
+    // which the hold tells apart from one a gesture takes (see waitForPressHeld
+    // in @jsenv/dom). Left on the root, it reads as the press taken away.
+    pressable.setPointerCapture(pointerId);
+    handTouchOver(pointerId);
+  }
+  const press = pressLandingOn(pointerDownEvent, pressable);
+  for (const { readPress } of readers) {
+    readPress(press);
+  }
+};
+
+const findPressableAimedAt = ({ target, clientX, clientY }) => {
+  const pressables = document.querySelectorAll(PRESSABLE_SELECTOR);
+  if (pressables.length === 0) {
+    return null;
+  }
   for (const pressable of pressables) {
     if (pressable.contains(target)) {
       // It got there on its own: nothing has been photographed yet, or the
       // control is not part of what was.
-      return;
+      return null;
     }
   }
   for (const pressable of pressables) {
@@ -107,16 +187,76 @@ const onDocumentClick = (clickEvent) => {
       // drawn there is something else, and the press is not this control's.
       continue;
     }
-    // The document is not where this press was going. Stopped here so the
-    // application sees ONE click, on the control it was aimed at, rather than
-    // two: this one falling through and the one below.
-    clickEvent.stopPropagation();
-    const ClickEventConstructor = clickEvent.constructor;
-    pressable.dispatchEvent(
-      new ClickEventConstructor(clickEvent.type, clickEvent),
-    );
+    return pressable;
+  }
+  return null;
+};
+
+// The press as the control would have had it at rest: the same event, the
+// same pointer, landing on the control rather than on the root. Read through,
+// never dispatched; what is called on it runs on the event itself.
+const pressLandingOn = (pointerDownEvent, element) =>
+  new Proxy(pointerDownEvent, {
+    get: (event, key) => {
+      if (key === "target") {
+        return element;
+      }
+      const value = Reflect.get(event, key, event);
+      return typeof value === "function" ? value.bind(event) : value;
+    },
+  });
+
+const handTouchOver = (pointerId) => {
+  touchHandedOver = pointerId;
+  const onTouchOver = (pointerEvent) => {
+    if (pointerEvent.pointerId !== pointerId) {
+      return;
+    }
+    window.removeEventListener("pointerup", onTouchOver, true);
+    window.removeEventListener("pointercancel", onTouchOver, true);
+    if (touchHandedOver === pointerId) {
+      touchHandedOver = null;
+    }
+    if (!pressOwner && touchHandedOver === null) {
+      stopRefusingPan();
+    }
+  };
+  window.addEventListener("pointerup", onTouchOver, true);
+  window.addEventListener("pointercancel", onTouchOver, true);
+};
+
+// On the root and in capture, so nothing below stops it on its way; a press
+// anywhere else keeps its pan, and two fingers still zoom.
+const refusePanOfTouchHandedOver = (touchMoveEvent) => {
+  if (
+    touchHandedOver !== null &&
+    touchMoveEvent.touches.length === 1 &&
+    touchMoveEvent.cancelable
+  ) {
+    touchMoveEvent.preventDefault();
+  }
+};
+const refusePan = () => {
+  if (refusingPan) {
     return;
   }
+  refusingPan = true;
+  document.documentElement.addEventListener(
+    "touchmove",
+    refusePanOfTouchHandedOver,
+    { passive: false, capture: true },
+  );
+};
+const stopRefusingPan = () => {
+  if (!refusingPan) {
+    return;
+  }
+  refusingPan = false;
+  document.documentElement.removeEventListener(
+    "touchmove",
+    refusePanOfTouchHandedOver,
+    { capture: true },
+  );
 };
 
 // What the pointer could not reach at rest either: inert, or outside an open

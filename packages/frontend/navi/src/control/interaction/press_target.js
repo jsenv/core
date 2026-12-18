@@ -36,3 +36,51 @@ export const isPressOnLayerOver = (target, element) => {
   const layer = target.closest(LAYER_OVER_SELECTOR);
   return Boolean(layer) && !layer.contains(element);
 };
+
+/*
+ * The other way a press lands somewhere else than where the event says: a
+ * control photographed by a route transition is deaf to the pointer, and a
+ * finger on it lands on the document root (see transition_press.js). The
+ * gestures declared on such a control, and around it, are read from the press
+ * when navi hands it over — and only they: nothing is dispatched, so no other
+ * listener hears a press the control never had.
+ *
+ * Each element reading gestures out of its presses says how here, for as long
+ * as it reads them.
+ */
+const pressReaderByElement = new WeakMap();
+
+/**
+ * @param {Element} element
+ * @param {(pointerDownEvent: PointerEvent) => void} readPress What the
+ *   element's own pointerdown listener does.
+ * @returns {() => void} Stops reading.
+ */
+export const registerPressReader = (element, readPress) => {
+  pressReaderByElement.set(element, readPress);
+  return () => {
+    if (pressReaderByElement.get(element) === readPress) {
+      pressReaderByElement.delete(element);
+    }
+  };
+};
+
+/**
+ * The readers a press on `element` reaches, nearest first: the order a
+ * pointerdown bubbles in, which is the order the gestures arbitrate in.
+ *
+ * @param {Element} element
+ * @returns {Array<{element: Element, readPress: (pointerDownEvent: PointerEvent) => void}>}
+ */
+export const findPressReaders = (element) => {
+  const readers = [];
+  let node = element;
+  while (node) {
+    const readPress = pressReaderByElement.get(node);
+    if (readPress) {
+      readers.push({ element: node, readPress });
+    }
+    node = node.parentElement;
+  }
+  return readers;
+};

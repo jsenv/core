@@ -22,6 +22,7 @@ transition), `route_transition_fixed_bars/route_transition_fixed_bars.html`
 - [Pages between fixed bars: the transition area](#pages-between-fixed-bars-the-transition-area)
 - [Custom movements](#custom-movements)
 - [A movement that opens from the element pressed](#a-movement-that-opens-from-the-element-pressed)
+- [A movement a hand holds](#a-movement-a-hand-holds)
 - [Two routes matching one url](#two-routes-matching-one-url)
 - [Route transitions and `RouteTravel` — one pair, one system](#route-transitions-and-routetravel--one-pair-one-system)
 - [A transition says nothing about data](#a-transition-says-nothing-about-data)
@@ -364,7 +365,13 @@ at what the reader sees. `pressableDuringRouteTransition` on its `<Link>` or
 `<Button>` (`data-navi-route-transition-pressable` on anything else) keeps it
 answering: the click is caught at the document and handed to it when it fell
 inside its rectangle, and a navigation that is the exact way back of the movement
-playing turns that movement round. A permission, not a promise: whether the
+playing turns that movement round. So are the gestures navi declared on it or
+around it — a swipe along the bar, a hold on one of its entries: they are handed
+the press itself, from its pointerdown, and the moves of that touch are refused to
+the browser, which takes a touch landing on the root for a pan of the page a few
+pixels in. Nothing else hears that press: the control's own listeners, its pressed
+look, an `onPointerDown` of the application's get no press it never had. A
+permission, not a promise: whether the
 control stands where it is drawn is a fact about the movement, and navi hands the
 press over only when it does — in a bar both states share, or on the page being
 left before the page arriving has rendered. Not in a bar travelling with a page
@@ -616,6 +623,64 @@ What the rectangle leaves to the type:
   arriving, and when it is long the scale plays while the clip waits. A small
   scale keeps that gap small.
 
+## A movement a hand holds
+
+A swipe on a bar towards the neighbouring destination wants that destination
+beside the finger while the hand decides: the page left following it, the page
+arriving coming in, live, loading and rendering as it comes. `RouteTravel` is
+exactly that for pages that are a row (see below). Pages that cannot be one — a
+row breaks `position: sticky` inside them, and destinations reached by links as
+much as by the swipe are not a row — navigate with the movement held instead:
+
+```js
+import { navToHeld } from "@jsenv/navi";
+
+const hand = navToHeld(url, {
+  routeTransition: { type: "slide-x", direction: "forward" },
+});
+if (hand) {
+  hand.progress(0.42); // at each move of the finger, from 0 to 1
+  hand.commit({ duration: 180 }); // let go past half, or flicked
+  // or hand.cancel(): let go short
+} else {
+  // nothing may move here: navigate at the release, as a tap would
+}
+```
+
+- **The navigation is a real one, at once.** The address changes, the page
+  arriving renders as in any route transition, and only its pictures wait, still
+  at 0, for the hand. A `progress()` said before they exist is where they
+  appear.
+- **The hand says a distance, so any movement can be held.** 0.5 is half the way
+  on screen, read through the movement's own curve: a shipped `slide-x` follows
+  the finger as closely as a linear type of the application's. `commit()` plays
+  the rest of that same curve, at the movement's pace, or arriving in `duration`
+  ms, which is what a flick asks for.
+- **`cancel()` undoes the navigation under the pictures.** They walk home the way
+  a movement turned round does, and the page left is put back before they are
+  dropped. The way back is told by the history entry, not the address: a param
+  the page arriving wrote meanwhile does not hide it.
+- **The history keeps what was asked.** A push is undone by a back, which leaves
+  its entry ahead as any back does: Forward returns to it. `replace: true` is
+  replaced back and leaves nothing — and destinations a bar swaps between are no
+  stack, so a replace is usually what the swipe means anyway.
+- **`null` is nothing moved and nothing navigated**: a browser without view
+  transitions, someone asking for less motion, the url already current. The
+  gesture navigates at the release then, as a tap would.
+- **What lands meanwhile.** A navigation from elsewhere lets the held pictures
+  go on to the page arriving, hurried, and plays after them. A second hold while
+  a movement finishes waits for it, and starts held — the swipe that asks for it
+  is read through the bar's picture (see the furniture above). A hold that is the
+  exact way back of a movement still playing turns it round, without following
+  the finger.
+
+A bar both states share is held with the pages: its two pictures cross-fade with
+the hand. The wall of a modal the navigation opens or closes is not held: it is
+live DOM rather than a picture, and fades on its own clock wherever no picture
+covers it. A view transition started while a hand holds one ends the held
+movement, as a second view transition ends any first: the page arriving shows at
+once, and a `cancel()` after that goes back as any back does.
+
 ## Two routes matching one url
 
 A relation is resolved through **which page is current** — not through the url,
@@ -752,6 +817,13 @@ What that means for a page and for the application around it:
   "the last to arrive wins": navi's `<Head>` keeps its titles and its
   `theme-color` metas as a stack, and a slot shows the last `SlotFill` to
   arrive.
+- **A page come back to is mounted anew.** The address can come back to a page
+  while it is still kept: a movement turned round, or a later movement landing
+  on a page an earlier one keeps. The page is built again rather than shown
+  back, and its kept copy is taken down first, so the two are never mounted
+  together. Drawing it at once is the page's own business, from the answers
+  its actions still hold (see
+  [actions.md](./actions.md#nothing-to-ask-and-coming-back)).
 - **What it fills outside its own nodes leaves at once.** A `SlotFill` in a page
   kept while leaving steps out of its slot, so a bar each page fills shows the
   page arriving — or nothing, when that page fills none. Its `<Head>` steps out
@@ -885,7 +957,8 @@ then, inside the update callback. Anything beyond that is avoidable:
   per-relation `{ type, duration }` for one relation, worn by that movement's
   pictures only.
 - The URL leads: transitions play on navigations somebody else started (a
-  `<Link>`, the back button, `history.back()`). Nothing here navigates.
+  `<Link>`, the back button, `history.back()`). Nothing here navigates, but
+  `navToHeld`, which is `navTo` with the movement in a hand.
 - A browser without view transitions navigates with a cut (see below). The app
   must remain fully usable that way — which it is, if the transitions state
   relations rather than carry information.
