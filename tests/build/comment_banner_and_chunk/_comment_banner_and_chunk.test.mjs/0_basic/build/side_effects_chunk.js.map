@@ -7,6 +7,14 @@
   "sourcesContent": [
     "console.log(\"side effect\");\n"
   ],
-  "names": [],
-  "mappings": ";;;AAAA,OAAO,CAAC,GAAG,CAAC,aAAa,CAAC"
+  "names": [
+    "module"
+  ],
+  "mappings": ";;;AAAA,OAAO,CAAC,GAAG,CAAC,aAAa,CAAC",
+  "ranges": [
+    "EDDAAA,Fb"
+  ],
+  "scopes": [
+    "BCAAA,CBA"
+  ]
 }

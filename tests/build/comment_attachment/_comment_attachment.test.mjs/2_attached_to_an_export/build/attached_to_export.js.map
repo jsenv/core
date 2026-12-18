@@ -11,7 +11,16 @@
   ],
   "names": [
     "value",
-    "importedValue"
+    "importedValue",
+    "module",
+    "value$1"
   ],
-  "mappings": "AAAO,MAAMA,OAAK,GAAG,EAAE;;ACEvB;AACA;AACA;AACY,MAAC,KAAK,GAAGC,OAAa,GAAG;;"
+  "mappings": "AAAO,MAAMA,OAAK,GAAG,EAAE;;ACEvB;AACA;AACA;AACY,MAAC,KAAK,GAAGC,OAAa,GAAG;;",
+  "ranges": [
+    "ECAAA,GE,FCA"
+  ],
+  "scopes": [
+    "BCAAE,DA,CBA",
+    null
+  ]
 }

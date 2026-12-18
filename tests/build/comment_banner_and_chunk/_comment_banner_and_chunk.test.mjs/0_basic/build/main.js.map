@@ -7,6 +7,15 @@
   "sourcesContent": [
     "export const value = 42;\n"
   ],
-  "names": [],
-  "mappings": ";;;;;AAAY,MAAC,KAAK,GAAG"
+  "names": [
+    "module",
+    "value"
+  ],
+  "mappings": ";;;;;AAAY,MAAC,KAAK,GAAG",
+  "ranges": [
+    "EDFAAA,GC,FR"
+  ],
+  "scopes": [
+    "BCAAA,DC,CBA"
+  ]
 }
