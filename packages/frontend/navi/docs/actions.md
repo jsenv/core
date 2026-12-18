@@ -478,8 +478,11 @@ anyone on a list they are still in — a failure or an abort drops the command a
 the error stays on the control, where the user is looking. A `<Picker>` given
 both follows the same rule — its command waits for the action its close, or a
 change on its closed trigger, started
-([popup_open.md](./popup_open.md#a-pickers-command-waits-for-its-action)) — and
-so does `<Form command>`, which follows a submission only once it went through.
+([popup_open.md](./popup_open.md#a-pickers-command-waits-for-its-action)), as
+does a selectable `<List>`, a `<RadioGroup>` or a `<CheckboxGroup>` given both,
+whose command waits for the action a pick sets off (a pick that changes nothing
+runs no action, and its command runs at once) — and so does `<Form command>`,
+which follows a submission only once it went through.
 
 ### Until the answer, the person stays where they acted
 

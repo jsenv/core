@@ -187,6 +187,13 @@ export const LONGPRESS_ATTRIBUTE = "data-longpress";
 const DOUBLE_CLICK_ATTRIBUTE = "data-double-click";
 
 const LONGPRESS = "longpress";
+// What the held finger does next, told once the hold has fired: where it goes,
+// and how it leaves. Declaring either makes the hold one that follows the
+// finger (see LONGPRESS_FOLLOWS_VALUE).
+const LONGPRESS_MOVE = "longpress_move";
+const LONGPRESS_END = "longpress_end";
+// The value data-longpress wears when the hold follows the finger.
+const LONGPRESS_FOLLOWS_VALUE = "follow";
 const DOUBLE_CLICK = "double_click";
 const SINGLE_CLICK = "single_click";
 
@@ -218,6 +225,14 @@ import.meta.css = /* css */ `
     touch-action: pan-x;
   }
   [data-swipe="xy"] {
+    touch-action: none;
+  }
+  /* A hold that follows the finger owns its movement once it fired, and the
+     browser has to know before the finger lands: a touch-action read after that
+     is not read. Left to the page, a thumb sliding on after the hold is taken
+     for a scroll, and the browser cancels the pointer in the middle of the
+     gesture. After the swipe rules, so a swipe declared beside it gives way. */
+  [data-longpress="${LONGPRESS_FOLLOWS_VALUE}"] {
     touch-action: none;
   }
 
@@ -298,6 +313,8 @@ defineInteractionDetector({
   claims: (type) =>
     type in AXIS_BY_SWIPE_TYPE ||
     type === LONGPRESS ||
+    type === LONGPRESS_MOVE ||
+    type === LONGPRESS_END ||
     type === DOUBLE_CLICK ||
     type === SINGLE_CLICK,
   // What a swipe's answer rejects with is said here, on the row once it is back
@@ -314,7 +331,11 @@ defineInteractionDetector({
         axes += axis;
       }
     }
-    const hasLongPress = types.includes(LONGPRESS);
+    const hasLongPressMove = types.includes(LONGPRESS_MOVE);
+    const hasLongPressEnd = types.includes(LONGPRESS_END);
+    const holdFollowsFinger = hasLongPressMove || hasLongPressEnd;
+    // A move or an end declared alone still needs the hold they follow.
+    const hasLongPress = types.includes(LONGPRESS) || holdFollowsFinger;
     const hasDoubleClick = types.includes(DOUBLE_CLICK);
     const hasSingleClick = types.includes(SINGLE_CLICK);
     const countsTaps = hasDoubleClick || hasSingleClick;
@@ -365,8 +386,19 @@ defineInteractionDetector({
       });
     }
     if (hasLongPress) {
-      mark(LONGPRESS_ATTRIBUTE, "");
+      mark(
+        LONGPRESS_ATTRIBUTE,
+        holdFollowsFinger ? LONGPRESS_FOLLOWS_VALUE : "",
+      );
     }
+    // A hold is followed for as long as the element declares it: one taken
+    // out of the document, or no longer declaring the follow, is told nothing
+    // more — what removed it knows. The end of the press itself (the click it
+    // leaves behind, the refusals it holds) still waits for the finger.
+    let followingStopped = false;
+    undo.push(() => {
+      followingStopped = true;
+    });
     if (countsTaps) {
       mark(DOUBLE_CLICK_ATTRIBUTE, "");
     }
@@ -569,16 +601,59 @@ defineInteractionDetector({
             swipe = null;
             forgetTaps();
             const clickSuppressionIsOver = suppressClickAfterGesture();
-            const onPointerEnd = () => {
+            const { pointerId, pointerType } = pressEvent;
+            // Measured from where the press landed: the hold fired within the
+            // slop of it, and a gesture reading a distance (slide left to
+            // cancel) means the distance from where the finger came down.
+            const pointerAt = (pointerEvent) => ({
+              pointerType,
+              x: pointerEvent.clientX,
+              y: pointerEvent.clientY,
+              dx: pointerEvent.clientX - pressEvent.clientX,
+              dy: pointerEvent.clientY - pressEvent.clientY,
+            });
+            // Window, in capture: what the hold opened may cover the element
+            // (a sheet, a backdrop), and the finger's events are then aimed at
+            // that. Not thinned to the frame: the browser already sends one
+            // pointermove per frame at most.
+            const onPointerMove = (pointerMoveEvent) => {
+              if (
+                pointerMoveEvent.pointerId !== pointerId ||
+                followingStopped
+              ) {
+                return;
+              }
+              trigger(
+                LONGPRESS_MOVE,
+                pointerMoveEvent,
+                pointerAt(pointerMoveEvent),
+              );
+            };
+            const onPointerEnd = (pointerEndEvent) => {
+              if (pointerEndEvent.pointerId !== pointerId) {
+                return;
+              }
+              window.removeEventListener("pointermove", onPointerMove, true);
               window.removeEventListener("pointerup", onPointerEnd, true);
               window.removeEventListener("pointercancel", onPointerEnd, true);
               endPress();
               clickSuppressionIsOver();
+              if (hasLongPressEnd && !followingStopped) {
+                trigger(LONGPRESS_END, pointerEndEvent, {
+                  ...pointerAt(pointerEndEvent),
+                  // The browser took the touch for a gesture of its own: the
+                  // finger did not let go on purpose.
+                  cancelled: pointerEndEvent.type === "pointercancel",
+                });
+              }
             };
+            if (hasLongPressMove) {
+              window.addEventListener("pointermove", onPointerMove, true);
+            }
             window.addEventListener("pointerup", onPointerEnd, true);
             window.addEventListener("pointercancel", onPointerEnd, true);
             trigger("longpress", pressEvent, {
-              pointerType: pressEvent.pointerType,
+              pointerType,
             });
           },
         });

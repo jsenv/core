@@ -88,6 +88,7 @@ import { useUITransitionContentId } from "../transition/ui_transition.jsx";
 import { markOutOfReach } from "../utils/focus/focus_hand_over.js";
 import { markAutofocusRestore } from "../utils/focus/focus_transfer.js";
 import { forgetContainer, reportContainerShows } from "./rendered_page.js";
+import { assertRoute } from "./route.js";
 import { unwireRouteFallback, wireRouteFallback } from "./route_fallback.js";
 import { observeRouteRender, publishRouteRender } from "./route_render.js";
 import { reportRouteArrival } from "./route_focus.js";
@@ -861,6 +862,11 @@ const collectBranches = (children, path = "") => {
       route,
       routeParams,
     } = child.props;
+    if (import.meta.dev && route) {
+      // A route setupRoutes() was not given never matches, and its <Route>
+      // would render nothing without a word.
+      assertRoute(route);
+    }
     if (nodeChildren) {
       const {
         matchingBranch: matchingChild,

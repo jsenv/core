@@ -115,6 +115,12 @@ const css = /* css */ `
          line is "normal": a label holding an emoji would then be taller than
          the same label without one. The page's line, like the page's font. */
       line-height: var(--navi-control-line-height);
+      /* What a touch may do on a button that says nothing else: a tap, at
+         once (no double-tap zoom to wait for). Layered, because it is not
+         paint: an interaction declared on the button (a swipe, a hold that
+         follows the finger) says what a touch may do there, and its rule has
+         to win (see interaction_press.js). */
+      touch-action: manipulation;
     }
 
     /* A variant states what the caller did NOT: the frameless ones below move
@@ -320,7 +326,6 @@ const css = /* css */ `
     );
     outline: none;
     cursor: var(--x-button-cursor);
-    touch-action: manipulation;
     user-select: none;
 
     .navi_button_content {

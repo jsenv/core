@@ -403,6 +403,21 @@ Scoping to an ancestor is not enough: `.my-sidebar { --link-color-pressed: blue 
 fails for the same reason `:root` does. The selector has to reach the link
 element itself.
 
+**A class that sets `--link-color` sets `--link-color-visited` too**, usually to
+the same value. The visited shade is computed from whatever `--link-color` is,
+a few shades darker, and nothing in CSS says where `--link-color` came from:
+white on a navy pill turns grey once its address has been opened, which reads
+as disabled. Only the `color` prop tells the link its colour is given and holds
+when visited.
+
+```css
+/* <Link className="store_pill" href="…"> */
+.store_pill {
+  --link-color: white;
+  --link-color-visited: white;
+}
+```
+
 The rule is about declarations, not about the family. A `--component-*` navi
 only reads with a fallback and declares nowhere — `--button-background`,
 `--button-border`, `--button-padding*` — has nothing on the element to beat, so

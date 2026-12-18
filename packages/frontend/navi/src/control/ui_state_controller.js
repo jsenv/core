@@ -2056,6 +2056,7 @@ const createGroupControllerScope = (
     controller.onUIAction(e, {
       skipCommand: internalBehavior || nobodyActedOnTheGroup(e),
       actingChild,
+      stateChanged: true,
     });
     const el = controller.ref.current;
     if (el) {
@@ -2216,7 +2217,10 @@ const createGroupControllerScope = (
       uiStateSignal.value = newUIState;
       publishUIState(newUIState);
     },
-    onUIAction: (e, { skipCommand, skipBoundSignal, actingChild } = {}) => {
+    onUIAction: (
+      e,
+      { skipCommand, skipBoundSignal, actingChild, stateChanged } = {},
+    ) => {
       const currentUIState = controller.uiState;
       // The same write applyState/onChange make (see writeBoundSignal), for
       // the case where the state did not move but the user acted all the
@@ -2231,7 +2235,8 @@ const createGroupControllerScope = (
       }
       s.uiAction?.(currentUIState, e);
       s.uiActionInternal?.(currentUIState, e);
-      if (!skipCommand && controller.props.command) {
+      const command = controller.props.command;
+      if (!skipCommand && command) {
         const el = controller.ref.current;
         if (el) {
           // The command is the GROUP's — what it aims at is read around the
@@ -2239,11 +2244,43 @@ const createGroupControllerScope = (
           // refusal is drawn on whoever asked (see triggerNaviCommand's
           // `requester`). Without it a list refusing a name says so at its
           // own foot, rows away from the name that was touched.
-          triggerNaviCommand(el, controller.props.command, e, {
-            requester: actingChild?.ref.current,
-          });
+          const commandOptions = { requester: actingChild?.ref.current };
+          if (stateChanged && commandWaitsForGroupAction(controller, command)) {
+            // A press on a part of a group with an action is a button's
+            // press: the choice, the action and the command in one breath,
+            // and `<List action={pick} command="--navi-close">` means "pick,
+            // then close". The action is the group's own continuation of the
+            // part's run (auto_group_action in control_hooks), which takes
+            // this command up and runs it once that action succeeded. Aimed
+            // now, while the part is in the document (see the leaf
+            // controller's commandDeferral for why the aim cannot wait), and
+            // kept with the gesture it answers: an action that never ran
+            // leaves a command the next gesture's action does not take.
+            const runCommand = resolveNaviCommand(
+              el,
+              command,
+              e,
+              commandOptions,
+            );
+            controller.commandAwaitingAction = runCommand
+              ? { initiator: initiatorOf(e), runCommand }
+              : null;
+          } else {
+            triggerNaviCommand(el, command, e, commandOptions);
+          }
         }
       }
+    },
+    commandAwaitingAction: null,
+    // The command a gesture left waiting for the group's action, handed to
+    // the action set off by that same gesture and to no other.
+    takeCommandAwaitingAction: (e) => {
+      const awaiting = controller.commandAwaitingAction;
+      if (!awaiting || awaiting.initiator !== initiatorOf(e)) {
+        return null;
+      }
+      controller.commandAwaitingAction = null;
+      return awaiting.runCommand;
     },
     registerChild: (childUIStateController) => {
       if (!isMonitoringChild(childUIStateController)) {
@@ -3195,6 +3232,25 @@ const isOutsideValueFollow = (e) => {
 // render, with what a child heard from the outside.
 const somebodyActed = (e) => {
   return !findEvent(e, isInternalEvent);
+};
+// The gesture an event descends from: the first of its chain (see chainEvent),
+// or the event itself when nothing was chained to it.
+const initiatorOf = (e) => {
+  return e.detail?.eventChain?.[0] || e;
+};
+// Whether a group's command waits for the action a change of its sets off
+// (see the group's onUIAction). Only where the parts' presses run the group's
+// action (`actionFollowsPartChange`, set by useControlgroupProps). Not for an
+// optimistic group, which takes its action as done at the press, as an
+// optimistic button does. Not for `--navi-send` either: from a group with an
+// action it sends the group itself, so it IS that action, and the group's own
+// run that follows is refused as already going.
+const commandWaitsForGroupAction = (controller, command) => {
+  return (
+    controller.actionFollowsPartChange &&
+    !controller.optimistic &&
+    command.split(":")[0] !== "--navi-send"
+  );
 };
 
 /**

@@ -19,7 +19,13 @@ const debug = false;
 const test = async () => {
   const browser = await chromium.launch({
     headless: !debug, // needed because https-localhost fails to trust cert on chrome + linux (ubuntu 20.04)
-    args: ["--ignore-certificate-errors"],
+    args: [
+      "--ignore-certificate-errors",
+      // with partial raster a repaint keeps pixels of earlier frames around
+      // what changed: anti-aliasing then depends on which transient states got
+      // painted, and a screenshot can differ by a few pixels between runs
+      "--disable-partial-raster",
+    ],
   });
   try {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });

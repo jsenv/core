@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/core",
-  "version": "41.5.58",
+  "version": "41.5.59",
   "type": "module",
   "description": "Tool to develop, test and build js projects",
   "repository": {
@@ -73,12 +73,12 @@
     "test:snapshot_clear": "npx @jsenv/filesystem clear **/tests/**/side_effects/"
   },
   "dependencies": {
-    "@jsenv/ast": "6.10.19",
-    "@jsenv/js-module-fallback": "1.6.23",
-    "@jsenv/plugin-bundling": "2.10.43",
-    "@jsenv/plugin-minification": "1.8.2",
-    "@jsenv/plugin-supervisor": "1.8.38",
-    "@jsenv/plugin-transpilation": "1.7.24",
+    "@jsenv/ast": "6.10.20",
+    "@jsenv/js-module-fallback": "1.6.24",
+    "@jsenv/plugin-bundling": "2.10.44",
+    "@jsenv/plugin-minification": "1.8.3",
+    "@jsenv/plugin-supervisor": "1.8.39",
+    "@jsenv/plugin-transpilation": "1.7.25",
     "@jsenv/server": "17.7.4",
     "@jsenv/sourcemap": "1.4.21",
     "react-table": "7.8.0"
@@ -137,10 +137,10 @@
     "babel-plugin-transform-hook-names": {
       "@babel/core": "8.0.1"
     },
+    "eslint": "$eslint",
     "rollup-plugin-polyfill-node": {
       "rollup": "^5.0.0"
-    },
-    "eslint": "$eslint"
+    }
   },
   "publishConfig": {
     "access": "public"

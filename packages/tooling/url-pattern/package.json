@@ -6,7 +6,7 @@
   "main": "./index.js",
   "dependencies": {
     "@jsenv/urls": "2.9.23",
-    "@jsenv/utils": "2.3.1"
+    "@jsenv/utils": "2.3.2"
   },
   "devDependencies": {
     "@jsenv/snapshot": "../snapshot"

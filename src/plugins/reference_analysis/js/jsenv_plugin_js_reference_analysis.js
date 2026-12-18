@@ -82,7 +82,7 @@ const parseAndTransformJsReferences = async (
           // back; a template literal is written whatever the runtime supports,
           // transpilation runs after and lowers it when it has to
           renderCssTemplateLiteral(inlineUrlInfo.content, substitutions)
-        : JS_QUOTES.escapeSpecialChars(inlineUrlInfo.content, { quote });
+        : JS_QUOTES.stringify(inlineUrlInfo.content, { quote });
       if (replacement === null) {
         // a placeholder did not survive the css transformation: giving the
         // expressions back would not give back what the source said

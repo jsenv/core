@@ -1,3 +1,5 @@
+import { JS_QUOTES } from "@jsenv/utils/src/string/js_quotes.js";
+
 // A "${}" inside a css template hides the whole css from the build: nothing can
 // be parsed, so nothing can be checked, rewritten or stripped.
 // It can be kept readable when the expression stands exactly where a css value
@@ -253,12 +255,11 @@ export const renderCssTemplateLiteral = (content, substitutions) => {
       return null;
     }
   }
-  let escaped = content
-    .replace(/\\/g, "\\\\")
-    .replace(/`/g, "\\`")
-    .replace(/\$/g, "\\$");
+  // a placeholder holds no char a literal escapes: it is found as is in the
+  // literal written for the content
+  let literal = JS_QUOTES.stringify(content, { quote: "`" });
   for (const { placeholder, expression } of substitutions) {
-    escaped = escaped.replace(placeholder, () => `\${${expression}}`);
+    literal = literal.replace(placeholder, () => `\${${expression}}`);
   }
-  return `\`${escaped}\``;
+  return literal;
 };

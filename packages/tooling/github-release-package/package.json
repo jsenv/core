@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/github-release-package",
-  "version": "1.6.62",
+  "version": "1.6.63",
   "type": "module",
   "description": "Create github release when package version changes.",
   "repository": {
@@ -22,8 +22,8 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/filesystem": "4.15.35",
-    "@jsenv/github-pull-request-impact": "1.8.62",
+    "@jsenv/filesystem": "4.15.36",
+    "@jsenv/github-pull-request-impact": "1.8.63",
     "@jsenv/humanize": "1.8.12"
   },
   "publishConfig": {

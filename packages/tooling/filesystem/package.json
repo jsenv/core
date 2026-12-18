@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/filesystem",
-  "version": "4.15.35",
+  "version": "4.15.36",
   "type": "module",
   "repository": {
     "type": "git",
@@ -29,7 +29,7 @@
     "@jsenv/abort": "4.3.1",
     "@jsenv/url-meta": "8.5.8",
     "@jsenv/urls": "2.9.23",
-    "@jsenv/utils": "2.3.1"
+    "@jsenv/utils": "2.3.2"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert",

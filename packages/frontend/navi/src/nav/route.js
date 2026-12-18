@@ -134,6 +134,13 @@ export const route = (pattern, options = {}) => {
   }
   const { cleanPattern } = routePattern;
 
+  // What a route setupRoutes() was not given answers when used: never set up,
+  // it would hold no methods, and calling one would throw a TypeError naming
+  // nothing — in production, where Link and Button do not assert their route,
+  // a page with a dozen links would not say which one. Setup replaces them.
+  const notSetUp = () => {
+    assertRoute(route);
+  };
   // prepare route object
   const route = {
     urlPattern: cleanPattern,
@@ -142,7 +149,7 @@ export const route = (pattern, options = {}) => {
     setupCalled: false,
     matching: false,
     params: ROUTE_NOT_MATCHING_PARAMS,
-    buildUrl: null,
+    buildUrl: notSetUp,
     relativeUrl: null,
     url: null,
     // Read as at the address a preload is for (see statesAt).
@@ -167,12 +174,12 @@ export const route = (pattern, options = {}) => {
      */
     paramsSignal: null,
     urlSignal: null,
-    replaceParams: undefined,
-    buildRelativeUrl: undefined,
+    replaceParams: notSetUp,
+    buildRelativeUrl: notSetUp,
     relativeUrlSignal: null,
-    matchesParams: undefined,
-    navTo: undefined,
-    redirectTo: undefined,
+    matchesParams: notSetUp,
+    navTo: notSetUp,
+    redirectTo: notSetUp,
     preload: undefined,
     toString: () => {
       return `route "${cleanPattern}"`;

@@ -179,7 +179,7 @@ export const jsenvPluginImportAttributes = ({
     type: "css",
     injectSearchParamForSideEffectImports: true,
     createUrlContent: (cssUrlInfo) => {
-      const cssText = JS_QUOTES.escapeSpecialChars(cssUrlInfo.content, {
+      const cssText = JS_QUOTES.stringify(cssUrlInfo.content, {
         // If template string is choosen and runtime do not support template literals
         // it's ok because "jsenv:new_inline_content" plugin executes after this one
         // and convert template strings into raw strings
@@ -240,7 +240,7 @@ export default stylesheet;`;
   const asTextModule = createImportTypePlugin({
     type: "text",
     createUrlContent: (textUrlInfo) => {
-      const textPlain = JS_QUOTES.escapeSpecialChars(textUrlInfo.content, {
+      const textPlain = JS_QUOTES.stringify(textUrlInfo.content, {
         // If template string is choosen and runtime do not support template literals
         // it's ok because "jsenv:new_inline_content" plugin executes after this one
         // and convert template strings into raw strings

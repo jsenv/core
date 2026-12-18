@@ -553,7 +553,9 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  * @param {string} [props.color] - The link's color (`"inherit"`: the one of its
  *   surroundings). It holds once the address was visited: navi's darker
  *   visited shade is for links in navi's own color. A visited shade of this
- *   color is `--link-color-visited`.
+ *   color is `--link-color-visited`. A color set by a class through
+ *   `--link-color` is not seen as given, and darkens once visited: that class
+ *   sets `--link-color-visited` too.
  * @param {boolean|"top"|"bottom"|"left"|"right"} [props.currentIndicator] - A
  *   bar drawn on the given edge (or bottom when `true`) while current.
  * @param {boolean|"text-shadow"|"hold-space"} [props.currentEffectBold] - Bold

@@ -203,11 +203,12 @@
  * caller does not draw it: it is told where it is and where a release would
  * put it, and draws the rest.
  *
- * Its detail is `{ id, x, y, rect, toId }`: the copy's box and its centre, in
- * the viewport — the point places are found at, so what is drawn agrees with
- * what lands — and the place a release now would answer with, the `toId` the
- * outcome would get (`null` for a `reorder` at the end, `undefined` over no
- * place). Told, not asked, on every frame.
+ * Its detail is `{ id, copy, x, y, rect, toId }`: the copy itself (the
+ * `[navi-drag-clone]` element, for what is written on it as it goes), its box
+ * and its centre, in the viewport — the point places are found at, so what is
+ * drawn agrees with what lands — and the place a release now would answer
+ * with, the `toId` the outcome would get (`null` for a `reorder` at the end,
+ * `undefined` over no place). Told, not asked, on every frame.
  *
  * WHEN THE PRESS BECOMES A HOLD: `grab`.
  *
@@ -409,6 +410,13 @@ import {
 const MOVE = "move";
 // The same carry, told while it happens instead of once it is over.
 const MOVING = "moving";
+// What an item is called in what it belongs to: a List's item by the name the
+// list knows it by, which a run gives it whatever DOM id it wears (two lists of
+// the same rows in one document need two DOM ids per row), anything else by
+// its DOM id.
+const idOfItem = (itemElement) =>
+  itemElement.getAttribute("navi-list-item-real") ?? itemElement.id;
+
 // The carry of a copy, told while it happens.
 const CARRYING = "carrying";
 const REORDER = "reorder";
@@ -670,7 +678,11 @@ defineInteractionDetector({
     const carry = (pressEvent, causeEvent, { handedOver } = {}) => {
       const tellSettled = (outcome, refused) => {
         if (tellsWhenSettled) {
-          trigger(SETTLE, causeEvent, { id: element.id, outcome, refused });
+          trigger(SETTLE, causeEvent, {
+            id: idOfItem(element),
+            outcome,
+            refused,
+          });
         }
       };
       // The write of the last optimistic answer of this carry, which goes on
@@ -748,7 +760,7 @@ defineInteractionDetector({
         containerElement: dropContainer || undefined,
         outsideOf,
         itemFlow,
-        getItemId: (itemElement) => itemElement.id,
+        getItemId: idOfItem,
         direction: { x: axes.includes("x"), y: axes.includes("y") },
         // Where it may go, said in the DOM. A thing that is put somewhere stays
         // inside what one can SEE of its container ("scrollport", not "scroll":
@@ -780,10 +792,11 @@ defineInteractionDetector({
         // is the same instant — the object is now held. Nothing is done with what
         // comes back: this says something happened, it does not ask for work.
         onDragStart: tellsWhenGrabbed
-          ? (gestureInfo) => {
+          ? (gestureInfo, { copy } = {}) => {
               trigger(GRAB, causeEvent, {
                 pointerType: pressEvent.pointerType,
                 gestureInfo,
+                copy,
               });
             }
           : undefined,
@@ -801,7 +814,7 @@ defineInteractionDetector({
           optimisticWrite = null;
           if (tellsWhenReleased) {
             trigger(RELEASE, causeEvent, {
-              id: element.id,
+              id: idOfItem(element),
               x,
               y,
               velocityX: gestureInfo.velocityX,
@@ -844,13 +857,13 @@ defineInteractionDetector({
         },
         onToss: ({ gestureInfo }) =>
           trigger(TOSS, causeEvent, {
-            id: element.id,
+            id: idOfItem(element),
             velocity: gestureInfo.velocity,
             x: gestureInfo.layout.xDelta,
             y: gestureInfo.layout.yDelta,
           }),
         onLeave: ({ x, y }) =>
-          trigger(LEAVE, causeEvent, { id: element.id, x, y }),
+          trigger(LEAVE, causeEvent, { id: idOfItem(element), x, y }),
         onMove: ({ gestureInfo, x, y }) =>
           trigger(MOVE, causeEvent, {
             x,
@@ -862,9 +875,10 @@ defineInteractionDetector({
         // draw that has to be awaited before the next frame is one frame late.
         onCarrying:
           tellsWhileCarrying && carriesCopy
-            ? ({ x, y, rect, toId }) => {
+            ? ({ copy, x, y, rect, toId }) => {
                 trigger(CARRYING, causeEvent, {
-                  id: element.id,
+                  id: idOfItem(element),
+                  copy,
                   x,
                   y,
                   rect,

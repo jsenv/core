@@ -61,8 +61,8 @@ carry began with, for the release as well (unlike a swipe's), except for
 | `land`           | `{ fromId, toId, x, y, width, height, syncCloneWithDropTarget }`                 |
 | `toss`           | `{ id, velocity, x, y }`                                                         |
 | `leave`          | `{ id, x, y }`                                                                   |
-| `carrying`       | `{ id, x, y, rect, toId }`, the copy in the viewport, on every frame             |
-| `grab`           | `{ pointerType, gestureInfo }`                                                   |
+| `carrying`       | `{ id, copy, x, y, rect, toId }`, the copy in the viewport, on every frame       |
+| `grab`           | `{ pointerType, gestureInfo, copy }`, `copy` when one is carried                 |
 | `release`        | `{ id, x, y, velocityX, velocityY, outcome }`                                    |
 | `settle`         | `{ id, outcome, refused }`                                                       |
 | `refuse`         | `{ pointerType }`                                                                |
@@ -148,7 +148,10 @@ const startViewTransition = ensureDocumentStartViewTransition();
 Every element declaring `reorder` marks itself, so the set of items IS the set of
 elements that declared it — no selector to pass, and an item that must not move
 simply does not declare it; one declaring only `toss` is not a place anything
-lands. `toId` is null for a drop at the end. `syncCloneWithDropTarget` must be
+lands. `toId` is null for a drop at the end. An id is the element's DOM id,
+except for a `List.Item`, which is named as its list knows it: a row a run draws
+can wear a DOM id of its own (the same rows twice in one document need two),
+and the id reported is still the row's. `syncCloneWithDropTarget` must be
 called synchronously inside the transition callback, next to the state change,
 so the copy is captured where it lands rather than where it was let go of;
 returning the transition is what makes the landing continuous. Starting that
@@ -235,7 +238,7 @@ caller is told where it is and where a release would put it.
   id={booking.id}
   interactions={{
     land: (event) => book(event.detail.toId),
-    carrying: (event) => drawGhost(event.detail), // { x, y, rect, toId }
+    carrying: (event) => drawGhost(event.detail), // { copy, x, y, rect, toId }
   }}
 />
 ```
@@ -245,7 +248,10 @@ places are found at, by what is drawn there, so a place clipped out of its
 scroller's view is not one, and what the caller draws agrees with what lands.
 `toId` is what the outcome would get now: the place for `land`, the item it
 would go before for `reorder` (`null` at the end), and `undefined` over no
-place. Told on every frame, not asked.
+place. `copy` is the copy itself, the `[navi-drag-clone]` element, for what is
+written on it as it goes, such as the time a booking would land at; `grab` hands
+over the same copy. What its style may not hold is the same as for its CSS
+([Dressing the clone](#dressing-the-clone)). Told on every frame, not asked.
 
 ### Let go of away from every place: `leave`
 

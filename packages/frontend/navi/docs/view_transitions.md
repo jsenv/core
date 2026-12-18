@@ -32,6 +32,7 @@ startViewTransition(() => setItems(next)).finished.then(done, done);
 - [What makes a transition restyle the whole document](#what-makes-a-transition-restyle-the-whole-document)
 - [A hidden element is not photographed, even in the top layer](#a-hidden-element-is-not-photographed-even-in-the-top-layer)
 - [A change made on a control: `viewTransition`](#a-change-made-on-a-control-viewtransition)
+- [A moving image is drawn over the whole page: `animateViewTransitionClip`](#a-moving-image-is-drawn-over-the-whole-page-animateviewtransitionclip)
 
 ## A name is unique per document
 
@@ -360,6 +361,37 @@ selectable `List`, `Select`, and a checkbox or a radio standing alone take it.
 - **Not a `Picker`**: a choice made in its popup is relayed to it, not made on
   it, and the popup closing around it may play a movement of its own
   ([popup_lift.md](./popup_lift.md)) — there is one transition per document.
+
+## A moving image is drawn over the whole page: `animateViewTransitionClip`
+
+A named element's image is drawn in the transition's own layer, above the page:
+it crosses a sticky head it passed under and leaves the edge of the scroller it
+was in. No `z-index` or `overflow` of the page reaches it, because the page is
+only a picture under it. To keep it inside what one sees of a room, clip its
+image all the way along, from the box it leaves to the box it arrives on:
+
+```js
+import { animateViewTransitionClip } from "@jsenv/navi";
+
+const transition = document.startViewTransition(update);
+transition.ready.then(() => {
+  animateViewTransitionClip({
+    name: "booking-chosen",
+    roomFrom, // what one sees of the room at each end, client rects
+    roomTo,
+    boxFrom, // the moving box at each end
+    boxTo,
+  });
+});
+```
+
+The clip animates `clip-path` on `::view-transition-image-pair(name)` with the
+group's own duration and easing, so it moves with the browser's morph.
+`cornersFrom` and `cornersTo`, two `border-radius`, round it from one box's
+corners to the other's. Call it once `ready` has resolved: before, there is no
+group to read. It returns the `Animation`, or `null` when the group has none
+(the transition was skipped, or nothing wears that name). A popup lifting from
+its anchor clips its picture this way.
 
 ## See also
 

@@ -584,7 +584,10 @@ export const useControlProps = (
           // picker with an action: that action is its answer, given as its
           // popup closes or with a change on its closed trigger, and its
           // command waits for it (see startAnswer in picker_custom.jsx and
-          // picker_closed_change.js).
+          // picker_closed_change.js). And a group whose parts' presses run
+          // its action — a selectable List, a RadioGroup: a press on a part
+          // is a button's press, and the group's command waits for the
+          // group's action (see the group's onUIAction).
           let deferredCommand = null;
           if (props.action && props.command) {
             uiStateController.commandDeferral = (runCommand) => {
@@ -1626,6 +1629,10 @@ export const useControlgroupProps = (
   // can't change. A form or a group collecting it IS someone listening — that
   // is what will send the value and hand a new one back.
   const partsRunAction = AUTO_ACTION_GROUP_TYPE_SET.has(controlType);
+  // Read by the group's command, which waits for that action (see
+  // commandWaitsForGroupAction in ui_state_controller.js).
+  uiGroupStateController.actionFollowsPartChange =
+    partsRunAction && Boolean(action);
   const listenedTo = useIsControlListenedTo(props, uiGroupStateController, {
     actionListens: partsRunAction,
   });
@@ -2472,18 +2479,31 @@ const useInteractiveProps = (
         ) {
           const parentEl = parentController.ref.current;
           if (parentEl) {
-            dispatchRequestAction(parentEl, {
-              event: e.detail.eventChain[0],
-              name: "auto_group_action",
-              requester: e.detail.requester,
-              // Nobody asked for this one: it is the group's own continuation
-              // of a press the child's gate already accepted. The gate still
-              // decides — a group told to send by its own `command` is
-              // already running that very action, and letting this through
-              // would run it a second time — but a refusal here is not
-              // reported, since the press it would answer went through.
-              automatic: true,
-            });
+            const requestGroupAction = () =>
+              dispatchRequestAction(parentEl, {
+                event: e.detail.eventChain[0],
+                name: "auto_group_action",
+                requester: e.detail.requester,
+                // Nobody asked for this one: it is the group's own continuation
+                // of a press the child's gate already accepted. The gate still
+                // decides — a group told to send by its own `command` is
+                // already running that very action, and letting this through
+                // would run it a second time — but a refusal here is not
+                // reported, since the press it would answer went through.
+                automatic: true,
+              });
+            // The group's command the same press left waiting for this action
+            // (see the group's onUIAction in ui_state_controller.js), with
+            // the button's rule: it runs once the action succeeded.
+            const runCommand = parentController.takeCommandAwaitingAction(e);
+            if (runCommand) {
+              runWhenActionSucceeded(
+                watchActionCompletion(parentEl, requestGroupAction),
+                runCommand,
+              );
+            } else {
+              requestGroupAction();
+            }
           }
         }
       },

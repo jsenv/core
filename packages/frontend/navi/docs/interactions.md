@@ -122,6 +122,7 @@ A falsy `answer` is "not this one" too.
 | `mousedown` `mouseup` `click` `contextmenu`        | the browser's own events                                    |
 | `swipe_left` `swipe_right` `swipe_up` `swipe_down` | a press that travels                                        |
 | `longpress`                                        | a press held still                                          |
+| `longpress_move` `longpress_end`                   | where the held finger goes, and how it leaves               |
 | `double_click` `single_click`                      | two presses in a row, or one that stayed alone              |
 | `move` `reorder` `land` `toss` `leave`             | the element carried, and what letting go means              |
 | `moving`                                           | the same carry, told on every frame                         |
@@ -137,6 +138,32 @@ hold has one meaning — two things on one card want a hold and a click, not two
 holds. A press on something carried inside the element (`move`, `moving`,
 `reorder`…) is that thing's the same way, whether it drags by holding or by
 distance — unless it says `"refuse"` for this press, and then it carries nothing.
+
+A hold can follow the finger: hold to record, slide away to cancel, let go to
+send. `longpress_move` is told at each move of the held finger once the hold has
+fired, and `longpress_end` once, as it leaves. Both carry `x` and `y`, and `dx`
+and `dy` from where the press landed; the end says `cancelled: true` when the
+browser took the touch for a gesture of its own (a `pointercancel`) rather than
+the finger letting go.
+
+```jsx
+<Button
+  interactions={{
+    longpress: startRecording,
+    longpress_move: (event) => showCancelZone(event.detail.dx < -80),
+    longpress_end: (event) =>
+      event.detail.cancelled || event.detail.dx < -80 ? discard() : send(),
+  }}
+>
+  Hold to record
+</Button>
+```
+
+Declaring either gives the element `touch-action: none` before any finger lands:
+once the hold fired it owns the finger's movement, and a thumb sliding on would
+otherwise be taken for a scroll and the touch cancelled. So the page does not
+scroll from a press on that element. The hold is followed while the element
+declares it: one taken out of the document during the hold is told nothing more.
 
 There is no `dblclick`, on purpose (see
 [Twice, whichever hand it is](#twice-whichever-hand-it-is)). A name nothing knows
@@ -204,6 +231,7 @@ inside — and the event it was read from is `detail.event`:
 | Interaction                                | `detail.event`                                                                                                            |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | `longpress`                                | the `pointerdown` held                                                                                                    |
+| `longpress_move`, `longpress_end`          | the `pointermove`; the `pointerup` or `pointercancel`                                                                     |
 | a swipe                                    | the release that ended it                                                                                                 |
 | `double_click`, `single_click`             | the `pointerup` of the tap that settled it; a `single_click` no press made (the keyboard, `element.click()`): the `click` |
 | the carrying family (`move`, `reorder`, …) | the `pointerdown`, release included, with one exception (see [drag_interactions.md](./drag_interactions.md))              |

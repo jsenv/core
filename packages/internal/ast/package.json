@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/ast",
-  "version": "6.10.19",
+  "version": "6.10.20",
   "type": "module",
   "description": "Parse and transform HTML, CSS and JS",
   "repository": {
@@ -31,7 +31,7 @@
     "@babel/parser": "8.0.4",
     "@jsenv/humanize": "1.8.12",
     "@jsenv/urls": "2.9.23",
-    "@jsenv/utils": "2.3.1",
+    "@jsenv/utils": "2.3.2",
     "acorn": "8.19.2",
     "acorn-import-attributes": "1.9.5",
     "acorn-walk": "8.3.5",

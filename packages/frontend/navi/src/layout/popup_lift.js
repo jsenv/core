@@ -71,6 +71,7 @@ import {
   setTransitionValue,
 } from "../nav/transition_values.js";
 import { ensureDocumentStartViewTransition } from "../transition/start_view_transition_polyfill.js";
+import { animateViewTransitionClip } from "../transition/view_transition_clip.js";
 
 // The name the two boxes take turns wearing. A single literal one is enough,
 // and unique by construction: a document has one view transition, so it has at
@@ -950,53 +951,13 @@ const cutRoomToOverflow = (room, element, style) => {
   }
 };
 
-// What the moving picture is told on top of the browser's own morph, from one
-// end of the movement to the other, on the group's own clock: its corners,
-// from those of the box it leaves to those of the box it arrives on; and its
-// clip, from where the box it leaves shows to where the box it arrives on
-// shows (measureVisibleRoom). The clip is written in the moving box's own
-// coordinates, and the box goes from one rectangle to the other along the
-// browser's own easing: each inset is an affine function of that progress, so
-// two keyframes with the group's timing follow the box exactly, the room
-// itself sliding from one end's to the other's, and a negative inset — the box
-// clear of that edge — clips nothing.
-// The easing is the one on the group's keyframes: a CSS animation carries it
-// there, and the animation's own timing reads linear.
-const animateMovingBox = ({
-  cornersFrom,
-  cornersTo,
-  roomFrom,
-  roomTo,
-  boxFrom,
-  boxTo,
-}) => {
-  const groupAnimation = document
-    .getAnimations()
-    .find(
-      (animation) =>
-        animation.effect?.pseudoElement === `::view-transition-group(${NAME})`,
-    );
-  if (!groupAnimation) {
-    return;
-  }
-  const { duration } = groupAnimation.effect.getTiming();
-  const [firstKeyframe] = groupAnimation.effect.getKeyframes();
-  const easing = firstKeyframe?.easing || "ease";
-  const from = {
-    borderRadius: cornersFrom,
-    clipPath: insetToRoom(roomFrom, boxFrom),
-    easing,
-  };
-  const to = {
-    borderRadius: cornersTo,
-    clipPath: insetToRoom(roomTo, boxTo),
-  };
+// What the moving picture is told on top of the browser's own morph: its
+// corners, from those of the box it leaves to those of the box it arrives on,
+// and its clip, from where the box it leaves shows to where the box it arrives
+// on shows (measureVisibleRoom).
+const animateMovingBox = (ends) => {
   boxAnimationInProgress?.cancel();
-  boxAnimationInProgress = document.documentElement.animate([from, to], {
-    duration,
-    fill: "both",
-    pseudoElement: `::view-transition-image-pair(${NAME})`,
-  });
+  boxAnimationInProgress = animateViewTransitionClip({ name: NAME, ...ends });
 };
 
 // Whether both pictures fit the moving box from one end to the other. The
@@ -1023,9 +984,6 @@ const picturesFitTheBox = (lift, boxFrom, boxTo) => {
     Math.abs(boxFrom.height - boxTo.height) < 1
   );
 };
-
-const insetToRoom = (room, box) =>
-  `inset(${room.top - box.top}px ${box.right - room.right}px ${box.bottom - room.bottom}px ${room.left - box.left}px)`;
 
 // Wears the movement's name, and gives back whatever the element had written
 // inline of its own once the movement is over.

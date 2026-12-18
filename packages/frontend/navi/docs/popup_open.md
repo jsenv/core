@@ -7,6 +7,7 @@ What opens a `Dialog` or a `Popover`, and who owns the fact that it is open.
 - [Something else opens it: `triggerNaviCommand`](#something-else-opens-it-triggernavicommand)
   - [The event is forwarded, not invented](#the-event-is-forwarded-not-invented)
   - [Opening while the finger is still down](#opening-while-the-finger-is-still-down)
+  - [Dozens of presses that only open: a plain `<button>`](#dozens-of-presses-that-only-open-a-plain-button)
 - [Which element receives the command](#which-element-receives-the-command)
 - [The anchor](#the-anchor)
 - [Opening it ON something](#opening-it-on-something)
@@ -176,6 +177,44 @@ usual.
   }}
 />
 ```
+
+### Dozens of presses that only open: a plain `<button>`
+
+A navi `Button` carries the control layer every control has: the gate that
+refuses a press while it is disabled, read-only or busy, an action to run, the
+labels pointing at it. One costs little; dozens built at once add up. Fifty
+`Button`s in a grid of tokens cost an app 75 ms at a 6× CPU slowdown, about
+1.5 ms each. When every press does nothing but send a command (open the zoom
+of the token pressed) and needs none of that layer, draw the button yourself
+and send the command from its click:
+
+```jsx
+const zoomRef = useRef(null);
+
+{
+  badges.map((badge) => (
+    <button
+      key={badge.id}
+      type="button"
+      className="badge_token"
+      onClick={(event) =>
+        triggerNaviCommand(zoomRef.current, "--navi-open", event, {
+          value: badge.id,
+        })
+      }
+    >
+      <img src={badge.image} alt={badge.name} />
+    </button>
+  ));
+}
+<Dialog ref={zoomRef}>…</Dialog>;
+```
+
+The popup is opened the way a `Button` would open it: same events, the focus
+given back to the pressed button at the close, `value` saying what the press
+is about. What the button gives up is the control layer: no disabled or
+read-only state, no busy state, no `action`, no navi styling. As soon as a
+press needs one of them, it is a `Button` again.
 
 ## Which element receives the command
 

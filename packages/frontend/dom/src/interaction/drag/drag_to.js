@@ -937,7 +937,7 @@ const warnAboutTransformsOutsideTransform = (element) => {
  *   release. Told, not asked: what comes back is not waited on. Only on the move
  *   path — a copy is what travels for `reorder`/`land`/`toss`, and the original
  *   is not going anywhere to be told about.
- * @param {(detail: {gestureInfo: object, x: number, y: number, rect: DOMRect, toId: string|null|undefined}) => void} [options.onCarrying]
+ * @param {(detail: {gestureInfo: object, copy: Element, x: number, y: number, rect: DOMRect, toId: string|null|undefined}) => void} [options.onCarrying]
  *   The copy is being carried: told on every frame of a `reorder`, `land` or
  *   `toss` (and of a `leave` that carries a copy), with where the copy is and
  *   the place a release would take it to — what drawing something that
@@ -945,8 +945,10 @@ const warnAboutTransformsOutsideTransform = (element) => {
  *   `rect` is the copy's box and `x`/`y` its centre, in the viewport, the point
  *   places are found at. `toId` is what the answer would get: for `land` the
  *   place it would come down on, for `reorder` the item it would go before
- *   (`null` at the end), `undefined` over no place. Told, not asked: what
- *   comes back is not waited on.
+ *   (`null` at the end), `undefined` over no place. `copy` is the copy itself
+ *   (`[navi-drag-clone]`), for what is written on it as it goes — the time it
+ *   would land at. The same copy is handed to `onDragStart`, as its second
+ *   argument's `copy`. Told, not asked: what comes back is not waited on.
  * @param {(detail: {gestureInfo: object, x: number, y: number}) => Promise|void} [options.onMove]
  *   It was put somewhere. It is left where the hand let go of it while this
  *   runs, and travels back if the promise rejects. Once it resolves the position
@@ -1607,6 +1609,15 @@ const startDragToCarryCopy = (
           releasePositionEffect: "manual",
           areaConstraint,
           ...options,
+          // What is held from here is the copy, and it is told with it: the
+          // element itself stays where it was.
+          onDragStart: options.onDragStart
+            ? (gestureInfo) => {
+                options.onDragStart(gestureInfo, {
+                  copy: cloneWrapper.firstElementChild,
+                });
+              }
+            : undefined,
         });
         const dragGesture = gestureController.grabViaPointer(
           pointerEvent,
@@ -1838,6 +1849,7 @@ const startDragToCarryCopy = (
                   : null;
             onCarrying({
               gestureInfo,
+              copy: cloneWrapper.firstElementChild,
               x: rect.left + rect.width / 2,
               y: rect.top + rect.height / 2,
               rect,
