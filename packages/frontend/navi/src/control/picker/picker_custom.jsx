@@ -12,7 +12,11 @@ import { CalloutStatusIcon } from "../rules/callout/callout_status_icon.jsx";
 import { isPressOnLayerOver } from "@jsenv/navi/src/control/interaction/press_target.js";
 import { createOnKeyDownForShortcuts } from "@jsenv/navi/src/keyboard/keyboard_shortcuts.js";
 import { useNavState } from "@jsenv/navi/src/nav/browser_integration/browser_integration.js";
-import { useDebugFocus, useDebugPopup } from "@jsenv/navi/src/navi_debug.jsx";
+import {
+  isDebugNoop,
+  useDebugFocus,
+  useDebugPopup,
+} from "@jsenv/navi/src/navi_debug.jsx";
 import {
   openedDuringThisPress,
   readPressCount,
@@ -693,10 +697,12 @@ const PickerCustom = (props) => {
           if (closeEvent.detail.isCancel) {
             const pickerEl = ref.current;
             const inputEl = getPickerInput(pickerEl);
-            debugPopup(
-              closeEvent,
-              `picker cancel, restoring value at open ${JSON.stringify(valueAtOpen)}`,
-            );
+            if (!isDebugNoop(debugPopup)) {
+              debugPopup(
+                closeEvent,
+                `picker cancel, restoring value at open ${JSON.stringify(valueAtOpen)}`,
+              );
+            }
             // Put back from the inside ("cancel_rollback" is an internal event
             // type, see ui_state_controller.js): the answer was no, so nobody
             // acted — the picker is returned to the state its owner still

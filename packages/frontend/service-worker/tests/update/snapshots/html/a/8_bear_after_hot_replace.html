@@ -24,8 +24,8 @@
           </button>
           <br>
           <br>
-          <div id="error" style="display: none"></div>
-          <div id="installing" style="display: none">
+          <div id="error" hidden=""></div>
+          <div id="installing" hidden="">
             <span>installing...</span>
             <button id="resolve_install" disabled="">
               <span>Resolve install promise</span>
@@ -34,10 +34,10 @@
               <span>Reject install promise</span>
             </button>
           </div>
-          <div id="installed" style="display: none">
+          <div id="installed" hidden="">
             <span>installed</span>
           </div>
-          <div id="activating" style="display: none">
+          <div id="activating" hidden="">
             <span>activating....</span>
             <button id="resolve_activate" disabled="">
               <span>Resolve activate promise</span>
@@ -46,10 +46,10 @@
               <span>Reject activate promise</span>
             </button>
           </div>
-          <div id="activated" style="display: none;">
-            <span>cat activated</span>
+          <div id="activated" hidden="">
+            <span>activated</span>
           </div>
-          <div id="redundant" style="display: block;">
+          <div id="redundant">
             <span>horse redundant</span>
           </div>
         </fieldset>
@@ -65,7 +65,7 @@
           <br>
           <br>
 
-          <div id="update_installing" style="display: none">
+          <div id="update_installing" hidden="">
             <span>update installing...</span>
             <button id="update_resolve_install" disabled="">
               <span>Resolve install promise</span>
@@ -74,17 +74,17 @@
               <span>Reject install promise</span>
             </button>
           </div>
-          <div id="update_installed" style="display: none;">
-            <span>bear installed</span>
+          <div id="update_installed" hidden="">
+            <span>update installed</span>
             <button id="update_by_restart_button" disabled="">
               <span>Restart to update</span>
             </button>
-            <button id="update_now_button">
+            <button id="update_now_button" disabled="">
               <span>Apply update</span>
             </button>
           </div>
-          <div id="update_activating" style="display: none;">
-            <span>activating bear...</span>
+          <div id="update_activating" hidden="">
+            <span>update activating....</span>
             <button id="update_resolve_activate" disabled="">
               <span>Resolve activate promise</span>
             </button>
@@ -92,10 +92,10 @@
               <span>Reject activate promise</span>
             </button>
           </div>
-          <div id="update_activated" style="display: block;">
+          <div id="update_activated">
             <span>bear activated</span>
           </div>
-          <div id="update_redundant" style="display: none">
+          <div id="update_redundant" hidden="">
             <span>redundant</span>
           </div>
         </fieldset>

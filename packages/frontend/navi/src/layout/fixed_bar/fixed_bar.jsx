@@ -153,6 +153,17 @@ const css = /* css */ `
       border-left: var(--navi-fixed-bar-border-width) solid
         var(--navi-fixed-bar-border-color);
     }
+
+    /* Sized by what it holds: no size to add the inset and the hairline to,
+       they stay padding and border around the content. */
+    &[data-content-sized][data-area="top"],
+    &[data-content-sized][data-area="bottom"] {
+      height: auto;
+    }
+    &[data-content-sized][data-area="left"],
+    &[data-content-sized][data-area="right"] {
+      width: auto;
+    }
   }
 
   /* The bar's whole box, hairline included, so the shadow falls from where the
@@ -243,7 +254,11 @@ const FixedBarStyleCSSVars = {
  * @param {string|number} [props.height] - For a bar on the top or bottom
  * @param {string|number} [props.width] - …and for one on a side. The safe-area
  *   inset is NOT part of it: it is added on top, so the content keeps the size
- *   asked for.
+ *   asked for. `"auto"` sizes the bar by its content (the inset and the
+ *   hairline around it), and the room given back follows that content: in the
+ *   commit of a render that changed it, a frame later for a change no render
+ *   made (a gesture, a transition). Said on the prop only: the theme variables
+ *   hold lengths.
  * @param {boolean} [props.border=true] - The hairline on the content side. It
  *   is added to the size rather than taken out of it, and counts in the room
  *   the bar gives back; give it a `borderWidth`/`borderColor`, or
@@ -275,6 +290,14 @@ export const FixedBar = ({
   if (!border) {
     props.borderWidth = "0px";
   }
+  const vertical = area === "left" || area === "right";
+  // `auto` is a keyword, not a length: through the variable, the calc() adding
+  // the inset and the hairline to it would be invalid.
+  const acrossSizeProp = vertical ? "width" : "height";
+  const contentSized = props[acrossSizeProp] === "auto";
+  if (contentSized) {
+    delete props[acrossSizeProp];
+  }
   // Whichever of width/height crosses the edge the bar sits on is what the
   // content has to be given back — and the bar's border box already IS that:
   // the size it was given, the inset of that edge, and the hairline standing
@@ -282,7 +305,6 @@ export const FixedBar = ({
   // rebuilt as a calc() expression, so a size coming from anywhere — a prop, a
   // theme variable, the content itself — is reserved just the same, and each
   // `env()` inset stays the browser's business alone.
-  const vertical = area === "left" || area === "right";
   const { ref } = props;
 
   const measureSpace = (barElement) => {
@@ -379,6 +401,7 @@ export const FixedBar = ({
     <Box
       baseClassName="navi_fixed_bar"
       data-area={area}
+      data-content-sized={contentSized ? "" : undefined}
       {...props}
       styleCSSVars={FixedBarStyleCSSVars}
     >

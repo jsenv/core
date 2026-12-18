@@ -12,6 +12,20 @@ export const swFacade = createServiceWorkerFacade({
   autoclaimOnFirstActivation: true,
 });
 
+// A block renders the current state alone. The facade publishes a state once
+// the worker answers "inspect", so a short one (an install without
+// instrumentation) can go unseen: a block written only while its state lasts
+// would keep a trace of the states this page happened to see.
+const stateBlock = (selector) => {
+  const element = document.querySelector(selector);
+  const span = element.querySelector("span");
+  const idleText = span.textContent;
+  return (text) => {
+    element.hidden = text === null;
+    span.textContent = text === null ? idleText : text;
+  };
+};
+
 const controllerSpan = document.querySelector("#controller");
 navigatorControllerSignal.subscribe((controller) => {
   if (controller) {
@@ -78,44 +92,38 @@ registration: {
   // toggle ui based on readyState
   const errorUI = document.querySelector("#error");
   swFacade.subscribe(({ error }) => {
-    errorUI.style.display = error ? "block" : "none";
+    errorUI.hidden = !error;
     errorUI.innerHTML = error ? error.stack : "";
   });
-  const installingUI = document.querySelector("#installing");
+  const renderInstalling = stateBlock("#installing");
   swFacade.subscribe(({ readyState, meta }) => {
-    installingUI.style.display = readyState === "installing" ? "block" : "none";
-    if (readyState === "installing") {
-      installingUI.querySelector("span").innerHTML =
-        `installing ${meta.name}...`;
-    }
+    renderInstalling(
+      readyState === "installing" ? `installing ${meta.name}...` : null,
+    );
   });
-  const installedUI = document.querySelector("#installed");
+  const renderInstalled = stateBlock("#installed");
   swFacade.subscribe(({ readyState, meta }) => {
-    installedUI.style.display = readyState === "installed" ? "block" : "none";
-    if (readyState === "installed") {
-      installedUI.querySelector("span").innerHTML = `${meta.name} installed`;
-    }
+    renderInstalled(
+      readyState === "installed" ? `${meta.name} installed` : null,
+    );
   });
-  const activating = document.querySelector("#activating");
+  const renderActivating = stateBlock("#activating");
   swFacade.subscribe(({ readyState, meta }) => {
-    activating.style.display = readyState === "activating" ? "block" : "none";
-    if (readyState === "activating") {
-      activating.querySelector("span").innerHTML = `activating ${meta.name}...`;
-    }
+    renderActivating(
+      readyState === "activating" ? `activating ${meta.name}...` : null,
+    );
   });
-  const activated = document.querySelector("#activated");
+  const renderActivated = stateBlock("#activated");
   swFacade.subscribe(({ readyState, meta }) => {
-    activated.style.display = readyState === "activated" ? "block" : "none";
-    if (readyState === "activated") {
-      activated.querySelector("span").innerHTML = `${meta.name} activated`;
-    }
+    renderActivated(
+      readyState === "activated" ? `${meta.name} activated` : null,
+    );
   });
-  const redundant = document.querySelector("#redundant");
+  const renderRedundant = stateBlock("#redundant");
   swFacade.subscribe(({ readyState, meta }) => {
-    redundant.style.display = readyState === "redundant" ? "block" : "none";
-    if (readyState === "redundant") {
-      redundant.querySelector("span").innerHTML = `${meta.name} redundant`;
-    }
+    renderRedundant(
+      readyState === "redundant" ? `${meta.name} redundant` : null,
+    );
   });
 
   // install instrumentation
@@ -165,7 +173,7 @@ update: {
     }
   };
 
-  const updateInstallingUI = document.querySelector("#update_installing");
+  const renderUpdateInstalling = stateBlock("#update_installing");
   const updateResolveInstallButton = document.querySelector(
     "#update_resolve_install",
   );
@@ -179,17 +187,16 @@ update: {
     swFacade.sendMessage({ action: "reject_install" });
   };
   swFacade.subscribe(({ update }) => {
-    updateInstallingUI.style.display =
-      update.readyState === "installing" ? "block" : "none";
-    if (update.readyState === "installing") {
-      updateInstallingUI.querySelector("span").innerHTML =
-        `${update.meta.name} is installing...`;
-      updateResolveInstallButton.disabled = !update.meta.installInstrumentation;
-      updateRejectInstallButton.disabled = !update.meta.installInstrumentation;
-    }
+    const installing = update.readyState === "installing";
+    renderUpdateInstalling(
+      installing ? `${update.meta.name} is installing...` : null,
+    );
+    const canResolveInstall = installing && update.meta.installInstrumentation;
+    updateResolveInstallButton.disabled = !canResolveInstall;
+    updateRejectInstallButton.disabled = !canResolveInstall;
   });
 
-  const updateInstalledUI = document.querySelector("#update_installed");
+  const renderUpdateInstalled = stateBlock("#update_installed");
   const updateByRestartButton = document.querySelector(
     "#update_by_restart_button",
   );
@@ -203,17 +210,13 @@ update: {
     await swFacade.activateUpdate();
   };
   swFacade.subscribe(({ update }) => {
-    updateInstalledUI.style.display =
-      update.readyState === "installed" ? "block" : "none";
-    if (update.readyState === "installed") {
-      updateByRestartButton.disabled = !update.reloadRequired;
-      updateNowButton.disabled = update.reloadRequired;
-      updateInstalledUI.querySelector("span").innerHTML =
-        `${update.meta.name} installed`;
-    }
+    const installed = update.readyState === "installed";
+    renderUpdateInstalled(installed ? `${update.meta.name} installed` : null);
+    updateByRestartButton.disabled = !installed || !update.reloadRequired;
+    updateNowButton.disabled = !installed || update.reloadRequired;
   });
 
-  const updateActivating = document.querySelector("#update_activating");
+  const renderUpdateActivating = stateBlock("#update_activating");
   const updateResolveActivateButton = document.querySelector(
     "#update_resolve_activate",
   );
@@ -227,35 +230,31 @@ update: {
     swFacade.sendMessage({ action: "reject_activate" });
   };
   swFacade.subscribe(({ update }) => {
-    updateActivating.style.display =
-      update.readyState === "activating" ? "block" : "none";
-    if (update.readyState === "activating") {
-      updateActivating.querySelector("span").innerHTML =
-        `activating ${update.meta.name}...`;
-      updateResolveActivateButton.disabled =
-        !update.meta.activateInstrumentation;
-      updateRejectActivateButton.disabled =
-        !update.meta.activateInstrumentation;
-    }
+    const activating = update.readyState === "activating";
+    renderUpdateActivating(
+      activating ? `activating ${update.meta.name}...` : null,
+    );
+    const canResolveActivate =
+      activating && update.meta.activateInstrumentation;
+    updateResolveActivateButton.disabled = !canResolveActivate;
+    updateRejectActivateButton.disabled = !canResolveActivate;
   });
 
-  const udpateActivated = document.querySelector("#update_activated");
+  const renderUpdateActivated = stateBlock("#update_activated");
   swFacade.subscribe(({ update }) => {
-    udpateActivated.style.display =
-      update.readyState === "activated" ? "block" : "none";
-    if (update.readyState === "activated") {
-      udpateActivated.querySelector("span").innerHTML =
-        `${update.meta.name} activated`;
-    }
+    renderUpdateActivated(
+      update.readyState === "activated"
+        ? `${update.meta.name} activated`
+        : null,
+    );
   });
 
-  const udpateRedundant = document.querySelector("#update_redundant");
+  const renderUpdateRedundant = stateBlock("#update_redundant");
   swFacade.subscribe(({ update }) => {
-    udpateRedundant.style.display =
-      update.readyState === "redundant" ? "block" : "none";
-    if (update.readyState === "redundant") {
-      udpateRedundant.querySelector("span").innerHTML =
-        `${update.meta.name} redundant`;
-    }
+    renderUpdateRedundant(
+      update.readyState === "redundant"
+        ? `${update.meta.name} redundant`
+        : null,
+    );
   });
 }
