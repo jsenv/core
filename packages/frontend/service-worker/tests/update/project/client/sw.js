@@ -1,9 +1,10 @@
 self.importScripts("../../../../src/jsenv_service_worker.js");
 
-// do not enable install/activate instrumentation during tests
-// to keep them simpler
-let installInstrumentation = false;
-let activateInstrumentation = false;
+// "installing" and "activating" last until a page sends "resolve_install" or
+// "resolve_activate": however fast the worker is, the pages show each state
+// and the test snapshots it while it holds.
+const installInstrumentation = true;
+const activateInstrumentation = true;
 
 let _resolveInstallPromise;
 let _rejectInstallPromise;

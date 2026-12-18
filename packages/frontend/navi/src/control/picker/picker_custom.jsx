@@ -49,6 +49,7 @@ import { interactionsDisputeThePress } from "../interaction/interactions.js";
 import { LONGPRESS_ATTRIBUTE } from "../interaction/interaction_press.js";
 import { chainHandlers } from "../../utils/chain_handlers.js";
 import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
+import { stringifyForDisplay } from "../../utils/stringify_for_display.js";
 import { useStableCallback } from "../../utils/use_stable_callback.js";
 import { moveFocusTo } from "../../utils/focus/focus_transfer.js";
 import { ControlIdContext } from "../control_context.js";
@@ -700,7 +701,7 @@ const PickerCustom = (props) => {
             if (!isDebugNoop(debugPopup)) {
               debugPopup(
                 closeEvent,
-                `picker cancel, restoring value at open ${JSON.stringify(valueAtOpen)}`,
+                `picker cancel, restoring value at open ${stringifyForDisplay(valueAtOpen)}`,
               );
             }
             // Put back from the inside ("cancel_rollback" is an internal event

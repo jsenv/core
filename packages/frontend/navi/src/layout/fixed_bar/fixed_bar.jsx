@@ -256,9 +256,9 @@ const FixedBarStyleCSSVars = {
  *   inset is NOT part of it: it is added on top, so the content keeps the size
  *   asked for. `"auto"` sizes the bar by its content (the inset and the
  *   hairline around it), and the room given back follows that content: in the
- *   commit of a render that changed it, a frame later for a change no render
- *   made (a gesture, a transition). Said on the prop only: the theme variables
- *   hold lengths.
+ *   commit of a render that changed it; for a movement no render drives (a
+ *   gesture, a transition), from its second frame on. Said on the prop only:
+ *   the theme variables hold lengths.
  * @param {boolean} [props.border=true] - The hairline on the content side. It
  *   is added to the size rather than taken out of it, and counts in the room
  *   the bar gives back; give it a `borderWidth`/`borderColor`, or
@@ -367,18 +367,20 @@ export const FixedBar = ({
   });
 
   // What no render caused: a font loading late, content arriving from outside,
-  // a rotation moving the notch. Measuring here is safe; the write is what has
-  // to wait, and fixed_bar_space.js is the one that holds it back.
+  // a rotation moving the notch, a gesture or a transition moving what the bar
+  // holds. The callback only says the bar changed: the write cannot happen in
+  // it, and fixed_bar_space.js measures the bar again in the frame it writes.
   useLayoutEffect(() => {
     const barElement = ref.current;
     if (!barElement) {
       return undefined;
     }
+    const measure = () => measureSpace(barElement);
     const resizeObserver = new ResizeObserver(() => {
       if (awayRef.current) {
         return;
       }
-      requestFixedBarSpace(area, barElement, measureSpace(barElement));
+      requestFixedBarSpace(area, barElement, measure);
     });
     resizeObserver.observe(barElement);
     return () => {

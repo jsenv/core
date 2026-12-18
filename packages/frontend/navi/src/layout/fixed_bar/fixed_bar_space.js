@@ -28,11 +28,13 @@ const sizeMapByArea = new Map();
 // size again — the ones for the smaller bars, and the second half of a page
 // transition.
 const writtenValueByArea = new Map();
-// Sizes said and not yet written. One queue for both callers below: a bar
-// saying its size twice before the write keeps the last word, whoever said it.
+// Sizes said and not yet written. A bar saying its size twice before the write
+// keeps the last word.
 const pendingSizeMapByArea = new Map();
 let flushMicrotaskQueued = false;
-let flushFrame = null;
+// Bars a ResizeObserver saw change, to measure at the start of the next frame.
+const pendingMeasureMap = new Map();
+let measureFrame = null;
 
 // The safe area moves with these writes and no resize comes with them: what is
 // placed in it (a Popover with container="safe-area") is told here.
@@ -49,6 +51,9 @@ export const onFixedBarSpaceChange = subscribeFixedBarSpaceChange;
  *   content.
  */
 export const setFixedBarSpace = (area, barElement, size) => {
+  // The render's word on that bar is the last one: a bar it gave back (null)
+  // is not measured back in by a frame that comes after.
+  pendingMeasureMap.delete(barElement);
   queueSize(area, barElement, size);
   if (flushMicrotaskQueued) {
     return;
@@ -60,22 +65,33 @@ export const setFixedBarSpace = (area, barElement, size) => {
   });
 };
 
-// A size nothing asked for, coming from a ResizeObserver. Mutating layout from
-// inside a resize callback is what makes the browser report "ResizeObserver
-// loop completed with undelivered notifications", so this write waits for the
-// frame that resize produced.
+// A size nothing asked for: a ResizeObserver saw the bar change. Mutating
+// layout from inside its callback is what makes the browser report
+// "ResizeObserver loop completed with undelivered notifications", so the write
+// waits for the next frame. Written with the size the observer saw, the room
+// would stay a frame behind a bar in motion (a finger pulling what it holds, a
+// transition). So the bar is measured again there, before that frame's layout,
+// with the frame's own step in it: the page keeps in step with the bar from
+// the second frame of a movement on.
 /**
  * @param {"top"|"bottom"|"left"|"right"} area
  * @param {Element} barElement - Which bar this size belongs to.
- * @param {number} size - In px.
+ * @param {() => number} measure - The bar's size in px, read when the frame
+ *   comes.
  */
-export const requestFixedBarSpace = (area, barElement, size) => {
-  queueSize(area, barElement, size);
-  if (flushFrame !== null) {
+export const requestFixedBarSpace = (area, barElement, measure) => {
+  pendingMeasureMap.set(barElement, { area, measure });
+  if (measureFrame !== null) {
     return;
   }
-  flushFrame = requestAnimationFrame(() => {
-    flushFrame = null;
+  measureFrame = requestAnimationFrame(() => {
+    measureFrame = null;
+    // Every bar is read before anything is written: one layout for the reads,
+    // over what the frame changed so far, and not one per bar.
+    for (const [pendingBarElement, pending] of pendingMeasureMap) {
+      queueSize(pending.area, pendingBarElement, pending.measure());
+    }
+    pendingMeasureMap.clear();
     flushPendingSizes();
   });
 };
