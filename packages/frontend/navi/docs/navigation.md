@@ -547,6 +547,11 @@ branch alone, wrapper included — so `<Loading>`/`<ErrorBoundary>` can bracket 
 subset of the branches rather than the whole router. What happens to a failure no
 boundary takes: [error_handling.md](./error_handling.md).
 
+The pages share how the wrapper is written, not one instance of it: it is mounted
+with each page, so a wait or a failure stays with the page it happened in. What
+must stay from one page to the next — a sidebar and its scroll, a field being
+typed in — goes in a layout, `<Route element={Layout}>`.
+
 ## Links and tab rows
 
 `<Link route={…}>` builds its href from the route, knows on its own whether it is
