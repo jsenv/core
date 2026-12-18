@@ -264,18 +264,19 @@ export const RouteRowNeighbour = ({ renderNeighbour, page }) => (
 // A page not on screen is treated as one kept while leaving, except that this
 // can be undone: it does not re-render for what it reads (isShown), and it steps
 // out of whatever it fills outside its pane (leavingSignal).
-const RouteRowContainer = ({ children }) => {
+const RouteRowContainer = ({ branchId, children }) => {
   const { renderNeighbour } = useContext(RouteRowContext);
-  const { activeBranch, leaves } = collectBranches(children);
-  const readShownBranch = useReadShownBranch(children);
+  const { activeBranch, leaves } = collectBranches(children, branchId);
+  const readShownBranch = useReadShownBranch(children, branchId);
   const parentPage = useContext(RoutePageContext);
   const pagesRef = useRef(new Map());
   const pageOf = (branch) => {
     let page = pagesRef.current.get(branch.id);
     if (!page) {
-      page = createRoutePage(readShownBranch, parentPage);
+      page = createRoutePage(readShownBranch);
       pagesRef.current.set(branch.id, page);
     }
+    page.parentPageSignal.value = parentPage;
     page.branchId = branch.id;
     // Never answering for another pane: two leaves rendering the same element
     // are two pages here, each in its pane, where a container carries one over.
@@ -445,12 +446,15 @@ class RouteRowPaneContent extends Component {
 // and renders only that branch — or the fallback if nothing matches.
 // No contexts, no state of its own: it reads the route signals directly, and
 // its effects only tell the outside what it has just done.
-const RouteContainer = ({ id, element, elementProps, children }) => {
-  const { activeBranch, fallbackBranch, pages } = collectBranches(children);
+const RouteContainer = ({ id, branchId, element, elementProps, children }) => {
+  const { activeBranch, fallbackBranch, pages } = collectBranches(
+    children,
+    branchId,
+  );
   const fallbackPage = fallbackBranch ? fallbackBranch.page : null;
 
   const branch = activeBranch;
-  const readShownBranch = useReadShownBranch(children);
+  const readShownBranch = useReadShownBranch(children, branchId);
   const parentPage = useContext(RoutePageContext);
   const { content, page } = useContentKeepingLeavingPages(
     branch,
@@ -498,11 +502,14 @@ const RouteContainer = ({ id, element, elementProps, children }) => {
 
 // What the container would show if it rendered now, by the same rule as its
 // render — asked from outside any render (see isShown in createRoutePage).
-const useReadShownBranch = (children) => {
+const useReadShownBranch = (children, branchId) => {
   const childrenRef = useRef(null);
   childrenRef.current = children;
+  const branchIdRef = useRef(null);
+  branchIdRef.current = branchId;
   return useCallback(
-    () => collectBranches(childrenRef.current).activeBranch,
+    () =>
+      collectBranches(childrenRef.current, branchIdRef.current).activeBranch,
     [],
   );
 };
@@ -587,9 +594,11 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   let vnode = null;
   if (branch) {
     if (!page) {
-      page = createRoutePage(readShownBranch, parentPage);
+      page = createRoutePage(readShownBranch);
     }
-    // A page carried over follows the branch it is now the page of.
+    // A page carried over follows the branch it is now the page of, and the
+    // page its container sits in (see createRoutePage).
+    page.parentPageSignal.value = parentPage;
     page.branchId = branch.id;
     page.element = element;
     // Between two markers: a page has no element of its own, and where it
@@ -706,9 +715,16 @@ const hideNodesBetween = (start, end, observer) => {
 // a branch rendering the same element (it is then carried over), and while the
 // page it sits in is shown itself. Never again once kept while leaving: coming
 // back to its route mounts the page anew.
-const createRoutePage = (readShownBranch, parentPage) => {
+//
+// The page it sits in is written at every render of its container, which can
+// outlive it: Preact carries a container over from a layout to the one beside
+// it, and the one of a router written between the routes, beside their pages,
+// from page to page.
+const createRoutePage = (readShownBranch) => {
   const ownLeavingSignal = signal(false);
+  const parentPageSignal = signal(null);
   const page = {
+    parentPageSignal,
     branchId: null,
     element: undefined,
     left: false,
@@ -736,19 +752,23 @@ const createRoutePage = (readShownBranch, parentPage) => {
     },
     // A page nested in one that left is hidden with it, even while its own
     // container goes on picking it (a route matching on both sides).
-    leavingSignal: parentPage
-      ? computed(() => ownLeavingSignal.value || parentPage.leavingSignal.value)
-      : ownLeavingSignal,
+    leavingSignal: computed(
+      () =>
+        ownLeavingSignal.value ||
+        Boolean(parentPageSignal.value?.leavingSignal.value),
+    ),
     hasLeft: () => {
       if (page.left) {
         return true;
       }
+      const parentPage = parentPageSignal.peek();
       return parentPage ? parentPage.hasLeft() : false;
     },
     isShown: () => {
       if (page.left) {
         return false;
       }
+      const parentPage = parentPageSignal.peek();
       if (parentPage && !parentPage.isShown()) {
         return false;
       }
@@ -805,9 +825,13 @@ const branchRoutePage = (branch) => {
 //
 // Each branch is given an id from where it is written among the children,
 // which is what tells a container it changed page: the vnodes themselves are
-// new at every render of the parent. `node` is the <Route> as written,
-// `wrappers` what is written between it and the container (see renderBranch).
-const collectBranches = (children, path = "") => {
+// new at every render of the parent. The id starts with the one of what holds
+// the children (`holderId`, undefined for a container that is nobody's branch):
+// Preact carries a container over to the one of the branch beside it, where the
+// same place among the children is another page. `node` is the <Route> as
+// written, `wrappers` what is written between it and the container (see
+// renderBranch).
+const collectBranches = (children, holderId) => {
   let matchingBranch = null;
   let childIndex = 0;
   let fallbackBranch = null;
@@ -830,7 +854,8 @@ const collectBranches = (children, path = "") => {
       }
       return;
     }
-    const id = `${path}${childIndex++}`;
+    const index = childIndex++;
+    const id = holderId === undefined ? `${index}` : `${holderId}.${index}`;
     if (child.type !== Route) {
       // Anything else is a wrapper around branches, and the two that matter are
       // navi's own: a page says what it renders and delegates what it cannot —
@@ -853,7 +878,7 @@ const collectBranches = (children, path = "") => {
         fallbackBranch: fallbackInside,
         pages: pagesInside,
         leaves: leavesInside,
-      } = collectBranches(wrapperChildren, `${id}.`);
+      } = collectBranches(wrapperChildren, id);
       for (const pageInside of pagesInside) {
         pages.push(pageInside);
       }
@@ -884,7 +909,7 @@ const collectBranches = (children, path = "") => {
         matchingBranch: matchingChild,
         fallbackBranch: fallbackChild,
         pages: pagesChild,
-      } = collectBranches(nodeChildren, `${id}.`);
+      } = collectBranches(nodeChildren, id);
       if (fallbackChild && !route) {
         // A fallback is the branch taken for an address none of its siblings
         // claim — so something has to make that address BELONG to this
@@ -966,14 +991,15 @@ const wrapBranch = (branch, wrapper) => {
 };
 // The route of a branch inside what is written around it, the innermost first.
 const renderBranch = (branch) => {
-  let node = <RouteCopy routeNode={branch.node} />;
+  let node = <RouteCopy routeNode={branch.node} branchId={branch.id} />;
   for (const wrapper of branch.wrappers) {
     node = cloneElement(wrapper, null, node);
   }
   return node;
 };
 /**
- * Mounts a copy of the <Route> the application wrote, never that one. Preact
+ * Mounts a copy of the <Route> the application wrote, told which branch it is
+ * (what the ids of its own branches start with), never that one. Preact
  * leaves on a vnode what it mounted there — the vnodes of the whole page with
  * their props, and up to 11.2 their DOM. Routes written by a component that
  * renders once are there for good: they would keep every page visited.
@@ -985,11 +1011,13 @@ const renderBranch = (branch) => {
  * leaving in that render, and from there to every page visited.
  */
 class RouteCopy extends Component {
-  shouldComponentUpdate({ routeNode }) {
-    return routeNode !== this.props.routeNode;
+  shouldComponentUpdate({ routeNode, branchId }) {
+    return (
+      routeNode !== this.props.routeNode || branchId !== this.props.branchId
+    );
   }
-  render({ routeNode }) {
-    return cloneElement(routeNode);
+  render({ routeNode, branchId }) {
+    return cloneElement(routeNode, { branchId });
   }
 }
 const RouteLeaf = (props) => {

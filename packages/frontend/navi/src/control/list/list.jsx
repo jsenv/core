@@ -5,6 +5,7 @@ import {
   getElementSignature,
   getScrollContainer,
   isAncestorOpen,
+  isScrollable,
   observeAncestorOpenState,
   scrollIntoViewScoped,
 } from "@jsenv/dom";
@@ -2163,10 +2164,12 @@ const useListScrollSync = ({
   // the hold frames its window during the render (holdWindow) and places the
   // list in a layout effect (placeWhereHeld).
   const [, setHoldRequestCount] = useState(0);
-  const holdAt = (wanted, { smooth = false } = {}) => {
-    if (endSnapLeftRunningThen(() => holdAt(wanted, { smooth }))) {
+  const holdAt = (wanted, { smooth: smoothAsked = false } = {}) => {
+    if (endSnapLeftRunningThen(() => holdAt(wanted, { smooth: smoothAsked }))) {
       return;
     }
+    // Nothing to glide in a closed box: the list is placed once it opens.
+    const smooth = smoothAsked && !scrollerClosedRef.current;
     armPlace(wanted, { smooth });
     // A trackpad thrown just before the press keeps sending the wheel events
     // of its momentum, which would carry the list off the place asked for.
@@ -2252,6 +2255,11 @@ const useListScrollSync = ({
   // when an ancestor opens or closes (below); the state exists so the effects
   // below reattach their listeners to whatever it lands on.
   const [scrollerElResolved, setScrollerElResolved] = useState(null);
+  // Whether that box is closed on the list (see isClosedScroller). A state too:
+  // a place the list is held at is given to it once the box opens, in the
+  // commit this causes (see placeWhereHeld).
+  const [, setScrollerClosed] = useState(false);
+  const scrollerClosedRef = useRef(null);
   const resolveScroller = () => {
     if (!ref.current) {
       return;
@@ -2261,14 +2269,54 @@ const useListScrollSync = ({
     setScrollerElResolved((current) =>
       current === scrollerElNow ? current : scrollerElNow,
     );
+    const closedBefore = scrollerClosedRef.current;
+    const closedNow = isClosedScroller(scrollerElNow, getAxis().name);
+    if (closedNow === closedBefore) {
+      return;
+    }
+    scrollerClosedRef.current = closedNow;
+    setScrollerClosed(closedNow);
+    if (closedBefore === null) {
+      // Found closed or open, which is not closing nor opening: a sheet coming
+      // back open mounts closed, with the place its list is held at.
+      return;
+    }
+    if (closedNow) {
+      startAgainIfSentBackRef.current();
+    } else {
+      // Its screen can have grown at once, with no resize heard before the
+      // paint.
+      evaluateWindowRef.current("scroller opened");
+    }
+  };
+  // Closing, the box goes back to its start (a BottomSheet shows its head), and
+  // the list with it: where it was is a place in what was open. It is not
+  // carried to the address the closing leads to, nor given back on a return
+  // there, and the list opens next from its start, whatever items it holds by
+  // then — unless its caller holds it somewhere.
+  const startAgainIfSentBackRef = useRef(null);
+  startAgainIfSentBackRef.current = () => {
+    if (getAxis().readScroll(getScroller()) !== 0) {
+      return;
+    }
+    if (scrolled === undefined || scrolled === null) {
+      letGo();
+    }
+    anchorRef.current = null;
+    savedScrollRef.current = null;
+    positionRef.current = null;
+    announcedRef.current = null;
+    reportOwedRef.current = false;
+    if (rememberScroll) {
+      forgetScrollerPosition(listId);
+    }
+    evaluateWindowRef.current("scroller closed");
   };
   useLayoutEffect(resolveScroller);
   // An ancestor opening or closing is a change of geometry nothing above
-  // reports: the list neither commits nor resizes, and neither does the box
-  // it scrolls. Yet a box that scrolls only while open — a BottomSheet,
-  // overflow hidden while collapsed — becomes the list's scroller as it opens,
-  // and stops being it as it closes. Every openable ancestor is heard: the
-  // walk may land on any of them.
+  // reports: the list neither commits nor resizes. Yet it opens or closes the
+  // box that scrolls the list (see isClosedScroller), or makes it another one.
+  // Every openable ancestor is heard: the walk may land on any of them.
   const resolveScrollerRef = useRef();
   resolveScrollerRef.current = resolveScroller;
   useLayoutEffect(() => {
@@ -2691,6 +2739,9 @@ const useListScrollSync = ({
     letGo();
 
     const scrollItemIntoView = (itemEl) => {
+      if (scrollerClosedRef.current) {
+        return;
+      }
       const trigger = `"${event.type}" on ${getElementSignature(event.target)} (${reason})`;
       // When we display the list we prefer to have selected item at the center
       // otherwise, usually when focused by arrow nav, we want to keep it into view close to the nearest edge
@@ -2863,6 +2914,10 @@ const useListScrollSync = ({
         // the selected item for as long as the hold takes to put it back. And
         // for good when the hold is over already: an item gone by the time the
         // list is back leaves it where that item stood.
+        return;
+      }
+      if (scrollerClosedRef.current) {
+        // On screen by its strip alone: nothing of the list is shown yet.
         return;
       }
       if (getScroller() === document.scrollingElement) {
@@ -3064,6 +3119,11 @@ const useListScrollSync = ({
       // the offset it is held at, again at every commit. Placed once it shows:
       // its list growing from nothing is a resize (see putTopItemBack), and an
       // ancestor opening says so (see the display effect).
+      return;
+    }
+    if (scrollerClosedRef.current) {
+      // Its strip would be scrolled, and the head it shows with it. Placed in
+      // the commit its opening causes (see resolveScroller).
       return;
     }
     // Held somewhere while a lifted finger's snap still plays (a `scrolled` a
@@ -3527,7 +3587,10 @@ const useListScrollSync = ({
     }
     const initialBudget = initialBudgetRef.current;
     if (initialBudget && !paintedRef.current) {
-      if (stage === "picture") {
+      if (stage === "picture" || scrollerClosedRef.current) {
+        // Closed, the box may be about to open, before the paint too (a sheet
+        // come back to open): sized on its strip, the picture would drop the
+        // items drawn to be measured and build them again.
         return;
       }
       stageRef.current = "picture";
@@ -3620,9 +3683,14 @@ const useListScrollSync = ({
   // more, and the browser gives up on the loop ("ResizeObserver loop
   // completed with undelivered notifications").
   const onResizedRef = useRef(null);
-  onResizedRef.current = (reason) => {
+  onResizedRef.current = (reason, { closedAtRest }) => {
     settleWindow();
-    evaluateWindowRef.current(reason);
+    // The window only grows with its screen: one that shrinks can grow back (a
+    // keyboard leaving), and finds its items there. A box closed on the list
+    // stays closed: the items it showed are let go of, or each change of the
+    // collection would render them for nobody. At rest only: they are still
+    // seen leaving until then.
+    evaluateWindowRef.current(reason, { force: closedAtRest });
   };
   // The box around a held list changing shape is the hold's to answer too: it
   // places the list again, the way it writes every scroll of its own (see
@@ -3801,7 +3869,7 @@ const useListScrollSync = ({
   // that re-read, even when it is the first thing the list has to say.
   const reportOwedRef = useRef(false);
   const reportPosition = ({ ifChanged } = {}) => {
-    if (!ref.current) {
+    if (!ref.current || scrollerClosedRef.current) {
       return;
     }
     if (ifChanged && !announcedRef.current && !reportOwedRef.current) {
@@ -3856,7 +3924,11 @@ const useListScrollSync = ({
       reportPosition({ ifChanged: true });
       return;
     }
-    if (!rememberScrollRef.current || !ref.current) {
+    if (
+      !rememberScrollRef.current ||
+      !ref.current ||
+      scrollerClosedRef.current
+    ) {
       return;
     }
     const position = captureListAnchor(true);
@@ -3919,13 +3991,21 @@ const useListScrollSync = ({
     // was. Either way the window is sized again on the next frame (see
     // onResizedRef).
     let resizedFrame;
+    const readClosedSize = () =>
+      scrollerClosedRef.current
+        ? getAxis().size(getScrollerViewportRect(scrollerEl))
+        : null;
     const sizeWindowNextFrame = (reason) => {
       cancelAnimationFrame(resizedFrame);
+      const closedSize = readClosedSize();
       resizedFrame = requestAnimationFrame(() => {
         if (outOfDocument()) {
           return;
         }
-        onResizedRef.current(reason);
+        onResizedRef.current(reason, {
+          // The same size a frame later: neither a hand nor a glide moves it.
+          closedAtRest: closedSize !== null && readClosedSize() === closedSize,
+        });
       });
     };
     const putTopItemBack = (entries) => {
@@ -4534,6 +4614,10 @@ const useListScrollSync = ({
         reportPosition();
         return;
       }
+      if (scrollerClosedRef.current) {
+        startAgainIfSentBackRef.current();
+        return;
+      }
       letGoUnlessHeldScroll();
       reportPosition();
       evaluateWindowRef.current("scroll");
@@ -4819,8 +4903,8 @@ const useStuckWindowWarning = ({
       if (isUnderClosedAncestor(ref.current)) {
         // Closed with part of it still on screen — a collapsed BottomSheet
         // showing its head: what keeps the items out of view is the ancestor,
-        // and its opening resolves the scroller again (see resolveScroller).
-        // A list still stuck once it is open warns at its next commit.
+        // and what scrolls the list is known once it opens (see
+        // resolveScroller). A list still stuck then warns at its next commit.
         return;
       }
       if (canScrollerScroll(scrollerEl, axis.name)) {
@@ -5268,7 +5352,9 @@ const getOuterScrollerEl = (listContainerEl, axis) => {
   let element = listContainerEl;
   let nearestScrollContainer = null;
   while (true) {
-    const scrollContainer = getScrollContainer(element);
+    const scrollContainer = getScrollContainer(element, {
+      includeHidden: true,
+    });
     if (
       !scrollContainer ||
       scrollContainer === element ||
@@ -5283,10 +5369,16 @@ const getOuterScrollerEl = (listContainerEl, axis) => {
     }
     // A scroll container that declares an overflow it does not have is not the
     // one to listen to (see canScroll): the box that scrolls is above it.
-    if (canScroll(scrollContainer, axis)) {
+    if (
+      canScroll(scrollContainer, axis) ||
+      isClosedScroller(scrollContainer, axis)
+    ) {
       return scrollContainer;
     }
-    nearestScrollContainer = nearestScrollContainer || scrollContainer;
+    // Hidden and not closed, it clips: it is not waiting to scroll.
+    if (!nearestScrollContainer && isScrollable(scrollContainer)) {
+      nearestScrollContainer = scrollContainer;
+    }
     element = scrollContainer;
   }
   // Nothing scrolls yet. A bounded box waiting for its first items is the one
@@ -5294,6 +5386,24 @@ const getOuterScrollerEl = (listContainerEl, axis) => {
   // the page instead would drag the whole document to the end of a list that
   // is not even scrollable.
   return nearestScrollContainer || document.scrollingElement;
+};
+// A box that scrolls the list while it is open, and holds its scroll back while
+// it is closed: a BottomSheet, whose collapsed strip is overflow hidden. Closed,
+// it still is the box the list stands in — what it shows is the list's screen,
+// and where it is put is where the list is. Passed over for what scrolls around
+// it, the page would be the screen of a list it does not show, and scrolled to
+// the place that list is held at. A closed <dialog> or popover is not one: it is
+// not on screen at all.
+const isClosedScroller = (scrollerEl, axis) => {
+  if (
+    scrollerEl.getAttribute("aria-expanded") !== "false" ||
+    scrollerEl.tagName === "DIALOG" ||
+    scrollerEl.hasAttribute("popover")
+  ) {
+    return false;
+  }
+  const { overflowX, overflowY } = getComputedStyle(scrollerEl);
+  return (axis === "x" ? overflowX : overflowY) === "hidden";
 };
 // Whether the list stands past the edges of the box showing it — on that box's
 // viewport, not its box: a page-level scroller is as tall as the document.
