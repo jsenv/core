@@ -237,6 +237,9 @@ export const bundleJsModules = async (
           // with it (a babel helper its node_modules need, a module shared by
           // the chunk and the entry); otherwise each becomes a file of its own.
           onlyExplicitManualChunks: false,
+          // @jsenv/sourcemap composes maps without scopes/ranges, so they would
+          // survive only in the builds where no later step composes the map.
+          sourcemapScopes: false,
           ...rollupOutput,
           manualChunks,
         },
