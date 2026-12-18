@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/terminal-recorder",
-  "version": "1.5.84",
+  "version": "1.5.85",
   "type": "module",
   "description": "Record terminal output as .svg, .gif, .webm, .mp4",
   "repository": {
@@ -37,12 +37,12 @@
     "@jsenv/humanize": "1.8.11",
     "@jsenv/server": "17.7.4",
     "@jsenv/terminal-text-size": "0.0.5",
-    "@playwright/browser-chromium": "1.65.2",
+    "@playwright/browser-chromium": "1.66.1",
     "ansi-regex": "6.6.0",
     "eastasianwidth": "0.3.0",
     "he": "2.0.0",
-    "playwright": "1.65.2",
-    "strip-ansi": "7.2.0",
+    "playwright": "1.66.1",
+    "strip-ansi": "8.0.0",
     "webm-to-mp4": "1.0.0"
   },
   "devDependencies": {

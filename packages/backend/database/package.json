@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/database",
-  "version": "0.0.32",
+  "version": "0.0.33",
   "type": "module",
   "description": "TODO",
   "repository": {
@@ -34,7 +34,7 @@
     "@jsenv/url-meta": "8.5.8",
     "@jsenv/urls": "2.9.22",
     "dotenv": "18.0.10",
-    "postgres": "4.2.0"
+    "postgres": "4.3.0"
   },
   "devDependencies": {
     "@jsenv/core": "../../../",

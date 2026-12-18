@@ -23,7 +23,7 @@
     "@jsenv/filesystem": "4.15.34",
     "@jsenv/urls": "2.9.22",
     "anchor-markdown-header": "0.8.4",
-    "marked": "18.4.0"
+    "marked": "18.4.2"
   },
   "publishConfig": {
     "access": "public"

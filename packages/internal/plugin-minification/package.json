@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-minification",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "type": "module",
   "repository": {
     "type": "git",
@@ -26,7 +26,7 @@
     "@jsenv/urls": "2.9.22",
     "html-minifier-terser": "7.2.0",
     "lightningcss": "1.33.0",
-    "oxc-minify": "0.161.0"
+    "oxc-minify": "0.163.0"
   },
   "publishConfig": {
     "access": "public"

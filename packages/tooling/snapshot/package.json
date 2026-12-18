@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/snapshot",
-  "version": "2.19.43",
+  "version": "2.19.44",
   "type": "module",
   "description": "Snapshot testing",
   "repository": {
@@ -39,8 +39,8 @@
     "ansi-regex": "6.6.0",
     "pixelmatch": "8.0.0",
     "pngjs": "7.0.0",
-    "prettier": "3.10.2",
-    "strip-ansi": "7.2.0"
+    "prettier": "3.10.3",
+    "strip-ansi": "8.0.0"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert",

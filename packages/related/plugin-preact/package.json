@@ -38,7 +38,7 @@
     "@jsenv/plugin-commonjs": "../plugin-commonjs",
     "@jsenv/plugin-explorer": "../plugin-explorer",
     "@jsenv/plugin-preact": "./",
-    "playwright": "1.65.2",
+    "playwright": "1.66.1",
     "preact": "11.3.0",
     "react-redux": "9.3.1",
     "redux": "5.0.1"
