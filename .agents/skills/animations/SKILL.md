@@ -461,11 +461,11 @@ tests a browser.
 
 ## A movement a finger drives, when only the state has the second picture
 
-navi has no such movement since 0.30.0: a hand moves a `RouteTravel` row, a
+Where the pages can be a row, they are one: a hand moves a `RouteTravel` row, a
 scroller the browser plays, where every page it crosses is mounted (the
-[gestures skill](../gestures/SKILL.md)). What follows is what the view
-transition it replaced taught, kept for the day a movement has to be scrubbed
-again; nothing in navi exercises it.
+[gestures skill](../gestures/SKILL.md)). What follows is for the pages that
+cannot be (a row breaks `position: sticky` in the pages it holds): `navToHeld`
+in route_transition.jsx.
 
 Some movements show two states at once while only one of them can exist in the
 DOM: a router mounts the page that matches the URL and nothing else, and a
@@ -489,17 +489,19 @@ The gesture then drives a transition instead of driving pixels:
   the page arriving lands at once, and the only thing the finger still does is
   cancel it. Ask again for the animations on each move until there are some,
   rather than once at `ready`.
-- **Under a finger, the keyframes are linear.** The curve belongs to the hand
-  and is already in the pull: an eased scrub runs ahead of the finger through
-  the middle of the gesture and lags at the ends, and what one feels is the
-  page leaving on its own rather than being pushed — "I did not even see it
-  start". Keep it linear for what plays out after the release too: changing the
-  curve of an animation that is halfway through moves the picture without
-  anything having moved. An eased curve is for a travel nobody is holding.
-- **Write the keyframes with longhands, never the `animation` shorthand.** The
-  shorthand also writes `animation-play-state`, so a rule using it resets the
-  hold above to running and the pictures leave without the finger — the same
-  symptom as no hold at all, from a rule that looks unrelated.
+- **Under a finger, the hand says a distance, never a time.** The curve belongs
+  to the hand and is already in the pull: a time scrubbed through an eased
+  curve runs ahead of the finger through the middle of the gesture and lags at
+  the ends, and what one feels is the page leaving on its own rather than being
+  pushed — "I did not even see it start". The distance is turned into the clock
+  through the movement's own curve (`scrubPictures`), so a linear movement and
+  an eased one follow the finger alike, and what plays out after the release is
+  the rest of the same curve. Never change the curve of an animation halfway
+  through: that moves the picture without anything having moved.
+- **The hold wins over the `animation` shorthand.** The shorthand also writes
+  `animation-play-state`, so a rule using it would set the pictures running
+  under the finger — the same symptom as no hold at all, from a rule that looks
+  unrelated. navi's hold is `!important` for that one property.
 - **Cancelling is the same movement backwards**, not a second one — a second
   transition would capture a picture of the wrong "before". Backwards over the
   DISTANCE, not the time: the way in is eased, so at half of its time a travel
@@ -551,8 +553,8 @@ Traps:
   the page cannot be touched again. Release at the single place that knows a
   transition is about to start — for navi, the function
   `ensureDocumentStartViewTransition()` returns, which every transition navi
-  starts goes through (`start_view_transition_polyfill.js`); it holds nothing
-  today.
+  starts goes through (`holdViewTransition` in
+  `start_view_transition_polyfill.js`).
 - **The pictures are not on screen from the call to `finished`**: the capture
   frame and the frame after the pictures drop are live
   ([view_transitions.md](../../../packages/frontend/navi/docs/view_transitions.md#two-frames-show-the-live-document)).
@@ -562,8 +564,9 @@ Traps:
 - **A press during a transition does not reach a captured element** (see "Keep
   the page out of it" above).
 
-_Reference: `route_transition.jsx`. Under a hand, a page is not a picture: a row is a
-scroller (the [gestures skill](../gestures/SKILL.md))._
+_Reference: `navToHeld` in `route_transition.jsx`, `scrubPictures` and the walks in
+`view_transition_revert.js`. Where the pages can be a row, a row is a scroller (the
+[gestures skill](../gestures/SKILL.md))._
 
 ## Which tool for which movement
 

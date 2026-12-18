@@ -97,6 +97,12 @@
  * arrive at all, and everything photographed is deaf to the pointer for the
  * length of the movement: transition_press.js is the other half.
  *
+ * A movement can also be held by a hand (see navToHeld): the navigation starts
+ * as a swipe forms, before anyone knows whether it will happen, and the
+ * pictures stand where the finger puts them until it lets go. Past the point of
+ * no return they play on; short of it the navigation is undone, and that is the
+ * way back above: the same pictures walked home, the page put back under them.
+ *
  * However many relations are defined, there is ONE watcher: every definition
  * lands in a shared registry, and the watcher is rebuilt over the whole of it
  * — a navigation is a single fact about the document, and the first relation
@@ -110,8 +116,15 @@ import {
   observeBeforeRouting,
   observeTraversalAsked,
 } from "./browser_integration/before_routing.js";
-import { navTo } from "./browser_integration/browser_integration.js";
-import { NAV_DEPTH_STATE_KEY } from "./browser_integration/document_back_and_forward.js";
+import {
+  navBack,
+  navForward,
+  navTo,
+} from "./browser_integration/browser_integration.js";
+import {
+  getNavDepth,
+  NAV_DEPTH_STATE_KEY,
+} from "./browser_integration/document_back_and_forward.js";
 import { documentStateSignal } from "./browser_integration/document_state_signal.js";
 import { documentUrlSignal } from "./browser_integration/document_url_signal.js";
 import { Box } from "../box/box.jsx";
@@ -165,9 +178,13 @@ import {
 } from "./transition_values.js";
 import { compareTwoJsValues } from "../utils/compare_two_js_values.js";
 import { warnOnce } from "../utils/warn_once.js";
-import { ensureDocumentStartViewTransition } from "../transition/start_view_transition_polyfill.js";
+import {
+  ensureDocumentStartViewTransition,
+  holdViewTransition,
+} from "../transition/start_view_transition_polyfill.js";
 import {
   hurryPictures,
+  scrubPictures,
   viewTransitionAnimations,
   walkPicturesHome,
   walkPicturesOn,
@@ -209,6 +226,9 @@ const TRANSITION_TARGET_ATTRIBUTE = "data-navi-route-transition-target";
 // never is. The rest is margin for a slower one, and costs nothing.
 const TRANSITION_LAYERS_ATTRIBUTE = "data-navi-route-transition-layers";
 const LAYERS_KEPT_MS = 300;
+// Worn while a hand holds the movement (see navToHeld): its pictures stand
+// still, where the hand last put them.
+const TRANSITION_HELD_ATTRIBUTE = "data-navi-route-transition-held";
 // What a history entry remembers of the crossing that created it, in the
 // entry's own state: `{ fromDepth, type, direction, duration, door }` (see
 // recordCrossing).
@@ -932,6 +952,23 @@ const css = /* css */ `
     }
   }
 
+  /* Held by a hand (see navToHeld): nothing plays on its own, and the pictures
+     stand where the hand last put them. Paused here rather than from JS: the
+     animations only exist once the browser has its pictures, frames after the
+     hand set off, and played meanwhile a quick swipe would be over before it
+     was ever in hand. Important because a type written with the \`animation\`
+     shorthand would set it running again. Worn by the document, so it holds
+     whatever transition runs: let go of before any other one starts (see
+     holdViewTransition). */
+  :root[data-navi-route-transition-held] {
+    &::view-transition-group(*),
+    &::view-transition-image-pair(*),
+    &::view-transition-old(*),
+    &::view-transition-new(*) {
+      animation-play-state: paused !important;
+    }
+  }
+
   /* One window's worth of movement. The fallback is the picture's own size,
      which is what the window is when the whole document travels: the root
      picture IS the viewport. */
@@ -1194,6 +1231,68 @@ export const defineRouteDefaultTransition = (transition) => {
   };
 };
 
+/**
+ * Navigate with the movement held by a hand: what a swipe towards a
+ * neighbouring page calls as it forms, so that the page follows the finger and
+ * the page arriving is there beside it, live — it loads and renders under the
+ * finger.
+ *
+ * The navigation happens at once, as navTo's would: the address leads, and the
+ * page arriving renders as in any route transition. Only its pictures wait,
+ * still, for the hand to say where they stand. Then one of two endings:
+ *
+ * - `commit()`: the movement plays on from where the pictures are, to the page
+ *   arriving.
+ * - `cancel()`: the pictures walk home and the navigation is undone under
+ *   them, the page left put back before they are dropped. A push is undone by
+ *   going back, which leaves its entry ahead in the history as any back does;
+ *   a replace (`replace: true`) is replaced back and leaves nothing.
+ *
+ * The movement is chosen as for any navigation: named in `routeTransition`, or
+ * answered by a relation. Every type can be held: the hand says a distance,
+ * read through the movement's own curve.
+ *
+ * @param {string} target - Where to go, as navTo takes it.
+ * @param {object} [options] - navTo's options. `routeTransition` names the
+ *   movement held (`{ type, direction }`).
+ * @returns {{
+ *   progress: (ratio: number) => void,
+ *   commit: (options?: { duration?: number }) => void,
+ *   cancel: () => void,
+ * } | null} The hand, or null when no movement may play here — a browser
+ *   without view transitions, someone asking for less motion — and nothing
+ *   navigated: navigate at the release then, as a press would.
+ *   - `progress(ratio)`: how far the hand has pulled, from 0 (the page left) to
+ *     1 (the page arriving), in distance. Said before the pictures exist, it is
+ *     where they appear.
+ *   - `commit({ duration })`: let go towards the page arriving, the distance
+ *     left played at the movement's own pace, or in `duration` ms.
+ *   - `cancel()`: let go back to the page left.
+ */
+export const navToHeld = (target, options = {}) => {
+  if (!viewTransitionsPlay || !mayAnimateMovement()) {
+    return null;
+  }
+  const hand = createHand();
+  const asked = options.routeTransition;
+  const routeTransition =
+    typeof asked === "string" ? { type: asked, hand } : { ...asked, hand };
+  if (navTo(target, { ...options, routeTransition }) === null) {
+    return null;
+  }
+  return {
+    progress: (ratio) => {
+      moveHand(hand, ratio);
+    },
+    commit: ({ duration } = {}) => {
+      commitHand(hand, duration);
+    },
+    cancel: () => {
+      cancelHand(hand);
+    },
+  };
+};
+
 // navi's own movements, each drawn on a way round (forward, back): the CSS
 // above keys every one of them on the direction.
 const DIRECTED_TYPES = [
@@ -1240,7 +1339,7 @@ const readNavigationRequest = (details) => {
 };
 
 const normalizeRequest = (transition) => {
-  const { type, duration, direction } =
+  const { type, duration, direction, hand, undoes } =
     typeof transition === "string" ? { type: transition } : transition;
   return {
     type: type === "cross-fade" ? undefined : type,
@@ -1250,6 +1349,10 @@ const normalizeRequest = (transition) => {
     typeSaid: type !== undefined,
     duration,
     direction,
+    // The hand holding the movement, for a navigation navToHeld made, and the
+    // hand whose navigation this one undoes (see undoHandNavigation).
+    hand,
+    undoes,
   };
 };
 
@@ -1375,6 +1478,7 @@ const layerRequest = (request, replay) => {
     direction:
       request.direction === undefined ? replay.direction : request.direction,
     door: replay.door,
+    hand: request.hand,
   };
 };
 
@@ -1504,6 +1608,7 @@ const rebuildWatcher = () => {
       duration,
       pressElement: navigationPressElement,
       retracedDoor: request ? request.door : undefined,
+      hand: request ? request.hand : undefined,
     });
   };
   // `subscribe` rather than `effect`: it hands the value to a callback that is
@@ -1602,6 +1707,14 @@ observeBeforeRouting((details) => {
   // else it asks is the crossing it retraces — reversed for a back, as it was
   // for a forward.
   navigationRequest = readNavigationRequest(details);
+  if (navigationRequest && navigationRequest.hand) {
+    // What letting go short returns to (see undoHandNavigation).
+    navigationRequest.hand.from = {
+      url: navigationFromUrl,
+      state: fromState,
+      depth: navigationFromDepth,
+    };
+  }
   navigationReplay =
     navigationType === "traverse"
       ? readTraversalReplay(details.state, fromState)
@@ -1613,11 +1726,15 @@ observeBeforeRouting((details) => {
           fromState,
         })
       : undefined;
+  // Nothing to decide, unless a movement is on screen: this navigation may be
+  // its way back (see below), asked with nothing said — a back undoing a
+  // traversal, the press that closes what a link's request opened.
   if (
     relations.length === 0 &&
     !defaultTransition &&
     !navigationRequest &&
-    !navigationReplay
+    !navigationReplay &&
+    !currentTransition
   ) {
     return;
   }
@@ -1634,7 +1751,11 @@ observeBeforeRouting((details) => {
   // this navigation's own way back, and that is a fact about the two ends of
   // the crossing alone. A pair written "none" would silence a movement — it
   // must not silence the undoing of one already playing.
-  if (turnRunningTransitionRound(navigationFromUrl, navigationUrl)) {
+  if (
+    turnRunningTransitionRound(navigationFromUrl, navigationUrl, {
+      undoesHand: undoesHeldNavigation(currentTransition, details),
+    })
+  ) {
     navigationAnimated = true;
   }
 });
@@ -1668,6 +1789,7 @@ observeAfterRouting(() => {
   const type = navigationType;
   const historyDirection = navigationHistoryDirection;
   const pressElement = navigationPressElement;
+  const hand = request ? request.hand : undefined;
   // Read here and dropped here: a request answers for the navigation it was
   // made on, and the next one is back to the relations.
   navigationRequest = null;
@@ -1726,6 +1848,7 @@ observeAfterRouting(() => {
         duration,
         pressElement,
         retracedDoor: request ? request.door : undefined,
+        hand,
       });
     }
   }
@@ -1737,6 +1860,16 @@ observeAfterRouting(() => {
   navigationCut = false;
   routingNavigation = false;
   releaseRoutingRenderingHold();
+  if (hand) {
+    hand.landedDepth = getNavDepth();
+    if (hand.letGo === "cancel") {
+      // Let go short before there was anything to undo. Undone once this
+      // routing has given back what it held, as a navigation of its own.
+      queueMicrotask(() => {
+        undoHandNavigation(hand);
+      });
+    }
+  }
 });
 
 // The entry a push created remembers what was decided on the way in, so that
@@ -1887,6 +2020,8 @@ const beginTransition = ({
   // the navigation's own fields are dropped (see observeAfterRouting).
   pressElement,
   retracedDoor,
+  // The hand holding this movement, for a navigation navToHeld made.
+  hand,
 }) => {
   navigationAnimated = true;
   // Measured here, while rendering is held on the page being left: a movement
@@ -1923,7 +2058,14 @@ const beginTransition = ({
     leavingPagesReleases: [],
     // A movement waiting for this one's pictures to land before it starts.
     next: null,
+    hand: hand || null,
+    // Its animations, once the browser has them, while a hand holds them.
+    pictures: null,
+    dropViewTransitionHold: null,
   };
+  if (hand) {
+    hand.transition = transition;
+  }
   const releaseRendering = takeoverRoutingRenderingHold();
   // Armed from here rather than from inside the update callback: the browser
   // calls that callback a frame later, and a navigation that has already
@@ -1951,6 +2093,12 @@ const beginTransition = ({
   if (running.next) {
     running.next.cancel();
     running.next = null;
+  }
+  // A hand still holding the movement on screen loses it to this navigation:
+  // its pictures go on where they were going, hurried with the rest below,
+  // rather than jumping there as the next movement skips them.
+  if (heldTransition === running) {
+    letPicturesGoOn(running);
   }
   // Starting a view transition skips the one on screen, and its pictures go
   // at once: the page jumps to where they were going, and the movement after
@@ -2048,6 +2196,11 @@ const playTransition = (
   if (transition.decision.door) {
     holdTransitionDoor(transition.decision.door, direction);
   }
+  // Born still, unless the hand let go towards the page arriving before the
+  // movement could start (it waited for the one on screen to land).
+  if (transition.hand && transition.hand.letGo !== "commit") {
+    holdForHand(transition);
+  }
   // A duration of this relation's own, worn by the pictures for the length of
   // the transition, over whatever the application says on the root.
   if (duration !== undefined) {
@@ -2063,6 +2216,15 @@ const playTransition = (
     placeTransitionWindow(transition, AREA_NAME);
     startTransitionFurniture(transition, { duration: transition.duration });
     warnAboutCapture(areaElements, areaElement);
+    if (heldTransition === transition) {
+      transition.pictures = viewTransitionAnimations();
+      // The hand has moved on while the browser took its pictures: they
+      // catch up with it here rather than set off from the start. Let go
+      // short meanwhile, they stay where the reader saw the page: at home.
+      if (!transition.hand.letGo) {
+        scrubPictures(transition.pictures, LEAD_NAMES, transition.hand.ratio);
+      }
+    }
   };
   const viewTransition = startViewTransition(async () => {
     // The picture the browser is about to take must be of the page that was
@@ -2178,6 +2340,13 @@ const playTransition = (
     }
   };
   transition.viewTransition = viewTransition;
+  if (heldTransition === transition) {
+    // Registered once this one has started: starting it lets go of whatever
+    // hold came before.
+    transition.dropViewTransitionHold = holdViewTransition(() => {
+      releaseHandHold(transition);
+    });
+  }
   viewTransition.ready.then(viewTransitionReady, ignoreSkipped);
   viewTransition.finished.then(end, end);
 };
@@ -2195,6 +2364,7 @@ const releaseTransitionRoot = (transition) => {
   releaseTransitionDestination(transition);
   releaseTransitionFurniture(transition);
   releaseTransitionPress(transition);
+  releaseHandHold(transition);
   if (transition.decision.door) {
     releaseTransitionDoor();
   }
@@ -2227,12 +2397,14 @@ const releaseTransitionLayers = () => {
  * and the state is put under them before they are dropped (see
  * view_transition_revert.js).
  *
- * Only the exact way back qualifies. Anything else — a third page, a bar entry
+ * Only the exact way back qualifies — for a movement a hand holds, the
+ * navigation back to the entry its own left (see undoesHeldNavigation), whatever
+ * the address reads by then. Anything else — a third page, a bar entry
  * — is a different crossing, and gets a movement of its own, once the pictures
  * on screen have landed (see beginTransition). While they walk home it gets
  * none: no picture of the page it leaves can be taken (see below).
  */
-const turnRunningTransitionRound = (fromUrl, url) => {
+const turnRunningTransitionRound = (fromUrl, url, { undoesHand }) => {
   const running = currentTransition;
   if (!running || !running.viewTransition || !fromUrl || !url) {
     return false;
@@ -2240,7 +2412,8 @@ const turnRunningTransitionRound = (fromUrl, url) => {
   const from = absoluteUrl(fromUrl);
   const to = absoluteUrl(url);
   const isWayBack =
-    !running.walkHome && from === running.url && to === running.fromUrl;
+    !running.walkHome &&
+    (undoesHand || (from === running.url && to === running.fromUrl));
   // The door pressed a third time, while the way back is still being walked:
   // the pictures turn round once more, where the last press left them, rather
   // than a fresh movement starting over them.
@@ -2275,7 +2448,11 @@ const turnRunningTransitionRound = (fromUrl, url) => {
     // own share with its routing.
     return true;
   }
-  if (!walkPicturesHome(animations, LEAD_NAMES)) {
+  const walking = walkPicturesHome(animations, LEAD_NAMES);
+  // Pictures a hand held are this walk's from here: it let go short, or the
+  // way back was pressed under it.
+  releaseHandHold(running);
+  if (!walking) {
     // No picture is moving yet: the browser has not taken them (the movement
     // was asked for this very frame), or is still waiting for the page
     // arriving to render, the page being left frozen on screen meanwhile.
@@ -2328,6 +2505,167 @@ const turnRunningTransitionRound = (fromUrl, url) => {
     running.viewTransition.skipTransition();
   });
   return true;
+};
+
+// The movement a hand holds still, if any (see navToHeld). One at a time, like
+// the hold itself: it is the document's (see the css).
+let heldTransition = null;
+
+const holdForHand = (transition) => {
+  heldTransition = transition;
+  document.documentElement.setAttribute(TRANSITION_HELD_ATTRIBUTE, "");
+};
+
+// Whoever let go of the pictures — the hand, a way back turned round under
+// it, another movement — has set them going, or is about to skip them.
+const releaseHandHold = (transition) => {
+  if (heldTransition !== transition) {
+    return;
+  }
+  heldTransition = null;
+  document.documentElement.removeAttribute(TRANSITION_HELD_ATTRIBUTE);
+  if (transition.dropViewTransitionHold) {
+    transition.dropViewTransitionHold();
+    transition.dropViewTransitionHold = null;
+  }
+};
+
+// On to the page arriving, from where the hand left the pictures. Before the
+// browser has them there is nothing to send: they appear at the start, which
+// is where the reader still sees the page, and play from there.
+const letPicturesGoOn = (transition, arriveIn) => {
+  if (transition.pictures) {
+    walkPicturesOn(transition.pictures, LEAD_NAMES, { arriveIn });
+  }
+  releaseHandHold(transition);
+};
+
+const createHand = () => {
+  return {
+    // How far the hand has pulled, in distance, 0 to 1.
+    ratio: 0,
+    // "commit" or "cancel", once it has.
+    letGo: null,
+    // The movement its navigation began, once it has: held only while the
+    // hold is still that movement's (heldTransition).
+    transition: null,
+    // The entry its navigation left: `{ url, state, depth }`.
+    from: null,
+    // The depth its navigation landed at, once it has.
+    landedDepth: undefined,
+  };
+};
+
+const moveHand = (hand, ratio) => {
+  if (hand.letGo) {
+    return;
+  }
+  if (ratio < 0) {
+    hand.ratio = 0;
+  } else if (ratio > 1) {
+    hand.ratio = 1;
+  } else {
+    hand.ratio = ratio;
+  }
+  const { transition } = hand;
+  if (transition && heldTransition === transition && transition.pictures) {
+    scrubPictures(transition.pictures, LEAD_NAMES, hand.ratio);
+  }
+};
+
+const commitHand = (hand, duration) => {
+  if (hand.letGo) {
+    return;
+  }
+  hand.letGo = "commit";
+  const { transition } = hand;
+  if (transition && heldTransition === transition) {
+    letPicturesGoOn(transition, duration);
+  }
+};
+
+const cancelHand = (hand) => {
+  if (hand.letGo) {
+    return;
+  }
+  hand.letGo = "cancel";
+  // Not landed yet: undone as it lands (see observeAfterRouting).
+  if (hand.landedDepth !== undefined) {
+    undoHandNavigation(hand);
+  }
+};
+
+/**
+ * Back to the entry the hand's navigation left, the way it left it: a push by
+ * going back, a push the integration took as a traversal by the opposite one,
+ * a replace by replacing back.
+ *
+ * The pictures stay held until that navigation lands. It is the way back of the
+ * movement on screen, so it turns them round (see undoesHeldNavigation): walked
+ * home, the page put back under them before they are dropped. Set going sooner,
+ * a walk shorter than the way back takes to route arrives first, the transition
+ * ends, and the page being undone shows for a frame.
+ */
+const undoHandNavigation = (hand) => {
+  const { transition } = hand;
+  if (getNavDepth() !== hand.landedDepth) {
+    // On another entry since: nothing of this navigation is left to undo.
+    if (transition && heldTransition === transition) {
+      letPicturesGoOn(transition);
+    }
+    return;
+  }
+  const { url, state, depth } = hand.from;
+  if (depth !== undefined && hand.landedDepth === depth + 1) {
+    navBack({ fallback: url });
+    return;
+  }
+  if (depth !== undefined && hand.landedDepth === depth - 1) {
+    navForward();
+    return;
+  }
+  navTo(url, {
+    replace: true,
+    state,
+    // Where the page was left, as the pictures show it.
+    asReturn: true,
+    routeTransition: {
+      // What plays if the pictures are gone by then (another transition took
+      // the document): the movement, the other way.
+      ...(transition ? reverseRequestOf(transition.decision) : {}),
+      undoes: hand,
+    },
+  });
+};
+
+const reverseRequestOf = ({ type, direction, duration }) => {
+  return {
+    type: type === undefined ? "cross-fade" : type,
+    direction: reverseDirection(direction),
+    duration,
+  };
+};
+
+/**
+ * Whether the navigation starting lands back on the entry a hand's navigation
+ * left: the way back of the movement that hand holds, or held. Recognised by
+ * the entry rather than by its address, which the page arriving may have
+ * rewritten meanwhile (a param settling, a list saying where it stands): a
+ * traversal to the depth it left, or the replace undoing it.
+ */
+const undoesHeldNavigation = (running, details) => {
+  const hand = running ? running.hand : null;
+  if (!hand || !hand.from) {
+    return false;
+  }
+  if (navigationRequest && navigationRequest.undoes === hand) {
+    return true;
+  }
+  return (
+    navigationType === "traverse" &&
+    hand.from.depth !== undefined &&
+    navDepthOf(details.state) === hand.from.depth
+  );
 };
 
 // Null rather than a url built out of nothing: two crossings that both failed

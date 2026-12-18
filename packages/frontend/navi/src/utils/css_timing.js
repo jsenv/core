@@ -42,5 +42,49 @@ export const easedProgress = (x, [x1, y1, x2, y2]) => {
   return bezierAxis((low + high) / 2, y1, y2);
 };
 
+// The same curve read the other way: distance in, time out — where the clock
+// of an eased movement stands once it has covered `y` of its way.
+export const timeAtProgress = (y, [x1, y1, x2, y2]) => {
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 20; i++) {
+    const mid = (low + high) / 2;
+    if (bezierAxis(mid, y1, y2) < y) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return bezierAxis((low + high) / 2, x1, x2);
+};
+
+const NAMED_CURVES = {
+  "ease": CSS_EASE,
+  "ease-in": [0.42, 0, 1, 1],
+  "ease-out": CSS_EASE_OUT,
+  "ease-in-out": [0.42, 0, 0.58, 1],
+};
+// The curve an easing names, as the WAAPI serializes it (a keyword, or
+// `cubic-bezier(…)`). Null for linear, and for what is not one cubic curve
+// (`steps()`, `linear()` with stops): read as linear by the callers.
+export const readEasingCurve = (easing) => {
+  if (!easing) {
+    return null;
+  }
+  const named = NAMED_CURVES[easing];
+  if (named) {
+    return named;
+  }
+  const match = /^cubic-bezier\(([^)]+)\)$/.exec(easing.trim());
+  if (!match) {
+    return null;
+  }
+  const curve = match[1].split(",").map((part) => parseFloat(part));
+  if (curve.length !== 4 || curve.some((value) => Number.isNaN(value))) {
+    return null;
+  }
+  return curve;
+};
+
 const bezierAxis = (s, a, b) =>
   3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s;

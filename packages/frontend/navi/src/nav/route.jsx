@@ -556,11 +556,7 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   const element = branchElement(branch);
   let key;
   let page = null;
-  if (
-    shown &&
-    branch &&
-    (shown.id === branch.id || shown.element === element)
-  ) {
+  if (shown && isPageOfBranch(shown.page, branch, element)) {
     // The same page, or one Preact carries over from it: the key it was
     // mounted with, or it would be mounted again.
     key = shown.key;
@@ -610,7 +606,15 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   shownRef.current = branch
     ? { id: branch.id, element, key, vnode, page }
     : null;
-  const leaving = leavingRef.current.filter((entry) => !entry.hold.released);
+  // A kept page is never shown again (see createRoutePage), and the address
+  // can come back to it while it is kept: a movement turned round, or one
+  // taking over from the movement that kept it. The copy goes in the render
+  // mounting the new page, and Preact takes it down before building that one:
+  // kept beside it, both would be mounted at once under the same names.
+  const leaving = leavingRef.current.filter(
+    (entry) =>
+      !entry.hold.released && !isPageOfBranch(entry.page, branch, element),
+  );
   leavingRef.current = leaving;
 
   // A page this container did not show at its last commit is on screen: the
@@ -772,6 +776,14 @@ const branchElement = (branch) => {
     return element;
   }
   return element.type;
+};
+// Whether `branch` shows `page`: its own branch, or one rendering the same
+// element, which Preact would carry the page over to.
+const isPageOfBranch = (page, branch, element) => {
+  if (!branch) {
+    return false;
+  }
+  return page.branchId === branch.id || page.element === element;
 };
 // The page a leaf or a fallback branch is, as rendered_page.js publishes it. A
 // container branch is a page only through the container it renders.

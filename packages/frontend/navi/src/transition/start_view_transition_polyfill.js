@@ -52,6 +52,22 @@ export const ensureDocumentStartViewTransition = () => {
   return startViewTransition;
 };
 
+// A transition a hand is holding still (see navToHeld in route_transition.jsx)
+// is let go of before any other one starts, and this is the one place that
+// knows a new one is about to. The hold is written in CSS against whatever
+// transition is running, so left on, it takes hold of the transition replacing
+// the held one: born paused and held by nobody, that one never finishes, and
+// its pictures stand over a page nothing can touch.
+let releaseHeldViewTransition = null;
+export const holdViewTransition = (release) => {
+  releaseHeldViewTransition = release;
+  return () => {
+    if (releaseHeldViewTransition === release) {
+      releaseHeldViewTransition = null;
+    }
+  };
+};
+
 // The last transition started here, for code that runs a callback of the
 // application's and has to know whether that callback started one — an
 // optimistic drag answer draws inside one and returns its write instead (see
@@ -69,6 +85,11 @@ export const peekLastViewTransition = () => lastViewTransition;
 // resized under it — except a callback taking too long: the browser gave up on
 // the page frozen for seconds, which development says.
 const startViewTransition = (updateCallback) => {
+  if (releaseHeldViewTransition) {
+    const release = releaseHeldViewTransition;
+    releaseHeldViewTransition = null;
+    release();
+  }
   const viewTransition = document.startViewTransition(updateCallback);
   viewTransition.updateCallbackDone.catch((e) => {
     throw e;

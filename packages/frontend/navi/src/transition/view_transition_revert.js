@@ -27,7 +27,11 @@
  * there while the clock counts down.
  */
 
-import { CSS_EASE, easedProgress } from "../utils/css_timing.js";
+import {
+  easedProgress,
+  readEasingCurve,
+  timeAtProgress,
+} from "../utils/css_timing.js";
 
 export const viewTransitionAnimations = () => {
   const animations = [];
@@ -69,14 +73,15 @@ const visibleProgress = (animation) => {
     return null;
   }
   const temporal = animation.currentTime / duration;
-  // The easing sits on the keyframes, where a CSS animation's
-  // animation-timing-function ends up. "ease" is what these movements play;
-  // anything else (linear under a finger) maps time to distance one for one.
-  const easing = animation.effect.getKeyframes()[0]?.easing;
-  const ratio =
-    easing === "ease" ? easedProgress(temporal, CSS_EASE) : temporal;
+  const curve = readKeyframeCurve(animation);
+  const ratio = curve ? easedProgress(temporal, curve) : temporal;
   return { duration, ratio };
 };
+
+// The easing sits on the keyframes, where a CSS animation's
+// animation-timing-function ends up.
+const readKeyframeCurve = (animation) =>
+  readEasingCurve(animation.effect.getKeyframes()[0]?.easing);
 
 // A frame's worth of movement is not a movement: under it the pictures are home
 // already, and a rate computed over it is a division by nearly nothing.
@@ -117,23 +122,48 @@ export const walkPicturesHome = (animations, leadNames) => {
 
 /**
  * The pictures, sent on to the state the movement was going to — a way back
- * that is itself turned round, when the door is pressed a third time. The same
- * arithmetic read from the other end: what is left to cover, walked at the
- * movement's own pace.
+ * that is itself turned round, when the door is pressed a third time, or a
+ * hand letting go past half the way. The same arithmetic read from the other
+ * end: what is left to cover, walked at the movement's own pace — or in
+ * `arriveIn` ms when the caller knows better (a hand thrown), a frame at least.
  */
-export const walkPicturesOn = (animations, leadNames) => {
+export const walkPicturesOn = (animations, leadNames, { arriveIn } = {}) => {
   if (animations.length === 0) {
     return false;
   }
-  const wallTime = walkTime(animations, leadNames, true);
+  const asked = arriveIn !== undefined;
+  const wallTime = asked ? arriveIn : walkTime(animations, leadNames, true);
   for (const animation of animations) {
     const timing = animation.effect.getComputedTiming();
     const timeLeft =
       timing.delay + timing.activeDuration - animation.currentTime;
-    const rate = wallTime > ONE_FRAME && timeLeft > 0 ? timeLeft / wallTime : 1;
+    let rate = 1;
+    if (timeLeft > 0 && asked) {
+      // Kept as asked, down to a frame.
+      rate = timeLeft / (wallTime > ONE_FRAME ? wallTime : ONE_FRAME);
+    } else if (timeLeft > 0 && wallTime > ONE_FRAME) {
+      rate = timeLeft / wallTime;
+    }
     animation.updatePlaybackRate(rate);
   }
   return true;
+};
+
+/**
+ * The pictures, put where a hand says: `ratio` of the way, in distance. The
+ * lead's curve turns that distance into its clock, and everything else the
+ * movement carries stands at the same point of its own clock, as the CSS wrote
+ * them to play together. Only pictures held still keep a time written here
+ * (see the hold in route_transition.jsx).
+ */
+export const scrubPictures = (animations, leadNames, ratio) => {
+  const lead = findLeadAnimation(animations, leadNames);
+  const curve = lead ? readKeyframeCurve(lead) : null;
+  const fraction = curve ? timeAtProgress(ratio, curve) : ratio;
+  for (const animation of animations) {
+    const timing = animation.effect.getComputedTiming();
+    animation.currentTime = fraction * (timing.delay + timing.activeDuration);
+  }
 };
 
 // A press landing while the pictures still walk: they are sent where they are

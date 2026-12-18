@@ -124,6 +124,7 @@ export {
   RouteTransitionArea,
   defineRouteDefaultTransition,
   defineRouteTransition,
+  navToHeld,
 } from "./src/nav/route_transition.jsx";
 export { RouteTravel } from "./src/nav/route_travel.jsx";
 export { routeTravelSettledPageSignal } from "./src/nav/route_travel_hold.js";
