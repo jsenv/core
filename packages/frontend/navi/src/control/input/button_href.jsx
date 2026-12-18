@@ -4,18 +4,7 @@ import {
   getHrefTargetInfo,
   useHrefTargetFlag,
 } from "@jsenv/navi/src/nav/browser_integration/href_target_info.js";
-import {
-  renderResolver,
-  useNextResolver,
-} from "@jsenv/navi/src/resolver/resolver.jsx";
-
-export const ButtonHrefResolver = (props) => {
-  const Next = useNextResolver();
-  if (props.href !== undefined) {
-    return renderResolver(ButtonWithHref, props);
-  }
-  return <Next {...props} />;
-};
+import { useNextResolver } from "@jsenv/navi/src/resolver/resolver.jsx";
 
 // Whether the href is the page one is on depends on the address, and re-renders
 // the button only when it flips (see useHrefTargetFlag). Whether it leaves the
@@ -52,4 +41,9 @@ const ButtonWithHref = ({ current, ...props }) => {
       }}
     />
   );
+};
+
+export const ButtonHrefResolver = {
+  when: (props) => props.href !== undefined,
+  resolver: ButtonWithHref,
 };

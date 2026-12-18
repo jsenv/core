@@ -80,16 +80,17 @@ import { InputWithSuggestionsResolver } from "./input_with_suggestions.jsx";
 import { useAutoSelectReadOnly } from "./use_autoselect_read_only.js";
 import { useSelectOnPress } from "./use_select_on_press.js";
 
-const InputHeadlessResolver = (props) => {
-  const Next = useNextResolver();
-
+// Two components rather than one body: each has hooks of its own, and a field
+// going from one to the other is a different field.
+const InputHeadlessOrHidden = (props) => {
   if (props.headless) {
     return <InputTextualHeadless {...props} />;
   }
-  if (props.type === "hidden") {
-    return <InputHidden {...props} />;
-  }
-  return <Next {...props} />;
+  return <InputHidden {...props} />;
+};
+const InputHeadlessResolver = {
+  when: (props) => Boolean(props.headless) || props.type === "hidden",
+  resolver: InputHeadlessOrHidden,
 };
 const InputHidden = (props) => {
   const [inputRootProps, inputHostProps] = useInputTextualProps(props);

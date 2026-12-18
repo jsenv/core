@@ -4,18 +4,9 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { ChevronDownSvg } from "@jsenv/navi/src/graphic/icons/chevron_updown_svg.jsx";
 import { createOnKeyDownForShortcuts } from "@jsenv/navi/src/keyboard/keyboard_shortcuts.js";
 import { Icon } from "@jsenv/navi/src/text/text.jsx";
-import { renderResolver, useNextResolver } from "../../resolver/resolver.jsx";
+import { useNextResolver } from "../../resolver/resolver.jsx";
 import { Button } from "./button.jsx";
 import { InputRightSlot } from "./input_components.jsx";
-
-export const InputWithSuggestionsResolver = (props) => {
-  const Next = useNextResolver();
-
-  if (props["navi-suggestions"]) {
-    return renderResolver(InputTextualWithSuggestions, props);
-  }
-  return <Next {...props} />;
-};
 
 const InputTextualWithSuggestions = (props) => {
   const Next = useNextResolver();
@@ -203,4 +194,9 @@ const InputTextualWithSuggestions = (props) => {
       )}
     </Next>
   );
+};
+
+export const InputWithSuggestionsResolver = {
+  when: (props) => Boolean(props["navi-suggestions"]),
+  resolver: InputTextualWithSuggestions,
 };

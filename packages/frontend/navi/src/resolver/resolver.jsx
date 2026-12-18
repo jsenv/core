@@ -35,13 +35,33 @@ import { createElement } from "preact";
  * child continues the chain where its parent stood. Called anywhere else, or
  * a `useNextResolver()` reached outside a body, throws: the chain has no
  * silent answer to give there.
+ *
+ * A step that only concerns some props is given as `{ when, resolver }`:
+ * `when(props)` says, from the props the step would receive and without hooks,
+ * whether `resolver` has anything to do with them. When it has not, the step
+ * is not there at all — the chain goes straight to the step after it. A button
+ * with no route, no confirm and no href pays no component for any of them.
+ * The body before the step decides it: the `<Next>` it returns has its type
+ * moved past every step not concerned (see passUnconcernedSteps). A `<Next>`
+ * rendered anywhere else (inside an element, handed to another component) and
+ * a chain starting with such a step reach the step's gate instead, a component
+ * of its own that decides the same way. Either way, a step coming or going is
+ * a different component at that place: what follows it mounts again.
  */
-export const createComponentResolver = (resolvers, { pure } = {}) => {
+export const createComponentResolver = (steps, { pure } = {}) => {
   const runners = [];
-  const lastIndex = resolvers.length - 1;
-  for (let index = 0; index < resolvers.length; index++) {
-    const Resolver = resolvers[index];
+  const lastIndex = steps.length - 1;
+  for (let index = 0; index < steps.length; index++) {
+    const step = steps[index];
     const isLast = index === lastIndex;
+    const conditional = typeof step !== "function";
+    const Resolver = conditional ? step.resolver : step;
+    const name = Resolver.displayName || Resolver.name;
+    if (conditional && isLast) {
+      throw new Error(
+        `${name}: the last step of a chain is what it renders, it cannot depend on "when".`,
+      );
+    }
     function Runner(props) {
       return runResolverBody(
         this,
@@ -50,8 +70,20 @@ export const createComponentResolver = (resolvers, { pure } = {}) => {
         isLast ? null : runners[index + 1],
       );
     }
-    Runner.displayName = Resolver.displayName || Resolver.name;
-    runners.push(Runner);
+    Runner.displayName = name;
+    if (!conditional) {
+      runners.push(Runner);
+      continue;
+    }
+    const { when } = step;
+    const pick = (props) => (when(props) ? Runner : runners[index + 1]);
+    // Hook-free: what it decides can change from one render to the next.
+    function Gate(props) {
+      return createElement(passUnconcernedSteps(Gate, props), props);
+    }
+    Gate.displayName = `when(${name})`;
+    Gate[PICK_STEP] = pick;
+    runners.push(Gate);
   }
   const FirstRunner = runners[0];
   if (!pure) {
@@ -74,7 +106,7 @@ export const createComponentResolver = (resolvers, { pure } = {}) => {
   // it to the element the caller was reaching for.
   function PureRenderComponent(props) {
     this.shouldComponentUpdate = pureShouldComponentUpdate;
-    return <FirstRunner {...props} />;
+    return createElement(passUnconcernedSteps(FirstRunner, props), props);
   }
   return PureRenderComponent;
 };
@@ -113,11 +145,35 @@ let currentNext = OUTSIDE_RESOLVER_BODY;
 const runResolverBody = (instance, Resolver, props, next) => {
   const nextBefore = currentNext;
   currentNext = next;
+  let rendered;
   try {
-    return Resolver.call(instance, props);
+    rendered = Resolver.call(instance, props);
   } finally {
     currentNext = nextBefore;
   }
+  // The element is the body's own, made in this render and not rendered yet:
+  // giving it the type of the step that will answer is the same as having
+  // created it with that type.
+  if (
+    rendered !== null &&
+    typeof rendered === "object" &&
+    rendered.type?.[PICK_STEP]
+  ) {
+    rendered.type = passUnconcernedSteps(rendered.type, rendered.props);
+  }
+  return rendered;
+};
+
+// What a `{ when, resolver }` step decides about these props: its own runner,
+// or the step after it, decided in turn when it is one too.
+const PICK_STEP = Symbol("pick_step");
+const passUnconcernedSteps = (type, props) => {
+  let pick = type[PICK_STEP];
+  while (pick) {
+    type = pick(props);
+    pick = type[PICK_STEP];
+  }
+  return type;
 };
 
 // One runner per resolver rendered through renderResolver, made on first use:

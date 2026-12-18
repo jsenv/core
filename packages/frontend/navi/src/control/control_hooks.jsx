@@ -31,7 +31,10 @@ import {
 } from "preact/hooks";
 
 import { RUNNING } from "@jsenv/navi/src/action/action_run_states.js";
-import { useAction } from "@jsenv/navi/src/action/use_action.js";
+import {
+  createPlaceholderAction,
+  useAction,
+} from "@jsenv/navi/src/action/use_action.js";
 import {
   isNetworkPolicyError,
   isWriteAction,
@@ -383,8 +386,11 @@ export const useControlProps = (
   // of a form would re-render at each change of any of its fields.
   // eslint-disable-next-line no-unused-expressions
   uiStateController.ownUIStateSignal.value;
+  // Null without an action: what a press then runs is made at that press (see
+  // actionOfPress), and a control nobody presses makes none.
   const boundAction = useAction(props.action, uiStateController.valueSignal, {
     verb: props.actionVerb,
+    placeholder: false,
   });
   const [controlRootProps, controlHostProps] = useInteractiveProps(props, {
     uiStateController,
@@ -523,7 +529,7 @@ export const useControlProps = (
           }
           tryActionAfterInteractionAllowed(control, {
             event: e,
-            action: boundAction,
+            action: actionOfPress(boundAction, uiStateController),
             requester: control,
           });
         };
@@ -610,7 +616,7 @@ export const useControlProps = (
           const completion = watchActionCompletion(control, () =>
             tryActionAfterInteractionAllowed(control, {
               event: e,
-              action: boundAction,
+              action: actionOfPress(boundAction, uiStateController),
               requester: control,
             }),
           );
@@ -1071,7 +1077,7 @@ export const useControlProps = (
       }
       const dispatched = tryActionAfterInteractionAllowed(control, {
         event: e,
-        action: boundAction,
+        action: actionOfPress(boundAction, uiStateController),
         requester: control,
       });
       if (dispatched) {
@@ -1912,9 +1918,11 @@ const useInteractiveProps = (
     // it started, from navi_action_start to its settlement.
     const runningAction = uiStateController.runningActionSignal.value;
     // Only whether it runs: the whole status (useActionStatus) reads the params
-    // too, which for a button inheriting its form's value are the form.
+    // too, which for a button inheriting its form's value are the form. A
+    // control with no action of its own has none bound (null): nothing runs
+    // until a press, and that run is runningAction.
     const actionRunning =
-      (runningAction || boundAction).runningStateSignal.value === RUNNING;
+      (runningAction || boundAction)?.runningStateSignal.value === RUNNING;
     const networkPolicyReason = useNetworkPolicyReason();
     const {
       disabled,
@@ -1984,7 +1992,7 @@ const useInteractiveProps = (
     // the policy exists to avoid.
     const heldByNetworkPolicy =
       networkPolicyReason !== null &&
-      (isWriteAction(boundAction) ||
+      ((boundAction !== null && isWriteAction(boundAction)) ||
         Boolean(
           zoneStateApplies &&
           !asksNothingOfTheWrite &&
@@ -2209,7 +2217,10 @@ const useInteractiveProps = (
     // findClosestControlWithAction); its text is a label. Peeked (toString),
     // because `.callSource` follows the params — for a button inheriting its
     // form's value, a re-render at every change of any field.
-    const dataAction = action === undefined ? undefined : String(boundAction);
+    const dataAction =
+      action === undefined || boundAction === null
+        ? undefined
+        : String(boundAction);
     Object.assign(controlHostProps, {
       "data-action": dataAction,
     });
@@ -2311,7 +2322,7 @@ const useInteractiveProps = (
       onnavi_action_allowed: (e) => {
         if (e.detail.action === "auto") {
           // special case for the use case where form.requestSubmit is called
-          e.detail.action = boundAction;
+          e.detail.action = actionOfPress(boundAction, uiStateController);
         }
         // An optimistic control stays interactive while its action runs, so a
         // second request can arrive mid-run. The server must receive them in
@@ -2802,6 +2813,23 @@ const warnOnWriteHeldAfterPress = (uiStateController, actionErrorEvent) => {
     `[navi] the network policy held a ${error.verb} after the press on ${element ? getElementSignature(element) : `a "${uiStateController.controlType}"`}: its action is a function, and navi cannot see that it writes. ` +
       `Declare actionVerb="${error.verb}" on it, and it is held before the press, saying why (docs/network_policy.md).`,
   );
+};
+
+// What a press runs. A control with no action of its own runs one that does
+// nothing: that run is what gives it navi_action_* events of its own (a group's
+// part ending its run is when the group's action follows, see
+// auto_group_action). Made at the first press that needs it, then kept with the
+// control: its running state and an abort are this control's.
+const actionOfPress = (boundAction, uiStateController) => {
+  if (boundAction) {
+    return boundAction;
+  }
+  let { placeholderAction } = uiStateController;
+  if (!placeholderAction) {
+    placeholderAction = createPlaceholderAction();
+    uiStateController.placeholderAction = placeholderAction;
+  }
+  return placeholderAction;
 };
 
 // A press on a button or a link that feeds nothing to the write it sits in.

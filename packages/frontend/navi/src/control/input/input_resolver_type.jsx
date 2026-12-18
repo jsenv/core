@@ -16,37 +16,44 @@ import { Button } from "./button.jsx";
 import { InputIconSlot, InputRightSlot } from "./input_components.jsx";
 import { InputTextualContext } from "./input_textual_context.js";
 
-export const InputTypeResolver = (props) => {
-  const Next = useNextResolver();
+// Which of the shapes below the field takes, or null for one that takes none.
+const pickInputTypeShape = (props) => {
   // Opt-in for any other type: type="search" gets this shape for free, but a
   // control whose value is picked rather than typed (a picker façade) wants the
   // very same "icon while empty, clear button once filled" affordance without
   // pretending to be a search box.
   if (props.clearable && props.type !== "search") {
-    return renderResolver(InputClearable, props);
+    return InputClearable;
   }
   if (props.type === "search") {
-    return renderResolver(InputSearch, props);
+    return InputSearch;
   }
   if (props.type === "password" && props.revealable !== false) {
-    return renderResolver(InputPassword, props);
+    return InputPassword;
   }
   if (props.type === "email") {
-    return renderResolver(InputEmail, props);
+    return InputEmail;
   }
   if (props.type === "tel") {
-    return renderResolver(InputTel, props);
+    return InputTel;
   }
   if (props.type === "number") {
-    return renderResolver(InputNumber, props);
+    return InputNumber;
   }
   if (props.type === "color") {
-    return renderResolver(InputColor, props);
+    return InputColor;
   }
   if (props.type === "datetime-local") {
-    return renderResolver(InputDatetimeLocal, props);
+    return InputDatetimeLocal;
   }
-  return <Next {...props} />;
+  return null;
+};
+const InputTypeShape = (props) => {
+  return renderResolver(pickInputTypeShape(props), props);
+};
+export const InputTypeResolver = {
+  when: (props) => pickInputTypeShape(props) !== null,
+  resolver: InputTypeShape,
 };
 
 const InputSearch = (props) => {

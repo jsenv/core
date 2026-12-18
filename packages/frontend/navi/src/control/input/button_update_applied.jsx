@@ -15,10 +15,7 @@
 import { effect, useSignal } from "@preact/signals";
 import { useLayoutEffect, useState } from "preact/hooks";
 
-import {
-  renderResolver,
-  useNextResolver,
-} from "@jsenv/navi/src/resolver/resolver.jsx";
+import { useNextResolver } from "@jsenv/navi/src/resolver/resolver.jsx";
 import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
 import { resolveUpdateTarget } from "../commands.js";
 import { findControlHost } from "../control_dom.js";
@@ -30,15 +27,6 @@ import {
   isUpdateApplied,
   readUpdateCommandModifiers,
 } from "../update_command_value.js";
-
-export const ButtonUpdateAppliedResolver = (props) => {
-  const Next = useNextResolver();
-  const { command } = props;
-  if (command && command.split(":")[0] === "--navi-update") {
-    return renderResolver(ButtonUpdateApplied, props);
-  }
-  return <Next {...props} />;
-};
 
 const ButtonUpdateApplied = (props) => {
   const Next = useNextResolver();
@@ -108,6 +96,12 @@ const ButtonUpdateApplied = (props) => {
       }}
     />
   );
+};
+
+export const ButtonUpdateAppliedResolver = {
+  when: ({ command }) =>
+    Boolean(command) && command.split(":")[0] === "--navi-update",
+  resolver: ButtonUpdateApplied,
 };
 
 // The controller answering on the host the command dispatches to. Read in

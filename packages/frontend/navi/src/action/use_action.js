@@ -6,11 +6,27 @@ import { createAction } from "./actions.js";
 // re-rendered by the params (a control, a <details>). `verb` is what a plain
 // function's action says it does to the server, which puts it under the network
 // policy (docs/network_policy.md); an action object says it itself (meta.verb).
-export const useAction = (action, paramsSignal, { verb } = {}) => {
-  return useBoundAction(action, paramsSignal, verb);
+// Without an action, an action that does nothing stands in — or, with
+// `placeholder: false`, null: for a caller making that stand-in only once it
+// has something to run (createPlaceholderAction), which most never do.
+export const useAction = (
+  action,
+  paramsSignal,
+  { verb, placeholder = true } = {},
+) => {
+  return useBoundAction(action, paramsSignal, verb, placeholder);
 };
 
-const useBoundAction = (action, actionParamsSignal, verb) => {
+// Not bound to the params signal: nothing reads what a placeholder runs with,
+// and a proxy following the signal would retarget (a new child action for each
+// new value) at every change — for every button of a form, at every change of
+// any of its fields. One per caller, never shared: what a run does to it (its
+// running state, an abort) is that caller's.
+export const createPlaceholderAction = () => {
+  return createAction(() => {}, { params: undefined });
+};
+
+const useBoundAction = (action, actionParamsSignal, verb, placeholder) => {
   // The cache gives an inline function a stable action identity across renders.
   // That identity is only wanted while `action` stays the same kind
   // (function to function); when the kind changes — none ↔ function ↔ action
@@ -23,15 +39,14 @@ const useBoundAction = (action, actionParamsSignal, verb) => {
   if (!action) {
     actionFromFunctionRef.current = undefined;
     actionCallbackRef.current = undefined;
+    if (!placeholder) {
+      return null;
+    }
     const existingNoopAction = noopActionRef.current;
     if (existingNoopAction) {
       return existingNoopAction;
     }
-    // Not bound to the params signal: nothing reads what a noop runs with, and
-    // a proxy following the signal would retarget (a new child action for each
-    // new value) at every change — for every button of a form, at every change
-    // of any of its fields.
-    const noopAction = createAction(() => {}, { params: undefined });
+    const noopAction = createPlaceholderAction();
     noopActionRef.current = noopAction;
     return noopAction;
   }

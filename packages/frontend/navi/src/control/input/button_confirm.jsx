@@ -39,17 +39,7 @@ const css = /* css */ `
   }
 `;
 
-export const ButtonConfirmResolver = (props) => {
-  const Next = useNextResolver();
-
-  if (!props.confirm) {
-    return <Next {...props} />;
-  }
-  return <ButtonConfirm {...props} Next={Next} />;
-};
-
 const ButtonConfirm = ({
-  Next,
   confirm,
   confirmLabel = buttonI18n("button.confirm"),
   cancelLabel = buttonI18n("button.cancel"),
@@ -58,6 +48,7 @@ const ButtonConfirm = ({
   ...props
 }) => {
   import.meta.css = css;
+  const Next = useNextResolver();
 
   const [asking, setAsking] = useState(false);
   const askingRef = useRef(null);
@@ -224,4 +215,9 @@ const ButtonConfirm = ({
       </ButtonUI>
     </span>
   );
+};
+
+export const ButtonConfirmResolver = {
+  when: (props) => Boolean(props.confirm),
+  resolver: ButtonConfirm,
 };

@@ -1,27 +1,6 @@
 import { assertRoute } from "@jsenv/navi/src/nav/route.js";
 import { useRouteCurrent } from "@jsenv/navi/src/nav/use_route_current.js";
-import {
-  renderResolver,
-  useNextResolver,
-} from "@jsenv/navi/src/resolver/resolver.jsx";
-
-export const ButtonRouteResolver = (props) => {
-  const Next = useNextResolver();
-  if (props.route) {
-    return renderResolver(ButtonWithRoute, props);
-  }
-  if (import.meta.dev && (props.currentExcept || props.currentAlso)) {
-    console.warn(
-      `currentExcept/currentAlso amend what the button's own route says about being current, so they need a "route" prop.`,
-    );
-  }
-  if (import.meta.dev && props.amend) {
-    console.warn(
-      `amend changes the params of the address a route builds, so it needs a "route" prop.`,
-    );
-  }
-  return <Next {...props} />;
-};
+import { useNextResolver } from "@jsenv/navi/src/resolver/resolver.jsx";
 
 const ButtonWithRoute = (props) => {
   const Next = useNextResolver();
@@ -88,4 +67,25 @@ const ButtonWithRoute = (props) => {
       {innerChildren}
     </Next>
   );
+};
+
+export const ButtonRouteResolver = {
+  when: (props) => {
+    if (props.route) {
+      return true;
+    }
+    // Asked here because nothing of this step runs without a route.
+    if (import.meta.dev && (props.currentExcept || props.currentAlso)) {
+      console.warn(
+        `currentExcept/currentAlso amend what the button's own route says about being current, so they need a "route" prop.`,
+      );
+    }
+    if (import.meta.dev && props.amend) {
+      console.warn(
+        `amend changes the params of the address a route builds, so it needs a "route" prop.`,
+      );
+    }
+    return false;
+  },
+  resolver: ButtonWithRoute,
 };

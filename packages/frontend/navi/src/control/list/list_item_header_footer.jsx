@@ -5,17 +5,6 @@ import {
 import { useDisplayedLayoutEffect } from "@jsenv/navi/src/utils/use_displayed_layout_effect.js";
 import { useLayoutEffect } from "preact/hooks";
 
-export const ListItemHeaderOrFooterResolver = (props) => {
-  const Next = useNextResolver();
-  if (props.header) {
-    return renderResolver(ListItemHeader, props);
-  }
-  if (props.footer) {
-    return renderResolver(ListItemFooter, props);
-  }
-  return <Next {...props} />;
-};
-
 const ListItemHeader = (props) => {
   const Next = useNextResolver();
   const { ref } = props;
@@ -91,4 +80,12 @@ const useSizeForgottenAtUnmount = (ref, heightProperty, widthProperty) => {
       listContainerEl.style.removeProperty(widthProperty);
     };
   }, []);
+};
+
+const ListItemHeaderOrFooter = (props) => {
+  return renderResolver(props.header ? ListItemHeader : ListItemFooter, props);
+};
+export const ListItemHeaderOrFooterResolver = {
+  when: (props) => Boolean(props.header || props.footer),
+  resolver: ListItemHeaderOrFooter,
 };

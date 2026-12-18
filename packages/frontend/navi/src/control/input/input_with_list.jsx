@@ -2,16 +2,7 @@ import { dispatchCustomEvent } from "@jsenv/dom";
 import { useLayoutEffect, useState } from "preact/hooks";
 
 import { createOnKeyDownForShortcuts } from "@jsenv/navi/src/keyboard/keyboard_shortcuts.js";
-import { renderResolver, useNextResolver } from "../../resolver/resolver.jsx";
-
-export const InputWithListResolver = (props) => {
-  const Next = useNextResolver();
-
-  if (props["navi-list"]) {
-    return renderResolver(InputWithList, props);
-  }
-  return <Next {...props} />;
-};
+import { useNextResolver } from "../../resolver/resolver.jsx";
 
 /**
  * InputWithList — a field driving a selectable List, named by its id.
@@ -139,4 +130,9 @@ const readCurrent = (listEl, realInputIdAnnounced) => {
   const realInput =
     itemEl && itemEl.querySelector("[navi-selectable-real-input]");
   return { selectable: true, realInputId: realInput ? realInput.id : null };
+};
+
+export const InputWithListResolver = {
+  when: (props) => Boolean(props["navi-list"]),
+  resolver: InputWithList,
 };

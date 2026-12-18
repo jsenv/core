@@ -6883,18 +6883,14 @@ const ListItemRunResolver = (props) => {
     />
   );
 };
-const ListItemPresentationResolver = (props) => {
-  const Next = useNextResolver();
-
-  if (props.role === "presentation") {
-    return <ListItemPresentation {...props} />;
-  }
-  return <Next {...props} />;
-};
 const ListItemPresentation = (props) => {
   const itemColumnsOverrideProps = useItemColumnsOverrideProps(props.style);
 
   return <Box as="li" {...props} {...itemColumnsOverrideProps} />;
+};
+const ListItemPresentationResolver = {
+  when: (props) => props.role === "presentation",
+  resolver: ListItemPresentation,
 };
 // A <List.Item skeleton> — a non-interactive placeholder item shown while a list
 // is loading. It is presentation-only (not tracked, not selectable, aria-hidden)
@@ -6902,13 +6898,6 @@ const ListItemPresentation = (props) => {
 // pass through so a renderSkeleton item can match the real items' metrics; and when
 // children are provided they render as-is, so a template can reproduce a
 // multi-part item (e.g. title + subtitle) out of several <Text loading> bars.
-const ListItemSkeletonResolver = (props) => {
-  const Next = useNextResolver();
-  if (props.skeleton) {
-    return <ListItemSkeleton {...props} />;
-  }
-  return <Next {...props} />;
-};
 const ListItemSkeleton = (props) => {
   // Without vertical padding the bars of consecutive items touch and read as one
   // block; "s" is enough air for them to be seen as separate items.
@@ -6932,6 +6921,10 @@ const ListItemSkeleton = (props) => {
       {children ?? <Text loading />}
     </Box>
   );
+};
+const ListItemSkeletonResolver = {
+  when: (props) => Boolean(props.skeleton),
+  resolver: ListItemSkeleton,
 };
 // An item the run does not hold yet, drawn with a <List.Item> of the caller's
 // (renderSkeleton) laid out like the item it announces. It stands where that

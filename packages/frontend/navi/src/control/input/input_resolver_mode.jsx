@@ -1,20 +1,8 @@
 import { dispatchPublicCustomEvent } from "@jsenv/dom";
 import { dispatchRequestInteraction } from "@jsenv/navi/src/control/rules/control_interaction.js";
 import { dispatchRequestSetUIState } from "@jsenv/navi/src/control/ui_state_dom.js";
-import {
-  renderResolver,
-  useNextResolver,
-} from "@jsenv/navi/src/resolver/resolver.jsx";
+import { useNextResolver } from "@jsenv/navi/src/resolver/resolver.jsx";
 import { useRef } from "preact/hooks";
-
-export const InputModeResolver = (props) => {
-  const Next = useNextResolver();
-
-  if (props.inputMode === "numeric" || props.inputMode === "decimal") {
-    return renderResolver(InputModeNumericOrDecimal, props);
-  }
-  return <Next {...props} />;
-};
 
 const InputModeNumericOrDecimal = (props) => {
   const Next = useNextResolver();
@@ -203,4 +191,10 @@ const performArrowUpDown = (e) => {
       e.preventDefault();
     },
   });
+};
+
+export const InputModeResolver = {
+  when: (props) =>
+    props.inputMode === "numeric" || props.inputMode === "decimal",
+  resolver: InputModeNumericOrDecimal,
 };
