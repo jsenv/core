@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.32.55",
+  "version": "0.32.57",
   "type": "module",
   "description": "Library of components including navigation to create frontend applications",
   "repository": {
@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@jsenv/dom": "0.18.10",
-    "@jsenv/humanize": "1.8.11",
+    "@jsenv/humanize": "1.8.12",
     "@jsenv/validity": "0.4.7"
   },
   "devDependencies": {
@@ -46,8 +46,8 @@
     "@jsenv/snapshot": "../../tooling/snapshot",
     "@jsenv/terminal-table": "../../tooling/terminal-table",
     "@jsenv/urls": "../../tooling/urls",
-    "@preact/signals": "2.11.4",
-    "playwright": "1.65.2",
+    "@preact/signals": "2.12.0",
+    "playwright": "1.66.1",
     "preact": "11.3.0"
   },
   "publishConfig": {

@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/humanize",
-  "version": "1.8.11",
+  "version": "1.8.12",
   "type": "module",
   "description": "Generate messages meant to read by humans",
   "repository": {
@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=16.8.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "exports": {
     ".": {
@@ -35,7 +35,7 @@
   "dependencies": {
     "@jsenv/validity": "0.4.7",
     "ansi-escapes": "7.3.0",
-    "strip-ansi": "7.2.0"
+    "strip-ansi": "8.0.0"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert",

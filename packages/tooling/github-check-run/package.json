@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/github-check-run",
-  "version": "0.3.23",
+  "version": "0.3.24",
   "type": "module",
   "description": "Interact with GitHub check rest API",
   "repository": {
@@ -14,7 +14,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=18.1.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./src/main.js",
   "exports": {
@@ -27,7 +27,7 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/humanize": "1.8.11"
+    "@jsenv/humanize": "1.8.12"
   },
   "publishConfig": {
     "access": "public"

@@ -183,7 +183,13 @@ back down. What follows:
   published: an aggregate returning what the group already holds says "not
   yet" — nothing is placed or handed up, and the next assembly publishes the
   whole answer. Returning `undefined` says "there is no answer", and wipes the
-  row.
+  row;
+- **a child that leaves is still part of the answer.** The aggregate is asked
+  again when a child unmounts (a seat folded away, a field filtered out), with
+  the children still there, and the group writes what it returns into its
+  signal: built from the children alone, it drops what the one that left held.
+  Its third argument, `stateNow`, is the value the group holds as it asks —
+  read the absent child's part from it.
 
 ```jsx
 // the seats are found by name, never as "everything that is not the list"

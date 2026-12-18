@@ -296,6 +296,13 @@ nothing, so nothing has to be guarded. Where that wait is caught is the caller's
 business, a popup included
 ([popup_open.md](./popup_open.md#a-popup-that-loads-data)).
 
+A component that only uses what someone else may have read, and draws nothing
+while nobody has, takes `useActionStatus(action).data`, which neither waits nor
+runs. A field naming the ids it holds with the list its picker reads on opening
+is one. `useAsyncData(…, { loading: true })` is not that: it says the component
+draws its own wait, so on an action nobody runs that wait lasts for good, and
+dev warns about it.
+
 **`{ run: true }` is the fallback, not the shape to reach for.** A route action
 is asked for when the ADDRESS changes, with everything else that address needs;
 this one cannot start before the component that draws it exists — a render late

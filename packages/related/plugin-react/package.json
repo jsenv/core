@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-react",
-  "version": "1.9.26",
+  "version": "1.9.27",
   "type": "module",
   "repository": {
     "type": "git",
@@ -9,7 +9,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": "^22.18.0 || >=24.11.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "exports": {
     ".": {
@@ -26,9 +26,9 @@
   "dependencies": {
     "@babel/plugin-transform-react-jsx": "8.0.1",
     "@babel/plugin-transform-react-jsx-development": "8.0.1",
-    "@jsenv/ast": "6.10.18",
-    "@jsenv/plugin-commonjs": "2.11.40",
-    "@jsenv/sourcemap": "1.4.20",
+    "@jsenv/ast": "6.10.19",
+    "@jsenv/plugin-commonjs": "2.11.41",
+    "@jsenv/sourcemap": "1.4.21",
     "@jsenv/url-meta": "8.5.8",
     "react-refresh": "0.19.0"
   },
@@ -38,7 +38,7 @@
     "@jsenv/https-local": "../../tooling/https-local",
     "@jsenv/plugin-explorer": "../plugin-explorer",
     "@jsenv/plugin-react": "./",
-    "playwright": "1.65.2",
+    "playwright": "1.66.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

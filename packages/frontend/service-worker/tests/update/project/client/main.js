@@ -22,6 +22,9 @@ swFacade.defineResourceUpdateHandler(import.meta.url, () => {
     replace: () => {},
   };
 });
+// Written once the new image is decoded: nothing else tells when a hot
+// replacement is over, and the test waits for it before a snapshot.
+let imageHotReplaceCount = 0;
 swFacade.defineResourceUpdateHandler(animalUrl, () => {
   if (!imageHotUpdateCheckbox.checked) {
     return null;
@@ -38,6 +41,9 @@ swFacade.defineResourceUpdateHandler(animalUrl, () => {
       const urlAsBlobString = URL.createObjectURL(blob);
       await new Promise((resolve) => setTimeout(resolve, 150));
       img.src = urlAsBlobString;
+      await img.decode();
+      imageHotReplaceCount++;
+      img.setAttribute("data-hot-replaced", imageHotReplaceCount);
     },
     remove: () => URL.revokeObjectURL(img.src),
   };

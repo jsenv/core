@@ -20,6 +20,7 @@ import {
 import { ensureDocumentStartViewTransition } from "../transition/start_view_transition_polyfill.js";
 import { compareTwoJsValues } from "../utils/compare_two_js_values.js";
 import { prefersReducedMotion } from "../utils/css_timing.js";
+import { stringifyForDisplay } from "../utils/stringify_for_display.js";
 import { warnOnce } from "../utils/warn_once.js";
 import { resolveNaviCommand, triggerNaviCommand } from "./commands.js";
 import { findControlRoot } from "./control_dom.js";
@@ -229,7 +230,7 @@ const createLeafControllerScope = (
   if (!isDebugNoop(debugUIState)) {
     debugUIState(
       `Creating "${controlType}" ui state controller - initial state:`,
-      JSON.stringify(stateInitial),
+      stringifyForDisplay(stateInitial),
     );
   }
   const [publishUIState, subscribeUIState] = createPubSub();
@@ -427,7 +428,7 @@ const createLeafControllerScope = (
         if (!isDebugNoop(debugUIState)) {
           debugUIState(
             e,
-            `${getElementSignature(e.currentTarget || controller.ref.current)}.setUIState(${JSON.stringify(newUIState)}, "${e.type}") -> state unchanged, no update needed`,
+            `${getElementSignature(e.currentTarget || controller.ref.current)}.setUIState(${stringifyForDisplay(newUIState)}, "${e.type}") -> state unchanged, no update needed`,
           );
         }
         if (
@@ -530,7 +531,7 @@ const createLeafControllerScope = (
         }
       }
       if (!isDebugNoop(debugUIState)) {
-        debugUIState(e, `publishUIState(${JSON.stringify(newUIState)})`);
+        debugUIState(e, `publishUIState(${stringifyForDisplay(newUIState)})`);
       }
       publishUIState(newUIState, e);
       // A picker hands what it holds to the control in its popup — see
@@ -1872,7 +1873,7 @@ const createGroupControllerScope = (
     if (!isDebugNoop(debugUIGroup)) {
       debugUIGroup(
         e,
-        `${controlType}.getUIState -> ${JSON.stringify(groupUIState)}`,
+        `${controlType}.getUIState -> ${stringifyForDisplay(groupUIState)}`,
       );
     }
     if (notifyExternal === true || notifyExternal === "if-it-moves") {
@@ -2042,7 +2043,7 @@ const createGroupControllerScope = (
     if (!isDebugNoop(debugUIGroup)) {
       debugUIGroup(
         e,
-        `${controlType}.applyState(${JSON.stringify(newUIState)}, "${e.type}") -> updates from ${JSON.stringify(currentUIState)} to ${JSON.stringify(newUIState)}`,
+        `${controlType}.applyState(${stringifyForDisplay(newUIState)}, "${e.type}") -> updates from ${stringifyForDisplay(currentUIState)} to ${stringifyForDisplay(newUIState)}`,
       );
     }
     publishUIState(newUIState);
@@ -2360,7 +2361,7 @@ const createGroupControllerScope = (
       const childControlType = childUIStateController.controlType;
       if (!isDebugNoop(debugUIGroup)) {
         debugUIGroup(
-          `${controlType}.onChildUIAction("${childControlType}") stateChanged=${stateChanged} -> child state: ${JSON.stringify(
+          `${controlType}.onChildUIAction("${childControlType}") stateChanged=${stateChanged} -> child state: ${stringifyForDisplay(
             childUIStateController.uiState,
           )}`,
         );
@@ -3064,7 +3065,7 @@ const describePicker = (props) =>
 // holds several. Said with the picker's name and the two shapes that work.
 const describeShapeRefused = (controlType, expected, newUIState, s) => {
   const parent = s.parentUIStateController;
-  const valueText = JSON.stringify(newUIState);
+  const valueText = stringifyForDisplay(newUIState);
   if (parent?.controlType !== "facade") {
     return `[${controlType}] setUIState received a non-${expected} value: ${valueText} (expected an ${expected}). Ignoring.`;
   }

@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/cli",
-  "version": "0.3.236",
+  "version": "0.3.238",
   "type": "module",
   "description": "Command Line Interface for jsenv",
   "repository": {
@@ -14,7 +14,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=16.13.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "bin": {
     "jsenv": "jsenv_cli.js"
@@ -24,8 +24,8 @@
     "./template-*/**"
   ],
   "dependencies": {
-    "@jsenv/humanize": "1.8.11",
-    "@jsenv/urls": "2.9.22",
+    "@jsenv/humanize": "1.8.12",
+    "@jsenv/urls": "2.9.23",
     "prompts": "2.4.2"
   },
   "publishConfig": {

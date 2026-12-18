@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/js-module-fallback",
-  "version": "1.6.22",
+  "version": "1.6.23",
   "type": "module",
   "repository": {
     "type": "git",
@@ -9,7 +9,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": "^22.18.0 || >=24.11.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./src/main.js",
   "exports": {
@@ -35,9 +35,9 @@
     "@babel/plugin-transform-dynamic-import": "8.0.1",
     "@babel/plugin-transform-modules-systemjs": "8.0.1",
     "@babel/plugin-transform-modules-umd": "8.0.1",
-    "@jsenv/ast": "6.10.18",
-    "@jsenv/sourcemap": "1.4.20",
-    "@jsenv/urls": "2.9.22"
+    "@jsenv/ast": "6.10.19",
+    "@jsenv/sourcemap": "1.4.21",
+    "@jsenv/urls": "2.9.23"
   },
   "devDependencies": {
     "@jsenv/core": "../../../",

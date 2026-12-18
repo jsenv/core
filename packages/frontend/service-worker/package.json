@@ -14,7 +14,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=16.13.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./src/jsenv_service_worker.js",
   "exports": {
@@ -36,7 +36,7 @@
     "@jsenv/pwa": "../pwa",
     "@jsenv/service-worker": "./",
     "@jsenv/snapshot": "../../tooling/snapshot",
-    "playwright": "1.65.2"
+    "playwright": "1.66.1"
   },
   "publishConfig": {
     "access": "public"

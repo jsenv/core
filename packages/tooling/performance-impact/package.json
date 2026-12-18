@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/performance-impact",
-  "version": "4.4.61",
+  "version": "4.4.62",
   "type": "module",
   "description": "Report pull request impacts on performance metrics",
   "repository": {
@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=16.13.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./src/main.js",
   "exports": {
@@ -27,9 +27,9 @@
   },
   "dependencies": {
     "@jsenv/dynamic-import-worker": "1.2.1",
-    "@jsenv/filesystem": "4.15.34",
-    "@jsenv/github-pull-request-impact": "1.8.61",
-    "@jsenv/humanize": "1.8.11"
+    "@jsenv/filesystem": "4.15.35",
+    "@jsenv/github-pull-request-impact": "1.8.62",
+    "@jsenv/humanize": "1.8.12"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert",

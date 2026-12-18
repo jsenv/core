@@ -52,6 +52,7 @@ import {
   onRequestInteraction,
 } from "@jsenv/navi/src/control/rules/control_interaction.js";
 import {
+  isDebugNoop,
   useDebugAction,
   useDebugCommand,
   useDebugFocus,
@@ -60,6 +61,7 @@ import {
 } from "@jsenv/navi/src/navi_debug.jsx";
 import { pressOpensElsewhere } from "@jsenv/navi/src/nav/browser_integration/link_elsewhere.js";
 import { compareTwoJsValues } from "@jsenv/navi/src/utils/compare_two_js_values.js";
+import { stringifyForDisplay } from "@jsenv/navi/src/utils/stringify_for_display.js";
 import { useAutoFocus } from "@jsenv/navi/src/utils/focus/use_auto_focus.js";
 import { useGeneratedId } from "@jsenv/navi/src/utils/use_generated_id.js";
 import { onNaviCommand, triggerNaviCommand } from "./commands.js";
@@ -2447,8 +2449,12 @@ const useInteractiveProps = (
         uiStateController.onActionError(e);
       },
       onnavi_action_end: (e) => {
-        const { data } = e.detail;
-        debugAction(e, `action end with data: ${JSON.stringify(data)}`);
+        if (!isDebugNoop(debugAction)) {
+          debugAction(
+            e,
+            `action end with data: ${stringifyForDisplay(e.detail.data)}`,
+          );
+        }
         controlRootProps.onnavi_action_end?.(e);
         uiStateController.onActionEnd(e);
 

@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-as-js-classic",
-  "version": "1.6.78",
+  "version": "1.6.79",
   "type": "module",
   "repository": {
     "type": "git",
@@ -18,9 +18,9 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/js-module-fallback": "1.6.22",
-    "@jsenv/plugin-bundling": "2.10.42",
-    "@jsenv/urls": "2.9.22"
+    "@jsenv/js-module-fallback": "1.6.23",
+    "@jsenv/plugin-bundling": "2.10.43",
+    "@jsenv/urls": "2.9.23"
   },
   "devDependencies": {
     "@jsenv/assert": "../../tooling/assert",
@@ -29,7 +29,7 @@
     "@jsenv/plugin-as-js-classic": "./",
     "@jsenv/plugin-preact": "../plugin-preact",
     "@jsenv/snapshot": "../../tooling/snapshot",
-    "playwright": "1.65.2"
+    "playwright": "1.66.1"
   },
   "publishConfig": {
     "access": "public"

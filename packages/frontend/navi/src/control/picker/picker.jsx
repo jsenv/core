@@ -1365,14 +1365,7 @@ const PickerButton = (props) => {
                 return;
               }
               e.preventDefault();
-              const displayText =
-                pickerEl.querySelector(".navi_picker_value")?.textContent ??
-                String(uiState);
-              e.clipboardData.setData("text/plain", displayText);
-              e.clipboardData.setData(
-                "application/x-navi",
-                JSON.stringify(uiState),
-              );
+              writePickerValueToClipboard(e.clipboardData, pickerEl, uiState);
             }}
             onCut={(e) => {
               const pickerEl = ref.current;
@@ -1384,14 +1377,7 @@ const PickerButton = (props) => {
                 return;
               }
               // the copy part don't need control to be interactable
-              const displayText =
-                pickerEl.querySelector(".navi_picker_value")?.textContent ??
-                String(uiState);
-              e.clipboardData.setData("text/plain", displayText);
-              e.clipboardData.setData(
-                "application/x-navi",
-                JSON.stringify(uiState),
-              );
+              writePickerValueToClipboard(e.clipboardData, pickerEl, uiState);
               e.preventDefault();
               // A picker that asks before its cross clears anything is not
               // emptied by a keystroke without the question: the cut copies,
@@ -1759,6 +1745,26 @@ const requestPickerListEntry = (pickerEl, pickerInputEl, e, goal) => {
       });
     },
   });
+};
+
+// The value rides along as JSON so a paste into another picker takes that very
+// value back. A value with no JSON form (a cycle, a BigInt, a function) travels
+// as its text only: a stand-in for it would paste as another value.
+const writePickerValueToClipboard = (clipboardData, pickerEl, uiState) => {
+  const displayText =
+    pickerEl.querySelector(".navi_picker_value")?.textContent ??
+    String(uiState);
+  clipboardData.setData("text/plain", displayText);
+  let json;
+  try {
+    json = JSON.stringify(uiState);
+  } catch {
+    return;
+  }
+  if (json === undefined) {
+    return;
+  }
+  clipboardData.setData("application/x-navi", json);
 };
 
 // The nearest popup content upward, contained in this picker — see the same

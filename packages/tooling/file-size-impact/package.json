@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/file-size-impact",
-  "version": "14.3.61",
+  "version": "14.3.62",
   "type": "module",
   "description": "Add files size impact into pull requests",
   "repository": {
@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "bin": {
     "filesize": "./bin/filesize.mjs"
@@ -31,10 +31,10 @@
   },
   "dependencies": {
     "@jsenv/dynamic-import-worker": "1.2.1",
-    "@jsenv/filesystem": "4.15.34",
-    "@jsenv/github-pull-request-impact": "1.8.61",
-    "@jsenv/humanize": "1.8.11",
-    "@jsenv/urls": "2.9.22"
+    "@jsenv/filesystem": "4.15.35",
+    "@jsenv/github-pull-request-impact": "1.8.62",
+    "@jsenv/humanize": "1.8.12",
+    "@jsenv/urls": "2.9.23"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert",

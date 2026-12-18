@@ -1,4 +1,4 @@
-import { a, x, O } from "../jsenv_plugin_toolbar_node_modules.js";
+import { a, x, p } from "../jsenv_plugin_toolbar_node_modules.js";
 
 const paramsFromParentWindow = {};
 const searchParams = new URLSearchParams(window.location.search);
@@ -1191,7 +1191,7 @@ x(() => {
 addExternalCommandCallback("openToolbar", openToolbar);
 addExternalCommandCallback("closeToolbar", closeToolbar);
 
-const toolbarStateSignal = O(() => {
+const toolbarStateSignal = p(() => {
   const opened = openedSignal.value;
   const theme = themeSignal.value;
   const animationsEnabled = animationsEnabledSignal.value;

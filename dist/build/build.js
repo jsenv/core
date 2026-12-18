@@ -477,12 +477,14 @@ const createTransformUrlContentError = ({
     }
     const trace = getErrorTrace(error, urlInfo.firstReference);
     const reference = urlInfo.firstReference;
+    const suggestion = suggestionForBacktickInImportMetaCss(error);
     const transformError = new Error(
       createDetailedMessage(
         `parse error on "${urlInfo.type}"
 ${trace.message}
 ${error.message}`,
         {
+          ...(suggestion ? { suggestion } : {}),
           "first reference": reference.trace.url
             ? `${reference.trace.url}:${reference.trace.line}:${reference.trace.column}`
             : reference.trace.message,
@@ -567,6 +569,34 @@ ${reference.trace.message}`,
     asResponse: error.asResponse,
   });
   return finalizeError;
+};
+
+// A backtick in the css of an import.meta.css template ends the template, even
+// inside a css comment or a css string. The css after it is then read as js,
+// and the parser stops at once: right after that backtick (babel), or after
+// the token following it (acorn), on a line that looks innocent.
+const suggestionForBacktickInImportMetaCss = (error) => {
+  const { content, line, column } = error;
+  if (typeof content !== "string" || !content.includes("import.meta.css")) {
+    return null;
+  }
+  let lineStartIndex = 0;
+  for (let i = 1; i < line; i++) {
+    lineStartIndex = content.indexOf("\n", lineStartIndex) + 1;
+    if (lineStartIndex === 0) {
+      return null;
+    }
+  }
+  const errorIndex = lineStartIndex + column;
+  const backtickIndex = content.lastIndexOf("`", errorIndex - 1);
+  if (backtickIndex === -1) {
+    return null;
+  }
+  const textBetween = content.slice(backtickIndex + 1, errorIndex);
+  if (!/^\s*[^\s`]*$/.test(textBetween)) {
+    return null;
+  }
+  return `the last backtick before this position ends a template literal: if it belongs to the css of an import.meta.css template, the css ends there, even when the backtick sits in a css comment. Write that css without a backtick.`;
 };
 
 const getErrorTrace = (error, reference) => {
@@ -8822,15 +8852,13 @@ const injectImportMetaCss = (
     importVariableName = importName;
   }
 
+  // The dev installer keeps a module's sheet across its hot-reloaded versions
+  // through import.meta.hot; naming it here is also what makes
+  // "jsenv:import_meta_hot" (which runs after this plugin) give the module one.
   const prelude = hot
     ? `import ${importBeforeFrom} from ${importMetaCssClientFileReference.generatedSpecifier};
 
-const remove = ${importVariableName}(import.meta);
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    remove();
-  });
-}
+${importVariableName}(import.meta, import.meta.hot);
 
 `
     : `import ${importBeforeFrom} from ${importMetaCssClientFileReference.generatedSpecifier};

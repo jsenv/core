@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/database",
-  "version": "0.0.32",
+  "version": "0.0.33",
   "type": "module",
   "description": "TODO",
   "repository": {
@@ -14,7 +14,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=22.13.1"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "bin": "./src/cli.mjs",
   "main": "./src/main.js",
@@ -29,12 +29,12 @@
     "database:setup": "npx @jsenv/database setup"
   },
   "dependencies": {
-    "@jsenv/filesystem": "4.15.34",
-    "@jsenv/humanize": "1.8.11",
+    "@jsenv/filesystem": "4.15.35",
+    "@jsenv/humanize": "1.8.12",
     "@jsenv/url-meta": "8.5.8",
-    "@jsenv/urls": "2.9.22",
+    "@jsenv/urls": "2.9.23",
     "dotenv": "18.0.10",
-    "postgres": "4.2.0"
+    "postgres": "4.3.0"
   },
   "devDependencies": {
     "@jsenv/core": "../../../",

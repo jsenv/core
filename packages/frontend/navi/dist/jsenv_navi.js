@@ -4,7 +4,7 @@
  */
 import { installImportMetaCssBuild, touchScreenSignal, windowHeightSignal, windowWidthSignal, visualViewportHeightSignal, visualViewportWidthSignal, getAppHeight, getAppWidth, smallTouchScreenSignal, getSafeAreaInsets } from "./jsenv_navi_side_effects.js";
 export { setTouchScreen } from "./jsenv_navi_side_effects.js";
-import { getScrollContainer, createPubSub, createIterableWeakSet, dispatchInternalCustomEvent, dispatchCustomEvent, mergeOneStyle, findFocusable, getElementSignature, findEvent, elementIsFocusable, clickIsSuppressed, chainEvent, isTouchDrivenEvent, getKeyboardEventDefaultAction, isPressDrivenClick, getVisuallyVisibleInfo, getFirstVisuallyVisibleAncestor, createValueEffect, findFocusDelegateTarget, scrollIntoViewThroughScrollables, allowWheelThrough, dispatchPublicCustomEvent, resolveCSSColor, getScrollContainerSet, ELEMENT_SIZE_CHANGE, findSelfOrAncestorFixedPosition, visibleRectEffect, pickPositionRelativeTo, getBorderSizes, getPaddingSizes, applyNewPosition, measureLongestVisualLineWidth, keepTouchRefusable, waitForTap, waitForPressHeld, suppressClickAfterGesture, startDragToTravel, dragSourceThatStoodDown, markDragSource, refuseDragTo, startDragTo, installPanZoom, createInternalCustomEvent, activeElementSignal, normalizeStyle, getPositionedParent, normalizeStyles, createGroupTransitionController, getBorderRadius, preventIntermediateScrollbar, createOpacityTransition, scrollRoomTowards, trapScrollInside, scrollIntoViewScoped, isPressDisputedByDrag, closestOpenableAncestor, isAncestorOpen, isDisplayedDespiteClosedAncestor, observeAncestorOpenState, getAncestorOpenType, findBefore, findAfter, resolveCSSSize, hasCSSSizeUnit, releaseWheelGesture, getScrollIntoViewScopedOffsets, wheelGestureIsTakenFrom, claimWheelGesture, initFocusGroup, stringifyStyle as stringifyStyle$1, isScrollable, resolveOklchLightness, contrastColor, overflowGoesToViewport, getVirtualKeyboardOverlayHeight, subscribeVisualViewportResizeSettled, subscribeVirtualKeyboardGeometryChange, parsePositionArea, snapToPixel, trapFocusInside, onAncestorReopen, measureWidestChildRow, preventFocusNav, canScroll, performTabNavigation, mergeTwoStyles, dragAfterIntent, stickyAsRelativeCoords, createDragToMoveGestureController, getDropTargetInfo, setStyles, useActiveElement, setVirtualKeyboardOverlaysContent } from "@jsenv/dom";
+import { getScrollContainer, createPubSub, createIterableWeakSet, dispatchInternalCustomEvent, dispatchCustomEvent, mergeOneStyle, findFocusable, getElementSignature, findEvent, elementIsFocusable, clickIsSuppressed, chainEvent, isTouchDrivenEvent, getKeyboardEventDefaultAction, isPressDrivenClick, getVisuallyVisibleInfo, getFirstVisuallyVisibleAncestor, createValueEffect, findFocusDelegateTarget, scrollIntoViewThroughScrollables, allowWheelThrough, dispatchPublicCustomEvent, resolveCSSColor, getScrollContainerSet, ELEMENT_SIZE_CHANGE, findSelfOrAncestorFixedPosition, visibleRectEffect, pickPositionRelativeTo, getBorderSizes, getPaddingSizes, applyNewPosition, measureLongestVisualLineWidth, keepTouchRefusable, waitForTap, waitForPressHeld, suppressClickAfterGesture, startDragToTravel, scrollRoomTowards, dragSourceThatStoodDown, markDragSource, refuseDragTo, startDragTo, installPanZoom, createInternalCustomEvent, activeElementSignal, normalizeStyle, getPositionedParent, normalizeStyles, createGroupTransitionController, getBorderRadius, preventIntermediateScrollbar, createOpacityTransition, trapScrollInside, scrollIntoViewScoped, isPressDisputedByDrag, closestOpenableAncestor, isAncestorOpen, isDisplayedDespiteClosedAncestor, observeAncestorOpenState, getAncestorOpenType, findBefore, findAfter, resolveCSSSize, hasCSSSizeUnit, releaseWheelGesture, getScrollIntoViewScopedOffsets, wheelGestureIsTakenFrom, claimWheelGesture, initFocusGroup, stringifyStyle as stringifyStyle$1, isScrollable, resolveOklchLightness, contrastColor, overflowGoesToViewport, getVirtualKeyboardOverlayHeight, subscribeVisualViewportResizeSettled, subscribeVirtualKeyboardGeometryChange, parsePositionArea, snapToPixel, trapFocusInside, onAncestorReopen, measureWidestChildRow, preventFocusNav, canScroll, performTabNavigation, mergeTwoStyles, dragAfterIntent, stickyAsRelativeCoords, createDragToMoveGestureController, getDropTargetInfo, setStyles, useActiveElement, setVirtualKeyboardOverlaysContent } from "@jsenv/dom";
 export { chainEvent, clickIsSuppressed, contrastColor, createDragGestureController, dragAfterIntent, findEvent, markDragSource, startDragTo } from "@jsenv/dom";
 import { signal, computed, effect, batch, untracked, useComputed, useSignal } from "@preact/signals";
 import { useState, useLayoutEffect, useContext, useErrorBoundary, useMemo, useRef, useReducer, useEffect, useCallback } from "preact/hooks";
@@ -2744,11 +2744,13 @@ const CONSTRAINT_MESSAGES = {
     fr: "Ça ne peut pas partir.",
     en: "This cannot be sent.",
   },
-  // What a request the policy held settles with. Which policy held it is the
-  // reason, carried by the error; the sentence must fit both.
+  // What a request the policy held settles with, and what a person reads when
+  // a screen shows that failure as it shows any other. Which policy held it is
+  // the reason, carried by the error; the sentence must fit both, a read as
+  // well as a write.
   "network_policy.held": {
-    fr: "Rien n'a été demandé.",
-    en: "Nothing was requested.",
+    fr: "La demande n'est pas partie.",
+    en: "The request was not sent.",
   },
   "constraint.busy.button": {
     fr: "Cette action est en cours...",
@@ -3424,13 +3426,29 @@ const getNetworkPolicyReadOnlyMessage = () => {
  * out. The class names the mechanism, never the reason.
  */
 class NetworkPolicyError extends Error {
-  constructor(reason, message = constraintI18n("network_policy.held")) {
+  constructor(reason, message) {
     super(message);
     this.name = "NetworkPolicyError";
     this.reason = reason;
     // A flag beside the class: the error crosses layers that may copy it, and
     // instanceof does not survive a copy.
     this.networkPolicy = true;
+  }
+
+  // navi's sentence is looked up when it is read, in the language of that
+  // moment: the error can be built while modules evaluate (a run at the top
+  // level of one), before the app has said which languages it offers. A
+  // message handed to the constructor is an own property and wins.
+  get message() {
+    return constraintI18n("network_policy.held");
+  }
+
+  set message(value) {
+    Object.defineProperty(this, "message", {
+      value,
+      writable: true,
+      configurable: true,
+    });
   }
 }
 
@@ -4167,7 +4185,6 @@ let dispatchActions = (params) => {
   });
   return requestedResult;
 };
-
 const dispatchSingleAction = (action, method, options) => {
   const requestedResult = dispatchActions({
     prerunSet: method === "prerun" ? new Set([action]) : undefined,
@@ -4793,7 +4810,7 @@ const resolveActionProxies = (actionSet) => {
 };
 
 const NO_PARAMS = { __no_params__: true };
-const mergeActionParams = (currentParams, newParams) => {
+const mergeActionParams = (currentParams, newParams, action) => {
   if (newParams === null) {
     // `null` is a question that cannot be asked: a callback destructuring its
     // params throws on it. It is what a computed says when it has not got
@@ -4870,9 +4887,10 @@ const actionWeakMap = new WeakMap();
  *   resource's `dependencies` are: a resource listed bare counts every write,
  *   `{ resource, on: ["POST", "DELETE"] }` only the callbacks it names (a
  *   write named in that resource's `writes` included), and a function
- *   returning that list is called once, before the first request of any
- *   resource leaves. `reads` throws: an action is one question, asked again
- *   whole.
+ *   returning that list is called before the first request of any resource
+ *   leaves; while a name it reads is not declared yet (a `run()` at the top of
+ *   a module, above that declaration), it is read again before the next
+ *   request. `reads` throws: an action is one question, asked again whole.
  * @param {Object<string, Object>} [rootOptions.carries] - which objects of the
  *   answer are rows of a resource, by path: `{ "clubs[].place": PLACE }` (a
  *   property, `[]` for each entry of an array, `.` between; `"[]"` alone for an
@@ -4934,6 +4952,13 @@ const createAction = (callback, rootOptions = {}) => {
     const paramsSignal = signal(params);
     const isPrerunSignal = signal(isPrerun);
     const runningStateSignal = signal(runningState);
+    // Whether what the instance holds is its own answer to its params: set
+    // when a run completes, kept while it is asked again (a rerun keeps the
+    // value), dropped by the reset that drops the value. What stands in for
+    // an answer — a value inherited from other params, a provisional one, one
+    // kept from the previous document — is set before any run completes, and
+    // is not one (see readActionAsyncData).
+    const answeredSignal = signal(false);
     const errorSignal = signal(
       standInError === undefined ? error : standInError,
     );
@@ -4962,6 +4987,9 @@ const createAction = (callback, rootOptions = {}) => {
      * An asynchronous callback answers with a promise, joined or not:
      * `ACTION.run().catch(…)` holds in every state. A synchronous one answers
      * synchronously, and throws its failure.
+     *
+     * @param {{ reason?: string, event?: Event }} [options] - options, never
+     *   params: the params are bound first, `ACTION.bindParams({ id }).run()`.
      */
     const run = (options) => {
       action.debug(`${action}.run(${stringifyForDisplay(options)})`);
@@ -5094,7 +5122,9 @@ const createAction = (callback, rootOptions = {}) => {
               params: newParamsOrSignal,
             });
           }
-          const combinedParams = mergeActionParams(params, newParamsOrSignal);
+          const combinedParams = mergeActionParams(
+            params,
+            newParamsOrSignal);
           if (combinedParams === params) {
             // Binding added nothing (mergeTwoJsValues returns the current
             // params by reference when the new ones change no key): equal
@@ -5381,6 +5411,7 @@ const createAction = (callback, rootOptions = {}) => {
       paramsSettlingSignal: NOT_SETTLING_SIGNAL,
       runningStateSignal,
       isPrerunSignal,
+      answeredSignal,
       valueSignal,
       dataSignal,
       errorSignal,
@@ -5401,6 +5432,7 @@ const createAction = (callback, rootOptions = {}) => {
         enumerable: true,
         get: () => runningStateSignal.peek() === COMPLETED,
       },
+      answered: { enumerable: true, get: () => answeredSignal.peek() },
       error: { enumerable: true, get: () => errorSignal.peek() },
       value: { enumerable: true, get: () => valueSignal.peek() },
       data: { enumerable: true, get: () => dataSignal.peek() },
@@ -5414,13 +5446,6 @@ const createAction = (callback, rootOptions = {}) => {
       // going until its callback settles, and must find nothing of the
       // instance to write into by then (see settleCalledOff).
       let currentRun = null;
-      // Whether what the instance holds is its own answer to its params: set
-      // when a run completes, kept while it is asked again (a rerun keeps the
-      // value), dropped by the reset that drops the value. What stands in for
-      // an answer — a value inherited from other params, a provisional one, one
-      // kept from the previous document — is set before any run completes, and
-      // is not one (see readActionAsyncData).
-      let answered = false;
 
       const performRun = (runParams) => {
         const {
@@ -5494,7 +5519,10 @@ const createAction = (callback, rootOptions = {}) => {
         });
 
         const args = [];
-        args.push(params);
+        // NO_PARAMS marks, inside this module, an instance nothing was bound
+        // to. To the callback that is a call without params, as a button
+        // pressing that instance makes it.
+        args.push(params === NO_PARAMS ? undefined : params);
         args.push({
           reason,
           event,
@@ -5562,7 +5590,7 @@ const createAction = (callback, rootOptions = {}) => {
               : runResult;
             errorSignal.value = undefined;
             valueSignal.value = value;
-            answered = true;
+            answeredSignal.value = true;
             runningStateSignal.value = COMPLETED;
             const data = dataSignal.value;
             onComplete?.(data, action);
@@ -5707,7 +5735,7 @@ const createAction = (callback, rootOptions = {}) => {
         writeActionState(() => {
           errorSignal.value = undefined;
           valueSignal.value = valueInitial;
-          answered = false;
+          answeredSignal.value = false;
           isPrerunSignal.value = true;
           runningStateSignal.value = IDLE;
         });
@@ -5723,7 +5751,6 @@ const createAction = (callback, rootOptions = {}) => {
         // Whether the last run answered with a promise, written by
         // updateActions: the tense a run joining this instance answers in.
         answeredAsync: false,
-        hasAnswered: () => answered,
 
         performRun,
         performReset,
@@ -5987,8 +6014,7 @@ const createActionProxyFromSignal = (
         computed(() =>
           mergeActionParams(
             paramsSignal.value,
-            readParamsHandedToBind(newParamsOrSignal),
-          ),
+            readParamsHandedToBind(newParamsOrSignal)),
         ),
         options,
       );
@@ -6004,6 +6030,7 @@ const createActionProxyFromSignal = (
     paramsSettlingSignal,
     isPrerunSignal: proxySignal("isPrerunSignal"),
     runningStateSignal: proxySignal("runningStateSignal"),
+    answeredSignal: proxySignal("answeredSignal"),
     errorSignal: proxySignal("errorSignal"),
     valueSignal: proxySignal("valueSignal"),
     dataSignal: proxySignal("dataSignal"),
@@ -6016,6 +6043,7 @@ const createActionProxyFromSignal = (
     "runningState",
     "aborted",
     "completed",
+    "answered",
     "error",
     "value",
     "data",
@@ -6730,7 +6758,9 @@ const generateSignalId = () => {
  *   value is persisted under `${id}#${owner}` (`${id}@${version}#${owner}` with a version).
  *   When the owner changes, the state starts again as at creation, for that owner: what the address
  *   says when it carries the param, otherwise that owner's copy, otherwise the default. The previous
- *   owner's value is never carried across.
+ *   owner's value is never carried across: a search param (`history: "replace"`) the address carries
+ *   only because this state wrote it there is the previous owner's, and that owner's copy is read
+ *   instead. Given by the address (an arrival, a link, a back), it is the address's, and kept.
  *   `undefined` or `null` is an owner not known yet: nothing is read and nothing is kept, the state
  *   holds its default and what is written lives in memory until an owner is known.
  *   At creation the copy kept under the bare id (from before the state had an owner) is removed, as
@@ -7097,10 +7127,16 @@ const stateSignal = (defaultValue, options = {}) => {
   // render or the batch that made it — and reads it there. The next write
   // replaces it, so it never answers for another value.
   let askOfWrite = null;
+  // Whether the value held is one the address gave (an arrival, a link, a
+  // back), rather than one this state wrote there itself: an address carrying
+  // back what the state already held leaves it as it was. Read at an owner
+  // switch (see readAddress in route.js).
+  let heldFromAddress = false;
   // `isDefault`: the value written is the default, put there because nothing
   // gives one. Any other write gives the state its value, absence aside.
   const write = (newValue, ask, isDefault = false) => {
     askOfWrite = ask;
+    heldFromAddress = ask === ASK_OF_ADDRESS;
     const processedValue = processValue(newValue);
     // const currentValue = valueDescriptor.get.call(preactSignal);
     // if (compareTwoJsValues(processedValue, currentValue)) {
@@ -7315,6 +7351,7 @@ const stateSignal = (defaultValue, options = {}) => {
           if (valueFromAddress) {
             // eslint-disable-next-line signals/no-conditional-value-read -- a plain { value } from an address reader, not a signal
             write(valueFromAddress.value, null, valueFromAddress.isDefault);
+            heldFromAddress = true;
             return;
           }
           // read once the key is the new owner's
@@ -7358,6 +7395,7 @@ const stateSignal = (defaultValue, options = {}) => {
     takeHistoryOfWrite,
     // Whether the last write is the address's own (see writeStateFromAddress).
     isWrittenByAddress: () => askOfWrite === ASK_OF_ADDRESS,
+    isHeldFromAddress: () => heldFromAddress,
     debounceUrl,
   };
   globalSignalRegistry.set(signalIdString, {
@@ -9769,7 +9807,8 @@ const setupRoutePatterns = (routePatterns) => {
         ancestorConnection,
       ] of ancestorRoutePattern.queryConnectionMap) {
         // Skip if descendant already has this parameter
-        if (routePattern.queryConnectionMap.has(paramName)) {
+        const ownConnection = routePattern.queryConnectionMap.get(paramName);
+        if (ownConnection) {
           continue;
         }
 
@@ -9897,7 +9936,9 @@ const setupRoutePatterns = (routePatterns) => {
   // and the address writes every value, the default included. Both routes must
   // be declared: with none at the bare address, that address is the default's
   // ("/admin" opens on "/admin/settings/:tab"); with no literal for the default,
-  // the bare address IS the default section ("/games/me").
+  // the bare address IS the default section ("/games/me"). The literal route
+  // must stop at that segment: "/me/players/history" is a page under the
+  // default section, and says nothing about where the section itself stands.
   // The state keeps its default (getDefaultValue): what the signal holds while
   // another page of the family says nothing about it (see route.js).
   for (const routePattern of routePatternSet) {
@@ -9928,7 +9969,8 @@ const setupRoutePatterns = (routePatterns) => {
         if (otherSegment) {
           if (
             otherSegment.type === "literal" &&
-            otherSegment.value === String(defaultValue)
+            otherSegment.value === String(defaultValue) &&
+            otherSegments.length === index + 1
           ) {
             defaultHasLiteral = true;
           }
@@ -10407,10 +10449,11 @@ const route = (pattern, options = {}) => {
       });
     };
     route.matchesParams = (providedParams = {}) => {
-      // paramsSignal (not route.params) so a component calling this during render
-      // subscribes to param changes: a navigation from /games/me/a to /games/me/b
-      // leaves matchingSignal untouched, only the params change.
+      // paramsSignal (not route.params) so a component calling this during
+      // render subscribes to param changes: a navigation from /games/me/a to
+      // /games/me/b leaves matchingSignal untouched, only the params change.
       const currentParams = route.paramsSignal.value;
+      const rawParams = route.rawParamsSignal.value;
       // A param given as undefined names the address leaving it out, as a url
       // built from it does (and as pageIsAt reads it). Read off the address,
       // because the params say what an absent param resolves to — its default,
@@ -10422,7 +10465,7 @@ const route = (pattern, options = {}) => {
           namedParams[name] = value;
           continue;
         }
-        if (route.rawParamsSignal.value[name] !== undefined) {
+        if (rawParams[name] !== undefined) {
           return false;
         }
       }
@@ -10430,8 +10473,15 @@ const route = (pattern, options = {}) => {
         ...currentParams,
         ...namedParams,
       });
-      const same = compareTwoJsValues(currentParams, resolvedParams);
-      return same;
+      // Each param compared in the form the address writes it: `{ slot: 2 }`
+      // names the page whose address carries "2", whatever type the state
+      // holds (a path param is never cast). Param by param rather than two
+      // built urls, because a built url writes a given value equal to the
+      // present dynamic default, and that value is still the page on screen.
+      return compareTwoJsValues(
+        paramsInAddressForm(currentParams),
+        paramsInAddressForm(resolvedParams),
+      );
     };
   });
   // relativeUrl/url
@@ -10644,14 +10694,20 @@ const route = (pattern, options = {}) => {
           if (!route.matchingSignal.peek()) {
             return null;
           }
+          // A search param qualifies the screen and leaves the address to
+          // storage, silent or saying what this state wrote there itself: the
+          // previous owner's value. A path segment or a pushed param names
+          // the place one is at, which an owner switch does not move.
+          const leftToStorage =
+            connection.paramType === "query" && connection.history !== "push";
           const urlParamValue = route.rawParamsSignal.peek()[paramName];
           if (urlParamValue !== undefined) {
+            if (leftToStorage && !paramSignal.options.isHeldFromAddress()) {
+              return null;
+            }
             return { value: urlParamValue };
           }
-          if (
-            connection.paramType === "query" &&
-            connection.history !== "push"
-          ) {
+          if (leftToStorage) {
             return null;
           }
           return { value: connection.getDefaultValue(), isDefault: true };
@@ -10813,16 +10869,32 @@ const paramsTargetCanPlace = (redirectRoute, urlParams) => {
 };
 
 // Where writing a state takes the address, one reader per route binding it
-// (see paramsOfWrite): asked by navBackToState before anything is written.
+// (see paramsOfWrite): asked by addressOfStateWrite before anything is written.
 const addressOfWriteBySignal = new WeakMap();
+// The address writing `value` into `signal` would make from the one the
+// document is at, read without writing anything: null when the state is not
+// bound to that address, or when the write would not change it.
+const addressOfStateWrite = (signal, value) => {
+  const addressOfWriteSet = addressOfWriteBySignal.get(signal);
+  if (!addressOfWriteSet) {
+    return null;
+  }
+  for (const addressOfWrite of addressOfWriteSet) {
+    const url = addressOfWrite(value);
+    if (url !== null) {
+      return url;
+    }
+  }
+  return null;
+};
 /**
  * Goes back to the entry right behind when it is the place writing `value`
  * into `signal` would make: the state is then written by the traversal, as
  * the browser's back button writes it, and nothing else is done here. Answers
  * false and does nothing otherwise — the state is not bound to the address
  * one is at, the write would not change it, the entry behind holds anything
- * else (another param included), or the browser does not expose its stack
- * (see the adjacency in via_history.js).
+ * else (another param included), or this document has not seen that entry
+ * (one from before a reload, see document_back_and_forward.js).
  *
  * For a writer that knows its write is a place aimed at, with nothing written
  * after it in the same move (a SlideContainer's own travel): the traversal
@@ -10833,23 +10905,19 @@ const addressOfWriteBySignal = new WeakMap();
  * @returns {boolean} whether the back was started
  */
 const navBackToState = (signal, value) => {
-  const addressOfWriteSet = addressOfWriteBySignal.get(signal);
-  if (!addressOfWriteSet || !integration) {
+  if (!integration) {
     return false;
   }
-  for (const addressOfWrite of addressOfWriteSet) {
-    const url = addressOfWrite(value);
-    if (url === null) {
-      continue;
-    }
-    const urlBehind = integration.readUrlOfEntryBehind();
-    if (!urlBehind || !addressesHoldSameStates(url, urlBehind)) {
-      return false;
-    }
-    integration.navBack();
-    return true;
+  const url = addressOfStateWrite(signal, value);
+  if (url === null) {
+    return false;
   }
-  return false;
+  const urlBehind = integration.readUrlOfEntryBehind();
+  if (!urlBehind || !addressesHoldSameStates(url, urlBehind)) {
+    return false;
+  }
+  integration.navBack();
+  return true;
 };
 // Whether two addresses are one place: the same routes matching, and every
 // state holding the same value there, as the routing pass reads an address
@@ -10860,7 +10928,16 @@ const navBackToState = (signal, value) => {
 // A search param no matching route declares is compared as written. What
 // every "is the entry next door where this goes" asks: navBackToState, and a
 // push taken as a traversal (see the integrations).
-const addressesHoldSameStates = (urlA, urlB) => {
+const addressesHoldSameStates = (urlA, urlB) =>
+  compareAddresses(urlA, urlB, { placesOnly: false });
+// Whether two addresses name one place: the same page, and every state whose
+// values are places (`history: "push"`: a layer, a photo) holding the same
+// value. The states that qualify the screen — a tab, a day, a map's view —
+// may differ: what a close asks of the entry behind, before landing there
+// with the values they hold here (see navBackTo).
+const addressesAreOnePlace = (urlA, urlB) =>
+  compareAddresses(urlA, urlB, { placesOnly: true });
+const compareAddresses = (urlA, urlB, { placesOnly }) => {
   if (urlA === urlB) {
     return true;
   }
@@ -10913,6 +10990,9 @@ const addressesHoldSameStates = (urlA, urlB) => {
       continue;
     }
     const { connection, rawParamsA, rawParamsB } = reading;
+    if (placesOnly && connection.history !== "push") {
+      continue;
+    }
     if (
       !compareTwoJsValues(
         stateValueAtAddress(connection, rawParamsA),
@@ -11604,6 +11684,33 @@ const findMostSpecificMatchingRoute = (route, routeSet) => {
   return mostSpecificRoute;
 };
 
+// The text each param has in an address, as buildQueryString writes it: an
+// absent value has none, an array is its items joined by commas, `true` is the
+// bare key, a date its UTC day.
+const paramsInAddressForm = (params) => {
+  const addressForm = {};
+  for (const name of Object.keys(params)) {
+    const value = params[name];
+    if (value === undefined || value === null) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      addressForm[name] = value.map((item) => String(item)).join(",");
+      continue;
+    }
+    if (value === true) {
+      addressForm[name] = "";
+      continue;
+    }
+    if (value instanceof Date) {
+      addressForm[name] = value.toISOString().slice(0, 10);
+      continue;
+    }
+    addressForm[name] = String(value);
+  }
+  return addressForm;
+};
+
 /**
  * The lists reading their items from a source (`<List.Items itemsAction>`),
  * each saying whether it is reading and whether it is on screen. The page is
@@ -12131,12 +12238,14 @@ const [publishRouteRender, observeRouteRender] = createPubSub();
  * documentLoadIsReturn).
  *
  * The document is not the only scrollport of a page. A list scrolling itself
- * (a `<List expandY>` under a search field that stays put) is left and come
- * back to the same way, and the browser never knew it was a scrollport at
- * all: those say where they are by name (rememberScrollerPosition), under the
- * same URL and for the same session, and ask it back when they mount again
- * (recallScrollerPosition) — or, still mounted, when the address they are
- * shown under is returned to (recallScrollerPositionOnReturn): where a
+ * (a `<List expandY>` under a search field that stays put), a box scrolling
+ * what it holds (a `<Box overflowX="auto">` of cards, see
+ * box_scroll_memory.jsx) are left and come back to the same way, and the
+ * browser never knew they were scrollports at all: those say where they are by
+ * name (rememberScrollerPosition), under the same URL and for the same session,
+ * and ask it back when they mount again (recallScrollerPosition) — or, still
+ * mounted, when the address they are shown under is returned to
+ * (recallScrollerPositionOnReturn): where a
  * scroller opens is its address's, not its mount's. What a push means for
  * them is what it means for the document — an arrival opens at the top (see
  * startAtTop): the page arrived at has its named positions dropped before its
@@ -12145,7 +12254,9 @@ const [publishRouteRender, observeRouteRender] = createPubSub();
  * link_return.js). A scroller that outlives a navigation —
  * its page stays under a new address, or it lives outside the page that
  * changed — is shown under the new address too, and is carried to it (see
- * carryScrollersOnceRendered). A scroller that goes while its page stays — a
+ * carryScrollersOnceRendered). An address can also be rewritten by the return
+ * itself, before the page is there to ask: what it kept follows it (see
+ * startReturn). A scroller that goes while its page stays — a
  * popup closing over the same address — has nothing to come back to, and says
  * so as it leaves (forgetScrollerUnlessPageLeft).
  *
@@ -12460,14 +12571,16 @@ const putBack = (restoration) => {
 };
 
 // A list scrolling the document that opens on a row puts the document where
-// that row is, by measuring it (see placeWhereHeld in list.jsx). The offset kept
+// that row is, by measuring it (see placeWhereHeld in list.jsx). A list
+// scrolling a box around it does the same to that box, whose own offset is kept
+// too (see box_scroll_memory.jsx): what follows holds for both. The offset kept
 // for the url is pixels of the page as it was drawn — and a list draws a window
 // of its rows and holds the room of the others with fillers of an estimated
 // height, so the same pixels now fall on other rows. Put back after the list
 // has placed itself, they would undo it, in the very picture a route transition
 // takes. So the list holds the document while it is placing itself, and the
 // url's offset is not put back meanwhile. One hold per list: two lists can
-// share one document.
+// share one scroller.
 //
 // A hold is for the page its list is on, and mounted is not shown: a page kept
 // while its route transition plays still has its list when the page returned to
@@ -12477,21 +12590,27 @@ const putBack = (restoration) => {
 // is on whatever page is shown. Not a url: which page an address shows is the
 // routes' to say, and one page can be shown under several (its params moving
 // under it).
-const documentHolds = new Set();
-const holdDocumentScroll = (routePage) => {
-  const hold = { routePage };
-  documentHolds.add(hold);
+const scrollerHolds = new Set();
+const holdScroller = (scroller, routePage) => {
+  const hold = { scroller, routePage };
+  scrollerHolds.add(hold);
   return () => {
-    documentHolds.delete(hold);
+    scrollerHolds.delete(hold);
   };
 };
-const isDocumentHeld = () => {
-  for (const { routePage } of documentHolds) {
+const isScrollerHeld = (element) => {
+  for (const { scroller, routePage } of scrollerHolds) {
+    if (scroller !== element) {
+      continue;
+    }
     if (routePage === null || routePage.isShown()) {
       return true;
     }
   }
   return false;
+};
+const isDocumentHeld = () => {
+  return isScrollerHeld(document.scrollingElement);
 };
 
 // A position waiting for the page to be whole is written after the reader has
@@ -12601,8 +12720,12 @@ const installScrollRestoration = ({ readAddress }) => {
   // The reader taking over is told by their hand, not by a scroll event: the
   // page arriving clamps the document as much as they move it.
   const onReaderReach = (event) => {
-    if (event.isTrusted) {
-      pendingRestoration = null;
+    if (!event.isTrusted) {
+      return;
+    }
+    pendingRestoration = null;
+    if (pendingReturn && pendingReturn.drawn) {
+      pendingReturn = null;
     }
   };
   for (const type of ["pointerdown", "wheel", "keydown"]) {
@@ -12612,6 +12735,11 @@ const installScrollRestoration = ({ readAddress }) => {
     });
   }
   const urlOnLoad = readShownUrl();
+  startReturn(urlOnLoad);
+  const stopListening = observeRouteRender(() => {
+    stopListening();
+    markReturnDrawnOnceRendered();
+  });
   const positionOnLoad = positionByUrl.get(urlOnLoad);
   if (!positionOnLoad) {
     // The first page, where the browser landed it: no scroll event says so
@@ -12779,7 +12907,7 @@ const restoreScrollPosition = (url) => {
   }
   if (isDocumentHeld()) {
     // There is a place to go back to, and the list holding the document on
-    // that page is putting it back (see holdDocumentScroll).
+    // that page is putting it back (see holdScroller).
     return true;
   }
   scrollTo(position);
@@ -12796,8 +12924,9 @@ const restoreScrollPosition = (url) => {
 const restoreScrollPositionOnReturn = (url) => {
   pendingRestoration = null;
   const href = keyOf(url);
-  scrollerReturnSignal.value = { url: href };
+  scrollerReturnSignal.value = pendingReturn;
   carryScrollersOnceRendered(href);
+  markReturnDrawnOnceRendered();
   const position = positionByUrl.get(href);
   if (!position) {
     return;
@@ -12843,7 +12972,7 @@ const startAtTop = (url, { from } = {}) => {
   // position to come back to — the return would keep the offset of the page
   // being left.
   writeLatest(positionByUrl, href, { x: 0, y: 0 });
-  // A list holding the document is placing it itself (see holdDocumentScroll).
+  // A list holding the document is placing it itself (see holdScroller).
   // Called before the page arriving renders (see whenRenderingResumes), so not
   // one of its lists: one on a page the arrival carries over, or outside every
   // route container.
@@ -12887,6 +13016,9 @@ const isArrival = (url, { from }) => {
 // its tab lands (see arriveAtScrollPosition).
 const stayInPlace = (url) => {
   const href = keyOf(url);
+  if (pendingReturn) {
+    moveReturn(pendingReturn, href);
+  }
   carryScrollersOnceRendered(href);
   if (
     documentOffset !== null &&
@@ -12945,7 +13077,69 @@ const forgetScrollersOnArrival = (url, { from } = {}) => {
   if (!isArrival(url, { from })) {
     return;
   }
+  pendingReturn = null;
   scrollerPositionsByUrl.delete(keyOf(url));
+};
+
+// A return, until the reader takes over. The scrollers of the page it brings
+// back ask for their position as they mount, under the address shown by then —
+// and an app can rewrite the address before: inside the routing of the return, a
+// param following what is on screen (a map's view) put back over the one the
+// entry held; later, while a scroller waits for its data. The page come back to
+// is the same, said differently, so what its address kept goes to the new one,
+// over anything an older visit left there.
+//
+// Once the page is drawn, the scrollers it mounted speak for themselves (see
+// carryScrollersOnceRendered): only the places still waited for move. And from
+// there the reader's hand ends the return (see installScrollRestoration): the
+// address their press writes can be another place — a tab whose list goes by the
+// same id — and nothing tells it from the same one said differently.
+//
+// `url` is where the page come back to is shown. The document needs none of
+// this: its position is held by the restoration, not looked up by an address
+// (see startRestoration).
+let pendingReturn = null;
+// Called before the routing of a return, as forgetScrollersOnArrival is before
+// the routing of an arrival; restoreScrollPositionOnReturn comes after it.
+const startReturn = (url) => {
+  pendingReturn = { url: keyOf(url), drawn: false };
+};
+const moveReturn = (scrollerReturn, href) => {
+  const { url, drawn } = scrollerReturn;
+  if (url === href) {
+    return;
+  }
+  if (isArrival(href, { from: url })) {
+    // A redirection: another page, whose scrollers have places of their own.
+    pendingReturn = null;
+    return;
+  }
+  scrollerReturn.url = href;
+  const keptByName = scrollerPositionsByUrl.get(url);
+  if (!drawn) {
+    writeLatest(scrollerPositionsByUrl, href, new Map(keptByName));
+    return;
+  }
+  if (!keptByName) {
+    return;
+  }
+  const positionByName = new Map(scrollerPositionsByUrl.get(href));
+  for (const [name, position] of keptByName) {
+    if (!saidByScrollerName.has(name)) {
+      positionByName.set(name, position);
+    }
+  }
+  writeLatest(scrollerPositionsByUrl, href, positionByName);
+};
+const markReturnDrawnOnceRendered = () => {
+  const scrollerReturn = pendingReturn;
+  if (!scrollerReturn) {
+    // An arrival came first: the page returned to sent the reader elsewhere.
+    return;
+  }
+  whenPageRendered(() => {
+    scrollerReturn.drawn = true;
+  });
 };
 
 // An arrival at a page whose scrollport is already showing another one: the
@@ -12967,7 +13161,7 @@ const arriveAtScrollPosition = (url) => {
 // Where arriveAtScrollPosition puts the document for `url`, read ahead: the row
 // shows a page it brings in at that offset for the whole movement, so landing
 // moves nothing. A list holding the document places it itself (see
-// holdDocumentScroll), somewhere nothing can read before it has.
+// holdScroller), somewhere nothing can read before it has.
 const landingOffsetOf = (url) => {
   const position = positionByUrl.get(keyOf(url));
   return position ? position.y : 0;
@@ -13003,12 +13197,43 @@ const recallScrollerPosition = (name) => {
   return positionByName.get(name);
 };
 
+/**
+ * Where a scroller of a page not on screen opens, read ahead: the position a
+ * `<List id={name}>` mounting under `page`'s address would put itself back on,
+ * or `undefined` when nothing is kept there (never scrolled, or forgotten by an
+ * arrival). For what stands in for the page until it is built — a `RouteTravel`
+ * neighbour — to open its list where the page will, so the page replaces it
+ * without moving:
+ *
+ * ```jsx
+ * renderNeighbour={(page) => (
+ *   <List defaultScrolled={scrolledAt(page, "clubs_list")}>…</List>
+ * )}
+ * ```
+ *
+ * The address is the one a hand bringing the page writes, as the document's
+ * offset ahead is (see landingOffsetOf). Read only: what the stand-in does is
+ * kept nowhere.
+ *
+ * @param {{route: object, params?: object}} page
+ * @param {string} name - the `id` of the scroller on that page
+ */
+const scrolledAt = (page, name) => {
+  loadStore();
+  const url = keyOf(page.route.buildUrl(page.params));
+  const positionByName = scrollerPositionsByUrl.get(url);
+  if (!positionByName) {
+    return undefined;
+  }
+  return positionByName.get(name);
+};
+
 // A return to an address reaches the scrollers still mounted there too: a page
 // kept under a search param that went and came back (`?list=b`, then back), a
 // sidebar kept by every page. Each goes back where it was under that address,
 // as one mounting there would (recallScrollerPosition) — where it opens is the
-// address's, not the mount's. A new value per return, read by the scrollers
-// that remember, so each re-renders once for it.
+// address's, not the mount's. A new value per return (see startReturn), read by
+// the scrollers that remember, so each re-renders once for it.
 const scrollerReturnSignal = signal(null);
 // What `name` kept under the address returned to, when `scrollerReturn` is the
 // return that put it on screen — a later navigation shows another address, and
@@ -13361,6 +13586,9 @@ const CONTROL_PROP_SET = new Set([
   // The wait this control's action creates may be called off by the person
   // waiting: closing the popup it holds gives up on the run (see popup_busy.js).
   "actionAbortable",
+  // A change somebody makes on this control plays as a view transition of the
+  // document (see photographChange in ui_state_controller.js).
+  "viewTransition",
 
   "charGuard",
   "maxLengthGuard",
@@ -17460,7 +17688,7 @@ const landOnUrlTarget = (url, { from }) => {
     }
     if (isDocumentHeld()) {
       // A list holding the document has placed it on the page arriving (see
-      // holdDocumentScroll); the answer reveals the target from there.
+      // holdScroller); the answer reveals the target from there.
       return;
     }
     const id = urlToTargetId(url);
@@ -17858,8 +18086,15 @@ effect(() => {
  * route's); `useAsyncData` is the one for the data a component asks for.
  * Without an action, everything reads idle.
  *
+ * `answered` is whether `data` is the instance's own answer to its params,
+ * given in this document: false while it holds what stands in for one (a
+ * provisional value, a `persist` copy, a value inherited from other params),
+ * true from the first run that completes, and kept while it is asked again.
+ * What is read once and kept (a form seeded from the row) waits for it, or it
+ * keeps what was true before the reload.
+ *
  * @param {object} [action]
- * @returns {{ params: any, runningState: object, isPrerun: boolean, idle: boolean, loading: boolean, aborted: boolean, error: any, completed: boolean, data: any }}
+ * @returns {{ params: any, runningState: object, isPrerun: boolean, idle: boolean, loading: boolean, aborted: boolean, error: any, completed: boolean, answered: boolean, data: any }}
  */
 const useActionStatus = (action) => {
   if (!action) {
@@ -17872,6 +18107,7 @@ const useActionStatus = (action) => {
       aborted: false,
       error: undefined,
       completed: false,
+      answered: false,
       data: undefined,
     };
   }
@@ -17879,6 +18115,7 @@ const useActionStatus = (action) => {
     paramsSignal,
     runningStateSignal,
     isPrerunSignal,
+    answeredSignal,
     errorSignal,
     dataSignal,
   } = action;
@@ -17890,6 +18127,7 @@ const useActionStatus = (action) => {
   const error = errorSignal.value;
   const loading = runningState === RUNNING;
   const completed = runningState === COMPLETED;
+  const answered = answeredSignal.value;
   const data = dataSignal.value;
 
   return {
@@ -17901,6 +18139,7 @@ const useActionStatus = (action) => {
     aborted,
     error,
     completed,
+    answered,
     data,
   };
 };
@@ -18251,102 +18490,6 @@ const useDebugUIState = useDebugNoop;
 const NaviDebug = NaviDebugNoop;
 
 /**
- * Is there an entry of THIS document behind the current one? And ahead of it?
- *
- * A back arrow drawn inside an app promises to give back the screen it came
- * from — never the page the reader was on before the app. A url opened cold
- * (a shared link, a bookmark, a notification) has someone else's page under
- * it, and `window.history.length` cannot tell the two apart: it counts the
- * whole tab.
- *
- * So the count is kept here, and written into the state of each entry as it is
- * created, so it survives a reload in the middle of the stack. It cannot be
- * read back from an entry alone: a replaced entry inherits the state of the
- * one it takes the place of, so an entry's state does not say how it arrived.
- * Only the navigation being applied says that, which is why the integrations
- * (via_history.js, via_navigation.js) hand each navigation over here as they
- * apply it — the one place no push and no replace can escape.
- */
-
-
-const NAV_DEPTH_STATE_KEY = "jsenv_nav_depth";
-
-const canNavBackSignal = signal(false);
-const useCanNavBack = () => {
-  return canNavBackSignal.value;
-};
-
-const canNavForwardSignal = signal(false);
-const useCanNavForward = () => {
-  return canNavForwardSignal.value;
-};
-
-// How many entries of this document stand under the current one, and how high
-// the stack goes above it. Both are unknown for an entry whose state says no
-// depth — one the browser made and nobody wrote since: those leave the count as
-// it is, which under-reports rather than promising a screen that is not there.
-let navDepth = 0;
-let navDepthMax = 0;
-
-const getNavDepth = () => navDepth;
-
-// Where an entry's state says it stands, undefined when it says nothing.
-const readNavDepthInState = (state) => {
-  if (state && typeof state[NAV_DEPTH_STATE_KEY] === "number") {
-    return state[NAV_DEPTH_STATE_KEY];
-  }
-  return undefined;
-};
-
-// The state of the entry a document is loaded into, carrying its depth. One
-// that says a depth was written by this document (a reload in the middle of
-// the stack) and keeps it. One that says none was not: a url opened cold, the
-// first of the stack — or, rarely, an entry the browser made for a fragment,
-// reloaded, which 0 under-reports as above. Written into the entry by the
-// integrations, because a back that returns there reads where it stands from
-// the entry alone.
-const stateWithNavDepthOnLoad = (state) => {
-  if (readNavDepthInState(state) !== undefined) {
-    return state;
-  }
-  return { ...state, [NAV_DEPTH_STATE_KEY]: 0 };
-};
-
-// Where the entry a navigation reaches stands, and how high the stack goes
-// then. Read before the entry is written, since its state carries the depth,
-// and committed once it is (commitNavDepth): a write the browser refuses — a
-// rate limit, a state too large or that cannot be stored — creates no entry,
-// and a back promised on the strength of it would leave the app.
-const resolveNavDepth = (navigationType, state) => {
-  if (navigationType === "push") {
-    // A push cuts whatever stood ahead.
-    return { depth: navDepth + 1, max: navDepth + 1 };
-  }
-  if (navigationType === "replace") {
-    // An entry taking the place of another stands exactly where it stood.
-    return { depth: navDepth, max: navDepthMax };
-  }
-  // load, reload, traverse: the entry itself says where it stands.
-  const depthInState = readNavDepthInState(state);
-  if (depthInState === undefined) {
-    return { depth: navDepth, max: navDepthMax };
-  }
-  return {
-    depth: depthInState,
-    max: depthInState > navDepthMax ? depthInState : navDepthMax,
-  };
-};
-const commitNavDepth = ({ depth, max }) => {
-  navDepth = depth;
-  navDepthMax = max;
-  canNavBackSignal.value = navDepth > 0;
-  canNavForwardSignal.value = navDepth < navDepthMax;
-};
-const applyNavigationToNavDepth = (navigationType, state) => {
-  commitNavDepth(resolveNavDepth(navigationType, state));
-};
-
-/**
  * CSS durations and easing curves, for a movement played from JS that has to look
  * like one played by CSS: a row scrolled frame by frame next to a track animated by
  * the browser, a view transition walked back from where its curve has it.
@@ -18392,6 +18535,73 @@ const easedProgress = (x, [x1, y1, x2, y2]) => {
 
 const bezierAxis = (s, a, b) =>
   3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s;
+
+/*
+ * What ONE navigation asks of a route transition, worn by the element being
+ * pressed: `<Link routeTransition>`, `<Button routeTransition>`, or the
+ * attribute by hand on any anchor. A type travels as its name — all most
+ * presses have to say — and anything more (a way round, a pace) as the same
+ * object navTo() takes, written as JSON.
+ *
+ * Apart from route_transition.jsx, which plays the request: the press handlers
+ * and the --navi-nav-to command read it too, and so does what lands a row of
+ * routes without its travel (page_change.js) — importing the transition
+ * machinery there would pull it into an application that defines no
+ * transition.
+ */
+
+const ROUTE_TRANSITION_REQUEST_ATTRIBUTE = "data-navi-route-transition-request";
+
+// The attributes to spread on the element. Nothing when nothing is asked, so
+// that the attribute written by hand on the same element is left standing.
+const writeRouteTransitionRequest = (routeTransition) => {
+  if (routeTransition === undefined || routeTransition === null) {
+    return null;
+  }
+  return {
+    [ROUTE_TRANSITION_REQUEST_ATTRIBUTE]:
+      typeof routeTransition === "string"
+        ? routeTransition
+        : JSON.stringify(routeTransition),
+  };
+};
+
+// What a navigation asked, whichever mouth said it: navTo()'s option first, then
+// the element pressed. As navTo() takes it, and undefined when nothing was asked.
+// Read from the details a navigation is announced with (see before_routing.js).
+const readAskedRouteTransition = ({ routeTransition, element }) => {
+  if (routeTransition !== undefined && routeTransition !== null) {
+    return routeTransition;
+  }
+  if (element && element.getAttribute) {
+    return readRouteTransitionRequest(element);
+  }
+  return undefined;
+};
+
+// The request as navTo() takes it — a type name or the object — and undefined
+// when the element asks nothing.
+const readRouteTransitionRequest = (element) => {
+  const asked = element.getAttribute(ROUTE_TRANSITION_REQUEST_ATTRIBUTE);
+  if (asked === null) {
+    return undefined;
+  }
+  const value = asked.trim();
+  if (value === "") {
+    return undefined;
+  }
+  if (value[0] !== "{") {
+    return value;
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    console.warn(
+      `${ROUTE_TRANSITION_REQUEST_ATTRIBUTE} is neither a type name nor JSON: ${value}`,
+    );
+    return undefined;
+  }
+};
 
 /**
  * Whether the render running now is the one putting a new page on screen.
@@ -18466,10 +18676,79 @@ const isRenderingShownByBrowser = () => shownByBrowserRendering > 0;
  * one place this is decided; every movement asks it as it would start, and a
  * movement that may not play lands where it goes at once — what it would have
  * played is still what the navigation decided (a route's crossing is recorded
- * all the same, see route_transition.jsx).
+ * all the same, see route_transition.jsx). One navigation may also ask for no
+ * movement between its pages (navigationAskedToCut below): that is for the two
+ * movements between pages only.
  */
 const mayAnimateMovement = () =>
   !isRenderingShownByBrowser() && !prefersReducedMotion();
+
+/**
+ * Whether the navigation landing goes between two pages of a row of routes
+ * that is mounted (RouteTravel): the page the row rests on and the page the
+ * address has moved to are both pages of it. The row travels from one to the
+ * other, and that travel is the movement of the page change, so the default
+ * route transition stands down for it (route_transition.jsx), pushed, replaced
+ * or retraced. Played as well, the page moves twice: the whole area one way,
+ * the row inside the picture of the page arriving, often the other way, over a
+ * pane not built yet.
+ *
+ * Each row answers for itself, since its pages and the page it rests on are
+ * its own to read, and the route transition reads this without bringing a row
+ * along. Asked once the address has moved and before the rows have rendered
+ * it: the page a row rests on is the one it last rendered.
+ */
+const rowsOfPages = new Set();
+
+const registerRowOfPages = (travelsPageChange) => {
+  rowsOfPages.add(travelsPageChange);
+  return () => {
+    rowsOfPages.delete(travelsPageChange);
+  };
+};
+
+// A row reads the routes' signals to know which of its pages is current. Read
+// untracked: the end of a navigation is announced inside whatever started it,
+// an effect writing the address included, and that effect would be subscribed
+// to every route of the row.
+const isPageChangeAlongRow = () =>
+  untracked(() => {
+    for (const travelsPageChange of rowsOfPages) {
+      if (travelsPageChange()) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+/**
+ * Whether the navigation landing asked to show no movement between its pages:
+ * `routeTransition: "none"`, passed to navTo() or worn by the element pressed
+ * (`<Link routeTransition="none">`). The route transition reads the request
+ * itself, field by field (route_transition.jsx). A row of routes (RouteTravel)
+ * asks here as its page changes, and lands on the page of the address at once
+ * rather than travelling there. One word for both, because they are the two
+ * movements navi plays between pages, and "none" is said about the page change.
+ * A hand landing a row asks for it (RouteTravel's onTravel): a row around the
+ * page the hand changed lands without travelling a box for it.
+ *
+ * A movement inside a page is not one of them: a SlideContainer bound to the
+ * address, a popup opened by it, keep their own. So one navigation can land an
+ * outer row at once and still slide the slides inside the page it lands on.
+ *
+ * About the last navigation announced, which is the one a row's page moves
+ * for: the address moves through a navigation and nothing else, and a row reads
+ * this only when its page changes.
+ */
+let cutAsked = false;
+
+observeBeforeRouting((details) => {
+  const asked = readAskedRouteTransition(details);
+  const type = typeof asked === "string" ? asked : asked ? asked.type : null;
+  cutAsked = type === "none";
+});
+
+const navigationAskedToCut = () => cutAsked;
 
 /**
  * What a component can learn about the page it is rendered in, from the route
@@ -18480,7 +18759,7 @@ const mayAnimateMovement = () =>
  *   soon as the address leads elsewhere: the page is about to be taken down, or
  *   hidden until the route transition leaving it is over, nothing it reads is
  *   worth a render any more, and nothing it holds speaks for the page shown (a
- *   list's hold on the document, see holdDocumentScroll). False for good once
+ *   list's hold on its scroller, see holdScroller). False for good once
  *   it is kept while leaving: a return to its route mounts the page anew. Asked
  *   outside any render — by a subscription deciding whether to re-render, by
  *   the scroll restoration when a position is due — and it reads the routes
@@ -18500,6 +18779,141 @@ const mayAnimateMovement = () =>
  *   reads its page as leaving.
  */
 const RoutePageContext = createContext(null);
+
+/**
+ * Is there an entry of THIS document behind the current one? And ahead of it?
+ * And at which address do they stand, for a browser that does not say (see
+ * urlByDepth)?
+ *
+ * A back arrow drawn inside an app promises to give back the screen it came
+ * from — never the page the reader was on before the app. A url opened cold
+ * (a shared link, a bookmark, a notification) has someone else's page under
+ * it, and `window.history.length` cannot tell the two apart: it counts the
+ * whole tab.
+ *
+ * So the count is kept here, and written into the state of each entry as it is
+ * created, so it survives a reload in the middle of the stack. It cannot be
+ * read back from an entry alone: a replaced entry inherits the state of the
+ * one it takes the place of, so an entry's state does not say how it arrived.
+ * Only the navigation being applied says that, which is why the integrations
+ * (via_history.js, via_navigation.js) hand each navigation over here as they
+ * apply it — the one place no push and no replace can escape.
+ */
+
+
+const NAV_DEPTH_STATE_KEY = "jsenv_nav_depth";
+
+const canNavBackSignal = signal(false);
+const useCanNavBack = () => {
+  return canNavBackSignal.value;
+};
+
+const canNavForwardSignal = signal(false);
+const useCanNavForward = () => {
+  return canNavForwardSignal.value;
+};
+
+// How many entries of this document stand under the current one, and how high
+// the stack goes above it. Both are unknown for an entry whose state says no
+// depth — one the browser made and nobody wrote since: those leave the count as
+// it is, which under-reports rather than promising a screen that is not there.
+let navDepth = 0;
+let navDepthMax = 0;
+// The address of each entry of this document, by depth, as the navigations
+// handed over here write them or land on them: what stands next to the current
+// entry where the browser does not expose its stack (no `window.navigation`,
+// or iOS answering no current entry), read by via_history.js. via_navigation.js
+// hands no address over: it reads the stack, and without a current entry
+// navigation.back() and traverseTo() have nowhere to go anyway. Only this
+// document's: the entries under the one it was loaded into belong to documents
+// that are gone, a reload's included, and a traversal there loads a document
+// anew.
+let urlByDepth = [];
+
+const getNavDepth = () => navDepth;
+// The address of the entry `delta` steps from the current one (-1 behind, 1
+// ahead), as this document last saw it: null when it has seen none there.
+const readRecordedUrlOfEntryNextDoor = (delta) => {
+  return urlByDepth[navDepth + delta] || null;
+};
+// The entry a traversal leaves, asked before the traversal is committed,
+// holds an address other than the one recorded for it and the browser will
+// not say which: a replace still waiting to be written when the browser's own
+// back or forward left the entry (see via_history.js). An entry unknown is one
+// no link and no close is taken back to, which is all a recorded address is
+// for.
+const forgetRecordedUrlOfEntryLeft = () => {
+  urlByDepth[navDepth] = undefined;
+};
+
+// Where an entry's state says it stands, undefined when it says nothing.
+const readNavDepthInState = (state) => {
+  if (state && typeof state[NAV_DEPTH_STATE_KEY] === "number") {
+    return state[NAV_DEPTH_STATE_KEY];
+  }
+  return undefined;
+};
+
+// The state of the entry a document is loaded into, carrying its depth. One
+// that says a depth was written by this document (a reload in the middle of
+// the stack) and keeps it. One that says none was not: a url opened cold, the
+// first of the stack — or, rarely, an entry the browser made for a fragment,
+// reloaded, which 0 under-reports as above. Written into the entry by the
+// integrations, because a back that returns there reads where it stands from
+// the entry alone.
+const stateWithNavDepthOnLoad = (state) => {
+  if (readNavDepthInState(state) !== undefined) {
+    return state;
+  }
+  return { ...state, [NAV_DEPTH_STATE_KEY]: 0 };
+};
+
+// Where the entry a navigation reaches stands, and how high the stack goes
+// then. Read before the entry is written, since its state carries the depth,
+// and committed once it is (commitNavDepth): a write the browser refuses — a
+// rate limit, a state too large or that cannot be stored — creates no entry,
+// and a back promised on the strength of it would leave the app.
+const resolveNavDepth = (navigationType, state) => {
+  if (navigationType === "push") {
+    // A push cuts whatever stood ahead.
+    return { depth: navDepth + 1, max: navDepth + 1 };
+  }
+  if (navigationType === "replace") {
+    // An entry taking the place of another stands exactly where it stood.
+    return { depth: navDepth, max: navDepthMax };
+  }
+  // load, reload, traverse: the entry itself says where it stands.
+  const depthInState = readNavDepthInState(state);
+  if (depthInState === undefined) {
+    return { depth: navDepth, max: navDepthMax, depthUnknown: true };
+  }
+  return {
+    depth: depthInState,
+    max: depthInState > navDepthMax ? depthInState : navDepthMax,
+  };
+};
+// `url` is the address of the entry reached, as written or landed on (see
+// urlByDepth).
+const commitNavDepth = ({ depth, max, depthUnknown }, url) => {
+  navDepth = depth;
+  navDepthMax = max;
+  canNavBackSignal.value = navDepth > 0;
+  canNavForwardSignal.value = navDepth < navDepthMax;
+  if (depthUnknown) {
+    // Landed on an entry that does not say where it stands: no address
+    // recorded can be placed against it any more.
+    urlByDepth = [];
+    return;
+  }
+  // A push cuts what stood ahead.
+  if (urlByDepth.length > max + 1) {
+    urlByDepth.length = max + 1;
+  }
+  urlByDepth[depth] = url;
+};
+const applyNavigationToNavDepth = (navigationType, state) => {
+  commitNavDepth(resolveNavDepth(navigationType, state));
+};
 
 const documentStateSignal = signal(null);
 const useDocumentState = () => {
@@ -18552,7 +18966,8 @@ const resolveEffectiveDocumentState = (
 /**
  * What a press on a link handed to the navigation it starts (see the
  * integrations' `carryByLinkNavigation`): each write is an `editState` applied
- * to the entry that navigation writes, and an `otherwise` that makes the write
+ * to the entry that navigation writes, an optional `afterRouting` called once
+ * the routes have read that entry, and an `otherwise` that makes the write
  * where it would have been made, for a press that starts no navigation here.
  */
 const applyPressWrites = (state, pressWrites) => {
@@ -18561,9 +18976,24 @@ const applyPressWrites = (state, pressWrites) => {
   }
   let stateWritten = state;
   for (const { editState } of pressWrites) {
-    stateWritten = editState(stateWritten);
+    if (editState) {
+      stateWritten = editState(stateWritten);
+    }
   }
   return stateWritten;
+};
+// A write living in the address (a popup's url-bound `signal`) has nothing to
+// edit in the entry's state: what the address it lands on says is known once
+// the routes have read it.
+const runPressWritesAfterRouting = (pressWrites) => {
+  if (!pressWrites) {
+    return;
+  }
+  for (const { afterRouting } of pressWrites) {
+    if (afterRouting) {
+      afterRouting();
+    }
+  }
 };
 const writePressWritesHere = (pressWrites) => {
   if (!pressWrites) {
@@ -19042,8 +19472,9 @@ const setupBrowserIntegrationViaHistory = ({
     return isUrlVisited(new URL(url, readAddress()).href);
   };
 
-  // The one thing the History API cannot say and the Navigation API can: what
-  // stands NEXT to the current entry. A link to the page one just came from is
+  // The one thing the History API cannot say and the Navigation API can, and
+  // this document can for the entries it has seen: what stands NEXT to the
+  // current entry. A link to the page one just came from is
   // morally a back — pushed, it grows the stack (A, B, A, B…) and lands at the
   // top; traversed, the stack stays what the reader thinks it is and the page
   // comes back where they left it. So a push whose destination is the entry
@@ -19053,19 +19484,18 @@ const setupBrowserIntegrationViaHistory = ({
   // it holds the same states, however each address spells them (see
   // addressesHoldSameStates).
   //
-  // Only where the browser exposes the stack (window.navigation — everywhere
-  // but Firefox today; without it a push stays a push, which is what this
-  // whole file already does). And only towards entries of THIS document: a
-  // traversal to another document is a full page load, which no press on a
-  // link asked for — the entries that are ours are recorded as they are
-  // created, starting with the one this document was loaded into.
+  // Only towards entries of THIS document: a traversal to another document is
+  // a full page load, which no press on a link asked for — the entries that
+  // are ours are recorded as they are created, starting with the one this
+  // document was loaded into.
   //
-  // The presence of window.navigation says nothing about the entry: the spec
-  // makes currentEntry null in a document that is not fully active, and iOS
-  // Safari answers null in a document that plainly is (a booted app, minutes
-  // into a session). Nothing can be done about it; an entry that cannot be
-  // read is treated as a browser without the API, which only costs the
-  // adjacency.
+  // Read from the stack where the browser exposes it (window.navigation —
+  // everywhere but Firefox today). The presence of window.navigation says
+  // nothing about the entry: the spec makes currentEntry null in a document
+  // that is not fully active, and iOS Safari answers null in a document that
+  // plainly is (a booted app, minutes into a session). Without one, the
+  // addresses this document recorded as it wrote its entries and landed on
+  // them stand in (see document_back_and_forward.js).
   const sameDocumentEntryKeys = new Set();
   const rememberEntryIsOfThisDocument = () => {
     const currentEntry = window.navigation?.currentEntry;
@@ -19077,7 +19507,7 @@ const setupBrowserIntegrationViaHistory = ({
   const urlOfEntryNextDoor = (delta) => {
     const currentEntry = window.navigation?.currentEntry;
     if (!currentEntry) {
-      return null;
+      return readRecordedUrlOfEntryNextDoor(delta);
     }
     const entry = window.navigation.entries()[currentEntry.index + delta];
     if (!entry || !sameDocumentEntryKeys.has(entry.key)) {
@@ -19096,9 +19526,9 @@ const setupBrowserIntegrationViaHistory = ({
     }
     return 0;
   };
-  // Where a back would land (see navBackToState in route.js). Nothing while a
-  // back is in flight: the stack read here is the one around the entry being
-  // left.
+  // Where a back would land (see navBackTo, navBackToState in route.js).
+  // Nothing while a back is in flight: the stack read here is the one around
+  // the entry being left.
   const readUrlOfEntryBehind = () =>
     backInFlight ? null : urlOfEntryNextDoor(-1);
 
@@ -19243,7 +19673,7 @@ const setupBrowserIntegrationViaHistory = ({
       } else {
         writeHistoryEntry(navigationType, effectiveState, url);
       }
-      commitNavDepth(navDepthReached);
+      commitNavDepth(navDepthReached, url);
       rememberEntryIsOfThisDocument();
       updateDocumentUrl(url);
       updateDocumentState(effectiveState);
@@ -19269,7 +19699,7 @@ const setupBrowserIntegrationViaHistory = ({
         writeHistoryEntry("replace", state, url);
         rememberEntryIsOfThisDocument();
       }
-      commitNavDepth(navDepthReached);
+      commitNavDepth(navDepthReached, url);
       // The history holds this address already: the entry was there to be
       // traversed to, or loaded.
       markUrlAsVisited(url);
@@ -19281,6 +19711,7 @@ const setupBrowserIntegrationViaHistory = ({
     // (e.g. useNavState updating document state without changing the route).
     // Decided against the url left, read above before the history was written.
     if (isStateOnlyNavigation(url, options, urlLeft)) {
+      runPressWritesAfterRouting(pressWrites);
       return undefined;
     }
 
@@ -19288,8 +19719,16 @@ const setupBrowserIntegrationViaHistory = ({
     // renders anything: a list arriving decides where it opens in its first
     // render (see scroll_restoration.js). The document itself is moved once
     // the page is there, below. A push that says it is a return keeps them
-    // (see link_return.js).
-    if (navigationType === "push" && !asReturn) {
+    // (see link_return.js). They are told of a return before it too: the
+    // routing can rewrite the address they are kept under (see startReturn).
+    const isReturn =
+      navigationType === "traverse" ||
+      (navigationType === "push" &&
+        asReturn &&
+        hasScrollPositionToReturnTo(url, { from: urlLeft }));
+    if (isReturn) {
+      startReturn(url);
+    } else if (navigationType === "push" && !asReturn) {
       forgetScrollersOnArrival(url, { from: urlLeft });
     }
     const { requestedResult } = applyRouting(url, {
@@ -19299,6 +19738,7 @@ const setupBrowserIntegrationViaHistory = ({
       isVisited,
       state,
     });
+    runPressWritesAfterRouting(pressWrites);
     // Where the document lands, said by what kind of arrival this is. Never
     // before the picture of a transition is taken, which would be of a page
     // at its top (see rendering_hold.js), and after the history has been
@@ -19316,19 +19756,13 @@ const setupBrowserIntegrationViaHistory = ({
     // that IS an arrival is a row of tabs travelling, and the row says so for
     // itself (see route_travel.jsx) — from inside the routing above, which is
     // why the replace is written down after it.
-    if (
-      navigationType === "push" &&
-      asReturn &&
-      hasScrollPositionToReturnTo(url, { from: urlLeft })
-    ) {
+    if (isReturn) {
       restoreScrollPositionOnReturn(url);
     } else if (navigationType === "push") {
       whenRenderingResumes(() => startAtTop(url, { from: urlLeft }));
       landOnUrlTarget(url, { from: urlLeft });
     } else if (navigationType === "replace") {
       stayInPlace(url);
-    } else if (navigationType === "traverse") {
-      restoreScrollPositionOnReturn(url);
     }
     return requestedResult;
   };
@@ -19565,7 +19999,7 @@ const setupBrowserIntegrationViaHistory = ({
       [NAV_DEPTH_STATE_KEY]: navDepthReached.depth,
     };
     writeHistoryEntryNow("replace", state, url);
-    commitNavDepth(navDepthReached);
+    commitNavDepth(navDepthReached, url);
     rememberEntryIsOfThisDocument();
     updateDocumentUrl(url);
     updateDocumentState(state);
@@ -19590,7 +20024,11 @@ const setupBrowserIntegrationViaHistory = ({
       return;
     }
     // The entry a pending replace was for is no longer the current one, and
-    // the History API has no way to write it (see replaceAddressWhenSettled).
+    // the History API has no way to write it (see replaceAddressWhenSettled):
+    // it keeps an address written earlier, which is not the one recorded.
+    if (pendingReplace) {
+      forgetRecordedUrlOfEntryLeft();
+    }
     dropPendingReplace();
     const url = window.location.href;
     const state = popstateEvent.state;
@@ -19914,7 +20352,8 @@ const isStateOnlyNavigation = (
  *   download, a form, a link to another document, a page with no routes,
  *   jsenv's own full reload) is declined there, explicitly.
  * - The stack is readable. The push-elision that via_history.js does by
- *   peeking at `navigation.entries()` is native ground here: a push whose
+ *   peeking at `navigation.entries()`, or at the addresses it recorded where
+ *   they cannot be read, is native ground here: a push whose
  *   destination is the entry next door becomes `traverseTo()` before anything
  *   commits.
  * - The browser's loading UI is honest: the intercept handler's promise IS
@@ -20094,6 +20533,13 @@ const setupBrowserIntegrationViaNavigation = ({
   // redirects to the address displayed — which is how the navigate handler
   // answers, never a failure to report.
   const navigate = (url, options) => {
+    if (options.history === "replace" && traversalBeingAnswered) {
+      const { href, origin } = new URL(url, document.baseURI);
+      if (origin === window.location.origin && isUrlOfThisDocument(href)) {
+        replaceWithinTraversal(href, options);
+        return { committed: Promise.resolve(), finished: Promise.resolve() };
+      }
+    }
     const result = navigation.navigate(url, options);
     result.committed.catch(() => {});
     result.finished.catch(() => {});
@@ -20167,8 +20613,19 @@ const setupBrowserIntegrationViaNavigation = ({
     // renders anything: a list arriving decides where it opens in its first
     // render (see scroll_restoration.js). The document itself is moved once
     // the page is there, below. A push that says it is a return keeps them
-    // (see link_return.js).
-    if (navigationType === "push" && !asReturn) {
+    // (see link_return.js). They are told of a return before it too: the
+    // routing can rewrite the address they are kept under (see startReturn).
+    // A landing is the back's return, whatever the replace that writes it (see
+    // navBack's `landOn`).
+    const isReturn =
+      navigationType === "traverse" ||
+      landing ||
+      (navigationType === "push" &&
+        asReturn &&
+        hasScrollPositionToReturnTo(url, { from: urlLeft }));
+    if (isReturn) {
+      startReturn(url);
+    } else if (navigationType === "push" && !asReturn) {
       forgetScrollersOnArrival(url, { from: urlLeft });
     }
     // Every caller drops what the routing returns — the handler below waits on
@@ -20189,21 +20646,14 @@ const setupBrowserIntegrationViaNavigation = ({
       allResult = routingResult.allResult;
       return routingResult.requestedResult;
     });
+    runPressWritesAfterRouting(pressWrites);
     // Same rule, same timing as via_history.js's own, and the same reading of
     // a replace: only the row that travels knows one of its own is an arrival.
-    // A landing is the back's return, whatever the replace that writes it (see
-    // navBack's `landOn`).
-    if (
-      navigationType === "push" &&
-      asReturn &&
-      hasScrollPositionToReturnTo(url, { from: urlLeft })
-    ) {
+    if (isReturn) {
       restoreScrollPositionOnReturn(url);
     } else if (navigationType === "push") {
       whenRenderingResumes(() => startAtTop(url, { from: urlLeft }));
       landOnUrlTarget(url, { from: urlLeft });
-    } else if (navigationType === "traverse" || landing) {
-      restoreScrollPositionOnReturn(url);
     } else if (navigationType === "replace") {
       stayInPlace(url);
     }
@@ -20231,25 +20681,57 @@ const setupBrowserIntegrationViaNavigation = ({
   const readAddress = () => {
     return pendingReplace ? pendingReplace.url : window.location.href;
   };
-  const replaceAddressWhenSettled = (url, debounce) => {
+  const replaceAddressWhenSettled = (url, debounce, { state, info } = {}) => {
     const urlLeft = readAddress();
-    if (url === urlLeft) {
+    const landing = Boolean(info && info.landOn);
+    if (url === urlLeft && !landing) {
       return;
     }
-    announceRouting({ url, navigationType: "replace" }, () => {
+    const stateLeft = getDocumentState();
+    const details = {
+      url,
+      navigationType: "replace",
+      element: info ? info.element : undefined,
+      routeTransition: info ? info.routeTransition : undefined,
+      state,
+    };
+    announceRouting(details, () => {
+      // Before the routing: what it writes in reaction, another replace
+      // included, is written from the address the document is now at.
+      if (pendingReplaceTimer !== null) {
+        clearTimeout(pendingReplaceTimer);
+      }
+      pendingReplace = { url };
+      pendingReplaceTimer = setTimeout(flushPendingReplace, debounce);
       runRouting(url, {
         reason: `navTo called with "${url}"`,
         navigationType: "replace",
-        state: undefined,
+        state,
         urlLeft,
-        stateLeft: getDocumentState(),
+        stateLeft,
+        landing,
       });
     });
-    if (pendingReplaceTimer !== null) {
-      clearTimeout(pendingReplaceTimer);
+  };
+  // A replace asked while a traversal is being answered: the app reacting to
+  // the entry it comes back to, a back asked to land elsewhere (see navBack's
+  // `landOn`). WebKit, asked there to replace the entry reached, no longer goes
+  // forward from it: forward() and traverseTo() do nothing, the entry ahead
+  // still listed. Asked a task later, it does. So the replace is run by hand
+  // and the browser's address follows in a task of its own.
+  let traversalBeingAnswered = false;
+  const noteTraversalBeingAnswered = () => {
+    traversalBeingAnswered = true;
+    setTimeout(() => {
+      traversalBeingAnswered = false;
+    });
+  };
+  const replaceWithinTraversal = (url, { state, info }) => {
+    if (url === readAddress() && !(info && info.landOn)) {
+      runStateOnly("replace", state, getDocumentState());
+      return;
     }
-    pendingReplace = { url };
-    pendingReplaceTimer = setTimeout(flushPendingReplace, debounce);
+    replaceAddressWhenSettled(url, 0, { state, info });
   };
   const flushPendingReplace = () => {
     const pending = pendingReplace;
@@ -20465,6 +20947,9 @@ const setupBrowserIntegrationViaNavigation = ({
         scroll: "manual",
         focusReset: "manual",
         handler: async () => {
+          if (navigationType === "traverse") {
+            noteTraversalBeingAnswered();
+          }
           redirectAway(redirectionUrl, options);
         },
       });
@@ -20606,6 +21091,9 @@ const setupBrowserIntegrationViaNavigation = ({
       // which kills keyboard shortcuts aimed at what was focused.
       focusReset: "manual",
       handler: async () => {
+        if (navigationType === "traverse") {
+          noteTraversalBeingAnswered();
+        }
         try {
           const state = readDestinationState(event);
           const landOn = landOnPending;
@@ -20673,6 +21161,7 @@ const setupBrowserIntegrationViaNavigation = ({
     );
     writeEntryState(effectiveState);
     updateDocumentState(effectiveState);
+    runPressWritesAfterRouting(pressWrites);
   };
 
   // A click on a link is answered on the link itself, after the link's own
@@ -21132,7 +21621,8 @@ const navIntegratedVia = () => getBrowserIntegration().integration;
  *   entry rather than stacking on it (see `<Link replace>`).
  * @param {object} [options.state] - What the new entry holds (see useNavState).
  * @param {string|object} [options.routeTransition] - What this navigation asks
- *   of a route transition (see `<Link routeTransition>`).
+ *   of a route transition (see `<Link routeTransition>`). `"none"` also lands
+ *   a `<RouteTravel>` row it moves without its travel.
  * @param {Element} [options.element] - The element pressed, when the call
  *   answers a press: the door a route transition of the application's own
  *   opens from (see docs/route_transitions.md, "A movement that opens from
@@ -21226,6 +21716,61 @@ const navBack = (options) => getBrowserIntegration().navBack(options);
 // a write made there is gone with it.
 const whenBackLanded = (callback) =>
   getBrowserIntegration().whenBackLanded(callback);
+// Hands a write the press of a link asked for to the navigation that link
+// starts (see the integrations' own carryByLinkNavigation): false, with
+// nothing taken, when `event` is not a link's press still being answered.
+const carryByLinkNavigation = (event, pressWrite) =>
+  getBrowserIntegration().carryByLinkNavigation(event, pressWrite);
+/**
+ * Go to `target` the way closing something pushed over the screen goes there
+ * — a card over a map, a layer whose open state is a `history: "push"` param:
+ * by undoing the push, so that the close and the back button are one gesture
+ * and the history does not grow by an entry per opening, while the screen
+ * keeps what was changed on it in the meantime.
+ *
+ * - The entry behind is the place `target` names — the same page, every
+ *   `history: "push"` state holding the same value: back to it, landing on
+ *   `target`. A tab switched or a day picked while the layer was open stays
+ *   as it is, where a plain `navBack()` brings back what that entry held.
+ * - Anything else behind (another page, another layer), nothing of this
+ *   document behind (a url opened cold), or an entry it has not seen (one
+ *   from before a reload): `target` takes the place of the current entry,
+ *   rather than taking over an entry nobody has read. Where the browser hides
+ *   its stack, the entries this document wrote or landed on are known all
+ *   the same (see document_back_and_forward.js).
+ *
+ * The back arrow promises the screen the reader came from (navBack), this the
+ * screen without the layer: the two only meet when nothing else changed while
+ * the layer was open.
+ *
+ * @param {string} target - Where closing leads, resolved against the address
+ *   the document is at: that address without the layer, the rest as it stands
+ *   (`ROUTE.buildUrl({ photo: undefined }, { amend: true })`).
+ * @param {object} [options]
+ * @param {boolean} [options.cancel] - The close is a cancel (Escape, a
+ *   modal's back gesture): back to the entry behind as it was, so what was
+ *   changed while the layer was open goes back with it. Where there is no
+ *   going back, `target` still takes the current entry's place.
+ * @returns {Promise<boolean>|undefined} What navBack returns: a promise when
+ *   it goes back, `undefined` when `target` took the current entry's place.
+ */
+const navBackTo = (target, options) =>
+  whenBackLanded(() => navBackToNow(target, options));
+const navBackToNow = (target, { cancel } = {}) => {
+  const url = new URL(target, documentUrlSignal.peek()).href;
+  const integration = getBrowserIntegration();
+  const urlBehind = integration.readUrlOfEntryBehind();
+  if (!urlBehind || !addressesAreOnePlace(url, urlBehind)) {
+    navTo(url, { replace: true });
+    return undefined;
+  }
+  // The entry behind already reads as `target`, or is wanted as it reads:
+  // routed as it is, with no replace over it.
+  if (cancel || addressesHoldSameStates(url, urlBehind)) {
+    return integration.navBack({ fallback: url });
+  }
+  return integration.navBack({ fallback: url, landOn: { url } });
+};
 const navForward = () => getBrowserIntegration().navForward();
 const isVisited = (url) => getBrowserIntegration().isVisited(url);
 
@@ -21660,21 +22205,28 @@ const FOCUS_DELAY_ON_KEYBOARD_MS = 250;
  * their own internal triggers (backdrop click, Escape).
  *
  * `openHandler` is the popup owner's own business logic, passed once to
- * `createOpenController`. Its return value is `{ onRequestClose, onClose }`,
+ * `createOpenController`. Its return value is
+ * `{ onRequestClose, onClose, onClosed }`,
  * in the spirit of CloseWatcher
  * (https://developer.mozilla.org/en-US/docs/Web/API/CloseWatcher) but with
  * clearer naming than its cancel/close pair:
  * - `onRequestClose(e)`: about to close — call `e.preventDefault()` to stay
  *   open. Validation lives here.
  * - `onClose(e)`: actually closing, not preventable — final reactions live here.
+ * - `onClosed(e)`: closed, the open state written where it is held, and a back
+ *   that write asked for landed — what the close leads to starts here. A
+ *   navigation made from here stacks on an entry that says the popup is
+ *   closed. Made sooner, it would carry the popup open onto the new entry and
+ *   leave the entry behind holding it open, for a back to find.
  *
  * The controller exposes matching action methods:
  * - `open()`: requests opening — calls the caller's `onOpen` (see below), then
  *   `mountContent`/`openEffect`, then `openHandler`.
- * - `requestClose()`: requests closing — calls `onRequestClose` then `onClose`,
- *   stopping after the first if denied. The popup may choose to stay open,
- *   which is what a `false` return says (`true`: closed, or closed already).
- * - `close()`: closes for real — calls only `onClose`, skipping
+ * - `requestClose()`: requests closing — calls `onRequestClose` then `onClose`
+ *   and `onClosed`, stopping after the first if denied. The popup may choose
+ *   to stay open, which is what a `false` return says (`true`: closed, or
+ *   closed already).
+ * - `close()`: closes for real — calls `onClose` and `onClosed`, skipping
  *   `onRequestClose` entirely. Used when there really is no choice (e.g. the
  *   popup unmounting).
  */
@@ -21682,7 +22234,7 @@ const createOpenController = (
   openHandler,
   { debugInteraction } = {},
 ) => {
-  let closeHandlers = null; // { onRequestClose, onClose } returned by openHandler
+  let closeHandlers = null; // { onRequestClose, onClose, onClosed } returned by openHandler
   let openEffectCleanup = null; // function returned by openEffect, undoes its DOM side effects
   let focusedAtClose = null; // what held the focus when the close was decided, see performClose
   let pendingAsk = null; // the askPopup() this opening answers, see popup_ask.js
@@ -21873,6 +22425,11 @@ const createOpenController = (
     // focus and could not be remembered for the next open.
     focusedAtClose = document.activeElement;
 
+    // Here rather than in a close effect: it holds for a popup whose opening
+    // moved no focus (autoFocus={false}), and a close effect may run a frame
+    // later (see runChange), once the press has had its default.
+    preventFocusByPress(closeEvent, debugInteraction);
+
     prevent_reopen: {
       // Either event means the same thing here — a press closed this popup and
       // its click is still to come. Two of them because a press whose
@@ -21964,6 +22521,7 @@ const createOpenController = (
         // still active).
         openEffectCleanup?.(closeEvent);
         openEffectCleanup = null;
+        const onClosed = closeHandlers?.onClosed;
         closeHandlers?.onClose?.(closeEvent);
         closeHandlers = null;
         // Last: the close effects above are what starts the exit transition the
@@ -21973,6 +22531,9 @@ const createOpenController = (
         const ask = pendingAsk;
         pendingAsk = null;
         ask?.answer(closeEvent);
+        if (onClosed) {
+          whenBackLanded(() => onClosed(closeEvent));
+        }
       },
       { opened: false, event: closeEvent },
     );
@@ -22107,6 +22668,50 @@ const createOpenController = (
         requestOpenEvent,
         debugInteraction,
       );
+      // What holds the focus, as it is. focusTransfer reads the element a
+      // press landed on instead, where the focus would have gone: the right
+      // answer for a transfer, the wrong one for an opening that moves no
+      // focus (see leaveFocusOnOpen).
+      const focusedAtOpen = document.activeElement;
+      // The counterpart for an opening that leaves the focus where it is
+      // (Popover's autoFocus={false}): the field being typed in beside the
+      // popup keeps it. A control pressed inside takes it all the same, as it
+      // does anywhere on the page, and the popup would then hide with it: the
+      // field gets it back. Nothing to do when the focus is elsewhere by then,
+      // or when no field had it.
+      controller.leaveFocusOnOpen = (el) => {
+        const field =
+          isEditableTarget(focusedAtOpen) && !el.contains(focusedAtOpen)
+            ? focusedAtOpen
+            : null;
+        return (closeEvent) => {
+          if (!field) {
+            return;
+          }
+          if (findEvent(closeEvent, "focusout")) {
+            return;
+          }
+          // Read when the close was decided (see performClose): the close
+          // effects hide the popup, and the focus with it.
+          if (!focusedAtClose || !el.contains(focusedAtClose)) {
+            return;
+          }
+          if (findEvent(closeEvent, UNMOUNT_EVENT_TYPE)) {
+            giveFocusBackAfterCommit(field, () => {
+              moveFocusTo(field);
+            });
+            return;
+          }
+          if (!field.isConnected) {
+            return;
+          }
+          debugInteraction(
+            closeEvent,
+            `closed with the focus inside -> give it back to the field focused at open`,
+          );
+          moveFocusTo(field);
+        };
+      };
       controller.transferFocusOnOpen = (el) => {
         // requestOpenEvent, not the raw `e` — getFocusedBeforeTransfer needs
         // e.detail.eventChain (built by chainEvent above) to recover the
@@ -22158,20 +22763,6 @@ const createOpenController = (
               focusTransfer.restoreFocus(closeEvent);
             });
           } else {
-            // Only the mousedown, deliberately: a popup with no backdrop is
-            // closed by a `pointerdown` that belongs to the page (see
-            // armOutsidePressClose), and cancelling it would take away the
-            // very press it exists to let through — along with the click the
-            // page was going to answer. What that press lands on decides the
-            // focus then, as it would with no popup open at all.
-            const mousedownEvent = findEvent(closeEvent, "mousedown");
-            if (mousedownEvent) {
-              debugInteraction(
-                closeEvent,
-                "closed by mousedown -> prevent browser focus (mousedown.preventDefault())",
-              );
-              mousedownEvent.preventDefault();
-            }
             focusTransfer.restoreFocus();
           }
         };
@@ -22246,15 +22837,9 @@ const createOpenController = (
         if (nativeCancelEvent) {
           nativeCancelEvent.preventDefault();
         }
-        // A press on the wall, answered by the popup staying, is spent as one
-        // answered by closing is (see transferFocusOnOpen's cleanup): its
-        // default would give the focus to what was pressed, the wall, taking
-        // it from where the refusal put it — a closeQuestion it opened, a
-        // callout. Only the mousedown, for the same reason as there.
-        const mousedownEvent = findEvent(requestCloseEvent, "mousedown");
-        if (mousedownEvent) {
-          mousedownEvent.preventDefault();
-        }
+        // The focus stays where the refusal put it: a closeQuestion it opened,
+        // a callout.
+        preventFocusByPress(requestCloseEvent, debugInteraction);
         return false;
       }
       performClose(requestCloseEvent);
@@ -22274,6 +22859,27 @@ const createOpenController = (
     },
   };
   return controller;
+};
+
+// A press the popup answered, by closing or by staying, is spent: its default
+// would give the focus to what was pressed — the wall, which holds none, so
+// nobody — and take it from whoever has the keyboard.
+//
+// Only the mousedown, deliberately: a popup with no backdrop is closed by a
+// `pointerdown` that belongs to the page (see armOutsidePressClose), and
+// cancelling it would take away the very press it exists to let through — along
+// with the click the page was going to answer. What that press lands on decides
+// the focus then, as it would with no popup open at all.
+const preventFocusByPress = (closeEvent, debugInteraction) => {
+  const mousedownEvent = findEvent(closeEvent, "mousedown");
+  if (!mousedownEvent) {
+    return;
+  }
+  debugInteraction(
+    closeEvent,
+    "popup answered a mousedown -> prevent browser focus (mousedown.preventDefault())",
+  );
+  mousedownEvent.preventDefault();
 };
 
 // A click a keyboard made (detail 0) is not one: nothing pressed for it.
@@ -22464,8 +23070,28 @@ const writeInSignal = (signal, value, { history }) => {
 // Read and written on the entry the document lands on: a close asked while
 // another popup's back is in flight (a popup closed with the one under it)
 // would otherwise read the url that back is leaving, and write onto it.
-const writeOpenedInSignal = (...args) => {
-  whenBackLanded(() => writeOpenedInLandedSignal(...args));
+//
+// A close the press of a link asks for (its --navi-close) is made by the
+// navigation that link starts, as a navState's is: nothing is written before
+// the link's own push, so the entry left keeps the popup open and a back
+// finds it as the reader saw it. Once the link has landed, the close is made
+// on that entry, where the address may still say open (a param lent by a
+// route covering both pages, a link to the address one is at); one landing
+// without the param has closed it already.
+const writeOpenedInSignal = (signal, opened, event, popupValue, discard) => {
+  const write = () => {
+    whenBackLanded(() =>
+      writeOpenedInLandedSignal(signal, opened, event, popupValue, discard),
+    );
+  };
+  if (
+    !opened &&
+    event &&
+    carryByLinkNavigation(event, { afterRouting: write, otherwise: write })
+  ) {
+    return;
+  }
+  write();
 };
 const writeOpenedInLandedSignal = (
   signal,
@@ -22490,27 +23116,26 @@ const writeOpenedInLandedSignal = (
     return;
   }
   const closedValue = readClosedValue(signalValue);
-  if (
-    signal.options?.history === "push" &&
-    // Nothing of this document behind: the popup was opened by the url itself
-    // (a shared link, a bookmark). navBack would do nothing at all there, so
-    // the entry is rewritten in place — the address must not keep saying open
-    // about a popup that just closed.
-    canNavBackSignal.peek()
-  ) {
-    if (event?.detail?.isCancel) {
-      Promise.resolve(navBack()).then(discard);
-      return;
-    }
-    discard();
-    writeInSignal(signal, closedValue, { history: "replace" });
-    // The address this document says it is at: the one the browser shows may
-    // be a replace behind it (see via_history.js).
-    navBack({ landOn: { url: documentUrlSignal.peek() } });
+  // The opening pushed an entry when the signal pushes and lives in the
+  // address one is at. The close goes back over it only when the entry behind
+  // is the page the popup closes onto; anything else — a url opened cold, a
+  // link from another page that opened it, an entry from before a reload — and
+  // the entry is rewritten in place (see navBackTo).
+  const closedUrl =
+    signal.options?.history === "push"
+      ? addressOfStateWrite(signal, closedValue)
+      : null;
+  if (closedUrl && event?.detail?.isCancel) {
+    Promise.resolve(navBackTo(closedUrl, { cancel: true })).then(discard);
     return;
   }
   discard();
   writeInSignal(signal, closedValue, { history: "replace" });
+  if (closedUrl) {
+    // The address this document says it is at: the one the browser shows may
+    // be a replace behind it (see via_history.js).
+    navBackTo(documentUrlSignal.peek());
+  }
 };
 const NO_DISCARD = () => {};
 // What a popup's `ownSignals` hold means nothing once it is closed: emptied
@@ -27001,7 +27626,13 @@ const onRequestInteraction = (
     always?.();
   };
 
-  if (event.defaultPrevented) {
+  // Not for an automatic follow-up: it continues a press the part's own gate
+  // already took, and the key that started it was prevented by whoever
+  // answered it — a field driving a list keeping its Enter, a radio keeping
+  // Enter from submitting its form. Read here, that says "handled", not "not
+  // for this control": Enter on an item would check it and never run the
+  // group's action.
+  if (event.defaultPrevented && !automatic) {
     onPrevented("event.defaultPrevented");
     return false;
   }
@@ -27258,6 +27889,10 @@ const tryActionAfterInteractionAllowed = (
     meta = {},
     reportOnInvalid,
     onInvalid,
+    // Who starts the action the gate let through: at once, unless the caller
+    // keeps `start` to call it later. Nothing refuses past the gate, so the
+    // request has been answered either way: only the run waits.
+    startAction = startAtOnce,
   },
 ) => {
   const controlHost = findControlHost(element) || element;
@@ -27332,17 +27967,22 @@ const tryActionAfterInteractionAllowed = (
     if (controller?.shouldRequestAction?.(uiState) === false) {
       return true;
     }
-    dispatchInternalCustomEvent(elementForAction, "navi_action_allowed", {
-      event,
-      requester,
-      uiState,
-      actionOrigin,
-      action,
-      method,
-      meta,
+    startAction(() => {
+      dispatchInternalCustomEvent(elementForAction, "navi_action_allowed", {
+        event,
+        requester,
+        uiState,
+        actionOrigin,
+        action,
+        method,
+        meta,
+      });
     });
   }
   return true;
+};
+const startAtOnce = (start) => {
+  start();
 };
 
 /**
@@ -28504,11 +29144,17 @@ const startSwipe = (
     element,
     axes,
     commitRatio: threshold,
-    onStart: ({ axis }) => {
+    onStart: ({ axis, sign, target }) => {
       const { positive, negative } = SWIPE_TYPE_BY_AXIS[axis];
       const hasPositive = types.includes(positive);
       const hasNegative = types.includes(negative);
       if (!hasPositive && !hasNegative) {
+        return false;
+      }
+      // A scroller between the finger and the element, with room left that
+      // way, has the better claim: the press scrolls it, for the whole stroke.
+      // One that starts where it has nothing left that way is the swipe's.
+      if (scrollRoomTowards(target, element, axis, sign)) {
         return false;
       }
       const { width, height } = element.getBoundingClientRect();
@@ -28563,6 +29209,7 @@ const startSwipe = (
         settleTo(restingPlace);
         return;
       }
+      const laidOutAtRelease = readLaidOutAt(element, axis);
       // Out, and out is where it stays for as long as the answer takes: a row that
       // comes back and leaves again says the gesture was not understood.
       settleTo(
@@ -28580,11 +29227,28 @@ const startSwipe = (
         settleTo(restingPlace);
         return;
       }
-      // However it ended, the element comes back: a failure leaves the row in
-      // place and it can be tried again, and a success is the caller's to answer
-      // (a list that redemands its rows, a row that leaves). Nothing here makes it
-      // disappear — navi does not know what "put away" means.
+      // However it ended, the element comes back to where its layout puts it,
+      // from where it is drawn. A success is the caller's to answer (a list that
+      // redemands its rows, a row that leaves, a bar growing under the row to
+      // where the hand left it): its render, which comes before the answer
+      // settles, may have moved the element, and then it does not travel twice.
       const comeBack = () => {
+        if (!element.isConnected) {
+          forget();
+          return;
+        }
+        if (element.getClientRects().length) {
+          const moved = readLaidOutAt(element, axis) - laidOutAtRelease;
+          if (moved > 0.5 || moved < -0.5) {
+            const drawnAt = readTranslate(element, axis) - moved;
+            element.removeAttribute("data-swipe-settling");
+            paint({ pulled: drawnAt, progress: drawnAt / size, type });
+            // A read for its side effect: the settle below starts from the
+            // place painted here.
+            // eslint-disable-next-line no-void
+            void element.offsetWidth;
+          }
+        }
         settleTo(restingPlace);
       };
       pending.then(comeBack, (error) => {
@@ -28637,6 +29301,40 @@ const continuesTap = (tap, pointerDownEvent, delay, slop) => {
 const swipeTypeOf = (axis, pulled) => {
   const { positive, negative } = SWIPE_TYPE_BY_AXIS[axis];
   return pulled > 0 ? positive : negative;
+};
+
+// Where the layout puts the element along `axis`, without the translate a swipe
+// draws it with, in px of the content of what scrolls it: the reader scrolling
+// while an answer is asked is not the element moving.
+const readLaidOutAt = (element, axis) => {
+  const rect = element.getBoundingClientRect();
+  const drawnAt =
+    (axis === "x" ? rect.left : rect.top) - readTranslate(element, axis);
+  const scroller = getScrollContainer(element);
+  if (
+    !scroller ||
+    scroller === document.scrollingElement ||
+    scroller === document.documentElement
+  ) {
+    return drawnAt + (axis === "x" ? window.scrollX : window.scrollY);
+  }
+  const scrollerRect = scroller.getBoundingClientRect();
+  const contentAt =
+    axis === "x"
+      ? scrollerRect.left + scroller.clientLeft - scroller.scrollLeft
+      : scrollerRect.top + scroller.clientTop - scroller.scrollTop;
+  return drawnAt - contentAt;
+};
+// The translate the element is drawn with along `axis`, a running settle
+// included: px at both ends of it (see the rules painting the pull), so the
+// computed value is a plain length.
+const readTranslate = (element, axis) => {
+  const { translate } = getComputedStyle(element);
+  if (translate === "none") {
+    return 0;
+  }
+  const [x, y = "0px"] = translate.split(" ");
+  return parseFloat(axis === "x" ? x : y);
 };
 
 /**
@@ -28913,6 +29611,25 @@ const startViewTransition$1 = (updateCallback) => {
  * It is the element that is carried, so it goes with `move` and `leave` and not
  * with the three that carry a copy.
  *
+ * WHILE A COPY IS CARRIED: `carrying`.
+ *
+ *   interactions={{
+ *     land: book,
+ *     carrying: (event) => drawGhostUnder(event.detail),
+ *   }}
+ *
+ * What `moving` is for the element itself, said of the copy a `reorder`, a
+ * `land` or a `toss` carries: something drawn by hand that follows it — a
+ * ghost of the booking under the slot it hovers. The copy is navi's, so the
+ * caller does not draw it: it is told where it is and where a release would
+ * put it, and draws the rest.
+ *
+ * Its detail is `{ id, x, y, rect, toId }`: the copy's box and its centre, in
+ * the viewport — the point places are found at, so what is drawn agrees with
+ * what lands — and the place a release now would answer with, the `toId` the
+ * outcome would get (`null` for a `reorder` at the end, `undefined` over no
+ * place). Told, not asked, on every frame.
+ *
  * WHEN THE PRESS BECOMES A HOLD: `grab`.
  *
  *   interactions={{ toss: remove, grab: () => navigator.vibrate?.(10) }}
@@ -29098,6 +29815,8 @@ const startViewTransition$1 = (updateCallback) => {
 const MOVE = "move";
 // The same carry, told while it happens instead of once it is over.
 const MOVING = "moving";
+// The carry of a copy, told while it happens.
+const CARRYING = "carrying";
 const REORDER = "reorder";
 // "drop" is taken: it is the name of the platform's own drag-and-drop event, and
 // an interaction is dispatched as an event of its own name — so anything listening
@@ -29153,6 +29872,7 @@ defineInteractionDetector({
     type === LAND ||
     type === TOSS ||
     type === LEAVE ||
+    type === CARRYING ||
     type === GRAB$1 ||
     type === RELEASE$1 ||
     type === REFUSE ||
@@ -29209,6 +29929,7 @@ defineInteractionDetector({
     const tellsWhenReleased = types.includes(RELEASE$1);
     const tellsWhenRefused = types.includes(REFUSE);
     const tellsWhenSettled = types.includes(SETTLE);
+    const tellsWhileCarrying = types.includes(CARRYING);
     // Read at setup rather than at the press: a container can say it, and it is
     // what the gesture is about rather than something it discovers.
     const itemFlow =
@@ -29467,6 +30188,18 @@ defineInteractionDetector({
           }),
         // Every frame, and nothing is waited on: the caller is drawing, and a
         // draw that has to be awaited before the next frame is one frame late.
+        onCarrying:
+          tellsWhileCarrying && carriesCopy
+            ? ({ x, y, rect, toId }) => {
+                trigger(CARRYING, causeEvent, {
+                  id: element.id,
+                  x,
+                  y,
+                  rect,
+                  toId,
+                });
+              }
+            : undefined,
         onMoving: canMoving
           ? ({ gestureInfo, x, y }) => {
               trigger(MOVING, causeEvent, {
@@ -32005,15 +32738,39 @@ const createResourceLifecycleManager = () => {
 
   // `dependencies` given as a function name resources declared after the one
   // listing them (two resources depending on each other, a file's order). It
-  // is read once, before the first request leaves or the first action
-  // completes, whichever comes first: every module has been evaluated by then,
-  // and nothing reads a dependency earlier. A function throwing, or naming
-  // what cannot fire, throws into that run.
+  // is read before the first request leaves or the first action completes,
+  // whichever comes first; nothing reads a dependency earlier. A function
+  // throwing, or naming what cannot fire, throws into that run.
+  // A request can leave while the modules are still evaluated — a run() at
+  // the top level of the file declaring the resources — and a resource
+  // declared below that line is not initialized yet: reading it throws a
+  // ReferenceError. That function waits, and is read again before the next
+  // request or completion.
   const pendingDependencyResolutionArray = [];
   const resolvePendingDependencies = () => {
-    while (pendingDependencyResolutionArray.length > 0) {
-      const resolve = pendingDependencyResolutionArray.shift();
-      resolve();
+    const waitingArray = [];
+    try {
+      while (pendingDependencyResolutionArray.length > 0) {
+        const pending = pendingDependencyResolutionArray.shift();
+        let dependencyArray;
+        try {
+          dependencyArray = pending.dependencies();
+        } catch (e) {
+          if (!(e instanceof ReferenceError)) {
+            throw e;
+          }
+          waitingArray.push(pending);
+          continue;
+        }
+        if (!Array.isArray(dependencyArray)) {
+          throw new Error(
+            `${pending.dependentLabel}: "dependencies" returned ${dependencyArray}, an array of resources was expected`,
+          );
+        }
+        pending.register(dependencyArray, { lazy: true });
+      }
+    } finally {
+      pendingDependencyResolutionArray.push(...waitingArray);
     }
   };
   const readDependencies = (dependencies, dependentLabel, register) => {
@@ -32021,14 +32778,11 @@ const createResourceLifecycleManager = () => {
       register(dependencies, { lazy: false });
       return;
     }
-    pendingDependencyResolutionArray.push(() => {
-      const dependencyArray = dependencies();
-      if (!Array.isArray(dependencyArray)) {
-        throw new Error(
-          `${dependentLabel}: "dependencies" returned ${dependencyArray}, an array of resources was expected`,
-        );
-      }
-      register(dependencyArray, { lazy: true });
+    pendingDependencyResolutionArray.push({
+      dependentLabel,
+      dependencies,
+      register,
+      warned: false,
     });
   };
 
@@ -33111,7 +33865,7 @@ const createRangeReader = (
       }
       if (!result || !Array.isArray(result.items)) {
         throw new TypeError(
-          `${actionName} must return { items, start, count }, received ${describeResult(result)}.`,
+          `${actionName} must return { items, start, count }, received ${describeResult$1(result)}.`,
         );
       }
       const items = writeRangeAnswer(() => store.upsertAnswer(result.items));
@@ -33361,7 +34115,7 @@ const throwIfAborted = (signal) => {
   }
 };
 
-const describeResult = (result) => {
+const describeResult$1 = (result) => {
   if (Array.isArray(result)) {
     return `an array of ${result.length} item${result.length === 1 ? "" : "s"}`;
   }
@@ -33407,7 +34161,8 @@ const debug$2 = (...args) => {
  *
  * Each REST callback receives the params passed to the action call and must return
  * the data that will be upserted into the store:
- * - GET / POST / PUT / PATCH → the full item object, e.g. `{ id, name }`
+ * - GET / POST / PUT / PATCH → the full item object, e.g. `{ id, name }`; renaming its id,
+ *   `[oldId, props]` or `[property, value, props]` (the row whose `property` is `value`)
  * - DELETE                   → the id or `{ id }` of the removed item
  * - GET_MANY / POST_MANY / … → an array of item objects
  * - GET_RANGE                 → `{ items, start, count }`, one slice of the collection
@@ -33450,8 +34205,9 @@ const debug$2 = (...args) => {
  *   and invalidates the `GET_RANGE` readers; `reads: ["GET_RANGE"]` narrows that to
  *   the reads it names (with no `on`, after every write). A function returning
  *   that list names resources declared after this one (two resources depending
- *   on each other): it is called once, before the first request of any
- *   resource leaves
+ *   on each other): it is called before the first request of any resource
+ *   leaves, and again before the next one while a resource it names is not
+ *   initialized yet (a `run()` at the top level, above that declaration)
  * @param {Record<string, { verb: "POST" | "PUT" | "PATCH" | "DELETE", callback: Function, rerunOn?: { GET?: boolean, GET_MANY?: boolean, GET_RANGE?: boolean } }>} [restCallbacks.writes] -
  *   the writes on an item that are not its sub-objects — cancel, archive, mark
  *   as seen — one action each, exposed under its name (`ORDER.cancel`) beside
@@ -34132,7 +34888,7 @@ ${relationLabel} source location: ${declarationSite}`,
                 result,
               );
             }
-          } else if (!isProps(result)) {
+          } else if (!isItemProps(result)) {
             throwInvalidResult(
               action.name,
               `an object (that will be used to upsert "${name}" resource)`,
@@ -34399,10 +35155,10 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
             if (ownerName) {
               throwJoinOnScopedItem(action.name);
             }
-          } else if (!isProps(result)) {
+          } else if (!isItemProps(result) && !isRenameAnswer(result)) {
             throwInvalidResult(
               action.name,
-              `an object (that will be used to upsert child item)`,
+              `an object (that will be used to upsert child item), or [oldId, props] / [property, value, props] renaming it`,
               result,
             );
           }
@@ -34493,7 +35249,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         inheritData: true,
         resultToValue: (result, action) => {
           if (verb === "GET") {
-            if (!isProps(result)) {
+            if (!isItemProps(result)) {
               throwInvalidResult(
                 action.name,
                 `an object (that will be used to upsert "${name}" resource with many relationships)`,
@@ -34833,6 +35589,9 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
    *   which is how a backend answering a sub-route with the refreshed parent is absorbed
    *
    * `ownerId` may also be `{ [uniqueKey]: value }` when the owner is known by an alternate key.
+   * The owner's property is `undefined` until its row carries it or a `*_MANY` answers for
+   * it, and `[]` when that answer holds none: a row from a list that does not embed it is
+   * « not read yet », never « nothing ».
    * A singular POST upserts the child but does not append it to the collection; ordering is
    * the backend's, so the owner's GET is rerun instead (only when its last response embedded
    * `propertyName`), and the child's own GET_MANY reruns per its `rerunOn`. A `*_MANY`
@@ -35002,7 +35761,11 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       });
       return {
         childStore,
-        idArraySignal: signal([]),
+        // The collection: `undefined` until something answers for this owner
+        // — its row carrying the property, or a plural callback — and `[]`
+        // once an answer says it holds none, as scopedOne tells « not read
+        // yet » from « nothing ».
+        idArraySignal: signal(undefined),
         // The owner row it belongs to, once one has taken it (see
         // addItemSetup): undefined for children read by a key before their
         // owner arrived.
@@ -35070,16 +35833,25 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         idArraySignal,
         { wholeChildren: true },
       );
-      // The parent may not carry the property at all (e.g. created by a POST
-      // that does not embed it): leave the collection of a reused scope
-      // untouched — children may have been fetched by uniqueKey before the
-      // parent was loaded. Only an explicit value replaces the collection.
-      if (item[propertyName] !== undefined) {
-        updateChildItemIdArray(item[propertyName], answer);
-      }
+      // `undefined` says nothing, as for scopedOne: a row that does not carry
+      // the property (a list row, a POST that does not embed it) leaves the
+      // collection of a reused scope untouched — children may have been
+      // fetched by uniqueKey before the parent was loaded — and so does a copy
+      // of a row taken before anything was read, written back.
+      const applyOwnerCollection = (value, answer) => {
+        if (value === undefined) {
+          return false;
+        }
+        return updateChildItemIdArray(value, answer);
+      };
+      applyOwnerCollection(item[propertyName], answer);
 
       const childItemArraySignal = computed(() => {
-        const childItemArray = childStore.selectAll(idArraySignal.value);
+        const idArray = idArraySignal.value;
+        if (idArray === undefined) {
+          return undefined;
+        }
+        const childItemArray = childStore.selectAll(idArray);
         Object.defineProperty(childItemArray, SYMBOL_OBJECT_SIGNAL, {
           value: childItemArraySignal,
           writable: false,
@@ -35092,7 +35864,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       Object.defineProperty(item, propertyName, {
         enumerable: true,
         get: () => childItemArraySignal.value,
-        set: updateChildItemIdArray,
+        set: applyOwnerCollection,
       });
       if (ownerName) {
         // The item's own scope, named by no key and read by no one but it.
@@ -35171,19 +35943,25 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
 
           if (verb === "DELETE") {
             // The collection may still name a child by an id it was renamed
-            // away from: read through the store, as its rows are.
+            // away from: read through the store, as its rows are. A collection
+            // nothing has read yet stays unread: the child leaves the store.
+            const collection = idArraySignal.peek();
             if (isMany) {
               const idArray = childStore.drop(rest[0]);
               const toRemoveSet = new Set(idArray);
-              idArraySignal.value = idArraySignal
-                .peek()
-                .filter((id) => !toRemoveSet.has(childStore.resolveId(id)));
+              if (collection) {
+                idArraySignal.value = collection.filter(
+                  (id) => !toRemoveSet.has(childStore.resolveId(id)),
+                );
+              }
               return [ownerId, idArray];
             }
             const childId = childStore.drop(rest[0]);
-            idArraySignal.value = idArraySignal
-              .peek()
-              .filter((id) => childStore.resolveId(id) !== childId);
+            if (collection) {
+              idArraySignal.value = collection.filter(
+                (id) => childStore.resolveId(id) !== childId,
+              );
+            }
             return [ownerId, childId];
           }
 
@@ -35401,8 +36179,8 @@ const createRestActionFactoryForRoot = (
       verb === "DELETE"
         ? (itemIdOrItemProps) => store.drop(itemIdOrItemProps)
         : (result) => {
-            // An array result is [property, value, props] — used to rename the
-            // idKey of an item: store.upsert("name", "currentName", { name: "newName" })
+            // An array result is a rename (see isRenameAnswer):
+            // store.upsert("name", "currentName", { name: "newName" })
             const item = Array.isArray(result)
               ? store.upsertAnswer(...result)
               : store.upsertAnswer(result);
@@ -35428,17 +36206,21 @@ const createRestActionFactoryForRoot = (
           }
           return applyResultToValue(result);
         }
-        if (!isProps(result)) {
+        const renames = isRenameAnswer(result);
+        if (!renames && !isItemProps(result)) {
           throwInvalidResult(
             action.name,
-            `an object (that will be used to upsert "${name}" resource)`,
+            `an object (that will be used to upsert "${name}" resource), or [oldId, props] / [property, value, props] renaming it`,
             result,
           );
         }
         // Track which top-level properties the GET response contained so that
         // lifecycle rules can detect whether sub-resources were embedded.
         if (verb === "GET") {
-          recordGetResultProperties(action, Object.keys(result));
+          recordGetResultProperties(
+            action,
+            Object.keys(renames ? result[result.length - 1] : result),
+          );
           const itemId = applyResultToValue(result);
           lastGetItemIdWeakMap.set(action, itemId);
           if (persistence) {
@@ -35574,7 +36356,11 @@ const applyNetworkPolicy = (
         }
       }
     }
-    return Promise.reject(new NetworkPolicyError(policy.reason));
+    // The verb held goes with the error: a control whose function action
+    // called this write is told which actionVerb it should declare.
+    const error = new NetworkPolicyError(policy.reason);
+    error.verb = verb;
+    return Promise.reject(error);
   };
 };
 
@@ -35760,11 +36546,22 @@ const describeEntry = (value) => {
   const shown = keys.slice(0, 5).join(", ");
   return `{ ${shown}${keys.length > 5 ? ", …" : ""} }`;
 };
+const describeResult = (result) => {
+  if (!Array.isArray(result)) {
+    return describeEntry(result);
+  }
+  const shown = result
+    .slice(0, 3)
+    .map((entry) => (Array.isArray(entry) ? "[…]" : describeEntry(entry)))
+    .join(", ");
+  return `[${shown}${result.length > 3 ? ", …" : ""}]`;
+};
 
+// `result` is the callback's answer, or a description of it already written.
 const createInvalidResultThrower = (originalActionName, declarationSite) => {
   return (actionLabel, expected, result) => {
     throw new TypeError(
-      `${actionLabel} must return ${expected}, received ${result}.
+      `${actionLabel} must return ${expected}, received ${describeResult(result)}.
 ${originalActionName} source location: ${declarationSite}`,
     );
   };
@@ -35803,7 +36600,9 @@ ${relationLabel} source location: ${declarationSite}`,
 // Shared by .many() and .scopedMany(): converts a raw relationship value (an
 // array of child props/ids, or anything else meaning "empty") into an array of
 // child ids, upserting each entry into the child store. The id array signal is
-// only touched when the resulting ids actually differ.
+// only touched when the resulting ids actually differ; `undefined` in it is a
+// collection nothing has answered for yet (.scopedMany()), which any value
+// replaces.
 // Returns whether the children the row points to changed — what the store asks
 // a relation (see assign in array_signal_store.js). `answer`: the children come
 // from an answer, and are written as one (see upsertAnswer).
@@ -35818,14 +36617,14 @@ const createChildIdArrayUpdater = (
   return (valueArray, answer) => {
     const currentIdArray = idArraySignal.peek();
     if (!Array.isArray(valueArray)) {
-      if (currentIdArray.length > 0) {
+      if (currentIdArray === undefined || currentIdArray.length > 0) {
         idArraySignal.value = [];
         return true;
       }
       return false;
     }
     const idArray = [];
-    let modified = false;
+    let modified = currentIdArray === undefined;
     for (const value of valueArray) {
       let childItemProps;
       if (isProps(value)) {
@@ -35841,7 +36640,7 @@ const createChildIdArrayUpdater = (
         ? childStore.upsertAnswer(childItemProps)
         : childStore.upsert(childItemProps);
       const childItemId = childItem[childIdKey];
-      if (currentIdArray[idArray.length] !== childItemId) {
+      if (!modified && currentIdArray[idArray.length] !== childItemId) {
         modified = true;
       }
       idArray.push(childItemId);
@@ -35889,6 +36688,22 @@ const toWholeScopedChildInStore = (childStore, childIdKey, props) => {
 
 const isProps = (value) => {
   return value !== null && typeof value === "object";
+};
+const isItemProps = (value) => {
+  return isProps(value) && !Array.isArray(value);
+};
+// The array a write of one item may answer: a rename, `[oldId, props]` or
+// `[property, value, props]` (see upsert in array_signal_store.js). Spread into
+// the store, any other array is read as one of its argument forms: `[]` throws
+// deep inside it, a list is taken as rows.
+const isRenameAnswer = (result) => {
+  if (!Array.isArray(result)) {
+    return false;
+  }
+  if (result.length !== 2 && result.length !== 3) {
+    return false;
+  }
+  return isItemProps(result[result.length - 1]);
 };
 
 // An item's relations, set up as it enters its store. What a setup returns is
@@ -36709,9 +37524,9 @@ const readActionAsyncData = (action, {
   // only replaces the one on screen. So the answer held stays drawn, as for a
   // poll. Not what stands in for an answer — inherited from other params,
   // provisional, kept from the previous document: a first load and new params
-  // still wait (see hasAnswered). A component drawing its own wait still says
+  // still wait (see answeredSignal). A component drawing its own wait still says
   // `loading`.
-  if (loadingEffect !== "use" && (runningState === RUNNING || runningState === IDLE) && getActionPrivateProperties(instance).hasAnswered()) {
+  if (loadingEffect !== "use" && (runningState === RUNNING || runningState === IDLE) && instance.answeredSignal.peek()) {
     const dataHeld = action.dataSignal.peek();
     if (dataHeld !== undefined) {
       return [dataHeld, false, undefined];
@@ -37666,7 +38481,6 @@ const TYPO_PROPS = {
   size: applyOnCSSProp("fontSize"),
   fontSize: PASS_THROUGH,
   bold: applyToCssPropWhenTruthy("fontWeight", "bold", "normal"),
-  think: applyToCssPropWhenTruthy("fontWeight", "thin", "normal"),
   italic: applyToCssPropWhenTruthy("fontStyle", "italic", "normal"),
   underline: applyToCssPropWhenTruthy("textDecoration", "underline", "none"),
   underlineStyle: applyOnCSSProp("textDecorationStyle"),
@@ -38335,6 +39149,270 @@ const getDefaultDisplay = (tagName) => {
 };
 
 /**
+ * Says the component rendering it is gone: its unmount. Not an effect cleanup —
+ * a Suspense park runs every cleanup of what it parks, and keeps it (see
+ * loading_park.js). A class component's componentWillUnmount runs at the
+ * unmount alone: the park unmounts a copy of the tree with no component in it.
+ */
+class LeaveWatcher extends Component {
+  componentWillUnmount() {
+    this.props.onLeave();
+  }
+  render() {
+    return null;
+  }
+}
+
+/**
+ * A box that scrolls, given an `id`, comes back where it was left. Where it was
+ * is kept by scroll_restoration.js, which also says what is a return and what
+ * is an arrival; this says it there, and puts it back.
+ *
+ * Rendered by Box as its last child, and only by a box that scrolls and has a
+ * name: the others pay nothing for it. Last, so that its layout effects run
+ * after those of what the box holds: a list that scrolls this box and places
+ * itself in it has said so by then (see holdScroller).
+ *
+ * The position is an offset in pixels. A box knows nothing of what it holds, so
+ * what was read is not found again when the content changed meanwhile: that is
+ * a List, which holds an item.
+ *
+ * An offset further than the content goes is clamped, and the content can come
+ * after the box: an answer, a deferred child, a popup not displayed yet. So the
+ * offset is written as far as it goes, and again as the content grows, until it
+ * fits. Fitting is not the end of it: the box itself can still be laid out —
+ * a bar leaving in the frame the page mounts resizes it — and the browser's
+ * scroll anchoring then keeps a node still, which is not the offset kept (a
+ * column-reverse box growing at its bottom edge moves its offset by that much).
+ * Only one thing owns the scroll at a time: the position put back holds the box,
+ * anchoring off, until it fits and the page is at rest (whenPageAtRest), or
+ * until the reader reaches for the box — moved afterwards, they would lose their
+ * place. Nothing is recorded meanwhile: what scrolls the box then is a clamp.
+ */
+
+const START = {
+  x: 0,
+  y: 0
+};
+const BoxScrollMemory = ({
+  boxRef,
+  name
+}) => {
+  const routePage = useContext(RoutePageContext);
+  const scrollerReturn = scrollerReturnSignal.value;
+  const scrollerReturnRef = useRef(scrollerReturn);
+  const nameRef = useRef(null);
+  const scrollRef = useRef(null);
+  useLayoutEffect(() => {
+    const boxScroll = followBoxScroll(boxRef.current, name);
+    scrollRef.current = boxScroll;
+    const nameLeft = nameRef.current;
+    nameRef.current = name;
+    // The box named before leaves, the one named now arrives, in the same
+    // element: its offset is the other's.
+    const renamed = nameLeft !== null && nameLeft !== name;
+    if (renamed) {
+      forgetScrollerUnlessPageLeft(nameLeft);
+    }
+    const position = recallScrollerPosition(name) || START;
+    // Said without waiting for a scroll: a box never scrolled under this
+    // address is come back to at its start, wherever it was pushed since.
+    rememberScrollerPosition(name, position);
+    // An element just inserted is at its start: writing it would only lay the
+    // page out.
+    if (renamed || position.x || position.y) {
+      boxScroll.putBack(position);
+    }
+    return boxScroll.stop;
+  }, [name]);
+
+  // Still mounted when its address is returned to.
+  useLayoutEffect(() => {
+    if (scrollerReturnRef.current === scrollerReturn) {
+      return;
+    }
+    scrollerReturnRef.current = scrollerReturn;
+    if (routePage !== null && (routePage.hasLeft() || routePage.leavingSignal.peek())) {
+      // On a page being left, kept hidden while its route transition plays: the
+      // address returned to is not where it is shown.
+      return;
+    }
+    const position = recallScrollerPositionOnReturn(name, scrollerReturn);
+    if (position !== undefined) {
+      scrollRef.current.putBack(position);
+    }
+  }, [scrollerReturn]);
+  return jsx(LeaveWatcher, {
+    onLeave: () => {
+      forgetScrollerUnlessPageLeft(nameRef.current);
+    }
+  });
+};
+const followBoxScroll = (boxEl, name) => {
+  // Set while a position put back is the box's (see putBack).
+  let stopHolding = null;
+  const onScroll = ({
+    target
+  }) => {
+    if (stopHolding || !isScrollerOfBox(target, boxEl)) {
+      return;
+    }
+    rememberScrollerPosition(name, {
+      x: target.scrollLeft,
+      y: target.scrollTop
+    });
+  };
+  // Captured: a scroll does not bubble, and the box's body may be what scrolls.
+  boxEl.addEventListener("scroll", onScroll, {
+    capture: true,
+    passive: true
+  });
+
+  // Anchoring stays out while the hold stands, as it does for a list holding
+  // itself somewhere (list.jsx).
+  const putBack = position => {
+    if (stopHolding) {
+      stopHolding();
+    }
+    const scrollerEl = getScrollerOfBox(boxEl);
+    // A list placing itself in this box holds it (see holdScroller): its item
+    // says where the box goes, and nothing is put back over it.
+    if (isScrollerHeld(scrollerEl)) {
+      return;
+    }
+    let fits = writePosition(scrollerEl, position);
+    let atRest = false;
+    let stopObservingContent = null;
+    const endIfSettled = () => {
+      if (fits && atRest) {
+        stopHolding();
+      }
+    };
+    if (!fits) {
+      stopObservingContent = observeContent(scrollerEl, () => {
+        if (isScrollerHeld(scrollerEl)) {
+          stopHolding();
+          return;
+        }
+        fits = writePosition(scrollerEl, position);
+        if (fits) {
+          stopObservingContent();
+          stopObservingContent = null;
+          endIfSettled();
+        }
+      });
+    }
+    const stopObservingReader = observeReaderReach(boxEl, () => {
+      stopHolding();
+    });
+    const cancelRestWait = whenPageAtRest(() => {
+      atRest = true;
+      endIfSettled();
+    });
+    const overflowAnchorBefore = scrollerEl.style.overflowAnchor;
+    scrollerEl.style.overflowAnchor = "none";
+    stopHolding = () => {
+      stopHolding = null;
+      if (stopObservingContent) {
+        stopObservingContent();
+      }
+      stopObservingReader();
+      cancelRestWait();
+      scrollerEl.style.overflowAnchor = overflowAnchorBefore;
+    };
+  };
+  return {
+    putBack,
+    stop: () => {
+      boxEl.removeEventListener("scroll", onScroll, {
+        capture: true
+      });
+      if (stopHolding) {
+        stopHolding();
+      }
+    }
+  };
+};
+
+// With a body, the body is what scrolls (see [data-scrollable] in box.jsx).
+const isScrollerOfBox = (element, boxEl) => {
+  if (element === boxEl) {
+    return true;
+  }
+  return element.parentNode === boxEl && element.hasAttribute("data-body");
+};
+const getScrollerOfBox = boxEl => {
+  for (const child of boxEl.children) {
+    if (child.hasAttribute("data-body")) {
+      return child;
+    }
+  }
+  return boxEl;
+};
+
+// Returns whether the offset fits in what the box holds.
+const writePosition = (scrollerEl, {
+  x,
+  y
+}) => {
+  scrollerEl.scrollTo({
+    left: x,
+    top: y,
+    behavior: "instant"
+  });
+  // Not the offset read back: a snapping box lands beside the one written.
+  // Measured without its sign, negative along x in a right-to-left box, and
+  // to the pixel, as the sizes are rounded and the offset is not.
+  const roomX = scrollerEl.scrollWidth - scrollerEl.clientWidth;
+  const roomY = scrollerEl.scrollHeight - scrollerEl.clientHeight;
+  return Math.abs(x) <= roomX + 1 && Math.abs(y) <= roomY + 1;
+};
+const observeContent = (scrollerEl, onContentChange) => {
+  const resizeObserver = new ResizeObserver(onContentChange);
+  const observeSizes = () => {
+    // Its own size too: a box not displayed yet has no room at all.
+    resizeObserver.observe(scrollerEl);
+    for (const child of scrollerEl.children) {
+      resizeObserver.observe(child);
+    }
+  };
+  observeSizes();
+  const mutationObserver = new MutationObserver(() => {
+    observeSizes();
+    onContentChange();
+  });
+  mutationObserver.observe(scrollerEl, {
+    childList: true,
+    subtree: true
+  });
+  return () => {
+    resizeObserver.disconnect();
+    mutationObserver.disconnect();
+  };
+};
+const READER_REACH_EVENTS = ["pointerdown", "wheel", "keydown"];
+const observeReaderReach = (boxEl, onReaderReach) => {
+  const onReach = event => {
+    if (event.isTrusted) {
+      onReaderReach();
+    }
+  };
+  for (const type of READER_REACH_EVENTS) {
+    boxEl.addEventListener(type, onReach, {
+      capture: true,
+      passive: true
+    });
+  }
+  return () => {
+    for (const type of READER_REACH_EVENTS) {
+      boxEl.removeEventListener(type, onReach, {
+        capture: true
+      });
+    }
+  };
+};
+
+/**
  * Keeps a DOM element in sync with `syncElement(el)` whenever syncElement changes.
  * - If element is already mounted: runs syncElement immediately during render.
  * - If not yet mounted: runs syncElement in the ref callback when element arrives.
@@ -38449,11 +39527,11 @@ import.meta.css = /* css */[`[data-scrollable] > .navi_loading_outline_wrapper, 
   --loading-outline-min-inset: 0px;
 }
 
-[data-drag-travel*="x"] [data-scrollable] {
+[data-drag-travel*="x"] [data-scrollable*="x"] {
   overscroll-behavior-x: contain !important;
 }
 
-[data-drag-travel*="y"] [data-scrollable] {
+[data-drag-travel*="y"] [data-scrollable*="y"] {
   overscroll-behavior-y: contain !important;
 }
 
@@ -38665,6 +39743,7 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   alignY?: string,
  *   spacing?: string | number,
  *   overflow?: string,
+ *   scrollResetOnNavigation?: boolean,
  *   header?: boolean,
  *   footer?: boolean,
  *   body?: boolean,
@@ -38686,6 +39765,20 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   flex direction: `justify-content` or `align-items` is picked from it
  *   (`text-align` outside flex and grid).
  * @param {string} [alignY] Vertical alignment, the same way.
+ * @param {boolean|number|"content"} [expandX] Takes the room left along x. In
+ *   a flex row, a share of the free space beside its siblings (`expandX={2}`
+ *   claims two); elsewhere the width its container offers, its margins kept
+ *   inside it. Siblings share what is left once each one's padding is counted,
+ *   so two of them come out equal only with equal padding. In a row whose
+ *   width comes from its content (a popover) the shares are equal and the
+ *   longer content wraps: `"content"` grows from the content's own size
+ *   instead, and lets a sibling of a `flexWrap` row go to the next line.
+ *   `expand` is both axes.
+ * @param {boolean|number|"content"} [expandY] The same along y; in a flex row
+ *   it stretches the item across the row. Outside a flex column or row it is
+ *   `height: 100%`, which counts only against a container whose height is set.
+ * @param {string} [font] The font family (`font-family`), not the `font`
+ *   shorthand: the size is `size`, the weight `bold` or `fontWeight`.
  * @param {string|number} [spacing] The gap between children in a flex or grid
  *   box (`spacingX`/`spacingY` per axis) — there is no `gap` prop. Spacing
  *   props (`spacing`, `margin*`, `padding*`) take the scale `"xxs"`…`"xxl"`
@@ -38697,7 +39790,13 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  * @param {string} [overflow] `"auto"`/`"scroll"` (`overflowX`/`overflowY`
  *   too) makes the box a scrolling area, which is what gives `header`/`body`/
  *   `footer` their meaning; such a box is also `isolation: isolate` and gets a
- *   `scroll-padding` (see docs/scroll.md).
+ *   `scroll-padding` (see docs/scroll.md). `overflowX` or `overflowY` alone
+ *   scrolls along that axis only: the other one is `hidden`, and what sticks
+ *   out of the box there is cut. `overflow` scrolls along both. Given an `id`,
+ *   the box comes back where it was left, in pixels, when its page is come back
+ *   to or reloaded; the `id` then names one scroller of the app.
+ * @param {boolean} [scrollResetOnNavigation=false] For a scrolling box with an
+ *   `id`: opens at its start on every return, keeping nothing.
  * @param {boolean} [header] A part that stays put at the top of the scrolling
  *   box it is a direct child of — nothing at all without that box's overflow.
  *   Rendered as `<header>` unless `as` says otherwise.
@@ -38802,19 +39901,11 @@ const Box = props => {
     innerClassName,
     selfForwardedProps,
     childForwardedProps,
-    styleDeps
+    styleDeps,
+    scrollMemoryName
   } = computed;
   const verifyParentFlow = parentBoxFlow === contextBoxFlow && FLOW_STYLING_ITS_CHILDREN_SET.has(contextBoxFlow) && readsParentFlow(computeProps);
-  const syncBox = useCallback(verifyParentFlow ? boxEl => {
-    const flow = readDomParentFlow(boxEl);
-    if (flow !== contextBoxFlow) {
-      setDomParentFlow({
-        contextBoxFlow,
-        flow
-      });
-    }
-    return computed.syncBox(boxEl);
-  } : computed.syncBox, styleDeps);
+  const syncBox = useCallback(verifyParentFlow ? createSyncBoxVerifyingParentFlow(computed.syncBox, contextBoxFlow, setDomParentFlow) : computed.syncBox, styleDeps);
   const finalRef = useComposeElementRef(syncBox, ref);
   useInteractionsEffect(finalRef, interactionsRef);
   let innerChildren = children;
@@ -38852,6 +39943,14 @@ const Box = props => {
       boxRef: finalRef,
       children: innerChildren
     });
+  }
+  if (scrollMemoryName) {
+    // After the children, which keep their place: a name coming or going
+    // remounts nothing of what the box holds.
+    innerChildren = [innerChildren, jsx(BoxScrollMemory, {
+      boxRef: finalRef,
+      name: scrollMemoryName
+    }, "navi-box-scroll-memory")];
   }
   return jsx(TagName, {
     ref: finalRef,
@@ -38914,6 +40013,7 @@ const computeBox = (props, parentBoxFlow) => {
     // affordance makes of the block around it is a question only a control can
     // answer (see self_interactions.js).
     selfInteractions,
+    scrollResetOnNavigation,
     ...rest
   } = props;
   if (selfInteractions) {
@@ -38935,14 +40035,29 @@ const computeBox = (props, parentBoxFlow) => {
     as = "footer";
   }
   const TagName = as;
+  // Remembered by name: one made up at render names no box a later mount would
+  // recognize.
+  const scrollMemoryName = scrolls && !scrollResetOnNavigation && rest.id && !isGeneratedId(rest.id) ? rest.id : null;
   if (scrolls) {
-    rest["data-scrollable"] = "";
+    // An axis given its own value takes it over the shorthand, as in CSS.
+    const scrollsX = isScrollingOverflow(rest.overflowX ?? rest.overflow);
+    const scrollsY = isScrollingOverflow(rest.overflowY ?? rest.overflow);
+    rest["data-scrollable"] = `${scrollsX ? "x" : ""}${scrollsY ? "y" : ""}`;
     if (rest.overflow === "auto" || rest.overflow === "scroll") {
       // Handed over to CSS rather than kept as an inline style: a body inside
       // makes the body the only thing that scrolls, and an inline overflow
       // would win over that rule — see [data-scrollable] in this file's CSS.
       rest["data-scrollable-overflow"] = rest.overflow;
       rest.overflow = undefined;
+    } else if (rest.overflow === undefined) {
+      // Next to a scrolling axis, CSS computes "visible" to "auto": left
+      // unsaid, the other axis takes the wheel as soon as a pixel sticks out
+      // there, and macOS stretches it even when nothing does.
+      if (rest.overflowY === undefined) {
+        rest.overflowY = "hidden";
+      } else if (rest.overflowX === undefined) {
+        rest.overflowX = "hidden";
+      }
     }
   }
   if (header) {
@@ -39121,6 +40236,11 @@ const computeBox = (props, parentBoxFlow) => {
     let boxPseudoNamedStyles = PSEUDO_NAMED_STYLES_DEFAULT;
     const canForwardToChild = hasChildUsingForwardedProps;
     const addStyle = (value, name, styleContext, stylesTarget) => {
+      if (value === undefined) {
+        // An undefined style is an absent key, whatever the order of the props:
+        // `paddingTop={undefined}` keeps what `padding` wrote.
+        return false;
+      }
       const mergedValue = prepareStyleValue(stylesTarget[name], value, name, styleContext);
       const cssVar = readCSSVarName(styleContext.styleCSSVars[name]);
       if (cssVar) {
@@ -39180,6 +40300,9 @@ const computeBox = (props, parentBoxFlow) => {
       const isPseudoElement = name.startsWith("::");
       const isPseudoClass = name.startsWith(":");
       if (isPseudoElement || isPseudoClass) {
+        if (value === undefined) {
+          return;
+        }
         styleDeps.push(name);
         pseudoClassesFromStyleSet.add(name);
         if (boxPseudoNamedStyles === PSEUDO_NAMED_STYLES_DEFAULT) {
@@ -39220,6 +40343,11 @@ const computeBox = (props, parentBoxFlow) => {
       }
       const isPseudoStyle = styleOrigin === "pseudo_style";
       if (isStyleProp(name)) {
+        if (value === undefined) {
+          // Before expanding it: an expansion would read undefined as false
+          // (shrinkX={undefined} is not flexShrink: 0).
+          return;
+        }
         // it's a style prop, we need first to check if we have css var to handle them
         // otherwise we decide to put it either on self or child
         const visualChildPropStrategy = visualSelector && getVisualChildStylePropStrategy(name);
@@ -39367,22 +40495,15 @@ const computeBox = (props, parentBoxFlow) => {
         styleDeps.push(...pseudoClasses);
       }
     }
-    syncBox = boxEl => {
-      const pseudoStateEl = pseudoStateSelector ? boxEl.querySelector(pseudoStateSelector) : boxEl;
-      if (!pseudoStateEl) {
-        console.error(`pseudoStateSelector "${pseudoStateSelector}" did not match any element inside the box`, boxEl);
-      }
-      const visualEl = visualSelector ? boxEl.querySelector(visualSelector) : null;
-      return initPseudoStyles(pseudoStateEl, {
-        pseudoClasses: innerPseudoClasses,
-        pseudoState: innerPseudoState,
-        effect: state => {
-          applyStyle(boxEl, boxStyles, state, boxPseudoNamedStyles, preventInitialTransition);
-        },
-        elementToImpact: boxEl,
-        elementListeningPseudoState: visualEl === pseudoStateEl ? null : visualEl
-      });
-    };
+    syncBox = createSyncBox({
+      pseudoStateSelector,
+      visualSelector,
+      pseudoClasses: innerPseudoClasses,
+      pseudoState: innerPseudoState,
+      boxStyles,
+      boxPseudoNamedStyles,
+      preventInitialTransition
+    });
   }
   const aspectRatio = rest.square || rest.circle ? "1/1" : rest.aspectRatio;
   return {
@@ -39397,7 +40518,52 @@ const computeBox = (props, parentBoxFlow) => {
     selfForwardedProps,
     childForwardedProps,
     styleDeps,
+    scrollMemoryName,
     syncBox
+  };
+};
+
+// A sync function is kept by its Box until the style deps change, which for
+// most boxes is never. It is created by a function of its own, given only what
+// it reads: closures created in one function all hold the same context, so one
+// created in computeBox would keep the props of the render it ran in — its
+// handlers, and whatever they capture.
+const createSyncBox = ({
+  pseudoStateSelector,
+  visualSelector,
+  pseudoClasses,
+  pseudoState,
+  boxStyles,
+  boxPseudoNamedStyles,
+  preventInitialTransition
+}) => {
+  return boxEl => {
+    const pseudoStateEl = pseudoStateSelector ? boxEl.querySelector(pseudoStateSelector) : boxEl;
+    if (!pseudoStateEl) {
+      console.error(`pseudoStateSelector "${pseudoStateSelector}" did not match any element inside the box`, boxEl);
+    }
+    const visualEl = visualSelector ? boxEl.querySelector(visualSelector) : null;
+    return initPseudoStyles(pseudoStateEl, {
+      pseudoClasses,
+      pseudoState,
+      effect: state => {
+        applyStyle(boxEl, boxStyles, state, boxPseudoNamedStyles, preventInitialTransition);
+      },
+      elementToImpact: boxEl,
+      elementListeningPseudoState: visualEl === pseudoStateEl ? null : visualEl
+    });
+  };
+};
+const createSyncBoxVerifyingParentFlow = (syncBox, contextBoxFlow, setDomParentFlow) => {
+  return boxEl => {
+    const flow = readDomParentFlow(boxEl);
+    if (flow !== contextBoxFlow) {
+      setDomParentFlow({
+        contextBoxFlow,
+        flow
+      });
+    }
+    return syncBox(boxEl);
   };
 };
 const applySeparatorOnChildren = (children, separator) => {
@@ -41907,18 +43073,13 @@ const RouteRowContainer = ({
     activeBranch,
     leaves
   } = collectBranches(children);
-  const childrenRef = useRef(null);
-  childrenRef.current = children;
-  const readShownBranchRef = useRef(null);
-  if (!readShownBranchRef.current) {
-    readShownBranchRef.current = () => collectBranches(childrenRef.current).activeBranch;
-  }
+  const readShownBranch = useReadShownBranch(children);
   const parentPage = useContext(RoutePageContext);
   const pagesRef = useRef(new Map());
   const pageOf = branch => {
     let page = pagesRef.current.get(branch.id);
     if (!page) {
-      page = createRoutePage(readShownBranchRef.current, parentPage);
+      page = createRoutePage(readShownBranch, parentPage);
       pagesRef.current.set(branch.id, page);
     }
     page.branchId = branch.id;
@@ -41938,11 +43099,7 @@ const RouteRowContainer = ({
       routePage: branchRoutePage(activeBranch)
     });
   });
-  useLayoutEffect(() => {
-    return () => {
-      forgetContainer(containerKey);
-    };
-  }, []);
+  useContainerForgottenOnUnmount(containerKey);
   // The pane of each leaf, and the one on screen at the last commit.
   const paneRefsRef = useRef(new Map());
   const paneRefOf = id => {
@@ -42023,20 +43180,12 @@ const RouteRowPane = ({
   shown,
   renderNeighbour
 }) => {
-  // The very vnode rendered last, while not on screen: Preact does not look into
-  // it, and a page nobody can see costs nothing when the address moves.
-  const contentRef = useRef(null);
+  const builtRef = useRef(false);
   if (shown) {
-    contentRef.current = h(RouteRowContext.Provider, {
-      value: false
-    }, h(RoutePageContext.Provider, {
-      value: page
-    }, branch.node));
-  }
-  // Back on screen before what it holds renders: built here, or mounted again under
-  // it, that content runs its layout effects before this component's, and would
-  // otherwise read its page as leaving.
-  if (shown) {
+    builtRef.current = true;
+    // Back on screen before what it holds renders: built here, or mounted again
+    // under it, that content runs its layout effects before this component's, and
+    // would otherwise read its page as leaving.
     page.ownLeavingSignal.value = false;
   }
   useLayoutEffect(() => {
@@ -42047,13 +43196,39 @@ const RouteRowPane = ({
   return jsx("div", {
     ref: paneRef,
     "data-route-row-pane": "",
-    "data-built": contentRef.current ? "" : undefined,
-    children: contentRef.current || renderNeighbour && jsx(RouteRowNeighbour, {
+    "data-built": builtRef.current ? "" : undefined,
+    children: builtRef.current ? jsx(RouteRowPaneContent, {
+      branch: branch,
+      page: page,
+      shown: shown
+    }) : renderNeighbour && jsx(RouteRowNeighbour, {
       renderNeighbour: renderNeighbour,
       page: branchRoutePage(branch)
     })
   });
 };
+// Left as it was while not on screen: a page nobody can see costs nothing when the
+// address moves. By refusing to update rather than by rendering the same vnode
+// again, for the reason said in RouteCopy.
+class RouteRowPaneContent extends Component {
+  shouldComponentUpdate({
+    shown
+  }) {
+    return shown;
+  }
+  render({
+    branch,
+    page
+  }) {
+    return jsx(RouteRowContext.Provider, {
+      value: false,
+      children: jsx(RoutePageContext.Provider, {
+        value: page,
+        children: renderBranch(branch)
+      })
+    });
+  }
+}
 
 // RouteContainer: traverses children statically per render, finds the active branch,
 // and renders only that branch — or the fallback if nothing matches.
@@ -42072,21 +43247,12 @@ const RouteContainer = ({
   } = collectBranches(children);
   const fallbackPage = fallbackBranch ? fallbackBranch.page : null;
   const branch = activeBranch;
-  // What this container would show if it rendered now, by the same rule as
-  // the render above — asked from outside any render (see isShown below).
-  const childrenRef = useRef(null);
-  childrenRef.current = children;
-  const readShownBranchRef = useRef(null);
-  if (!readShownBranchRef.current) {
-    readShownBranchRef.current = () => {
-      return collectBranches(childrenRef.current).activeBranch;
-    };
-  }
+  const readShownBranch = useReadShownBranch(children);
   const parentPage = useContext(RoutePageContext);
   const {
     content,
     page
-  } = useContentKeepingLeavingPages(branch, readShownBranchRef.current, parentPage);
+  } = useContentKeepingLeavingPages(branch, readShownBranch, parentPage);
 
   // The things this component knows that nobody outside can find out: the
   // pages a named fallback is the absence of — the children it was written
@@ -42105,21 +43271,8 @@ const RouteContainer = ({
       routePage: branchRoutePage(branch)
     });
   });
-  useLayoutEffect(() => {
-    return () => {
-      forgetContainer(containerKey);
-    };
-  }, []);
-  // Being wired means the container holding it is on screen: a router taken out
-  // of the document leaves no fallback behind still claiming an address.
-  useLayoutEffect(() => {
-    if (!fallbackPage) {
-      return undefined;
-    }
-    return () => {
-      unwireRouteFallback(fallbackPage);
-    };
-  }, [fallbackPage]);
+  useContainerForgottenOnUnmount(containerKey);
+  useFallbackUnwiredOnUnmount(fallbackPage);
   debug$1(`[container "${id}"] RENDER, active=${branch ? branch.type : "none"}`);
   if (!content) {
     return null;
@@ -42129,6 +43282,56 @@ const RouteContainer = ({
   }
   return content;
 };
+
+// What a container keeps from one render to the next — a reader handed to its
+// pages, effects whose deps do not move — is created in the hooks below, each
+// taking only what it reads, and never in the container itself: every closure
+// created in a function holds the same context (see useRenderScope in
+// control/ui_state_controller.js), and one written there would keep the branch
+// and the page of the render that created it.
+
+// What the container would show if it rendered now, by the same rule as its
+// render — asked from outside any render (see isShown in createRoutePage).
+const useReadShownBranch = children => {
+  const childrenRef = useRef(null);
+  childrenRef.current = children;
+  return useCallback(() => collectBranches(childrenRef.current).activeBranch, []);
+};
+const useContainerForgottenOnUnmount = containerKey => {
+  useLayoutEffect(() => {
+    return () => {
+      forgetContainer(containerKey);
+    };
+  }, []);
+};
+// Being wired means the container holding it is on screen: a router taken out
+// of the document leaves no fallback behind still claiming an address.
+const useFallbackUnwiredOnUnmount = fallbackPage => {
+  useLayoutEffect(() => {
+    if (!fallbackPage) {
+      return undefined;
+    }
+    return () => {
+      unwireRouteFallback(fallbackPage);
+    };
+  }, [fallbackPage]);
+};
+// Also run when a Suspense boundary above parks the container — a page
+// arriving that suspends to a `<Loading>` around both pages: every hook of
+// the pages kept while leaving has then been cleaned up, which is all that
+// keeping them saved. Dropped, so the render resuming the container takes
+// them down, rather than re-running every effect of a hidden page.
+const useLeavingPagesDroppedOnUnmount = (leavingRef, rerender) => {
+  useLayoutEffect(() => {
+    return () => {
+      for (const entry of leavingRef.current) {
+        entry.hold.containers.delete(rerender);
+      }
+      leavingRef.current = [];
+    };
+  }, []);
+};
+
 // What a container renders: the page it shows and, while a route transition
 // keeps them (see keepLeavingPages), the pages it has left — each the very
 // vnode rendered last time, which Preact does not look into, between two
@@ -42188,7 +43391,7 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       value: page
     }, h("template", {
       ref: page.startMarkerRef
-    }), branch.node, h("template", {
+    }), renderBranch(branch), h("template", {
       ref: page.endMarkerRef
     }));
   }
@@ -42218,19 +43421,7 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       isShown: page.isShown
     });
   });
-  // Also run when a Suspense boundary above parks this container — a page
-  // arriving that suspends to a `<Loading>` around both pages: every hook of
-  // the pages kept while leaving has then been cleaned up, which is all that
-  // keeping them saved. Dropped, so the render resuming the container takes
-  // them down, rather than re-running every effect of a hidden page.
-  useLayoutEffect(() => {
-    return () => {
-      for (const entry of leavingRef.current) {
-        entry.hold.containers.delete(rerender);
-      }
-      leavingRef.current = [];
-    };
-  }, []);
+  useLeavingPagesDroppedOnUnmount(leavingRef, rerender);
   if (leaving.length === 0) {
     return {
       content: vnode ? [vnode] : null,
@@ -42371,13 +43562,12 @@ const createRoutePage = (readShownBranch, parentPage) => {
 // renders either way: the element the page is rendered with — a layout, for a
 // container branch.
 const branchElement = branch => {
-  const node = branchRouteNode(branch);
-  if (!node) {
+  if (!branch) {
     return null;
   }
   const {
     element
-  } = node.props;
+  } = branch.node.props;
   if (element === undefined || typeof element === "function") {
     return element;
   }
@@ -42398,22 +43588,11 @@ const branchRoutePage = branch => {
   const {
     route,
     routeParams
-  } = branchRouteNode(branch).props;
+  } = branch.node.props;
   return {
     route,
     params: routeParams
   };
-};
-const branchRouteNode = branch => {
-  if (!branch) {
-    return null;
-  }
-  let node = branch.node;
-  while (node && node.type !== Route) {
-    // A wrapper around the branch (see wrapBranch).
-    node = node.props.children;
-  }
-  return node;
 };
 
 // Walk JSX children vnodes (without rendering) to build a branch list and
@@ -42423,7 +43602,8 @@ const branchRouteNode = branch => {
 //
 // Each branch is given an id from where it is written among the children,
 // which is what tells a container it changed page: the vnodes themselves are
-// new at every render of the parent.
+// new at every render of the parent. `node` is the <Route> as written,
+// `wrappers` what is written between it and the container (see renderBranch).
 const collectBranches = (children, path = "") => {
   let matchingBranch = null;
   let childIndex = 0;
@@ -42518,7 +43698,8 @@ const collectBranches = (children, path = "") => {
       const branch = {
         type: "container",
         id,
-        node: child
+        node: child,
+        wrappers: []
       };
       const guardMatching = route ? route.matchingSignal.value : false;
       if (!matchingBranch) {
@@ -42537,6 +43718,7 @@ const collectBranches = (children, path = "") => {
           type: "fallback",
           id,
           node: child,
+          wrappers: [],
           page: fallback.isRouteFallback ? fallback : null
         };
       }
@@ -42544,7 +43726,8 @@ const collectBranches = (children, path = "") => {
       const branch = {
         type: "leaf",
         id,
-        node: child
+        node: child,
+        wrappers: []
       };
       leaves.push(branch);
       pages.push({
@@ -42591,9 +43774,43 @@ const describeContainer = ({
 const wrapBranch = (branch, wrapper) => {
   return {
     ...branch,
-    node: cloneElement(wrapper, null, branch.node)
+    wrappers: [...branch.wrappers, wrapper]
   };
 };
+// The route of a branch inside what is written around it, the innermost first.
+const renderBranch = branch => {
+  let node = jsx(RouteCopy, {
+    routeNode: branch.node
+  });
+  for (const wrapper of branch.wrappers) {
+    node = cloneElement(wrapper, null, node);
+  }
+  return node;
+};
+/**
+ * Mounts a copy of the <Route> the application wrote, never that one. Preact
+ * leaves on a vnode what it mounted there — the vnodes of the whole page with
+ * their props, and up to 11.2 their DOM. Routes written by a component that
+ * renders once are there for good: they would keep every page visited.
+ *
+ * A component that refuses to update, so that Preact does not look into a page
+ * whose <Route> is the same vnode, rather than a copy held by the container and
+ * rendered again. A vnode held from one render to the next leads to the render
+ * that first mounted it (up to 11.2, its parent), hence to the page that was
+ * leaving in that render, and from there to every page visited.
+ */
+class RouteCopy extends Component {
+  shouldComponentUpdate({
+    routeNode
+  }) {
+    return routeNode !== this.props.routeNode;
+  }
+  render({
+    routeNode
+  }) {
+    return cloneElement(routeNode);
+  }
+}
 const RouteLeaf = props => {
   if (props.route) {
     return jsx(RouteLeafRoute, {
@@ -42621,68 +43838,24 @@ const RouteLeafFallback = props => {
     ...props
   });
 };
-const RouteUI = ({
-  element,
-  elementProps
-}) => {
-  if (typeof element === "function") {
-    return h(element, elementProps);
+// An element given as a vnode is the application's like the <Route> it is on:
+// mounted as a copy, and left alone while it is the same (see RouteCopy).
+class RouteUI extends Component {
+  shouldComponentUpdate({
+    element
+  }) {
+    return typeof element === "function" || element !== this.props.element;
   }
-  return element;
-};
-
-/*
- * What ONE navigation asks of a route transition, worn by the element being
- * pressed: `<Link routeTransition>`, `<Button routeTransition>`, or the
- * attribute by hand on any anchor. A type travels as its name — all most
- * presses have to say — and anything more (a way round, a pace) as the same
- * object navTo() takes, written as JSON.
- *
- * Apart from route_transition.jsx, which plays the request: the press handlers
- * and the --navi-nav-to command read it too, and importing the transition
- * machinery there would pull it into an application that defines no
- * transition.
- */
-
-const ROUTE_TRANSITION_REQUEST_ATTRIBUTE = "data-navi-route-transition-request";
-
-// The attributes to spread on the element. Nothing when nothing is asked, so
-// that the attribute written by hand on the same element is left standing.
-const writeRouteTransitionRequest = (routeTransition) => {
-  if (routeTransition === undefined || routeTransition === null) {
-    return null;
+  render({
+    element,
+    elementProps
+  }) {
+    if (typeof element === "function") {
+      return h(element, elementProps);
+    }
+    return isValidElement(element) ? cloneElement(element) : element;
   }
-  return {
-    [ROUTE_TRANSITION_REQUEST_ATTRIBUTE]:
-      typeof routeTransition === "string"
-        ? routeTransition
-        : JSON.stringify(routeTransition),
-  };
-};
-
-// The request as navTo() takes it — a type name or the object — and undefined
-// when the element asks nothing.
-const readRouteTransitionRequest = (element) => {
-  const asked = element.getAttribute(ROUTE_TRANSITION_REQUEST_ATTRIBUTE);
-  if (asked === null) {
-    return undefined;
-  }
-  const value = asked.trim();
-  if (value === "") {
-    return undefined;
-  }
-  if (value[0] !== "{") {
-    return value;
-  }
-  try {
-    return JSON.parse(value);
-  } catch {
-    console.warn(
-      `${ROUTE_TRANSITION_REQUEST_ATTRIBUTE} is neither a type name nor JSON: ${value}`,
-    );
-    return undefined;
-  }
-};
+}
 
 /**
  * Where a route movement is heading, said before its first picture is taken.
@@ -42947,7 +44120,7 @@ installImportMetaCssBuild(import.meta);
 
 // The browser's top layer: painted above everything the document paints, so
 // outside the area's picture whatever the DOM says.
-const TOP_LAYER_SELECTOR = ":modal, :popover-open";
+const TOP_LAYER_SELECTOR$1 = ":modal, :popover-open";
 // Worn by an element of the application's own that stands over the pages from
 // outside the area — a toast box, a floating button, a mini-player — and asks to
 // be furniture: photographed on its own, held when both states have it,
@@ -42960,7 +44133,7 @@ const FURNITURE_MARKER_ATTRIBUTE = "data-navi-furniture";
 // over the pages in the top layer, and what the application marked. A sticky row
 // inside the pages needs none of this — it lives in the area, so it is already
 // part of the pages' own picture, and so is a popup rendered with layer="local".
-const FURNITURE_SELECTOR = `.navi_fixed_bar, .navi_popover:is(${TOP_LAYER_SELECTOR}), .navi_dialog:is(${TOP_LAYER_SELECTOR}), .navi_popup_group:is(${TOP_LAYER_SELECTOR}), [${FURNITURE_MARKER_ATTRIBUTE}]`;
+const FURNITURE_SELECTOR = `.navi_fixed_bar, .navi_popover:is(${TOP_LAYER_SELECTOR$1}), .navi_dialog:is(${TOP_LAYER_SELECTOR$1}), .navi_popup_group:is(${TOP_LAYER_SELECTOR$1}), [${FURNITURE_MARKER_ATTRIBUTE}]`;
 // What wears its side as a class of navi's (see FURNITURE_ATTRIBUTE): a popup's
 // class is written by layout/popup_css.js, and a second rule on the same
 // property would replace it.
@@ -43218,7 +44391,7 @@ const nameFurnitureAround = (areaElement, side) => {
     // punch a hole in the picture the movement is played on. Standing in the
     // top layer takes it out of that picture though, so there is no hole to
     // punch — which is exactly the case of a modal dialog rendered by a page.
-    if (areaElement.contains(element) && !element.matches(TOP_LAYER_SELECTOR)) {
+    if (areaElement.contains(element) && !element.matches(TOP_LAYER_SELECTOR$1)) {
       continue;
     }
     let name = nameByElement.get(element);
@@ -43345,7 +44518,7 @@ const pressLandsOnFurniture = (element, x, y) => {
     return false;
   }
   for (const other of namedElements) {
-    if (other.contains(furniture) || !other.matches(TOP_LAYER_SELECTOR)) {
+    if (other.contains(furniture) || !other.matches(TOP_LAYER_SELECTOR$1)) {
       continue;
     }
     const { left, right, top, bottom } = other.getBoundingClientRect();
@@ -44400,6 +45573,13 @@ const TRANSITION_COVERED_ATTRIBUTE = "data-navi-route-transition-covered";
 // right for a page that IS the whole viewport.
 const TRANSITION_AREA_ATTRIBUTE = "data-navi-route-transition-area";
 const TRANSITION_TARGET_ATTRIBUTE = "data-navi-route-transition-target";
+// What the pages and the popups over them keep their layers by (the area's rule
+// below, layout/popup_css.js), worn longer than the others: the compositor must
+// have drawn a frame without the pictures first, which nothing tells the page.
+// On a phone, let go 16ms after the end a popup is still blank, from 32ms it
+// never is. The rest is margin for a slower one, and costs nothing.
+const TRANSITION_LAYERS_ATTRIBUTE = "data-navi-route-transition-layers";
+const LAYERS_KEPT_MS = 300;
 // What a history entry remembers of the crossing that created it, in the
 // entry's own state: `{ fromDepth, type, direction, duration, door }` (see
 // recordCrossing).
@@ -44436,6 +45616,10 @@ const css$18 = /* css */`@property --navi-route-transition-leave {
 
 :root[data-navi-route-transition] [data-navi-route-transition-area] {
   view-transition-name: navi-route-transition;
+}
+
+:root[data-navi-route-transition-layers] [data-navi-route-transition-area] {
+  will-change: opacity;
 }
 
 @supports (view-transition-group: contain) {
@@ -44953,7 +46137,9 @@ const defineRouteTransition = (from, to, transition) => {
  * What plays on a navigation no relation was written for: every navigation
  * that puts another page on screen then plays this transition — not one that
  * keeps the page (a search param written at each keystroke, a layer opening
- * over it), nor a load or a reload — and the written relations keep their own.
+ * over it), nor one between two pages of a <RouteTravel> row mounted, whose
+ * travel is that movement, nor a load or a reload — and the written relations
+ * keep their own.
  *
  * A default has no direction — nothing says which of two arbitrary pages is
  * "before" the other — so give it a movement that does not need one:
@@ -45030,20 +46216,12 @@ const normalizeTransition = transition => {
  * A request answers FIELD BY FIELD: what it does not say, the relation — or
  * the default — still answers for. So `{ direction: "back" }` keeps the pair's
  * movement and only turns it round, and `"none"` cuts where something would
- * have played.
+ * have played — and lands a <RouteTravel> row without its travel, which reads
+ * the same request (see page_change.js).
  */
-const readNavigationRequest = ({
-  routeTransition,
-  element
-}) => {
-  if (routeTransition !== undefined && routeTransition !== null) {
-    return normalizeRequest(routeTransition);
-  }
-  if (element && element.getAttribute) {
-    const asked = readRouteTransitionRequest(element);
-    return asked === undefined ? null : normalizeRequest(asked);
-  }
-  return null;
+const readNavigationRequest = details => {
+  const asked = readAskedRouteTransition(details);
+  return asked === undefined ? null : normalizeRequest(asked);
 };
 const normalizeRequest = transition => {
   const {
@@ -45481,9 +46659,13 @@ observeAfterRouting(() => {
   // A default is about pages: it plays when the navigation puts another page
   // on screen, not on one that keeps it — a search param bound to a signal,
   // written at each keystroke or at each frame of a drag, a push opening a
-  // layer over the page, which moves the layer (see page_change.js). Reading
-  // the history, it plays between two pages a level apart: not on a replace.
-  const base = defaultTransition && isRenderingPageChange() && (!defaultTransition.readsHistory || historyDirection !== null) ? defaultTransition : null;
+  // layer over the page, which moves the layer (see page_change.js). Nor
+  // between two pages of a row of routes mounted (RouteTravel): the row
+  // travelling is that movement. A relation, or a request, still plays there:
+  // it speaks about this pair or this navigation, a default about none.
+  // Reading the history, it plays between two pages a level apart: not on a
+  // replace.
+  const base = defaultTransition && isRenderingPageChange() && !isPageChangeAlongRow() && (!defaultTransition.readsHistory || historyDirection !== null) ? defaultTransition : null;
   // A request naming no movement only amends the default's, as it amends a
   // relation's: with no default it plays nothing.
   if (!navigationAnimated && (request && request.typeSaid || base)) {
@@ -45851,6 +47033,7 @@ const playTransition = (transition, {
   // direction is worn without the area, and nameTransitionFurniture would take
   // that name for the application's own.
   documentElement.setAttribute(TRANSITION_ATTRIBUTE, direction);
+  holdTransitionLayers();
   if (type) {
     documentElement.setAttribute(TRANSITION_TYPE_ATTRIBUTE, type);
   }
@@ -45989,6 +47172,7 @@ const releaseTransitionRoot = transition => {
   documentElement.removeAttribute(TRANSITION_TYPE_ATTRIBUTE);
   documentElement.removeAttribute(TRANSITION_COVERED_ATTRIBUTE);
   documentElement.removeAttribute(TRANSITION_TARGET_ATTRIBUTE);
+  releaseTransitionLayers();
   releaseTransitionWindow(transition);
   releaseTransitionDestination(transition);
   releaseTransitionFurniture(transition);
@@ -45999,6 +47183,16 @@ const releaseTransitionRoot = transition => {
   if (transition.restoreDuration) {
     transition.restoreDuration();
   }
+};
+let layersReleaseTimeout;
+const holdTransitionLayers = () => {
+  clearTimeout(layersReleaseTimeout);
+  document.documentElement.setAttribute(TRANSITION_LAYERS_ATTRIBUTE, "");
+};
+const releaseTransitionLayers = () => {
+  layersReleaseTimeout = setTimeout(() => {
+    document.documentElement.removeAttribute(TRANSITION_LAYERS_ATTRIBUTE);
+  }, LAYERS_KEPT_MS);
 };
 
 /**
@@ -47315,9 +48509,13 @@ const TRAVEL_FRAME_MAX_MS = 1000 / 30;
  *   - how to go to a page a hand has brought in. The default REPLACES the current
  *   history entry rather than pushing one: a swipe is how one browses a page, not a
  *   place one aimed at, and three swipes back and forth must not bury the way out
- *   of the page under six entries. A tab pressed goes the way its <Link> says —
- *   `<Link replace>` for a row of tabs, so a press and a swipe towards the same
- *   neighbour write the same history.
+ *   of the page under six entries. It asks for no movement (`routeTransition:
+ *   "none"`): the hand was the movement, and a row around the page it changed
+ *   lands without travelling a box for it. A tab pressed goes the way its <Link>
+ *   says — `<Link replace>` for a row of tabs, so a press and a swipe towards the
+ *   same neighbour write the same history. Pushed or replaced, a press from one
+ *   page of the row to another plays the row's travel alone: the default route
+ *   transition stands down for it.
  * @param {(page: {route: object, params: object|undefined}) => import("preact").ComponentChildren} [props.renderNeighbour]
  *   - what stands in the pane of a page next to the one on screen, until the hand
  *   has pulled far enough to bring that page: its background, its skeleton, what the
@@ -47364,10 +48562,7 @@ const RouteTravel = ({
   const windowed = Boolean(routesProp);
   // Counts the movements ended: endMovement renders through it.
   const [restCount, render] = useReducer(count => count + 1, 0);
-
-  // Children that are one page of a window may be anything, a <Route> tree
-  // included: only a row of <Route> children is read for its pages.
-  const pagesFromChildren = useMemo(() => windowed ? null : collectRoutePages(children), [windowed, children]);
+  const pagesFromChildren = usePagesFromChildren(children, windowed);
   const pagesFromProp = useMemo(() => routesProp && routesProp.map(normalizePage), [routesProp]);
   // Held while the row moves: a window recentred under a hand would move the very
   // panes it is pushing. It is taken as soon as the row has stopped.
@@ -47788,9 +48983,11 @@ const RouteTravel = ({
       movement.playing = null;
     }
     const from = row.scrollLeft;
-    // Played only when navi may (see mayAnimateMovement): otherwise the row is
-    // where it goes at once, as for a travel of no duration.
-    const durationMs = mayAnimateMovement() ? latestRef.current.durationMs : 0;
+    // Played only when navi may (see mayAnimateMovement), and when the navigation
+    // that moved the address did not ask for no movement (`routeTransition: "none"`,
+    // see navigationAskedToCut): otherwise the row is where it goes at once, as for
+    // a travel of no duration.
+    const durationMs = mayAnimateMovement() && !movement.cut ? latestRef.current.durationMs : 0;
     // One box in `duration` is the pace: what is left of a travel picked up on the
     // way takes what is left of the time. Never slower: two boxes are not made to drag.
     const boxes = Math.abs(pane.offsetLeft - from) / row.clientWidth;
@@ -48105,8 +49302,11 @@ const RouteTravel = ({
     // The row still rests on the page answered before, and stays set out around it
     // for the movement. Held in the commit that moves the address, before its pane
     // goes out of reach (see RouteRowContainer), so no frame paints it contained.
+    // What the navigation asked is kept with the movement: a travel waiting for a
+    // snap to end plays once that render is long over (takeRowFromHand).
     const movement = beginMovement({
-      travelling: true
+      travelling: true,
+      cut: navigationAskedToCut()
     }, panesOf(row)[pages.findIndex(each => samePage(each, answered))]);
     if (movementBefore?.byHand && !movementBefore.rowTaken) {
       sayRowMoves();
@@ -48120,6 +49320,23 @@ const RouteTravel = ({
     // scroll event is a frame away.
     sayRowMoves();
   });
+
+  // A navigation from the page the row rests on to another of its pages is this
+  // row's to show, pushed or not: the default route transition stands down for it
+  // (see isPageChangeAlongRow). Asked before the row has rendered the address, so
+  // the page it rests on is the one it last rendered, and the row reads the page
+  // arriving the way it is about to (currentPageIndex).
+  useLayoutEffect(() => registerRowOfPages(() => {
+    const {
+      pages,
+      currentIndex
+    } = latestRef.current;
+    if (currentIndex === -1) {
+      return false;
+    }
+    const arrivedIndex = currentPageIndex(pages);
+    return arrivedIndex !== -1 && arrivedIndex !== currentIndex;
+  }), []);
 
   // Somebody else is about to move the address to another page of a window: its
   // picture has to be taken now, while it still shows the page being left.
@@ -48453,10 +49670,7 @@ const RouteTravel = ({
       row.removeEventListener("touchstart", onTouchStart);
     };
   }, []);
-  const paintsNeighbours = Boolean(renderNeighbour);
-  const rowContext = useMemo(() => ({
-    renderNeighbour
-  }), [renderNeighbour]);
+  const rowContext = useRowContext(renderNeighbour);
   // With fewer than two pages there is nothing to scroll between, whatever the row
   // is made of: no scroller, so what sticks inside a page sticks to the document.
   const rowKind = pages.length < 2 ? "still" : travelByDrag ? "" : "code";
@@ -48471,16 +49685,11 @@ const RouteTravel = ({
       ,
       "data-travel-by-drag": travelByDrag && rowKind !== "still" ? "x" : undefined,
       children: windowed ? jsxs(Fragment, {
-        children: [pages.map((page, index) => {
-          const holdsNeighbour = paintsNeighbours && isNeighbourPane(index, liveIndex, movementRef.current);
-          return jsx("div", {
-            "data-route-row-pane": "",
-            inert: holdsNeighbour,
-            children: holdsNeighbour && jsx(RouteRowNeighbour, {
-              renderNeighbour: renderNeighbour,
-              page: page
-            })
-          }, index);
+        children: [renderWindowPanes({
+          pages,
+          liveIndex,
+          movement: movementRef.current,
+          renderNeighbour
         }), jsx("div", {
           ref: liveRef,
           "data-route-row-live": "",
@@ -48494,6 +49703,40 @@ const RouteTravel = ({
         children: children
       })
     })
+  });
+};
+
+// What reads the children or `renderNeighbour` in a closure is created in the
+// functions below, never in RouteTravel: its listeners last as long as the row, and
+// every closure created in a function holds the same context (see useRenderScope in
+// control/ui_state_controller.js) — the pages of the first render would stay.
+
+// Children that are one page of a window may be anything, a <Route> tree
+// included: only a row of <Route> children is read for its pages.
+const usePagesFromChildren = (children, windowed) => {
+  return useMemo(() => windowed ? null : collectRoutePages(children), [windowed, children]);
+};
+const useRowContext = renderNeighbour => {
+  return useMemo(() => ({
+    renderNeighbour
+  }), [renderNeighbour]);
+};
+const renderWindowPanes = ({
+  pages,
+  liveIndex,
+  movement,
+  renderNeighbour
+}) => {
+  return pages.map((page, index) => {
+    const holdsNeighbour = Boolean(renderNeighbour) && isNeighbourPane(index, liveIndex, movement);
+    return jsx("div", {
+      "data-route-row-pane": "",
+      inert: holdsNeighbour,
+      children: holdsNeighbour && jsx(RouteRowNeighbour, {
+        renderNeighbour: renderNeighbour,
+        page: page
+      })
+    }, index);
   });
 };
 
@@ -49291,9 +50534,12 @@ const LANDING_WAIT_MS = 300;
 // The popup's own animation duration, for the pictures; the wall reads it off
 // the popup itself (dialog.jsx).
 const DURATION_PROPERTY = "--navi-popup-lift-duration";
-// The fixed bars (fixed_bar.jsx): the popup is placed in the room between
-// them, and the moving picture is clipped to that room on the way.
+// The fixed bars (fixed_bar.jsx), painted over the page: a box in the page
+// shows between them only, unless it is in a bar (see measureVisibleRoom).
 const FIXED_BAR_SELECTOR = ".navi_fixed_bar";
+// What is shown in the top layer: above the page and its bars, and clipped by
+// nothing around it.
+const TOP_LAYER_SELECTOR = ":modal, :popover-open";
 // The paint of the lifted node: the box wears the card's own background, so
 // where it has grown past the picture it carries it is the card that has
 // grown, not a picture fading into a bigger one. Read off the lifted node
@@ -49383,16 +50629,15 @@ const installPopupLiftCss = () => {
 
 let releaseLiftInProgress = null;
 // What the moving box is told frame by frame on top of the browser's own morph
-// (animateMovingBox: its corners, its clip to the room between the bars),
+// (animateMovingBox: its corners, its clip to where each box shows),
 // cancelled with the movement so a finished one cannot go on applying its
 // last values to the next movement's picture.
 let boxAnimationInProgress = null;
 // The page held still from the first read about it to the end of the
 // movement. Its picture is frozen anyway, and the browser keeps following the
 // live anchor: a scroll would carry the arriving box along under a page that
-// does not move, and past the clip to the room between the bars, computed
-// where the boxes stood — and read once, before the opening waits for its
-// target (see liftPopupFromAnchor).
+// does not move, and past its clip, computed where the boxes stood — and read
+// once, before the opening waits for its target (see liftPopupFromAnchor).
 let releaseScrollHold = null;
 // Who is waiting for the page to hold still (see afterPopupLift).
 const liftOverCallbackSet = new Set();
@@ -49456,8 +50701,9 @@ const liftPopupFromAnchor = (
     .getPropertyValue("--popup-animation-duration")
     .trim();
   const cornersLeaving = readCorners(elementLeaving);
-  const room = measureRoomBetweenBars();
+  const roomBetweenBars = measureRoomBetweenBars();
   const boxLeaving = elementLeaving.getBoundingClientRect();
+  const roomLeaving = measureVisibleRoom(elementLeaving, roomBetweenBars);
   const paintLeaving = opened ? null : readBoxPaint(elementLeaving);
   const sceneCutLeaving =
     opened && lift === "scene" ? readSceneCut(elementLeaving) : null;
@@ -49514,6 +50760,7 @@ const liftPopupFromAnchor = (
 
   const startMovement = (change, resolveElementArriving) => {
     let boxArriving = null;
+    let roomArriving = null;
     let cornersArriving = null;
     // The page is photographed whole, at the next frame (see rendering_hold.js):
     // a render queued with the press that closes — what it wrote beside the
@@ -49539,6 +50786,7 @@ const liftPopupFromAnchor = (
         giveBackNameArriving = wearLiftName(elementArriving);
         cornersArriving = readCorners(elementArriving);
         boxArriving = elementArriving.getBoundingClientRect();
+        roomArriving = measureVisibleRoom(elementArriving, roomBetweenBars);
         const sceneCutArriving =
           !opened && lift === "scene" ? readSceneCut(elementArriving) : null;
         if (picturesFitTheBox(lift, boxLeaving, boxArriving)) {
@@ -49547,6 +50795,11 @@ const liftPopupFromAnchor = (
         if (sceneCutArriving !== null) {
           setTransitionValue(SCENE_CUT_PROPERTY, sceneCutArriving);
         }
+      } else {
+        // Nothing to arrive at: the picture fades out, and the box's paint
+        // would stay behind it, whole, until the movement ends.
+        removeTransitionValue(BACKGROUND_COLOR_PROPERTY);
+        removeTransitionValue(BACKGROUND_IMAGE_PROPERTY);
       }
     });
     viewTransition.ready.then(() => {
@@ -49556,7 +50809,8 @@ const liftPopupFromAnchor = (
       animateMovingBox({
         cornersFrom: cornersLeaving,
         cornersTo: cornersArriving,
-        room,
+        roomFrom: roomLeaving,
+        roomTo: roomArriving,
         boxFrom: boxLeaving,
         boxTo: boxArriving,
       });
@@ -49874,16 +51128,23 @@ const whenAnchorAppears = (resolveAnchor, callback) => {
 
 const ignore = () => {};
 
-// The room the fixed bars leave, in viewport coordinates; null without bars.
-// A side with no bar is open to infinity, so the clip below never bites there.
+// The rooms below are in viewport coordinates, and bounded by the viewport on
+// a side nothing else bounds: the clip slides from one end's room to the
+// other's (see animateMovingBox), and a side open to infinity at one end would
+// only reach the other end's edge on the last frame.
+const measureViewport = () => {
+  return {
+    top: 0,
+    right: window.innerWidth,
+    bottom: window.innerHeight,
+    left: 0,
+  };
+};
+
+// The room the fixed bars leave in the viewport.
 const measureRoomBetweenBars = () => {
-  const bars = document.querySelectorAll(FIXED_BAR_SELECTOR);
-  if (bars.length === 0) {
-    return null;
-  }
-  const far = 1e6;
-  const room = { top: -far, right: far, bottom: far, left: -far };
-  for (const bar of bars) {
+  const room = measureViewport();
+  for (const bar of document.querySelectorAll(FIXED_BAR_SELECTOR)) {
     const rect = bar.getBoundingClientRect();
     const area = bar.getAttribute("data-area");
     if (area === "top" && rect.bottom > room.top) {
@@ -49899,17 +51160,137 @@ const measureRoomBetweenBars = () => {
   return room;
 };
 
+// Where `element` shows. Its picture is drawn on its own, above everything and
+// outside the boxes clipping it in the page, so what hides part of it there is
+// given back to the picture: the overflow of each ancestor it is placed in (a
+// scroller, a local dialog's frame, the popup holding it), and for a box under
+// the bars the bars painted over it. Nothing around the top layer clips what
+// is in it, and the bars are under it; a box in a bar is painted with it, not
+// under it. A box scrolled out of its scroller's view gets a room it is not
+// in: hidden at that end, it is hidden in its picture too, and comes out from
+// behind that edge on the way.
+const measureVisibleRoom = (element, roomBetweenBars) => {
+  const topLayerElement = element.closest(TOP_LAYER_SELECTOR);
+  const underTheBars = !topLayerElement && !element.closest(FIXED_BAR_SELECTOR);
+  const room = underTheBars ? { ...roomBetweenBars } : measureViewport();
+  let position = getComputedStyle(element).position;
+  let child = element;
+  while (child !== topLayerElement) {
+    const ancestor = child.parentElement;
+    // Their overflow is the viewport's, or clips at the document's whole size:
+    // nothing that hides a box.
+    if (
+      !ancestor ||
+      ancestor === document.body ||
+      ancestor === document.documentElement
+    ) {
+      break;
+    }
+    child = ancestor;
+    const style = getComputedStyle(ancestor);
+    // No box of its own: it neither clips nor places anything.
+    if (style.display === "contents") {
+      continue;
+    }
+    if (!placesBox(style, position)) {
+      continue;
+    }
+    position = style.position;
+    cutRoomToOverflow(room, ancestor, style);
+  }
+  return room;
+};
+
+// Whether a box positioned `position` is placed in the element of `style`, or
+// in a box inside it, so that this element's overflow clips it: an absolute
+// box escapes the static ancestors up to the positioned one it is placed
+// against, a fixed box every ancestor up to one framing fixed boxes.
+const placesBox = (style, position) => {
+  if (position === "absolute") {
+    return style.position !== "static" || framesFixedBoxes(style);
+  }
+  if (position === "fixed") {
+    return framesFixedBoxes(style);
+  }
+  return true;
+};
+
+// What makes an element the frame of the fixed boxes inside it, the viewport
+// being their frame otherwise: a transform, a filter, a containment.
+const FIXED_FRAME_PROPERTIES = [
+  "transform",
+  "translate",
+  "rotate",
+  "scale",
+  "perspective",
+  "filter",
+];
+const framesFixedBoxes = (style) => {
+  for (const property of FIXED_FRAME_PROPERTIES) {
+    if (style[property] !== "none") {
+      return true;
+    }
+  }
+  return (
+    /paint|layout|strict|content/.test(style.contain) ||
+    /transform|perspective|filter/.test(style.willChange)
+  );
+};
+
+// Cuts `room` to the padding box of `element` on each axis its overflow clips:
+// what it holds shows there, its border and scrollbars stay outside. An inline
+// box clips nothing, overflow not applying to it.
+const cutRoomToOverflow = (room, element, style) => {
+  const { overflowX, overflowY } = style;
+  if (style.display === "inline") {
+    return;
+  }
+  if (overflowX === "visible" && overflowY === "visible") {
+    return;
+  }
+  const rect = element.getBoundingClientRect();
+  const left = rect.left + element.clientLeft;
+  const top = rect.top + element.clientTop;
+  if (overflowY !== "visible") {
+    const bottom = top + element.clientHeight;
+    if (top > room.top) {
+      room.top = top;
+    }
+    if (bottom < room.bottom) {
+      room.bottom = bottom;
+    }
+  }
+  if (overflowX !== "visible") {
+    const right = left + element.clientWidth;
+    if (left > room.left) {
+      room.left = left;
+    }
+    if (right < room.right) {
+      room.right = right;
+    }
+  }
+};
+
 // What the moving picture is told on top of the browser's own morph, from one
 // end of the movement to the other, on the group's own clock: its corners,
-// from those of the box it leaves to those of the box it arrives on; and, when
-// there are fixed bars, its clip to the room between them. The clip is written
-// in the moving box's own coordinates, and the box goes from one rectangle to
-// the other along the browser's own easing: each inset is an affine function
-// of that progress, so two keyframes with the group's timing follow the box
-// exactly, and a negative inset — the box clear of that bar — clips nothing.
+// from those of the box it leaves to those of the box it arrives on; and its
+// clip, from where the box it leaves shows to where the box it arrives on
+// shows (measureVisibleRoom). The clip is written in the moving box's own
+// coordinates, and the box goes from one rectangle to the other along the
+// browser's own easing: each inset is an affine function of that progress, so
+// two keyframes with the group's timing follow the box exactly, the room
+// itself sliding from one end's to the other's, and a negative inset — the box
+// clear of that edge — clips nothing.
 // The easing is the one on the group's keyframes: a CSS animation carries it
 // there, and the animation's own timing reads linear.
-const animateMovingBox = ({ cornersFrom, cornersTo, room, boxFrom, boxTo }) => {
+const animateMovingBox = ({
+  cornersFrom,
+  cornersTo,
+  roomFrom,
+  roomTo,
+  boxFrom,
+  boxTo,
+}) => {
   const groupAnimation = document
     .getAnimations()
     .find(
@@ -49922,12 +51303,15 @@ const animateMovingBox = ({ cornersFrom, cornersTo, room, boxFrom, boxTo }) => {
   const { duration } = groupAnimation.effect.getTiming();
   const [firstKeyframe] = groupAnimation.effect.getKeyframes();
   const easing = firstKeyframe?.easing || "ease";
-  const from = { borderRadius: cornersFrom, easing };
-  const to = { borderRadius: cornersTo };
-  if (room && boxFrom && boxTo) {
-    from.clipPath = insetToRoom(room, boxFrom);
-    to.clipPath = insetToRoom(room, boxTo);
-  }
+  const from = {
+    borderRadius: cornersFrom,
+    clipPath: insetToRoom(roomFrom, boxFrom),
+    easing,
+  };
+  const to = {
+    borderRadius: cornersTo,
+    clipPath: insetToRoom(roomTo, boxTo),
+  };
   boxAnimationInProgress?.cancel();
   boxAnimationInProgress = document.documentElement.animate([from, to], {
     duration,
@@ -50000,9 +51384,9 @@ const callLiftOverCallbacks = () => {
  * A picker's `action` waits for its popup to close: what is done in there is
  * one answer, given when the person is done. A change made while the popup is
  * closed — the clear cross, a chip's cross, a paste, a cut, a value proposed
- * from beside it (`--navi-update`) — has no close coming, so nothing would ever
- * send it: the value moves on screen and the record behind it stays. Each of
- * those gestures calls this right after setting the value; a failing action
+ * from beside it (`--navi-update`), a file chosen — has no close coming, so
+ * nothing would ever send it: the value moves on screen and the record behind
+ * it stays. Each of those gestures hands its write to this; a failing action
  * puts the value back (resetOnError), as it does after a close.
  *
  * Called by gestures only. A value set without one — a bound signal followed, a
@@ -50013,38 +51397,80 @@ const callLiftOverCallbacks = () => {
  * `--navi-send`: a send also answers the surface around the control (a slide
  * moves on, an open dialog closes — see resolveAfterSend in commands.js), and a
  * cross pressed on a picker in a dialog is not the dialog being answered.
+ *
+ * A `command` beside the picker's `action` says what that action leads to, so
+ * it runs once the action succeeded, and not at all when it is refused, fails
+ * or is aborted — the rule a `<Button action command>` follows, and the one the
+ * close follows (see onClosed in picker_custom.jsx). The write is handed in
+ * rather than made before this is called because the command fires from the
+ * write (see the command trigger in ui_state_controller.js): it is held there,
+ * aimed at the gesture, and run once the action answered.
  */
 
 
-const sendClosedPickerChange = (element, { event, name, requester }) => {
+const sendClosedPickerChange = (
+  element,
+  { event, name, requester, change },
+) => {
   const controlHost = findControlHost(element) || element;
   const controlRoot = findControlRoot(controlHost);
   if (!controlRoot || controlRoot.getAttribute("navi-control") !== "picker") {
+    change();
+    return;
+  }
+  const controller = controlHost.__uiStateController__;
+  if (!controller.props.action) {
+    // Nothing to send, nothing for a command to wait for: it goes with the
+    // change, as a field's does.
+    change();
     return;
   }
   if (controlRoot.getAttribute("aria-expanded") === "true") {
-    return;
-  }
-  const { props } = controlHost.__uiStateController__;
-  if (!props.action) {
+    // Part of the answer the close will send: the command waits for the
+    // action that close starts.
+    changeHoldingCommand(controller, change);
     return;
   }
   // A picker that picks nothing (`type="confirm"`, a menu of actions) holds no
   // value its action would be sending: that action is the yes of its popup,
-  // and a paste landing on the trigger must not say it.
-  if (props.picksNothing) {
+  // and a paste landing on the trigger must not say it, nor what follows it.
+  if (controller.props.picksNothing) {
+    changeHoldingCommand(controller, change);
     return;
   }
   // A source with an action of its own made the request already: `<Button
   // action={remove} command="--navi-clear">` runs the removal, and the command
   // that follows only brings the picker in line with it. Sending the picker's
-  // action on top would ask twice.
+  // action on top would ask twice — and the removal having succeeded, what
+  // follows it may go with the change.
   if (requester?.__uiStateController__?.props.action) {
+    change();
     return;
   }
+  const runCommand = changeHoldingCommand(controller, change);
   // `requester`: the source of a command may have claimed the press to send
   // this very change (see isAimedAtSelfInteractionsBelow).
-  dispatchRequestAction(controlHost, { event, name, requester });
+  const completion = watchActionCompletion(controlHost, () =>
+    dispatchRequestAction(controlHost, { event, name, requester }),
+  );
+  if (runCommand) {
+    runWhenActionSucceeded(completion, runCommand);
+  }
+};
+
+// The command the write fires, handed over rather than run (see
+// commandDeferral in ui_state_controller.js); null when it fired none.
+const changeHoldingCommand = (controller, change) => {
+  let heldCommand = null;
+  controller.commandDeferral = (runCommand) => {
+    heldCommand = runCommand;
+  };
+  try {
+    change();
+  } finally {
+    controller.commandDeferral = null;
+  }
+  return heldCommand;
 };
 
 /**
@@ -50337,6 +51763,37 @@ const resolveClosestExpandable = (el) => {
   }
   return expandableRepeatedBy(expandable) || expandable;
 };
+// The expandable a close or a cancel is about. From a picker's host the walk
+// lands on the picker itself (see expandableRepeatedBy), which is right while
+// its popup is open: a pick closing it. Closed, the picker has nothing left to
+// close, and its command is what the trigger says on the surface it sits on —
+// a picker's command beside its action runs once its popup closed and that
+// action succeeded, or after a change made on its closed trigger. That surface
+// is the one meant, as for a send (resolvePopupAround).
+const resolveExpandableToClose = (source) => {
+  const expandable = resolveClosestExpandable(source);
+  if (
+    !expandable ||
+    expandable === source ||
+    findControlRoot(source) !== expandable ||
+    hostedPopupIsOpen(source, expandable)
+  ) {
+    return expandable;
+  }
+  const parent = expandable.parentElement;
+  return parent ? resolveClosestExpandable(parent) : null;
+};
+// Asked of the popup the host names (aria-controls) when it says, of the root
+// otherwise: a popup writes its own aria-expanded as it opens and closes, the
+// root repeats it at the next render — and what a close leads to starts before
+// that render (a picker's answer and its command, in onClosed: see
+// picker_custom.jsx).
+const hostedPopupIsOpen = (host, controlRoot) => {
+  const popupId = host.getAttribute("aria-controls");
+  const popup = popupId ? document.getElementById(popupId) : null;
+  const sayer = popup?.hasAttribute("aria-expanded") ? popup : controlRoot;
+  return sayer.getAttribute("aria-expanded") === "true";
+};
 // The popup a decision taken inside it answers (a clear, a send). A section
 // revealed in the page flow (<Expandable>, data-in-flow) is not one: it belongs
 // to whatever holds it, a page or a popup, so the walk goes through it.
@@ -50549,14 +52006,16 @@ const updateCommand = (source, event, { argument }) => {
           const valueToSet = toggle
             ? toggledValue(getUIStateFromElement(target), commandValue)
             : commandValue;
-          dispatchRequestSetUIState(target, valueToSet, {
-            event,
-            behavior: smooth ? "smooth" : undefined,
-          });
           sendClosedPickerChange(target, {
             event,
             name: "--navi-update",
             requester: source,
+            change: () => {
+              dispatchRequestSetUIState(target, valueToSet, {
+                event,
+                behavior: smooth ? "smooth" : undefined,
+              });
+            },
           });
         },
       });
@@ -50582,11 +52041,13 @@ const clearCommand = (source, event, { control }) => {
       requester: source,
       prevented: () => clearEvent.preventDefault(),
       allowed: () => {
-        dispatchRequestClearUIState(target, clearEvent);
         sendClosedPickerChange(target, {
           event: clearEvent,
           name: "--navi-clear",
           requester: source,
+          change: () => {
+            dispatchRequestClearUIState(target, clearEvent);
+          },
         });
       },
     });
@@ -51070,6 +52531,24 @@ const navBackCommand = (source, event, { argument }) => {
   };
 };
 
+// A close: back when the entry behind is the place the argument names,
+// landing on it, in place of the current entry otherwise (see navBackTo). Its
+// argument is where the close leads in both cases.
+const navBackToCommand = (source, event, { argument }) => {
+  if (!argument) {
+    console.warn(
+      `[navi] "--navi-nav-back-to" needs the address a close leads to: --navi-nav-back-to:/the/url (relative to the current page, or absolute).`,
+    );
+    return undefined;
+  }
+  const target = resolveExplicitTarget(source) || source;
+  return {
+    target,
+    outlivesTarget: true,
+    implementation: () => navBackTo(argument),
+  };
+};
+
 const toggleCommand = (source, event, { anchor, value } = {}) => {
   const target =
     resolveExplicitTarget(source) || resolveClosestExpandable(source);
@@ -51152,7 +52631,7 @@ const announceOpeningPress = (source, command, pointerdownEvent) => {
 // one cannot be out of the sheet while still in the badge.
 const closeCommand = (source, event, { argument }) => {
   const target =
-    resolveExplicitTarget(source) || resolveClosestExpandable(source);
+    resolveExplicitTarget(source) || resolveExpandableToClose(source);
   if (!target) {
     return undefined;
   }
@@ -51185,7 +52664,7 @@ const requestCloseUpward = (target, detail) => {
 };
 const cancelCommand = (source, event) => {
   const target =
-    resolveExplicitTarget(source) || resolveClosestExpandable(source);
+    resolveExplicitTarget(source) || resolveExpandableToClose(source);
   if (!target) {
     return undefined;
   }
@@ -51393,6 +52872,7 @@ const NAVI_COMMANDS = {
   "--navi-back": backCommand,
   "--navi-nav-to": navToCommand,
   "--navi-nav-back": navBackCommand,
+  "--navi-nav-back-to": navBackToCommand,
   "--navi-toggle": toggleCommand,
   "--navi-open": openCommand,
   "--navi-close": closeCommand,
@@ -51737,6 +53217,7 @@ const PICKER_POPUP_PROP_NAMES = {
   popupBorderRadius: "borderRadius",
   popupBoxShadow: "boxShadow",
   popupLayer: "layer",
+  popupAutoFocus: "autoFocus",
   popupTestId: "data-testid",
   popupAriaLabel: "aria-label",
   popupAriaLabelledBy: "aria-labelledby",
@@ -51881,6 +53362,35 @@ const onClickOfThisPress = (element, callback) => {
   };
   element.addEventListener("click", onClick);
   window.addEventListener("pointerdown", disarm, { capture: true });
+};
+
+/**
+ * A press on the own surface of a popup told to leave the keyboard where it is
+ * (`autoFocus={false}`): landing on nothing that takes the focus, it would give
+ * it to the popup element, which its tabIndex makes focusable.
+ *
+ * Only while a field outside the popup is being typed in: cancelling the
+ * mousedown also keeps a mouse from selecting the popup's text, worth giving up
+ * for a keyboard staying up and for nothing less.
+ */
+const keepOutsideFieldFocused = (mouseDownEvent, popupEl) => {
+  if (mouseDownEvent.button !== 0) {
+    return;
+  }
+  const focusedElement = document.activeElement;
+  if (!isEditableTarget(focusedElement) || popupEl.contains(focusedElement)) {
+    return;
+  }
+  let element = mouseDownEvent.target;
+  // null once the press's own reactions took its target out of the document
+  while (element && element !== popupEl) {
+    if (elementIsFocusable(element) || isEditableTarget(element)) {
+      // The press is this one's, and the focus with it.
+      return;
+    }
+    element = element.parentElement;
+  }
+  mouseDownEvent.preventDefault();
 };
 
 /**
@@ -54368,28 +55878,42 @@ const createControlRules = (
  * Closures that capture the returned reference always read current values
  * because the same object reference is reused — no stale captures.
  *
- * - `init(scope)` — called **once** on mount. Receives the (initially empty)
- *   stable scope object and returns properties to assign to it. Use this to
+ * - `create(scope, config)` — called **once** on mount, with a scope already
+ *   holding `liveValues`. Returns properties to assign to it. Use this to
  *   create anything that must live for the component's full lifetime: signals,
  *   pubsub pairs, the controller object itself, etc.
  *
- * - `update(scope)` — called on every subsequent render. Receives the current
- *   scope and returns properties to update. Use this to sync mutable values
- *   (current props, parent controller, etc.) and run side-effectful logic like
- *   checking whether a controlled `state` prop changed.
+ * - `update(scope, liveValues)` — called on every subsequent render, with a
+ *   scope still holding the values of the render before; `liveValues` are
+ *   assigned to it afterwards. Use this to sync the controller and run
+ *   side-effectful logic like checking whether a controlled `state` prop
+ *   changed.
+ *
+ * - `liveValues` — what this render says, read through the scope (`s.…`) by
+ *   the controller's methods.
+ *
+ * - `config` — what `create` keeps for good: nothing that belongs to a render.
+ *
+ * `create` and `update` are declared at module level, never inline in the hook
+ * that calls this. What `create` makes lives as long as the control, and
+ * closures keep more than they read: V8 holds one context per function call,
+ * shared by every closure created in it and in the functions it contains.
+ * Created inside the hook, the controller's methods would keep its first call —
+ * the props of the first render, their children, and the whole tree of vnodes
+ * above them (a vnode points to its parent). For the same reason `create` never
+ * puts a live value in a variable its closures read: they read `s`.
  */
-const useRenderScope = (init, update) => {
+const useRenderScope = (create, update, liveValues, config) => {
   const scopeRef = useRef();
-  let scope = scopeRef.current;
-  if (!scope) {
-    scope = {};
-    scopeRef.current = scope;
-    const initScope = init(scope);
-    Object.assign(scope, initScope);
-  } else {
-    const updateScope = update(scope);
-    Object.assign(scope, updateScope);
+  const existingScope = scopeRef.current;
+  if (existingScope) {
+    update(existingScope, liveValues);
+    Object.assign(existingScope, liveValues);
+    return existingScope;
   }
+  const scope = { ...liveValues };
+  scopeRef.current = scope;
+  Object.assign(scope, create(scope, config));
   return scope;
 };
 
@@ -54468,808 +55992,24 @@ const useUIStateController = (
   const parentFromContext = useContext(ParentUIStateControllerContext);
   const parentUIStateController = standalone ? undefined : parentFromContext;
   const controlType = controlInfo.controlType;
-  const isRadio = controlType === "input" && props.type === "radio";
-  const isProxy = Boolean(props["navi-control-proxy-for"]);
   const emptyUIState = resolveEmptyUIState(props, controlType);
 
-  // Live values controller methods read through the scope (`s.…`) — one list
-  // feeding both init and update: init so the values exist before any
-  // re-render, update so they follow the renders. A value listed in only one
-  // of the two goes stale on mount or across re-renders, silently.
-  const liveValues = () => ({
-    ref: props.ref,
-    id: props.id,
-    name: props.name,
-    props,
-    controlInfo,
-    syncDomState,
-    uiAction: props.uiAction,
-    uiActionInternal,
-    parentUIStateController,
-  });
-
   const scope = useRenderScope(
-    // ── init: runs once on mount ───────────────────────────────────────────
-    // Creates the controller and all long-lived objects. Captures first-render
-    // values for stable config (controlType, isRadio…); live values are read
-    // through `s` which is always updated by `update` before any method call.
-    (s) => {
-      const parentUiStateSignalHolder = signal(
-        parentUIStateController?.uiStateSignal ?? null,
-      );
-      const { stateInitial } = controlInfo;
-      const [publishUIState, subscribeUIState] = createPubSub();
-      const ownUIStateSignal = signal(stateInitial);
-      const inherit =
-        controlType === "button" &&
-        !controlInfo.hasStateProp &&
-        parentUIStateController;
-      const uiStateSignal = inherit
-        ? computed(() => {
-            const parentSig = parentUiStateSignalHolder.value;
-            const parentUIState = parentSig?.value;
-            const ownUIState = ownUIStateSignal.value;
-            // A value of its own, `0` or `""` included, is the button's.
-            return ownUIState === undefined ? parentUIState : ownUIState;
-          })
-        : ownUIStateSignal;
-      // What the control is worth, which its action is bound to: what it
-      // holds, or its own empty when it holds nothing. Apart from
-      // uiStateSignal because unchecked is `undefined` there (the DOM reads any
-      // other value as checked), while a yes/no unchecked is worth `false`.
-      const emptyUIStateSignal = signal(emptyUIState);
-      const valueSignal = computed(() =>
-        uiStateOrEmpty(uiStateSignal.value, emptyUIStateSignal.value),
-      );
-
-      // The two-way half of a bound `signal` prop: setting it re-renders and
-      // re-syncs via state_prop_change, but with the same value → guarded as a
-      // no-op, so no loop. For a checkbox/radio the signal holds the boolean
-      // checked state.
-      const writeBoundSignal = (uiState) => {
-        const boundSignal = s.controlInfo?.signal;
-        if (!boundSignal) {
-          return;
-        }
-        boundSignal.value = s.controlInfo.signalHoldsChecked
-          ? uiState !== undefined
-          : uiState;
-      };
-
-      const controller = {
-        controlType,
-        parentUIStateController,
-        parentUiStateSignalHolder,
-        isProxy,
-        emptyUIState,
-        // Set here too, not only in `update` below: a control rendered once and
-        // never re-rendered would otherwise never say whether it was GIVEN a
-        // value (`value`, or a bound signal with no default of its own) or is
-        // merely showing a suggestion (`defaultValue`) — a distinction Form
-        // reads to decide what counts as already sent.
-        hasStateProp: Boolean(controlInfo.hasStateProp),
-
-        props,
-        ref: props.ref,
-        id: props.id,
-        name: props.name,
-
-        state: stateInitial,
-        // Where a reset takes the control back (see resolveResetUIState):
-        // what it was started on — its defaultValue, a value a group placed on
-        // it as it registered — then each default it took. `state` moves on
-        // with every value the outside accepts; this does not.
-        startState: stateInitial,
-        uiState: stateInitial,
-        // What a bound signal last said — the change detector for writes coming
-        // from the outside. Kept apart from `state` on purpose: `state` is the
-        // last ACCEPTED value (the rollback target), and a signal echoing the
-        // control's own unconfirmed write moves this field without moving it.
-        stateFromSignalPrevious: stateInitial,
-        uiStateSignal,
-        // What this control holds by ITSELF — the same signal as above unless
-        // it is a button inheriting from the control around it (see `inherit`).
-        // "The value I am about" and "the value I was given" are two different
-        // questions, and a button answering the first with the second is how a
-        // travel command ended up carrying a picker's selection: see
-        // resolveCommandValue in commands.js.
-        ownUIStateSignal,
-        valueSignal,
-        value: controlInfo.value,
-        // The suggestion this control started on — what tells a field showing
-        // its default from one carrying an answer (see isUIStateHeld).
-        defaultValue: controlInfo.defaultValue,
-        // The default last put on screen, which lags `defaultValue` while an
-        // edit holds a newer one back (see followDefaultValue).
-        defaultValueTaken: controlInfo.defaultValue,
-
-        facadeChild: null,
-        // Set for the duration of one interaction by whatever wants the
-        // command to wait for something (a button's own action) — see the
-        // command trigger in onUIAction below.
-        commandDeferral: null,
-        getManagedControls: () => {
-          if (controller.facadeChild) {
-            const child = controller.facadeChild;
-            const childManaged = child.getManagedControls();
-            if (childManaged.length > 0) {
-              return childManaged;
-            }
-            return [child];
-          }
-          return [];
-        },
-        // A facade child lives inside the control's own popup, so it is out of
-        // reach until that popup opens. Letting it block interaction would make
-        // a picker whose content is loading impossible to open at all.
-        getInteractionBlockingControls: () => [],
-        // A named button joins the group's value as the one that asked for a
-        // send — at its press, and at each send it stands as requester for.
-        mergeIntoRequestingGroup: (e) => {
-          mergeRequesterButtonIntoGroup(controller, e);
-        },
-        onUIAction: (e, { skipCommand, skipBoundSignal } = {}) => {
-          if (controlType === "button") {
-            mergeRequesterButtonIntoGroup(controller, e);
-          }
-          // Trigger uiAction/command side effects without changing UI state.
-          const currentUIState = controller.uiState;
-          if (!skipBoundSignal) {
-            writeBoundSignal(currentUIState);
-          }
-          s.uiActionInternal?.(currentUIState, e);
-          if (s.uiAction) {
-            const value = uiStateOrEmpty(
-              currentUIState,
-              controller.emptyUIState,
-            );
-            s.uiAction(value, e);
-          }
-          if (skipCommand) ; else {
-            const command = controller.controlHostProps.command;
-            if (command) {
-              const element = controller.ref.current;
-              if (element) {
-                // What the press means may not be due yet: a button with an
-                // action of its own runs the work first and lets its command
-                // follow only once that work succeeded (see control_hooks).
-                // The command is handed over rather than run; nobody claiming
-                // it means now.
-                //
-                // Only the RUN waits. What the command aims at is decided here,
-                // while the button is still in the document, because that is
-                // what resolving reads — the popup around it, the control above
-                // it — and the action it waits for is likely to re-render that
-                // away before it succeeds. Resolved late, the command would
-                // find nothing to aim at and be dropped (see
-                // resolveNaviCommand).
-                if (controller.commandDeferral) {
-                  const runCommand = resolveNaviCommand(element, command, e);
-                  if (runCommand) {
-                    controller.commandDeferral(runCommand);
-                  }
-                } else {
-                  triggerNaviCommand(element, command, e);
-                }
-              }
-            }
-          }
-        },
-        setUIState: (newUIState, e) => {
-          const guardResult = controller.rules.guard.checkUIState(
-            newUIState,
-            e,
-          );
-          if (guardResult) {
-            if (Object.hasOwn(guardResult, "fixedValue")) {
-              newUIState = guardResult.fixedValue;
-              // fall through — continue with truncated value (callout already shown by guard)
-            } else {
-              return false;
-            }
-          }
-          const currentUIState = controller.uiState;
-          // What a control is STARTED on is accepted, as its own defaultValue
-          // would be: a value placed on it as it registers, or what a picker
-          // takes up from its popup while it holds nothing of its own. A
-          // rollback goes back there, and a control left on it holds no edit.
-          if (!controller.hasStateProp) {
-            if (
-              e.type === "initial_state_push" ||
-              (e.type === "facade_child_mount_sync" && !controller.holdsEdit())
-            ) {
-              controller.state = newUIState;
-              controller.startState = newUIState;
-            }
-          }
-          const stateIsTheSame = compareTwoJsValues(newUIState, currentUIState);
-          if (stateIsTheSame) {
-            if (controlType === "button" || controlType === "link") {
-              if (!isInternalEvent(e)) {
-                controller.onUIAction(e);
-              }
-              return true;
-            }
-            if (
-              controlType === "input" &&
-              controller.controlHostProps.type === "radio" &&
-              !isInternalEvent(e)
-            ) {
-              s.parentUIStateController?.onChildUIAction(controller, e, {
-                stateChanged: false,
-              });
-            }
-            if (e.currentTarget === null) {
-              // A stale/reused event (currentTarget is null) means this is a debounced
-              // callback firing the original input event after a timeout. The state hasn't
-              // changed and this is not a live user gesture — skip uiAction and command.
-              return false;
-            }
-            if (isInternalEvent(e)) {
-              // navi writing to the control itself — a value handed down, a
-              // state prop syncing back what the UI already shows, a rollback
-              // putting back what was there. Nobody acted, and the value did
-              // not move either, so there is nothing left to report: skip
-              // uiAction and command, as the button/link and radio branches
-              // above already do.
-              return false;
-            }
-            if (e.type === "change") {
-              // "change" fires after "input" for native inputs (date, color, etc.).
-              // The "input" event already updated the state and fired uiAction.
-              // When state is unchanged here it means "input" already ran — skip to
-              // avoid a duplicate uiAction on the same user gesture.
-              return false;
-            }
-            controller.onUIAction(e);
-            return false;
-          }
-          // set immediatly (don't wait for preact re-render) so ui is in the right state for:
-          // - side effect
-          // - any "input" event that might be dispatched below
-          // Read through the scope: syncDomState closes over the render's props
-          // (ref, type, pad), so the mount-time one would write a stale element.
-          s.syncDomState(newUIState, e);
-          controller.uiState = newUIState;
-          ownUIStateSignal.value = newUIState;
-          const controlProxyFor =
-            controller.controlHostProps["navi-control-proxy-for"];
-          // Radio group: when a radio becomes checked, uncheck all siblings.
-          // We only update their UIState — no parent notification, no synthetic
-          // input event (the browser never fires input on the unchecked radios,
-          // and we don't want to trigger their action flow with a stale DOM value).
-          // Uses the in-memory registry instead of DOM queries so this works even
-          // when sibling items are virtualized (not in the DOM).
-          // Form scoping is preserved by comparing parentUIStateController references.
-          // Checked, not truthy: a radio holding `false` (two rows asking a
-          // yes/no) is as checked as one holding a name, and the row that was
-          // checked before has to let go all the same.
-          if (
-            isRadio &&
-            newUIState !== undefined &&
-            controller.name &&
-            !controlProxyFor
-          ) {
-            const siblings = getRadioSiblings(controller);
-            if (siblings) {
-              const siblingUncheckEvent = new CustomEvent(
-                "radio_sibling_uncheck",
-                { detail: {} },
-              );
-              chainEvent(siblingUncheckEvent, e);
-              for (const siblingController of siblings) {
-                if (siblingController === controller) {
-                  continue;
-                }
-                if (
-                  siblingController.parentUIStateController !==
-                  s.parentUIStateController
-                ) {
-                  continue;
-                }
-                // Only the sibling that IS checked has anything to let go of.
-                // Asked anyway, an already-unchecked sibling still runs the
-                // tail of its own setUIState (uiAction and all) — and a group
-                // of N radios then pays N-1 of those on every selection, which
-                // is what made every row of a selectable list re-render per
-                // click.
-                if (siblingController.uiState === undefined) {
-                  continue;
-                }
-                siblingController.setUIState(undefined, siblingUncheckEvent);
-              }
-            }
-          }
-          publishUIState(newUIState, e);
-          // A picker hands what it holds to the control in its popup — see
-          // useUIFacadeStateController, which is what puts this here.
-          controller.pushStateDownToFacadeChild?.(newUIState, e);
-          const el = controller.ref.current;
-          // Always notify the element that its UI state changed.
-          // Listeners use this to stay in sync (e.g. input_effect.js tracks currentState,
-          // useUIState subscribes for reactive updates). Separate from navi_set_ui_state
-          // which is the command; navi_ui_state_change is the notification.
-          if (el) {
-            dispatchInternalCustomEvent(el, "navi_ui_state_change", {
-              event: e,
-              value: newUIState,
-            });
-          }
-          if (!controlProxyFor) {
-            // When this controller is a real input that has a visible proxy
-            // (linked via `navi-control-proxy-for`), mirror the new state to the
-            // proxy DOM synchronously. Otherwise the proxy would only catch up
-            // later through a React re-render — visible as e.g. two radios
-            // appearing checked at once between the real input update and the
-            // next render (radio_sibling_uncheck case).
-            // Every mounted controller that declared itself as a proxy for this
-            // one. Communicates directly to them — no DOM query needed.
-            const proxyControllerSet = findProxyControllers(s.id);
-            if (proxyControllerSet) {
-              for (const proxyController of proxyControllerSet) {
-                const mirrorEvent = new CustomEvent("proxy_mirror_state", {
-                  detail: {},
-                });
-                chainEvent(mirrorEvent, e);
-                proxyController.setUIState(newUIState, mirrorEvent);
-              }
-            }
-          }
-          if (isInternalEvent(e)) {
-            if (isPropagateDownEvent(e)) {
-              // A bound signal mirrors what the control holds, and what it
-              // holds just changed — see isPropagateDownEvent.
-              writeBoundSignal(newUIState);
-            }
-            // Still fire uiAction so external listeners (e.g. signals) stay in
-            // sync, but do NOT fire the command and do NOT notify the parent —
-            // both would cause an infinite loop when a parent cascades state
-            // down to its children (child command would re-trigger the cascade).
-            // What a group hands a control it builds (initial_state_push) is
-            // one of those values: the control did not start on it, it moved
-            // there, and a mirror that missed it would show the field empty
-            // until the first key (a popup's fields at the opening).
-            // A control following what it was given (state_prop_change, or
-            // the outside moving its default: outside_value_follow) does not
-            // write its bound signal either: the signal is what it follows.
-            // The one write that would change it is an emptied signal refilled
-            // with the suggestion the control fell back on — a state the app
-            // just took back, put back by the control.
-            controller.onUIAction(e, {
-              skipCommand: true,
-              skipBoundSignal:
-                e.type === "state_prop_change" ||
-                e.type === "outside_value_follow",
-            });
-            if (
-              e.type === "facade_propagate_up" ||
-              e.type === "cancel_rollback" ||
-              e.type === "navi_reset_ui_state" ||
-              e.type === "navi_rollback_ui_state" ||
-              e.type === "auto_fix"
-            ) {
-              // Exception: when the facade propagates a child state change up to the
-              // real picker input, also notify the parent group (e.g. Form) so it
-              // keeps its cached aggregated state in sync and fires its own uiAction.
-              // This is consistent with how a direct Input inside a Form behaves:
-              // the Form's uiAction fires on every value change.
-              // A cancel takes the same road back: the Form was told what the
-              // popup was picking, so it has to be told the picker went back to
-              // where it opened, or it sends a value the user said no to. A
-              // reset is that road too, for a field put back after its own
-              // action failed.
-              // A correction is the same story once more: the Form sends what
-              // its fields add up to, and a field that just put its own value
-              // right has to be counted for the corrected one.
-              s.parentUIStateController?.onChildUIAction(controller, e, {
-                stateChanged: true,
-              });
-            }
-            if (
-              e.type === "state_prop_change" &&
-              s.parentUIStateController &&
-              !s.parentUIStateController.hasStateProp
-            ) {
-              // Exception: state_prop_change only fires on a control following a
-              // prop of its own — a controlled state/value prop (see hasStateProp
-              // above), or the `value` of a radio/checkbox no group chooses (see
-              // onChildValueChange) — groups never cascade state down into such
-              // children (see shouldPropagateStateToChild/hasStateProp checks,
-              // and choosesOption), so this change
-              // can never be an echo of the parent's own cascade. The loop risk this
-              // suppression exists for only applies when the parent itself just pushed
-              // this value down, which requires the parent to be controlled (have its
-              // own state/value prop). When the parent is "stateless" (uncontrolled),
-              // notifying it is always safe and necessary — otherwise its aggregated
-              // state silently drifts out of sync with this child.
-              s.parentUIStateController.onChildUIAction(controller, e, {
-                stateChanged: true,
-              });
-            }
-            if (
-              e.type === "outside_value_follow" ||
-              (e.type === "facade_child_mount_sync" && isOutsideValueFollow(e))
-            ) {
-              // Heard the way a control mounting on that value would be:
-              // silently, nobody acted. But heard, all the way up — a picker
-              // whose popup followed tells its own group in turn — or what
-              // the groups send is not what is on screen.
-              s.parentUIStateController?.onChildUIAction(controller, e, {
-                stateChanged: true,
-                silent: true,
-              });
-            }
-            return true;
-          }
-          s.parentUIStateController?.onChildUIAction(controller, e, {
-            stateChanged: true,
-          });
-          if (controlProxyFor) {
-            // Proxy: forward the state change to the real input.
-            // Use a dedicated internal event so that when the real input's setUIState
-            // sees stateIsTheSame=true (already updated by the real input's own flow),
-            // it does NOT fire onChildUIAction(stateChanged=false) back
-            // to the group — which would trigger the group action with a stale value.
-            const targetController = getUIStateControllerById(controlProxyFor);
-            if (targetController) {
-              const forwardEvent = new CustomEvent(
-                "proxy_forward_set_ui_state",
-                { detail: {} },
-              );
-              chainEvent(forwardEvent, e);
-              targetController.setUIState(newUIState, forwardEvent);
-            }
-          }
-          // Dispatch a synthetic "input" event so external listeners see the new
-          // value. Skip when an input event on this element already exists in the chain.
-          let syntheticInputFired = false;
-          if (el) {
-            const existingInputEvent = findEvent(e, (eInChain) => {
-              return eInChain.type === "input" && eInChain.target === el;
-            });
-            if (!existingInputEvent) {
-              if (el.tagName === "INPUT") {
-                if (el.type === "radio" || el.type === "checkbox") {
-                  dispatchSyntheticInput(
-                    el,
-                    new Event("input", { bubbles: true }),
-                    e,
-                  );
-                  syntheticInputFired = true;
-                } else {
-                  dispatchSyntheticInput(
-                    el,
-                    new InputEvent("input", {
-                      bubbles: true,
-                      cancelable: true,
-                      inputType: "insertText",
-                      data: newUIState,
-                    }),
-                    e,
-                  );
-                  syntheticInputFired = true;
-                }
-              } else if (el.tagName === "SELECT") {
-                // A plain Event, not an InputEvent: that is what the browser
-                // itself fires on a select, and input_effect reads the value off
-                // the element anyway.
-                dispatchSyntheticInput(
-                  el,
-                  new Event("input", { bubbles: true }),
-                  e,
-                );
-                syntheticInputFired = true;
-              }
-              // TODO: textarea
-            }
-          }
-          if (!syntheticInputFired) {
-            // When a synthetic "input" event was dispatched, the stateIsTheSame path
-            // already called onUIAction via the input event handler — skip here to
-            // avoid a duplicate uiAction on the same user gesture.
-            controller.onUIAction(e);
-          }
-          // Sync validity after state change: re-check constraints against the new value.
-          // Internal events (programmatic) → silent check only.
-          // User events → full sync (may open/close callout).
-          if (isInternalEvent(e)) {
-            controller.rules.validation.checkValidity({ event: e });
-          } else {
-            controller.rules.validation.syncValidity(e);
-          }
-          return true;
-        },
-        clearUIState: (e) => {
-          controller.setUIState(resolveClearedUIState(controller), e);
-        },
-        // Back to where the control starts. What it accepted meanwhile stays
-        // the rollback target: a reset is a value put on the control, not one
-        // the outside said yes to.
-        resetUIState: (e) => {
-          const resetUIState = resolveResetUIState(controller);
-          controller.setUIState(resetUIState, e);
-          // A bound signal mirrors what the control holds (see
-          // PROPAGATE_DOWN_EVENT_SET), so it goes back too.
-          writeBoundSignal(resetUIState);
-          controller.followDefaultValue();
-        },
-        // Back to what the outside last accepted: the run that took the
-        // value away failed or was called off, or the edit was cancelled.
-        rollbackUIState: (e) => {
-          controller.setUIState(controller.state, e);
-          // What the control holds moved back, and a bound signal mirrors what
-          // it holds (see PROPAGATE_DOWN_EVENT_SET). Left on the value the
-          // rollback just undid — written there by the control itself at the
-          // pick — the signal would hand it straight back on the next render,
-          // and the refused value would win over the rollback.
-          writeBoundSignal(controller.state);
-          controller.followDefaultValue();
-        },
-        // The rollback of a control whose run was refused or called off after
-        // it left the page (see rollBackLeftControl in control_hooks.jsx): no
-        // element is left to hear it, but the control still knows what it
-        // accepted, and its bound signal goes back with it. What it put back,
-        // for the picker it was the popup of.
-        rollBackAfterLeaving: (e) => {
-          controller.rollbackUIState(e);
-          return { uiState: controller.state };
-        },
-        // Something typed, picked or toggled since the value the outside last
-        // gave or accepted.
-        holdsEdit: () => {
-          return !compareTwoJsValues(controller.uiState, controller.state);
-        },
-        // An uncontrolled control starts on its defaultValue, and a new one is
-        // what it would start on if it were mounted again — a record saved
-        // and handed back normalized, refreshed from elsewhere. It takes it
-        // while it holds no edit. An edit is never undone; the default waits
-        // for it to be accepted or rolled back.
-        followDefaultValue: () => {
-          // A bound signal carries its own default, followed through
-          // stateFromSignal; a proxy shows the control it stands for.
-          if (
-            controller.hasStateProp ||
-            controller.isProxy ||
-            controller.props.signal
-          ) {
-            return;
-          }
-          const { defaultValue } = controller;
-          if (compareTwoJsValues(defaultValue, controller.defaultValueTaken)) {
-            return;
-          }
-          if (controller.holdsEdit()) {
-            return;
-          }
-          controller.defaultValueTaken = defaultValue;
-          controller.state = defaultValue;
-          controller.startState = defaultValue;
-          controller.setUIState(
-            defaultValue,
-            new CustomEvent("outside_value_follow", { detail: {} }),
-          );
-        },
-        // Read by the callout manager when it has nowhere else to point.
-        getCalloutAnchorElement: (event) =>
-          resolveCalloutAnchorElement(controller.ref.current, event),
-        // What the outside said yes to becomes what is acknowledged, so it is
-        // where a rollback goes back to: the value a run went out with when it
-        // is that run's answer (`{ sentUIState }`), else what the control
-        // shows. Not what it shows once a run answers: a newer value may be on
-        // its way by then (typed meanwhile, queued behind an optimistic run),
-        // and only its own answer settles it. Left alone for a control whose
-        // value a `value`/`checked` prop GIVES — the prop is already its
-        // truth. A bound signal is not such a prop: the control writes it.
-        acknowledgeUIState: (answer) => {
-          if (controller.hasStateProp && !controller.props.signal) {
-            return;
-          }
-          // A picker told yes is told for what its popup shows too, the way a
-          // group tells its children. First, so that a default one of them
-          // takes on the way is part of what this control accepts below.
-          controller.facadeChild?.acknowledgeUIState();
-          controller.state =
-            answer && Object.hasOwn(answer, "sentUIState")
-              ? answer.sentUIState
-              : controller.uiState;
-          controller.followDefaultValue();
-        },
-        onActionEnd: (e) => {
-          acknowledgeOwnAction(controller, e);
-          controller.rules.validation.syncValidity(e);
-        },
-        onActionError: (e) => {
-          controller.rules.validation.syncValidity(e, { report: true });
-        },
-        subscribe: subscribeUIState,
-        // Leaf controls act as a transparent pass-through so that controls
-        // nested inside them (e.g. an Input inside a List.Item) can bubble
-        // up registration to the nearest group ancestor.
-        registerChild: (childUIStateController, options) => {
-          s.parentUIStateController?.registerChild(
-            childUIStateController,
-            options,
-          );
-        },
-        unregisterChild: (childUIStateController) => {
-          s.parentUIStateController?.unregisterChild(childUIStateController);
-        },
-        onChildValueChange: (childUIStateController) =>
-          Boolean(
-            s.parentUIStateController?.onChildValueChange(
-              childUIStateController,
-            ),
-          ),
-        collectsChild: (childUIStateController) =>
-          Boolean(
-            s.parentUIStateController?.collectsChild(childUIStateController),
-          ),
-        onChildUIAction: (childUIStateController, e, options) => {
-          s.parentUIStateController?.onChildUIAction(
-            childUIStateController,
-            e,
-            options,
-          );
-        },
-      };
-      const rules = createControlRules(controller, {
-        debugPopup,
-        debugInteraction,
-        debugUIState,
-        debugFocus,
-      });
-      controller.rules = rules;
-
-      return {
-        controller,
-        parentUiStateSignalHolder,
-        emptyUIStateSignal,
-        ...liveValues(),
-      };
+    createLeafControllerScope,
+    updateLeafControllerScope,
+    {
+      ref: props.ref,
+      id: props.id,
+      name: props.name,
+      props,
+      controlInfo,
+      syncDomState,
+      uiAction: props.uiAction,
+      uiActionInternal,
+      parentUIStateController,
+      emptyUIState,
     },
-    // ── update: runs every render after the first ─────────────────────────
-    // Syncs public-facing fields and handles controlled state prop changes.
-    (s) => {
-      const { controller } = s;
-      // Raw Preact props from the current render. These are the component's input props,
-      // not the resolved/curated host props. useInteractiveProps overwrites
-      // uiStateController.controlHostProps with the resolved subset on every render.
-      controller.props = props;
-      // Re-sync to this render's ref object. It's normally stable, but it can
-      // legitimately change identity (e.g. switching from an internal fallback
-      // ref to a forwarded one, or across an interrupted/resumed render such as
-      // a Suspense boundary resolving) — if we kept the original ref forever,
-      // `ref.current` would be stuck at whatever it was at creation time, even
-      // after the controller has moved on to a different, live DOM node.
-      controller.ref = props.ref;
-      controller.id = props.id; // never supposed to change, not supported for now
-      controller.name = props.name;
-      controller.emptyUIState = emptyUIState;
-      controller.parentUIStateController = parentUIStateController;
-      const {
-        value,
-        defaultValue,
-        hasStateProp,
-        state,
-        stateInitial,
-        stateFromSignal,
-      } = controlInfo;
-      const valueMoved = !compareTwoJsValues(value, controller.value);
-      controller.value = value;
-      controller.defaultValue = defaultValue;
-      // An optimistic control with work in flight keeps the user's intent on
-      // screen: an incoming external state is the echo of an intermediate
-      // commit (the first of two queued toggles landing), and the queued
-      // request about to go out was built on top of the UI state —
-      // overwriting it would both flash the superseded value and send it.
-      // `controller.state` is still taken below: it is the last known good
-      // state, the rollback target if the chain fails.
-      const optimisticWorkInFlight = Boolean(
-        props.optimistic &&
-        (controller.actionInFlight || controller.queuedActionAllowedEvent),
-      );
-      if (hasStateProp) {
-        controller.hasStateProp = true;
-        const currentState = controller.state;
-        if (!compareTwoJsValues(state, currentState)) {
-          // A bound signal controls the state the way a `value` prop does —
-          // and, unlike a `value`, it is written by the control itself at
-          // every ui action. Read back here on a control that runs an action,
-          // a signal matching the ui state is that echo (see the signal branch
-          // below for the same rule on an uncontrolled control): `state` is
-          // the rollback target, and taking the echo would make resetOnError
-          // put back the very value the action is about to send, or has just
-          // been refused. The action settles it — success acknowledges,
-          // failure resets to what is kept here.
-          const signalEchoesOwnWrite =
-            Boolean(controlInfo.signal) &&
-            Boolean(props.action) &&
-            compareTwoJsValues(state, controller.uiState);
-          if (!signalEchoesOwnWrite) {
-            controller.state = state;
-            if (!optimisticWorkInFlight) {
-              controller.setUIState(
-                state,
-                new CustomEvent("state_prop_change"),
-              );
-            }
-          }
-        }
-      } else {
-        if (controller.hasStateProp) {
-          controller.hasStateProp = false;
-          controller.state = stateInitial;
-          controller.startState = stateInitial;
-          controller.stateFromSignalPrevious = stateInitial;
-        }
-        if (controlInfo.signal) {
-          // The other half of a bound signal: the control follows it when
-          // something else writes it. Compared against what the signal last
-          // said, never against the ui state — otherwise typing into an
-          // uncontrolled control would be undone on the next render. A write
-          // coming from the control itself lands here with the value already in
-          // place, and setUIState treats an unchanged state as a no-op.
-          if (
-            !compareTwoJsValues(
-              stateFromSignal,
-              controller.stateFromSignalPrevious,
-            )
-          ) {
-            controller.stateFromSignalPrevious = stateFromSignal;
-            // On a control that runs an action, a signal matching the ui state
-            // is the echo of the control's own write (setUIState wrote the
-            // signal at the press — for a picker, at the pick, before the
-            // close even runs the action). `state` is the rollback target —
-            // the last value the outside accepted — and the echo must not
-            // become it: resetOnError would then "restore" the very value the
-            // server is about to refuse. The action settles `state` on its
-            // own: success acknowledges (state = uiState), failure resets to
-            // the state kept here. A control with no action has no such
-            // settlement, so it keeps following the signal.
-            const signalEchoesOwnWrite =
-              Boolean(props.action) &&
-              compareTwoJsValues(stateFromSignal, controller.uiState);
-            if (!signalEchoesOwnWrite) {
-              controller.state = stateFromSignal;
-              if (!optimisticWorkInFlight) {
-                controller.setUIState(
-                  stateFromSignal,
-                  new CustomEvent("state_prop_change"),
-                );
-              }
-            }
-          }
-        }
-        if (
-          valueMoved &&
-          controlInfo.signalHoldsChecked &&
-          !controlInfo.signal
-        ) {
-          // A checked radio/checkbox holds its value, so what it held is said
-          // in the old one. Among options a group chooses from, it is another
-          // option, and the group places it. Otherwise it stays checked or
-          // not, worth the new value — what HTML does — and so do the states a
-          // rollback or a new default is compared with.
-          const placedByGroup = Boolean(
-            parentUIStateController?.onChildValueChange(controller),
-          );
-          if (!placedByGroup) {
-            const sayInNewValue = (held) =>
-              held === undefined ? undefined : value;
-            controller.state = sayInNewValue(controller.state);
-            controller.defaultValueTaken = sayInNewValue(
-              controller.defaultValueTaken,
-            );
-            controller.setUIState(
-              sayInNewValue(controller.uiState),
-              new CustomEvent("state_prop_change"),
-            );
-          }
-        }
-        controller.followDefaultValue();
-      }
-      return liveValues();
-    },
+    { debugPopup, debugInteraction, debugUIState, debugFocus },
   );
   scope.parentUiStateSignalHolder.value =
     parentUIStateController?.uiStateSignal ?? null;
@@ -55317,6 +56057,824 @@ const useUIStateController = (
   }, [parentController]);
 
   return controller;
+};
+const createLeafControllerScope = (
+  s,
+  { debugPopup, debugInteraction, debugUIState, debugFocus },
+) => {
+  const { controlType, stateInitial } = s.controlInfo;
+  const isRadio = controlType === "input" && s.props.type === "radio";
+  const parentUiStateSignalHolder = signal(
+    s.parentUIStateController?.uiStateSignal ?? null,
+  );
+  const [publishUIState, subscribeUIState] = createPubSub();
+  const ownUIStateSignal = signal(stateInitial);
+  const inherit =
+    controlType === "button" &&
+    !s.controlInfo.hasStateProp &&
+    s.parentUIStateController;
+  const uiStateSignal = inherit
+    ? computed(() => {
+        const parentSig = parentUiStateSignalHolder.value;
+        const parentUIState = parentSig?.value;
+        const ownUIState = ownUIStateSignal.value;
+        // A value of its own, `0` or `""` included, is the button's.
+        return ownUIState === undefined ? parentUIState : ownUIState;
+      })
+    : ownUIStateSignal;
+  // What the control is worth, which its action is bound to: what it
+  // holds, or its own empty when it holds nothing. Apart from
+  // uiStateSignal because unchecked is `undefined` there (the DOM reads any
+  // other value as checked), while a yes/no unchecked is worth `false`.
+  const emptyUIStateSignal = signal(s.emptyUIState);
+  const valueSignal = computed(() =>
+    uiStateOrEmpty(uiStateSignal.value, emptyUIStateSignal.value),
+  );
+
+  // The two-way half of a bound `signal` prop: setting it re-renders and
+  // re-syncs via state_prop_change, but with the same value → guarded as a
+  // no-op, so no loop. For a checkbox/radio the signal holds the boolean
+  // checked state.
+  const writeBoundSignal = (uiState) => {
+    const boundSignal = s.controlInfo?.signal;
+    if (!boundSignal) {
+      return;
+    }
+    boundSignal.value = s.controlInfo.signalHoldsChecked
+      ? uiState !== undefined
+      : uiState;
+  };
+
+  const controller = {
+    controlType,
+    parentUIStateController: s.parentUIStateController,
+    parentUiStateSignalHolder,
+    isProxy: Boolean(s.props["navi-control-proxy-for"]),
+    emptyUIState: s.emptyUIState,
+    // Set here too, not only in `update` below: a control rendered once and
+    // never re-rendered would otherwise never say whether it was GIVEN a
+    // value (`value`, or a bound signal with no default of its own) or is
+    // merely showing a suggestion (`defaultValue`) — a distinction Form
+    // reads to decide what counts as already sent.
+    hasStateProp: Boolean(s.controlInfo.hasStateProp),
+
+    props: s.props,
+    ref: s.ref,
+    id: s.id,
+    name: s.name,
+
+    state: stateInitial,
+    // Where a reset takes the control back (see resolveResetUIState):
+    // what it was started on — its defaultValue, a value a group placed on
+    // it as it registered — then each default it took. `state` moves on
+    // with every value the outside accepts; this does not.
+    startState: stateInitial,
+    uiState: stateInitial,
+    // What a bound signal last said — the change detector for writes coming
+    // from the outside. Kept apart from `state` on purpose: `state` is the
+    // last ACCEPTED value (the rollback target), and a signal echoing the
+    // control's own unconfirmed write moves this field without moving it.
+    stateFromSignalPrevious: stateInitial,
+    uiStateSignal,
+    // What this control holds by ITSELF — the same signal as above unless
+    // it is a button inheriting from the control around it (see `inherit`).
+    // "The value I am about" and "the value I was given" are two different
+    // questions, and a button answering the first with the second is how a
+    // travel command ended up carrying a picker's selection: see
+    // resolveCommandValue in commands.js.
+    ownUIStateSignal,
+    valueSignal,
+    value: s.controlInfo.value,
+    // The suggestion this control started on — what tells a field showing
+    // its default from one carrying an answer (see isUIStateHeld).
+    defaultValue: s.controlInfo.defaultValue,
+    // The default last put on screen, which lags `defaultValue` while an
+    // edit holds a newer one back (see followDefaultValue).
+    defaultValueTaken: s.controlInfo.defaultValue,
+
+    facadeChild: null,
+    // Set for the duration of one interaction by whatever wants the
+    // command to wait for something (a button's own action, a closed
+    // picker's change sent with its action) — see the command trigger in
+    // onUIAction below.
+    commandDeferral: null,
+    getManagedControls: () => {
+      if (controller.facadeChild) {
+        const child = controller.facadeChild;
+        const childManaged = child.getManagedControls();
+        if (childManaged.length > 0) {
+          return childManaged;
+        }
+        return [child];
+      }
+      return [];
+    },
+    // A facade child lives inside the control's own popup, so it is out of
+    // reach until that popup opens. Letting it block interaction would make
+    // a picker whose content is loading impossible to open at all.
+    getInteractionBlockingControls: () => [],
+    // A named button joins the group's value as the one that asked for a
+    // send — at its press, and at each send it stands as requester for.
+    mergeIntoRequestingGroup: (e) => {
+      mergeRequesterButtonIntoGroup(controller, e);
+    },
+    onUIAction: (e, { skipCommand, skipBoundSignal } = {}) => {
+      if (controlType === "button") {
+        mergeRequesterButtonIntoGroup(controller, e);
+      }
+      // Trigger uiAction/command side effects without changing UI state.
+      const currentUIState = controller.uiState;
+      if (!skipBoundSignal) {
+        writeBoundSignal(currentUIState);
+      }
+      s.uiActionInternal?.(currentUIState, e);
+      if (s.uiAction) {
+        const value = uiStateOrEmpty(currentUIState, controller.emptyUIState);
+        debugUIState(`calling uiAction for ${controlType}`, value);
+        s.uiAction(value, e);
+      }
+      if (skipCommand) ; else {
+        const command = controller.controlHostProps.command;
+        if (command) {
+          const element = controller.ref.current;
+          if (element) {
+            debugUIState(
+              `triggering command "${command}" for "${controlType}"`,
+            );
+            // What the press means may not be due yet: a button with an
+            // action of its own runs the work first and lets its command
+            // follow only once that work succeeded (see control_hooks).
+            // The command is handed over rather than run; nobody claiming
+            // it means now.
+            //
+            // Only the RUN waits. What the command aims at is decided here,
+            // while the button is still in the document, because that is
+            // what resolving reads — the popup around it, the control above
+            // it — and the action it waits for is likely to re-render that
+            // away before it succeeds. Resolved late, the command would
+            // find nothing to aim at and be dropped (see
+            // resolveNaviCommand).
+            if (controller.commandDeferral) {
+              const runCommand = resolveNaviCommand(element, command, e);
+              if (runCommand) {
+                controller.commandDeferral(runCommand);
+              }
+            } else {
+              triggerNaviCommand(element, command, e);
+            }
+          }
+        }
+      }
+    },
+    setUIState: (newUIState, e) => {
+      const guardResult = controller.rules.guard.checkUIState(newUIState, e);
+      if (guardResult) {
+        if (Object.hasOwn(guardResult, "fixedValue")) {
+          newUIState = guardResult.fixedValue;
+          // fall through — continue with truncated value (callout already shown by guard)
+        } else {
+          return false;
+        }
+      }
+      const currentUIState = controller.uiState;
+      // What a control is STARTED on is accepted, as its own defaultValue
+      // would be: a value placed on it as it registers, or what a picker
+      // takes up from its popup while it holds nothing of its own. A
+      // rollback goes back there, and a control left on it holds no edit.
+      if (!controller.hasStateProp) {
+        if (
+          e.type === "initial_state_push" ||
+          (e.type === "facade_child_mount_sync" && !controller.holdsEdit())
+        ) {
+          controller.state = newUIState;
+          controller.startState = newUIState;
+        }
+      }
+      const stateIsTheSame = compareTwoJsValues(newUIState, currentUIState);
+      if (stateIsTheSame) {
+        if (controlType === "button" || controlType === "link") {
+          if (!isInternalEvent(e)) {
+            controller.onUIAction(e);
+          }
+          return true;
+        }
+        if (
+          controlType === "input" &&
+          controller.controlHostProps.type === "radio" &&
+          !isInternalEvent(e) &&
+          // The input a change dispatches comes back through here with the
+          // state already in place, and the group was told of that change
+          // before it was dispatched: told again, it runs its uiAction and
+          // its command twice for one Enter, one --navi-select.
+          !syntheticInputEventSet.has(e)
+        ) {
+          s.parentUIStateController?.onChildUIAction(controller, e, {
+            stateChanged: false,
+          });
+        }
+        if (e.currentTarget === null) {
+          // A stale/reused event (currentTarget is null) means this is a debounced
+          // callback firing the original input event after a timeout. The state hasn't
+          // changed and this is not a live user gesture — skip uiAction and command.
+          return false;
+        }
+        if (isInternalEvent(e)) {
+          // navi writing to the control itself — a value handed down, a
+          // state prop syncing back what the UI already shows, a rollback
+          // putting back what was there. Nobody acted, and the value did
+          // not move either, so there is nothing left to report: skip
+          // uiAction and command, as the button/link and radio branches
+          // above already do.
+          return false;
+        }
+        if (e.type === "change") {
+          // "change" fires after "input" for native inputs (date, color, etc.).
+          // The "input" event already updated the state and fired uiAction.
+          // When state is unchanged here it means "input" already ran — skip to
+          // avoid a duplicate uiAction on the same user gesture.
+          return false;
+        }
+        controller.onUIAction(e);
+        return false;
+      }
+      // Where the change somebody made starts: what it draws is photographed
+      // (see photographChange).
+      if (s.props.viewTransition && somebodyActed(e)) {
+        photographChange(s.props.viewTransition);
+      }
+      // set immediatly (don't wait for preact re-render) so ui is in the right state for:
+      // - side effect
+      // - any "input" event that might be dispatched below
+      // Read through the scope: syncDomState closes over the render's props
+      // (ref, type, pad), so the mount-time one would write a stale element.
+      s.syncDomState(newUIState, e);
+      controller.uiState = newUIState;
+      ownUIStateSignal.value = newUIState;
+      const controlProxyFor =
+        controller.controlHostProps["navi-control-proxy-for"];
+      // Radio group: when a radio becomes checked, uncheck all siblings.
+      // We only update their UIState — no parent notification, no synthetic
+      // input event (the browser never fires input on the unchecked radios,
+      // and we don't want to trigger their action flow with a stale DOM value).
+      // Uses the in-memory registry instead of DOM queries so this works even
+      // when sibling items are virtualized (not in the DOM).
+      // Form scoping is preserved by comparing parentUIStateController references.
+      // Checked, not truthy: a radio holding `false` (two rows asking a
+      // yes/no) is as checked as one holding a name, and the row that was
+      // checked before has to let go all the same.
+      if (
+        isRadio &&
+        newUIState !== undefined &&
+        controller.name &&
+        !controlProxyFor
+      ) {
+        const siblings = getRadioSiblings(controller);
+        if (siblings) {
+          const siblingUncheckEvent = new CustomEvent("radio_sibling_uncheck", {
+            detail: {},
+          });
+          chainEvent(siblingUncheckEvent, e);
+          for (const siblingController of siblings) {
+            if (siblingController === controller) {
+              continue;
+            }
+            if (
+              siblingController.parentUIStateController !==
+              s.parentUIStateController
+            ) {
+              continue;
+            }
+            // Only the sibling that IS checked has anything to let go of.
+            // Asked anyway, an already-unchecked sibling still runs the
+            // tail of its own setUIState (uiAction and all) — and a group
+            // of N radios then pays N-1 of those on every selection, which
+            // is what made every row of a selectable list re-render per
+            // click.
+            if (siblingController.uiState === undefined) {
+              continue;
+            }
+            siblingController.setUIState(undefined, siblingUncheckEvent);
+          }
+        }
+      }
+      publishUIState(newUIState, e);
+      // A picker hands what it holds to the control in its popup — see
+      // useUIFacadeStateController, which is what puts this here.
+      controller.pushStateDownToFacadeChild?.(newUIState, e);
+      const el = controller.ref.current;
+      // Always notify the element that its UI state changed.
+      // Listeners use this to stay in sync (e.g. input_effect.js tracks currentState,
+      // useUIState subscribes for reactive updates). Separate from navi_set_ui_state
+      // which is the command; navi_ui_state_change is the notification.
+      if (el) {
+        dispatchInternalCustomEvent(el, "navi_ui_state_change", {
+          event: e,
+          value: newUIState,
+        });
+      }
+      if (!controlProxyFor) {
+        // When this controller is a real input that has a visible proxy
+        // (linked via `navi-control-proxy-for`), mirror the new state to the
+        // proxy DOM synchronously. Otherwise the proxy would only catch up
+        // later through a React re-render — visible as e.g. two radios
+        // appearing checked at once between the real input update and the
+        // next render (radio_sibling_uncheck case).
+        // Every mounted controller that declared itself as a proxy for this
+        // one. Communicates directly to them — no DOM query needed.
+        const proxyControllerSet = findProxyControllers(s.id);
+        if (proxyControllerSet) {
+          for (const proxyController of proxyControllerSet) {
+            const mirrorEvent = new CustomEvent("proxy_mirror_state", {
+              detail: {},
+            });
+            chainEvent(mirrorEvent, e);
+            proxyController.setUIState(newUIState, mirrorEvent);
+          }
+        }
+      }
+      if (isInternalEvent(e)) {
+        if (isPropagateDownEvent(e)) {
+          // A bound signal mirrors what the control holds, and what it
+          // holds just changed — see isPropagateDownEvent.
+          writeBoundSignal(newUIState);
+        }
+        // Still fire uiAction so external listeners (e.g. signals) stay in
+        // sync, but do NOT fire the command and do NOT notify the parent —
+        // both would cause an infinite loop when a parent cascades state
+        // down to its children (child command would re-trigger the cascade).
+        // What a group hands a control it builds (initial_state_push) is
+        // one of those values: the control did not start on it, it moved
+        // there, and a mirror that missed it would show the field empty
+        // until the first key (a popup's fields at the opening).
+        // A control following what it was given (state_prop_change, or
+        // the outside moving its default: outside_value_follow) does not
+        // write its bound signal either: the signal is what it follows.
+        // The one write that would change it is an emptied signal refilled
+        // with the suggestion the control fell back on — a state the app
+        // just took back, put back by the control.
+        controller.onUIAction(e, {
+          skipCommand: true,
+          skipBoundSignal:
+            e.type === "state_prop_change" || e.type === "outside_value_follow",
+        });
+        if (
+          e.type === "facade_propagate_up" ||
+          e.type === "cancel_rollback" ||
+          e.type === "navi_reset_ui_state" ||
+          e.type === "navi_rollback_ui_state" ||
+          e.type === "auto_fix"
+        ) {
+          // Exception: when the facade propagates a child state change up to the
+          // real picker input, also notify the parent group (e.g. Form) so it
+          // keeps its cached aggregated state in sync and fires its own uiAction.
+          // This is consistent with how a direct Input inside a Form behaves:
+          // the Form's uiAction fires on every value change.
+          // A cancel takes the same road back: the Form was told what the
+          // popup was picking, so it has to be told the picker went back to
+          // where it opened, or it sends a value the user said no to. A
+          // reset is that road too, for a field put back after its own
+          // action failed.
+          // A correction is the same story once more: the Form sends what
+          // its fields add up to, and a field that just put its own value
+          // right has to be counted for the corrected one.
+          s.parentUIStateController?.onChildUIAction(controller, e, {
+            stateChanged: true,
+          });
+        }
+        if (
+          e.type === "state_prop_change" &&
+          s.parentUIStateController &&
+          !s.parentUIStateController.hasStateProp
+        ) {
+          // Exception: state_prop_change only fires on a control following a
+          // prop of its own — a controlled state/value prop (see hasStateProp
+          // above), or the `value` of a radio/checkbox no group chooses (see
+          // onChildValueChange) — groups never cascade state down into such
+          // children (see shouldPropagateStateToChild/hasStateProp checks,
+          // and choosesOption), so this change
+          // can never be an echo of the parent's own cascade. The loop risk this
+          // suppression exists for only applies when the parent itself just pushed
+          // this value down, which requires the parent to be controlled (have its
+          // own state/value prop). When the parent is "stateless" (uncontrolled),
+          // notifying it is always safe and necessary — otherwise its aggregated
+          // state silently drifts out of sync with this child.
+          s.parentUIStateController.onChildUIAction(controller, e, {
+            stateChanged: true,
+          });
+        }
+        if (
+          e.type === "outside_value_follow" ||
+          (e.type === "facade_child_mount_sync" && isOutsideValueFollow(e))
+        ) {
+          // Heard the way a control mounting on that value would be:
+          // silently, nobody acted. But heard, all the way up — a picker
+          // whose popup followed tells its own group in turn — or what
+          // the groups send is not what is on screen.
+          s.parentUIStateController?.onChildUIAction(controller, e, {
+            stateChanged: true,
+            silent: true,
+          });
+        }
+        return true;
+      }
+      s.parentUIStateController?.onChildUIAction(controller, e, {
+        stateChanged: true,
+      });
+      if (controlProxyFor) {
+        // Proxy: forward the state change to the real input.
+        // Use a dedicated internal event so that when the real input's setUIState
+        // sees stateIsTheSame=true (already updated by the real input's own flow),
+        // it does NOT fire onChildUIAction(stateChanged=false) back
+        // to the group — which would trigger the group action with a stale value.
+        const targetController = getUIStateControllerById(controlProxyFor);
+        if (targetController) {
+          const forwardEvent = new CustomEvent("proxy_forward_set_ui_state", {
+            detail: {},
+          });
+          chainEvent(forwardEvent, e);
+          targetController.setUIState(newUIState, forwardEvent);
+        }
+      }
+      // Dispatch a synthetic "input" event so external listeners see the new
+      // value. Skip when an input event on this element already exists in the chain.
+      let syntheticInputFired = false;
+      if (el) {
+        const existingInputEvent = findEvent(e, (eInChain) => {
+          return eInChain.type === "input" && eInChain.target === el;
+        });
+        if (!existingInputEvent) {
+          if (el.tagName === "INPUT") {
+            if (el.type === "radio" || el.type === "checkbox") {
+              debugUIState(
+                e,
+                "dispatching synthetic input event without data for checkbox/radio",
+              );
+              dispatchSyntheticInput(
+                el,
+                new Event("input", { bubbles: true }),
+                e,
+              );
+              syntheticInputFired = true;
+            } else {
+              debugUIState(
+                e,
+                `dispatching synthetic input event with data "${newUIState}" for input`,
+              );
+              dispatchSyntheticInput(
+                el,
+                new InputEvent("input", {
+                  bubbles: true,
+                  cancelable: true,
+                  inputType: "insertText",
+                  data: newUIState,
+                }),
+                e,
+              );
+              syntheticInputFired = true;
+            }
+          } else if (el.tagName === "SELECT") {
+            debugUIState(
+              e,
+              `dispatching synthetic input event for select "${newUIState}"`,
+            );
+            // A plain Event, not an InputEvent: that is what the browser
+            // itself fires on a select, and input_effect reads the value off
+            // the element anyway.
+            dispatchSyntheticInput(
+              el,
+              new Event("input", { bubbles: true }),
+              e,
+            );
+            syntheticInputFired = true;
+          }
+          // TODO: textarea
+        }
+      }
+      if (!syntheticInputFired) {
+        // When a synthetic "input" event was dispatched, the stateIsTheSame path
+        // already called onUIAction via the input event handler — skip here to
+        // avoid a duplicate uiAction on the same user gesture.
+        controller.onUIAction(e);
+      }
+      // Sync validity after state change: re-check constraints against the new value.
+      // Internal events (programmatic) → silent check only.
+      // User events → full sync (may open/close callout).
+      if (isInternalEvent(e)) {
+        controller.rules.validation.checkValidity({ event: e });
+      } else {
+        controller.rules.validation.syncValidity(e);
+      }
+      return true;
+    },
+    clearUIState: (e) => {
+      controller.setUIState(resolveClearedUIState(controller), e);
+    },
+    // Back to where the control starts. What it accepted meanwhile stays
+    // the rollback target: a reset is a value put on the control, not one
+    // the outside said yes to.
+    resetUIState: (e) => {
+      const resetUIState = resolveResetUIState(controller);
+      controller.setUIState(resetUIState, e);
+      // A bound signal mirrors what the control holds (see
+      // PROPAGATE_DOWN_EVENT_SET), so it goes back too.
+      writeBoundSignal(resetUIState);
+      controller.followDefaultValue();
+    },
+    // Back to what the outside last accepted: the run that took the
+    // value away failed or was called off, or the edit was cancelled.
+    rollbackUIState: (e) => {
+      controller.setUIState(controller.state, e);
+      // What the control holds moved back, and a bound signal mirrors what
+      // it holds (see PROPAGATE_DOWN_EVENT_SET). Left on the value the
+      // rollback just undid — written there by the control itself at the
+      // pick — the signal would hand it straight back on the next render,
+      // and the refused value would win over the rollback.
+      writeBoundSignal(controller.state);
+      controller.followDefaultValue();
+    },
+    // The rollback of a control whose run was refused or called off after
+    // it left the page (see rollBackLeftControl in control_hooks.jsx): no
+    // element is left to hear it, but the control still knows what it
+    // accepted, and its bound signal goes back with it. What it put back,
+    // for the picker it was the popup of.
+    rollBackAfterLeaving: (e) => {
+      controller.rollbackUIState(e);
+      return { uiState: controller.state };
+    },
+    // Something typed, picked or toggled since the value the outside last
+    // gave or accepted.
+    holdsEdit: () => {
+      return !compareTwoJsValues(controller.uiState, controller.state);
+    },
+    // An uncontrolled control starts on its defaultValue, and a new one is
+    // what it would start on if it were mounted again — a record saved
+    // and handed back normalized, refreshed from elsewhere. It takes it
+    // while it holds no edit. An edit is never undone; the default waits
+    // for it to be accepted or rolled back.
+    followDefaultValue: () => {
+      // A bound signal carries its own default, followed through
+      // stateFromSignal; a proxy shows the control it stands for.
+      if (
+        controller.hasStateProp ||
+        controller.isProxy ||
+        controller.props.signal
+      ) {
+        return;
+      }
+      const { defaultValue } = controller;
+      if (compareTwoJsValues(defaultValue, controller.defaultValueTaken)) {
+        return;
+      }
+      if (controller.holdsEdit()) {
+        return;
+      }
+      controller.defaultValueTaken = defaultValue;
+      controller.state = defaultValue;
+      controller.startState = defaultValue;
+      controller.setUIState(
+        defaultValue,
+        new CustomEvent("outside_value_follow", { detail: {} }),
+      );
+    },
+    // A bound signal reaches the control at the render its write schedules.
+    // A reader answering before that render (a picker closed in the tick its
+    // signal was written) takes the signal now, through the render's own
+    // rule; the render then finds nothing new. A checkbox's signal speaks in
+    // booleans and is left to the render.
+    followBoundSignalNow: () => {
+      const { controlInfo } = s;
+      const boundSignal = controlInfo.signal;
+      if (!boundSignal || controlInfo.signalHoldsChecked) {
+        return;
+      }
+      const signalValue = boundSignal.peek();
+      const followingInfo = controlInfo.hasStateProp
+        ? {
+            ...controlInfo,
+            state: signalValue,
+            stateInitial: signalValue,
+            value:
+              controlInfo.controlType === "input"
+                ? signalValue
+                : controlInfo.value,
+          }
+        : {
+            ...controlInfo,
+            stateFromSignal:
+              signalValue === undefined
+                ? controller.props.defaultValue
+                : signalValue,
+          };
+      updateLeafControllerScope(s, {
+        props: s.props,
+        controlInfo: followingInfo,
+        emptyUIState: s.emptyUIState,
+        parentUIStateController: s.parentUIStateController,
+      });
+    },
+    // Read by the callout manager when it has nowhere else to point.
+    getCalloutAnchorElement: (event) =>
+      resolveCalloutAnchorElement(controller.ref.current, event),
+    // What the outside said yes to becomes what is acknowledged, so it is
+    // where a rollback goes back to: the value a run went out with when it
+    // is that run's answer (`{ sentUIState }`), else what the control
+    // shows. Not what it shows once a run answers: a newer value may be on
+    // its way by then (typed meanwhile, queued behind an optimistic run),
+    // and only its own answer settles it. Left alone for a control whose
+    // value a `value`/`checked` prop GIVES — the prop is already its
+    // truth. A bound signal is not such a prop: the control writes it.
+    acknowledgeUIState: (answer) => {
+      if (controller.hasStateProp && !controller.props.signal) {
+        return;
+      }
+      // A picker told yes is told for what its popup shows too, the way a
+      // group tells its children. First, so that a default one of them
+      // takes on the way is part of what this control accepts below.
+      controller.facadeChild?.acknowledgeUIState();
+      controller.state =
+        answer && Object.hasOwn(answer, "sentUIState")
+          ? answer.sentUIState
+          : controller.uiState;
+      controller.followDefaultValue();
+    },
+    onActionEnd: (e) => {
+      debugUIState(`"${controlType}" actionEnd called`);
+      acknowledgeOwnAction(controller, e);
+      controller.rules.validation.syncValidity(e);
+    },
+    onActionError: (e) => {
+      debugUIState(`"${controlType}" actionError called`);
+      controller.rules.validation.syncValidity(e, { report: true });
+    },
+    subscribe: subscribeUIState,
+    // Leaf controls act as a transparent pass-through so that controls
+    // nested inside them (e.g. an Input inside a List.Item) can bubble
+    // up registration to the nearest group ancestor.
+    registerChild: (childUIStateController, options) => {
+      s.parentUIStateController?.registerChild(childUIStateController, options);
+    },
+    unregisterChild: (childUIStateController) => {
+      s.parentUIStateController?.unregisterChild(childUIStateController);
+    },
+    onChildValueChange: (childUIStateController) =>
+      Boolean(
+        s.parentUIStateController?.onChildValueChange(childUIStateController),
+      ),
+    collectsChild: (childUIStateController) =>
+      Boolean(s.parentUIStateController?.collectsChild(childUIStateController)),
+    onChildUIAction: (childUIStateController, e, options) => {
+      s.parentUIStateController?.onChildUIAction(
+        childUIStateController,
+        e,
+        options,
+      );
+    },
+  };
+  const rules = createControlRules(controller, {
+    debugPopup,
+    debugInteraction,
+    debugUIState,
+    debugFocus,
+  });
+  controller.rules = rules;
+
+  return {
+    controller,
+    parentUiStateSignalHolder,
+    emptyUIStateSignal,
+  };
+};
+const updateLeafControllerScope = (
+  { controller },
+  { props, controlInfo, emptyUIState, parentUIStateController },
+) => {
+  // Raw Preact props from the current render. These are the component's input props,
+  // not the resolved/curated host props. useInteractiveProps overwrites
+  // uiStateController.controlHostProps with the resolved subset on every render.
+  controller.props = props;
+  // Re-sync to this render's ref object. It's normally stable, but it can
+  // legitimately change identity (e.g. switching from an internal fallback
+  // ref to a forwarded one, or across an interrupted/resumed render such as
+  // a Suspense boundary resolving) — if we kept the original ref forever,
+  // `ref.current` would be stuck at whatever it was at creation time, even
+  // after the controller has moved on to a different, live DOM node.
+  controller.ref = props.ref;
+  controller.id = props.id; // never supposed to change, not supported for now
+  controller.name = props.name;
+  controller.emptyUIState = emptyUIState;
+  controller.parentUIStateController = parentUIStateController;
+  const {
+    value,
+    defaultValue,
+    hasStateProp,
+    state,
+    stateInitial,
+    stateFromSignal,
+  } = controlInfo;
+  const valueMoved = !compareTwoJsValues(value, controller.value);
+  controller.value = value;
+  controller.defaultValue = defaultValue;
+  // An optimistic control with work in flight keeps the user's intent on
+  // screen: an incoming external state is the echo of an intermediate
+  // commit (the first of two queued toggles landing), and the queued
+  // request about to go out was built on top of the UI state —
+  // overwriting it would both flash the superseded value and send it.
+  // `controller.state` is still taken below: it is the last known good
+  // state, the rollback target if the chain fails.
+  const optimisticWorkInFlight = Boolean(
+    props.optimistic &&
+    (controller.actionInFlight || controller.queuedActionAllowedEvent),
+  );
+  if (hasStateProp) {
+    controller.hasStateProp = true;
+    const currentState = controller.state;
+    if (!compareTwoJsValues(state, currentState)) {
+      // A bound signal controls the state the way a `value` prop does —
+      // and, unlike a `value`, it is written by the control itself at
+      // every ui action. Read back here on a control that runs an action,
+      // a signal matching the ui state is that echo (see the signal branch
+      // below for the same rule on an uncontrolled control): `state` is
+      // the rollback target, and taking the echo would make resetOnError
+      // put back the very value the action is about to send, or has just
+      // been refused. The action settles it — success acknowledges,
+      // failure resets to what is kept here.
+      const signalEchoesOwnWrite =
+        Boolean(controlInfo.signal) &&
+        Boolean(props.action) &&
+        compareTwoJsValues(state, controller.uiState);
+      if (!signalEchoesOwnWrite) {
+        controller.state = state;
+        if (!optimisticWorkInFlight) {
+          controller.setUIState(state, new CustomEvent("state_prop_change"));
+        }
+      }
+    }
+  } else {
+    if (controller.hasStateProp) {
+      controller.hasStateProp = false;
+      controller.state = stateInitial;
+      controller.startState = stateInitial;
+      controller.stateFromSignalPrevious = stateInitial;
+    }
+    if (controlInfo.signal) {
+      // The other half of a bound signal: the control follows it when
+      // something else writes it. Compared against what the signal last
+      // said, never against the ui state — otherwise typing into an
+      // uncontrolled control would be undone on the next render. A write
+      // coming from the control itself lands here with the value already in
+      // place, and setUIState treats an unchanged state as a no-op.
+      if (
+        !compareTwoJsValues(stateFromSignal, controller.stateFromSignalPrevious)
+      ) {
+        controller.stateFromSignalPrevious = stateFromSignal;
+        // On a control that runs an action, a signal matching the ui state
+        // is the echo of the control's own write (setUIState wrote the
+        // signal at the press — for a picker, at the pick, before the
+        // close even runs the action). `state` is the rollback target —
+        // the last value the outside accepted — and the echo must not
+        // become it: resetOnError would then "restore" the very value the
+        // server is about to refuse. The action settles `state` on its
+        // own: success acknowledges (state = uiState), failure resets to
+        // the state kept here. A control with no action has no such
+        // settlement, so it keeps following the signal.
+        const signalEchoesOwnWrite =
+          Boolean(props.action) &&
+          compareTwoJsValues(stateFromSignal, controller.uiState);
+        if (!signalEchoesOwnWrite) {
+          controller.state = stateFromSignal;
+          if (!optimisticWorkInFlight) {
+            controller.setUIState(
+              stateFromSignal,
+              new CustomEvent("state_prop_change"),
+            );
+          }
+        }
+      }
+    }
+    if (valueMoved && controlInfo.signalHoldsChecked && !controlInfo.signal) {
+      // A checked radio/checkbox holds its value, so what it held is said
+      // in the old one. Among options a group chooses from, it is another
+      // option, and the group places it. Otherwise it stays checked or
+      // not, worth the new value — what HTML does — and so do the states a
+      // rollback or a new default is compared with.
+      const placedByGroup = Boolean(
+        parentUIStateController?.onChildValueChange(controller),
+      );
+      if (!placedByGroup) {
+        const sayInNewValue = (held) =>
+          held === undefined ? undefined : value;
+        controller.state = sayInNewValue(controller.state);
+        controller.defaultValueTaken = sayInNewValue(
+          controller.defaultValueTaken,
+        );
+        controller.setUIState(
+          sayInNewValue(controller.uiState),
+          new CustomEvent("state_prop_change"),
+        );
+      }
+    }
+    controller.followDefaultValue();
+  }
 };
 
 const CANNOT_DERIVE = Symbol("cannot_derive");
@@ -55821,996 +57379,52 @@ const useUIGroupStateController = (
     : hasDefaultValueProp && defaultValue !== undefined
       ? defaultValue
       : fallbackState;
-  const childUIStateControllerArrayRef = useRef([]);
-  const childUIStateControllerArray = childUIStateControllerArrayRef.current;
-  // Tracks children rejected by the filter and delegated upward (bubble-up).
-  const delegatedChildrenRef = useRef(new Map());
-
   const groupIsRenderingRef = useRef(false);
   const pendingChangeRef = useRef(null);
   groupIsRenderingRef.current = true;
   pendingChangeRef.current = null;
 
-  const isMonitoringChild = (childUIStateController) => {
-    if (childUIStateController.isProxy) {
-      return false;
-    }
-    if (
-      resolvedChildControlFilter &&
-      !resolvedChildControlFilter(childUIStateController)
-    ) {
-      return false;
-    }
-    return true;
-  };
-  const shouldPropagateStateToChild = (childUIStateController) => {
-    if (!isMonitoringChild(childUIStateController)) {
-      return false;
-    }
-    if (childUIStateController.controlType === "button") {
-      return false;
-    }
-    if (childUIStateController.controlType === "link") {
-      return false;
-    }
-    return true;
-  };
-
-  // Live values controller methods read through the scope (`s.…`) — same
-  // contract as the leaf controller's liveValues above: one list feeding both
-  // init and update.
-  const liveValues = () => ({
-    ref,
-    parentUIStateController,
-    uiAction,
-    uiActionInternal,
-    id,
-    name,
-    value,
-    defaultValue,
-    hasValueProp,
-    hasDefaultValueProp,
-    // `props` is what writeBoundSignal reads to find the bound `signal`.
-    // Missing here, a group whose component never re-renders between mount
-    // and the first choice wrote nothing back into its signal — and said
-    // nothing about it: the list showed the choice, the signal stayed empty.
-    props,
-  });
-
   const scope = useRenderScope(
-    // ── init: runs once on mount ───────────────────────────────────────────
-    (s) => {
-      const [publishUIState, subscribeUIState] = createPubSub();
-      const uiStateSignal = signal(stateInitial);
-      // Whether one of its children answers — a field, a group of them — and
-      // not only buttons and links. Assumed until the group's commit has
-      // counted them, since they register after it rendered; then kept as they
-      // come and go. A form reads it: holding no field, it has no answer to
-      // measure a send against (see form.jsx).
-      const holdsFieldSignal = signal(true);
-      const countFields = () => {
-        holdsFieldSignal.value = childUIStateControllerArray.some(
-          shouldPropagateStateToChild,
-        );
-      };
-      s.countFields = countFields;
-
-      // What the group is worth right now, and what it keeps when there is
-      // nobody to ask: a list whose items have not arrived yet, a popup built
-      // at open, a group whose children are still mounting. Such a group has
-      // no opinion — its aggregate falls back to the empty of its type, and
-      // taking that for an answer is how a value handed to it evaporates on
-      // the way in, and how that emptiness then travels back up to whoever
-      // handed it (a picker showing its row as unanswered).
-      //
-      // `stateNow` is what the group is worth as it is asked: what it keeps
-      // when there is nobody to ask, and what an aggregate reads to answer for
-      // what its children do not say — a selection whose row is not drawn (see
-      // ListSelectable) lives there and nowhere else.
-      const aggregateGroupUIState = (stateNow) => {
-        const someChildCanAnswer = childUIStateControllerArray.some(
-          shouldPropagateStateToChild,
-        );
-        if (!someChildCanAnswer) {
-          return stateNow;
-        }
-        const aggChildState = resolvedAggregateChildStates(
-          childUIStateControllerArray,
-          fallbackState,
-          stateNow,
-        );
-        if (aggChildState !== undefined) {
-          return aggChildState;
-        }
-        // A group with an aggregate of its own is the one who knows what its
-        // children add up to, `undefined` included — half a time is not a time,
-        // wheels nobody turned have settled nothing. Only the default shapes
-        // fall back to the empty of their type, where "no child says anything"
-        // and "the value is empty" are the same sentence.
-        //
-        // Not `fallbackState !== undefined`, tempting as it looks: `stateType`
-        // is what the group's OWN shape would be, and a caller-supplied
-        // aggregate is free to hold another one — TimeSpin and WheelTime are
-        // "HH:MM" strings inside groups declared `stateType: "object"`, and
-        // handing them `{}` for "unanswered" would empty a signal holding a
-        // time. An aggregate that does want the empty of the declared type
-        // takes it: it is handed `fallbackState` as its second argument (see
-        // ListSelectable, which returns it for an emptied multiple list).
-        return stateShapeIsTheDefaultOne ? fallbackState : undefined;
-      };
-
-      // onChange and applyState live inside init so they close over the stable
-      // signals/pubsub without needing external refs.
-      const onChange = (e, { notifyExternal, actingChild }) => {
-        if (groupIsRenderingRef.current) {
-          // Held until the layout effect below, WITH what it asked for: a child
-          // whose bound signal was written from the outside changes during the
-          // render that follows, and replaying that as a mount sync is what
-          // makes a group silently drift — its own state comes up to date while
-          // the form around it is never told anything moved. A real change
-          // deferred alongside a mount sync stays a real change.
-          const pendingChange = pendingChangeRef.current;
-          pendingChangeRef.current = {
-            // A default followed is not replaced by a mount deferred beside
-            // it: the event is what lets the sync below read the children.
-            e:
-              pendingChange && isOutsideValueFollow(pendingChange.e)
-                ? pendingChange.e
-                : e,
-            notifyExternal:
-              pendingChange?.notifyExternal === true ? true : notifyExternal,
-            actingChild,
-          };
-          return;
-        }
-        const { controller } = s;
-        if (isOutsideValueFollow(e)) {
-          // Not a partial reading: the child was there already and its value
-          // moved, told by the outside. The group is worth what its children
-          // show, whatever it was handed before — kept, the value it sends
-          // would be one the screen no longer shows.
-          controller.stateGivenFromAbove = false;
-        }
-        // A child mounting or unmounting is not somebody answering: while the
-        // children of a group are still arriving, their aggregate is a partial
-        // reading, and taking it for the truth is how the value the group was
-        // given gets destroyed one row at a time — the first row to register
-        // aggregates alone, the group drops to that, and every row after it is
-        // placed from what is left. A group that derived its own value has
-        // nothing to protect and aggregates as usual.
-        const groupUIState =
-          notifyExternal === "silent" && controller.stateGivenFromAbove
-            ? controller.uiState
-            : aggregateGroupUIState(controller.uiState);
-        if (notifyExternal === true || notifyExternal === "if-it-moves") {
-          if (
-            notifyExternal === "if-it-moves" &&
-            compareTwoJsValues(groupUIState, controller.announcedUIState)
-          ) {
-            // A child confirming what it already shows, to a group that has
-            // already said it: the value arrived while the popup was open and
-            // the group reacted then. One trip through a picker is one answer,
-            // so there is nothing left to say here. Measured against what was
-            // announced rather than against what the group holds — a picker
-            // mounting into a form folds its suggestion into that silently, and
-            // a value nobody was ever told is not one that has been said.
-            return;
-          }
-          // Somebody answered: what the group is worth is what its children say
-          // between them, from here on.
-          controller.stateGivenFromAbove = false;
-          if (resolvedDistributeChildStates) {
-            if (compareTwoJsValues(groupUIState, controller.uiState)) {
-              // The aggregate answered what the group already holds, which is
-              // how such a group says "not yet, ask me again". Some gestures
-              // cannot avoid an in-between — two people swapping seats means one
-              // leaves before the other arrives — and the aggregate is where
-              // that half-state is recognised. Placing the children from it
-              // would undo the half of the gesture that has already landed, and
-              // publishing it would hand a half-answer to the row above.
-              return;
-            }
-            // A group answering for all its children at once holds ONE answer
-            // its children are views OF, rather than a value that IS what they
-            // said: a list saying who plays and four seats saying who sits
-            // where. One view speaking moves the answer, so the others have to
-            // show it again — the same rule as a child arriving after the value
-            // did, for a child that was there when the value moved without it.
-            // The one that just acted is left alone: it is where the user put
-            // it.
-            controller.placeChildrenUIState(
-              groupUIState,
-              new CustomEvent("propagate_down_set_ui_state", { detail: {} }),
-              { except: actingChild },
-            );
-          }
-          applyState(groupUIState, e, { actingChild });
-        } else if (notifyExternal === "silent") {
-          const uiStateBefore = controller.uiState;
-          controller.syncInternalState(groupUIState);
-          if (
-            !controller.stateGivenFromAbove &&
-            !compareTwoJsValues(groupUIState, uiStateBefore)
-          ) {
-            // A group that works out its own value gains a key when a control
-            // arrives holding something — one revealed by a button, a picker
-            // mounted once the screen has something to ask about. Nobody is
-            // TOLD (that is what silent means: announcedUIState stays where it
-            // was, no action runs), but a bound signal is not somebody being
-            // told, it is where the value is read: left behind it says the
-            // group holds less than it does, and the difference only surfaces
-            // on send.
-            //
-            // Only when the value really moved, and only for a group that
-            // derived it: one still showing a value it was handed holds that
-            // value unchanged here (see above), and a child coming or going
-            // without changing what the group is worth — a row scrolled out of
-            // a virtualized list whose selection the aggregate keeps — has
-            // nothing to write back.
-            writeBoundSignal(groupUIState);
-          }
-          s.parentUIStateController?.onChildUIAction(controller, e, {
-            stateChanged: true,
-            silent: true,
-          });
-        } else {
-          controller.syncInternalState(groupUIState);
-          writeBoundSignal(groupUIState);
-        }
-      };
-
-      // The two-way half of a bound `signal`: the same write a leaf control
-      // makes from its own setUIState (see useUIStateController's boundSignal),
-      // for a group whose value is its children's put together.
-      //
-      // Called from every path where what the group holds really moves:
-      // applyState when the change is notified outward, the mount/unmount syncs
-      // when the group only brings itself up to date, and the value arriving
-      // from above (see isPropagateDownEvent). Which one it is gets decided at
-      // each call site rather than guessed at here — the initial push, and any
-      // sync of a group that is showing a value it was handed, leave the signal
-      // alone.
-      const writeBoundSignal = (newUIState) => {
-        const boundSignal = s.props?.signal;
-        if (boundSignal) {
-          boundSignal.value = newUIState;
-        }
-      };
-
-      // What putting a value on a child comes down to, whichever way the group
-      // worked out that value (one child at a time, or all of them at once).
-      const placeOneChild = (childUIStateController, childNewState, e) => {
-        if (
-          childUIStateController.hasStateProp &&
-          !childUIStateController.props.signal
-        ) {
-          // A child bound to a signal is placed like any other: bound is not
-          // frozen, and the placement writes the signal, so both ends keep
-          // saying the same thing. Only a child controlled by a `value` /
-          // `checked` prop cannot be moved — its owner decides. Worth saying
-          // out loud only when the two disagree: a child already showing what
-          // the group would put there has lost nothing, and both being fed from
-          // the same value is a legitimate way to write a group.
-          if (
-            !compareTwoJsValues(childNewState, childUIStateController.uiState)
-          ) {
-            warnChildAnswersForItself(s.controller);
-          }
-          return;
-        }
-        placingChildrenDepth++;
-        try {
-          childUIStateController.setUIState(childNewState, e);
-        } finally {
-          placingChildrenDepth--;
-        }
-      };
-      // While the group puts values on its children (placing, resetting,
-      // rolling back, clearing them), a nested group among them tells the
-      // group its value moved, as it does when someone answers in it. That is
-      // the group's own placement coming back: the group works out what it
-      // holds once its children are placed, and taken for an answer the echo
-      // would clear stateGivenFromAbove and run the group's uiAction and
-      // command, then its parent's. A leaf handed a value tells nobody (see
-      // useUIStateController); this is where a nested group's telling stops.
-      let placingChildrenDepth = 0;
-      const whilePlacingChildren = (place) => {
-        placingChildrenDepth++;
-        try {
-          place();
-        } finally {
-          placingChildrenDepth--;
-        }
-      };
-
-      const applyState = (
-        newUIState,
-        e,
-        { internalBehavior = false, actingChild } = {},
-      ) => {
-        const { controller } = s;
-        controller.uiState;
-        controller.uiState = newUIState;
-        // What the outside was last told, which is not what the group is worth:
-        // a child mounting into a group that derived its own value moves that
-        // value through syncInternalState, deliberately without telling anybody
-        // (see onChange). Only what goes through here has been said out loud.
-        controller.announcedUIState = newUIState;
-        uiStateSignal.value = newUIState;
-        publishUIState(newUIState);
-        if (!internalBehavior) {
-          writeBoundSignal(newUIState);
-        }
-        s.parentUIStateController?.onChildUIAction(controller, e, {
-          stateChanged: true,
-        });
-        controller.onUIAction(e, {
-          skipCommand: internalBehavior || nobodyActedOnTheGroup(e),
-          actingChild,
-        });
-        const el = controller.ref.current;
-        if (el) {
-          dispatchInternalCustomEvent(el, "navi_ui_state_change", {
-            event: e,
-            value: newUIState,
-          });
-        }
-      };
-
-      const controller = {
-        controlType,
-        // Published from the first render, like a leaf's: a group asks its
-        // parent whether anyone listens before its first update.
-        parentUIStateController,
-        id,
-        name,
-        value,
-        defaultValue,
-        // Same as the leaf's (see useUIStateController): the default last
-        // placed on the children, behind `defaultValue` while an edit waits.
-        defaultValueTaken: defaultValue,
-        hasValueProp,
-        hasDefaultValueProp,
-        props,
-        uiState: stateInitial,
-        announcedUIState: stateInitial,
-        // Whether what the group holds was HANDED to it (a parent distributing,
-        // a picker filling its popup, a value prop) rather than worked out from
-        // its children. What it protects is read in onChange.
-        stateGivenFromAbove: hasValueProp || hasDefaultValueProp,
-        // Its value carries keys none of its controls answers for (see
-        // keptAndNamedChildUIStates): a group merging it as a nameless
-        // grouping reads its controls instead of its value.
-        keepsUnansweredKeys:
-          resolvedAggregateChildStates === keptAndNamedChildUIStates,
-        uiStateSignal,
-        holdsFieldSignal,
-        wantRequesterButtonState,
-        ref,
-        getPropFromState: (uiState) => uiState,
-        distributeChildUIState: resolvedDistributeChildUIState,
-        // One pass over every child, which is what a plural distribute needs:
-        // it is asked once, sees the whole group, and answers for all of them.
-        placeChildrenUIState: (groupUIState, e, { except } = {}) => {
-          if (!resolvedDistributeChildStates) {
-            for (const childUIStateController of childUIStateControllerArray) {
-              controller.placeChildUIState(
-                childUIStateController,
-                groupUIState,
-                e,
-              );
-            }
-            return;
-          }
-          const monitoredChildren = childUIStateControllerArray.filter(
-            shouldPropagateStateToChild,
-          );
-          const stateByChild = resolvedDistributeChildStates(
-            groupUIState,
-            monitoredChildren,
-          );
-          if (!stateByChild) {
-            return;
-          }
-          for (const childUIStateController of monitoredChildren) {
-            if (childUIStateController === except) {
-              continue;
-            }
-            if (!stateByChild.has(childUIStateController)) {
-              // Not named by the answer: left where it is, the way
-              // CANNOT_DERIVE leaves a child a per-child distribute says
-              // nothing about.
-              continue;
-            }
-            placeOneChild(
-              childUIStateController,
-              stateByChild.get(childUIStateController),
-              e,
-            );
-          }
-        },
-        // Where the group puts a value on ONE child: the only place that knows
-        // what each child gets, and the only one that sees a child it cannot
-        // place — see warnChildAnswersForItself.
-        placeChildUIState: (childUIStateController, groupUIState, e) => {
-          if (!shouldPropagateStateToChild(childUIStateController)) {
-            return;
-          }
-          const childNewState = resolvedDistributeChildUIState(
-            groupUIState,
-            childUIStateController,
-          );
-          if (childNewState === CANNOT_DERIVE) {
-            return;
-          }
-          placeOneChild(childUIStateController, childNewState, e);
-        },
-        setUIState: (newUIState, e) => {
-          // `undefined` is how a parent empties a child (see the object
-          // group's distributeChildUIState): what a leaf holds when it holds
-          // nothing, and for a group of the default shape, the empty of its
-          // type — not a value of the wrong shape to refuse.
-          if (newUIState === undefined && stateShapeIsTheDefaultOne) {
-            newUIState = fallbackState;
-          }
-          if (
-            stateType === "object" &&
-            stateShapeIsTheDefaultOne &&
-            (newUIState === null || typeof newUIState !== "object")
-          ) {
-            console.warn(
-              `[${controlType}] setUIState received a non-object value: ${JSON.stringify(newUIState)} (expected an object). Ignoring.`,
-              newUIState,
-            );
-            return;
-          }
-          if (
-            stateType === "array" &&
-            stateShapeIsTheDefaultOne &&
-            !Array.isArray(newUIState)
-          ) {
-            console.warn(
-              `[${controlType}] setUIState received a non-array value: ${JSON.stringify(newUIState)} (expected an array). Ignoring.`,
-              newUIState,
-            );
-            return;
-          }
-          controller.stateGivenFromAbove = true;
-          const propagateEventType =
-            e.type === "initial_state_push"
-              ? "initial_state_push"
-              : "propagate_down_set_ui_state";
-          const propagateDownEvent = new CustomEvent(propagateEventType, {
-            detail: {},
-          });
-          chainEvent(propagateDownEvent, e);
-          controller.placeChildrenUIState(newUIState, propagateDownEvent);
-          const groupUIState = aggregateGroupUIState(newUIState);
-          if (e.type === "initial_state_push") {
-            const moved = !compareTwoJsValues(groupUIState, controller.uiState);
-            controller.syncInternalState(groupUIState);
-            writeBoundSignal(groupUIState);
-            if (moved) {
-              // Heard as a leaf hears it (see useUIStateController): nobody
-              // acted, but what the group holds moved.
-              controller.onUIAction(e, { skipCommand: true });
-            }
-            return;
-          }
-          applyState(groupUIState, e, { internalBehavior: true });
-          if (isPropagateDownEvent(e)) {
-            writeBoundSignal(groupUIState);
-          }
-        },
-        syncInternalState: (newUIState) => {
-          const currentUIState = controller.uiState;
-          if (newUIState === currentUIState) {
-            return;
-          }
-          controller.uiState = newUIState;
-          uiStateSignal.value = newUIState;
-          publishUIState(newUIState);
-        },
-        onUIAction: (e, { skipCommand, skipBoundSignal, actingChild } = {}) => {
-          const currentUIState = controller.uiState;
-          // The same write applyState/onChange make (see writeBoundSignal), for
-          // the case where the state did not move but the user acted all the
-          // same — a picker whose suggestion was confirmed untouched, say. A
-          // leaf control writes its signal from its own onUIAction for exactly
-          // this reason; setting a signal to what it already holds is a no-op,
-          // so the paths that write twice cost nothing. Not for a value the
-          // group follows (its signal moved, its `value` came back down): the
-          // signal is what it follows.
-          if (!skipBoundSignal) {
-            writeBoundSignal(currentUIState);
-          }
-          s.uiAction?.(currentUIState, e);
-          s.uiActionInternal?.(currentUIState, e);
-          if (!skipCommand && controller.props.command) {
-            const el = controller.ref.current;
-            if (el) {
-              // The command is the GROUP's — what it aims at is read around the
-              // group, not around the child — but the child is who asked, and a
-              // refusal is drawn on whoever asked (see triggerNaviCommand's
-              // `requester`). Without it a list refusing a name says so at its
-              // own foot, rows away from the name that was touched.
-              triggerNaviCommand(el, controller.props.command, e, {
-                requester: actingChild?.ref.current,
-              });
-            }
-          }
-        },
-        registerChild: (childUIStateController) => {
-          if (!isMonitoringChild(childUIStateController)) {
-            const currentParent = s.parentUIStateController;
-            if (!allowCapture && currentParent) {
-              delegatedChildrenRef.current.set(
-                childUIStateController,
-                currentParent,
-              );
-              currentParent.registerChild(childUIStateController);
-            }
-            return;
-          }
-          const childControlType = childUIStateController.controlType;
-          childUIStateControllerArray.push(childUIStateController);
-          countFields();
-          debugUIGroup(
-            `${controlType}.registerChild("${childControlType}") -> registered (total: ${childUIStateControllerArray.length})`,
-          );
-          const stateToPlaceChildFrom = controller.hasValueProp
-            ? controller.value
-            : controller.hasDefaultValueProp
-              ? controller.defaultValue
-              : // What the group HOLDS, for a child arriving after the value
-                // did: a list item loaded later, a row scrolled back into a
-                // virtualized list, a popup built at open. Two conditions, and
-                // both are about not overwriting an answer with a silence — the
-                // group must actually hold something, and the child must have
-                // nothing of its own to show (one arriving with its own default
-                // is answering, and the group is what its answers add up to).
-                uiStateHoldsNothing(controller.uiState) ||
-                  !uiStateHoldsNothing(childUIStateController.uiState)
-                ? undefined
-                : controller.uiState;
-          if (stateToPlaceChildFrom !== undefined) {
-            const initialEvent = new CustomEvent("initial_state_push", {
-              detail: {},
-            });
-            if (resolvedDistributeChildStates) {
-              // A group answering for all its children at once has to be asked
-              // again now that there is one more: what each of them shows may
-              // depend on who else is there.
-              controller.placeChildrenUIState(
-                stateToPlaceChildFrom,
-                initialEvent,
-              );
-            } else {
-              controller.placeChildUIState(
-                childUIStateController,
-                stateToPlaceChildFrom,
-                initialEvent,
-              );
-            }
-          }
-          onChange(new CustomEvent(`${childControlType}_mount`), {
-            notifyExternal: "silent",
-          });
-        },
-        // A radio/checkbox given another value, when what the group holds
-        // says which option it is: placed from that, the way one arriving is
-        // placed above. Preact reusing a row for another option (rows keyed by
-        // position) must show what a row built for it would.
-        onChildValueChange: (childUIStateController) => {
-          const delegatedTo = delegatedChildrenRef.current.get(
-            childUIStateController,
-          );
-          if (delegatedTo) {
-            return delegatedTo.onChildValueChange(childUIStateController);
-          }
-          if (!isMonitoringChild(childUIStateController)) {
-            return false;
-          }
-          if (!resolvedChoosesOption(childUIStateController)) {
-            return false;
-          }
-          const placeEvent = new CustomEvent("initial_state_push", {
-            detail: {},
-          });
-          if (resolvedDistributeChildStates) {
-            controller.placeChildrenUIState(controller.uiState, placeEvent);
-          } else {
-            controller.placeChildUIState(
-              childUIStateController,
-              controller.uiState,
-              placeEvent,
-            );
-          }
-          return true;
-        },
-        // registerChild above, asked ahead: monitored here, handed up, or
-        // captured and dropped.
-        collectsChild: (childUIStateController) => {
-          if (isMonitoringChild(childUIStateController)) {
-            return true;
-          }
-          const currentParent = s.parentUIStateController;
-          if (allowCapture || !currentParent) {
-            return false;
-          }
-          return currentParent.collectsChild(childUIStateController);
-        },
-        onChildUIAction: (
-          childUIStateController,
-          e,
-          { stateChanged, silent, onlyIfGroupValueMoves },
-        ) => {
-          const delegatedTo = delegatedChildrenRef.current.get(
-            childUIStateController,
-          );
-          if (delegatedTo) {
-            delegatedTo.onChildUIAction(childUIStateController, e, {
-              stateChanged,
-              silent,
-              onlyIfGroupValueMoves,
-            });
-            return;
-          }
-          if (!isMonitoringChild(childUIStateController)) {
-            return;
-          }
-          if (placingChildrenDepth > 0) {
-            // The echo of this group's own placement (see whilePlacingChildren).
-            return;
-          }
-          childUIStateController.controlType;
-          if (stateChanged) {
-            onChange(e, {
-              notifyExternal: silent
-                ? "silent"
-                : onlyIfGroupValueMoves
-                  ? "if-it-moves"
-                  : true,
-              actingChild: childUIStateController,
-            });
-          } else {
-            controller.onUIAction(e, { actingChild: childUIStateController });
-          }
-        },
-        unregisterChild: (childUIStateController) => {
-          const delegatedTo = delegatedChildrenRef.current.get(
-            childUIStateController,
-          );
-          if (delegatedTo) {
-            delegatedChildrenRef.current.delete(childUIStateController);
-            delegatedTo.unregisterChild(childUIStateController);
-            return;
-          }
-          if (!isMonitoringChild(childUIStateController)) {
-            return;
-          }
-          const childControlType = childUIStateController.controlType;
-          const index = childUIStateControllerArray.indexOf(
-            childUIStateController,
-          );
-          if (index === -1) {
-            return;
-          }
-          childUIStateControllerArray.splice(index, 1);
-          countFields();
-          debugUIGroup(
-            `${controlType}.unregisterChild("${childControlType}") -> unregistered (remaining: ${childUIStateControllerArray.length})`,
-          );
-          onChange(new CustomEvent(`${childControlType}_unmount`), {
-            notifyExternal: "silent",
-          });
-        },
-        resetUIState: (e) => {
-          const ev = new CustomEvent("propagate_down_reset_ui_state", {
-            detail: {},
-          });
-          chainEvent(ev, e);
-          whilePlacingChildren(() => {
-            for (const c of childUIStateControllerArray) {
-              if (shouldPropagateStateToChild(c)) {
-                c.resetUIState(ev);
-              }
-            }
-          });
-          onChange(e, { notifyExternal: true });
-          controller.followDefaultValue();
-        },
-        rollbackUIState: (e) => {
-          const ev = new CustomEvent("propagate_down_rollback_ui_state", {
-            detail: {},
-          });
-          chainEvent(ev, e);
-          whilePlacingChildren(() => {
-            for (const c of childUIStateControllerArray) {
-              if (shouldPropagateStateToChild(c)) {
-                c.rollbackUIState(ev);
-              }
-            }
-          });
-          onChange(e, { notifyExternal: true });
-          controller.followDefaultValue();
-        },
-        clearUIState: (e) => {
-          const ev = new CustomEvent("propagate_down_clear_ui_state", {
-            detail: {},
-          });
-          chainEvent(ev, e);
-          whilePlacingChildren(() => {
-            for (const c of childUIStateControllerArray) {
-              if (
-                !isMonitoringChild(c) ||
-                c.controlType === "button" ||
-                c.controlType === "link"
-              ) {
-                continue;
-              }
-              c.clearUIState(ev);
-            }
-          });
-          onChange(e, { notifyExternal: true });
-        },
-        // The group was told yes, so what each of its parts shows is accepted
-        // too: a group holds no value of its own — its rollback puts the
-        // children back where they were (see rollbackUIState), and they can
-        // only go back to what was acknowledged if they were told.
-        acknowledgeUIState: () => {
-          for (const c of childUIStateControllerArray) {
-            if (shouldPropagateStateToChild(c)) {
-              c.acknowledgeUIState();
-            }
-          }
-          controller.followDefaultValue();
-        },
-        // A group holds no value of its own to have edited: it holds an edit
-        // when one of its children does.
-        holdsEdit: () => {
-          return childUIStateControllerArray.some(
-            (c) => shouldPropagateStateToChild(c) && c.holdsEdit(),
-          );
-        },
-        // The leaf's rule (see useUIStateController), for a group given a
-        // plain `defaultValue`: a new one is placed on the children the way
-        // the first one was as they registered, while none of them holds an
-        // edit — or, for an object, key by key (see placeAroundEdits). A
-        // signal's own default is followed by the update below.
-        followDefaultValue: () => {
-          if (controller.hasValueProp || controller.props.signal) {
-            return;
-          }
-          const { defaultValue } = controller;
-          if (compareTwoJsValues(defaultValue, controller.defaultValueTaken)) {
-            return;
-          }
-          const holdsEdit = controller.holdsEdit();
-          if (holdsEdit && !controller.placeAroundEdits) {
-            return;
-          }
-          controller.defaultValueTaken = defaultValue;
-          const followEvent = new CustomEvent("outside_value_follow", {
-            detail: {},
-          });
-          const placeEvent = new CustomEvent("initial_state_push", {
-            detail: {},
-          });
-          chainEvent(placeEvent, followEvent);
-          const newUIState =
-            defaultValue === undefined ? fallbackState : defaultValue;
-          if (holdsEdit) {
-            controller.placeAroundEdits(newUIState, placeEvent);
-          } else {
-            controller.setUIState(newUIState, placeEvent);
-          }
-          s.parentUIStateController?.onChildUIAction(controller, followEvent, {
-            stateChanged: true,
-            silent: true,
-          });
-        },
-        // An object's keys are separate answers, so a new default is taken
-        // key by key: what nobody touched shows it, and a field holding an
-        // edit keeps showing the edit, measured from then on against its
-        // share of the default — where a rollback takes it, and what makes it
-        // hold no edit once both say the same. Waiting for the edit instead
-        // would send the old value of every other key with it: a record
-        // someone else moved meanwhile, overwritten by an untouched field.
-        // Not for one value spread over its children (a radio, a list): two
-        // of them would each end up claiming it.
-        placeAroundEdits:
-          defaults === GROUP_DEFAULTS.object && stateShapeIsTheDefaultOne
-            ? (newUIState, e) => {
-                if (newUIState === undefined) {
-                  newUIState = fallbackState;
-                }
-                controller.stateGivenFromAbove = true;
-                // An edit this group's run is sending is no edit any more: the
-                // default arriving while the run is out is the answer it waits
-                // for — a record saved, read back normalized.
-                const sendingUIState = controller.actionInFlight
-                  ? controller.pendingActionEvent?.detail.uiState
-                  : undefined;
-                for (const child of childUIStateControllerArray) {
-                  if (!shouldPropagateStateToChild(child)) {
-                    continue;
-                  }
-                  if (
-                    !child.holdsEdit() ||
-                    (sendingUIState !== undefined &&
-                      compareTwoJsValues(
-                        child.uiState,
-                        resolvedDistributeChildUIState(sendingUIState, child),
-                      ))
-                  ) {
-                    controller.placeChildUIState(child, newUIState, e);
-                    continue;
-                  }
-                  const childNewState = resolvedDistributeChildUIState(
-                    newUIState,
-                    child,
-                  );
-                  if (childNewState === CANNOT_DERIVE) {
-                    continue;
-                  }
-                  if (child.placeAroundEdits) {
-                    child.placeAroundEdits(childNewState, e);
-                    continue;
-                  }
-                  // Another kind of group goes on showing its edit as it stands.
-                  if (child.getChildControllers || child.hasStateProp) {
-                    continue;
-                  }
-                  // The default taken, behind the edit: where a rollback and a
-                  // reset of the field go from now on.
-                  child.state = childNewState;
-                  child.startState = childNewState;
-                }
-                controller.syncInternalState(aggregateGroupUIState(newUIState));
-              }
-            : undefined,
-        onActionEnd: (e) => {
-          acknowledgeOwnAction(controller, e);
-          controller.rules.validation.syncValidity(e);
-        },
-        onActionError: (e) => {
-          controller.rules.validation.syncValidity(e, { report: true });
-        },
-        // Whether `maxLengthGuard` stands between this child and the selection.
-        // A guard on the gesture only: what the group already holds is left
-        // alone, however long, and a selected child is never blocked — it must
-        // stay takeable back. Read off the signal so the other children learn
-        // about the group filling up and emptying again.
-        isChildBlockedByMaxLengthGuard: (childUIStateController) => {
-          const { maxLengthGuard } = controller.props;
-          if (maxLengthGuard === undefined) {
-            return false;
-          }
-          if (childUIStateController.uiState !== undefined) {
-            return false;
-          }
-          const uiState = uiStateSignal.value;
-          if (!Array.isArray(uiState)) {
-            return false;
-          }
-          return uiState.length >= maxLengthGuard;
-        },
-        findChildById: (searchId) => {
-          for (const c of childUIStateControllerArray) {
-            if (c.id === searchId) {
-              return c;
-            }
-          }
-          return null;
-        },
-        getChildControllers: () => childUIStateControllerArray,
-        getManagedControls: () => {
-          if (!cascadeValidationToChildren) {
-            return [];
-          }
-          return childUIStateControllerArray.slice();
-        },
-        // Group children sit next to the group itself: a busy one really does
-        // prevent the group from acting as a whole.
-        getInteractionBlockingControls: () => {
-          return controller.getManagedControls();
-        },
-        subscribe: subscribeUIState,
-      };
-      const rules = createControlRules(controller, {
-        debugPopup,
-        debugInteraction,
-        debugUIState: debugUIGroup,
-        debugFocus,
-      });
-      controller.rules = rules;
-
-      return {
-        controller,
-        _onChange: onChange,
-        ...liveValues(),
-      };
+    createGroupControllerScope,
+    updateGroupControllerScope,
+    {
+      ref,
+      parentUIStateController,
+      uiAction,
+      uiActionInternal,
+      id,
+      name,
+      value,
+      defaultValue,
+      hasValueProp,
+      hasDefaultValueProp,
+      // `props` is what writeBoundSignal reads to find the bound `signal`.
+      // Missing here, a group whose component never re-renders between mount
+      // and the first choice wrote nothing back into its signal — and said
+      // nothing about it: the list showed the choice, the signal stayed empty.
+      props,
     },
-    // ── update: runs every render after the first ─────────────────────────
-    (s) => {
-      const { controller } = s;
-      const prevDefaultValue = controller.defaultValue;
-      controller.props = props;
-      // Published like a leaf's (see the leaf update above): a child's named
-      // button reaches the group's owner through it (see the button branch of
-      // onUIAction).
-      controller.parentUIStateController = parentUIStateController;
-      controller.ref = ref;
-      controller.id = id;
-      controller.name = name;
-      controller.value = value;
-      controller.defaultValue = defaultValue;
-      controller.hasValueProp = hasValueProp;
-      controller.hasDefaultValueProp = hasDefaultValueProp;
-      // What the group holds, moved from outside — its `value` coming back
-      // down, its signal written elsewhere — and heard as a leaf hears its own
-      // (state_prop_change, see useUIStateController): its uiAction is told,
-      // since uiAction mirrors the state whoever moved it (docs/actions.md);
-      // no command, since nobody acted; the signal it follows left alone; and
-      // nobody above told, as for a leaf.
-      const placeChildrenFrom = (groupUIState) => {
-        const propagateDownEvent = new CustomEvent(
-          "propagate_down_set_ui_state",
-          { detail: {} },
-        );
-        const uiStateBefore = controller.uiState;
-        controller.placeChildrenUIState(groupUIState, propagateDownEvent);
-        controller.syncInternalState(groupUIState);
-        if (!compareTwoJsValues(controller.uiState, uiStateBefore)) {
-          controller.onUIAction(new CustomEvent("state_prop_change"), {
-            skipCommand: true,
-            skipBoundSignal: true,
-          });
-        }
-      };
-      // A controlled group goes on showing the value it is given. A child
-      // answering for itself moves what the group is worth — that is what
-      // `uiAction` reports — but the value stays the owner's, so the test is
-      // against what the children are showing, not against the value handed
-      // down last time. A popup reopened on another subject hands down the very
-      // same empty value it did before, and the selection left inside it from
-      // the previous opening is what has to go.
-      //
-      // Except while the group is asking about that very difference: the run in
-      // flight carries what the user just chose, and the value is what the
-      // owner holds until it answers. Putting the children back on it here
-      // would take the choice off the screen on the first re-render — which the
-      // run itself causes, by making the group busy — so the press would appear
-      // to do nothing until the answer arrived, and the rollback on a refusal
-      // would have nothing left to undo.
-      const askingAboutIt =
-        controller.actionInFlight || controller.queuedActionAllowedEvent;
-      if (
-        hasValueProp &&
-        !askingAboutIt &&
-        !compareTwoJsValues(value, controller.uiState)
-      ) {
-        placeChildrenFrom(value);
-      }
-      if (
-        boundSignal &&
-        !hasValueProp &&
-        !compareTwoJsValues(defaultValue, prevDefaultValue) &&
-        !compareTwoJsValues(defaultValue, controller.uiState)
-      ) {
-        // The signal moved from the outside: the children are placed from it
-        // again, exactly as they were when they registered. Without this a
-        // group would answer a write to its own signal by silently writing its
-        // former value back over it on the next child interaction. What the
-        // group wrote itself comes back here on the next render too, already
-        // shown by its children: placing it again would set every child to
-        // what it holds, at each keystroke.
-        placeChildrenFrom(defaultValue);
-      }
-      controller.followDefaultValue();
-
-      return liveValues();
+    {
+      controlType,
+      stateType,
+      stateInitial,
+      fallbackState,
+      stateShapeIsTheDefaultOne,
+      defaults,
+      resolvedChildControlFilter,
+      resolvedAggregateChildStates,
+      resolvedDistributeChildUIState,
+      resolvedDistributeChildStates,
+      resolvedChoosesOption,
+      wantRequesterButtonState,
+      allowCapture,
+      cascadeValidationToChildren,
+      groupIsRenderingRef,
+      pendingChangeRef,
+      debugPopup,
+      debugInteraction,
+      debugUIGroup,
+      debugFocus,
     },
   );
 
@@ -56868,6 +57482,995 @@ const useUIGroupStateController = (
 
   return controller;
 };
+const createGroupControllerScope = (
+  s,
+  {
+    controlType,
+    stateType,
+    stateInitial,
+    fallbackState,
+    stateShapeIsTheDefaultOne,
+    defaults,
+    resolvedChildControlFilter,
+    resolvedAggregateChildStates,
+    resolvedDistributeChildUIState,
+    resolvedDistributeChildStates,
+    resolvedChoosesOption,
+    wantRequesterButtonState,
+    allowCapture,
+    cascadeValidationToChildren,
+    groupIsRenderingRef,
+    pendingChangeRef,
+    debugPopup,
+    debugInteraction,
+    debugUIGroup,
+    debugFocus,
+  },
+) => {
+  const childUIStateControllerArray = [];
+  // Tracks children rejected by the filter and delegated upward (bubble-up).
+  const delegatedChildren = new Map();
+  const isMonitoringChild = (childUIStateController) => {
+    if (childUIStateController.isProxy) {
+      return false;
+    }
+    if (
+      resolvedChildControlFilter &&
+      !resolvedChildControlFilter(childUIStateController)
+    ) {
+      return false;
+    }
+    return true;
+  };
+  const shouldPropagateStateToChild = (childUIStateController) => {
+    if (!isMonitoringChild(childUIStateController)) {
+      return false;
+    }
+    if (childUIStateController.controlType === "button") {
+      return false;
+    }
+    if (childUIStateController.controlType === "link") {
+      return false;
+    }
+    return true;
+  };
+
+  debugUIGroup(
+    `Creating "${controlType}" ui state controller (monitoring some descendants ui state(s))"`,
+  );
+  const [publishUIState, subscribeUIState] = createPubSub();
+  const uiStateSignal = signal(stateInitial);
+  // Whether one of its children answers — a field, a group of them — and
+  // not only buttons and links. Assumed until the group's commit has
+  // counted them, since they register after it rendered; then kept as they
+  // come and go. A form reads it: holding no field, it has no answer to
+  // measure a send against (see form.jsx).
+  const holdsFieldSignal = signal(true);
+  const countFields = () => {
+    holdsFieldSignal.value = childUIStateControllerArray.some(
+      shouldPropagateStateToChild,
+    );
+  };
+  s.countFields = countFields;
+
+  // What the group is worth right now, and what it keeps when there is
+  // nobody to ask: a list whose items have not arrived yet, a popup built
+  // at open, a group whose children are still mounting. Such a group has
+  // no opinion — its aggregate falls back to the empty of its type, and
+  // taking that for an answer is how a value handed to it evaporates on
+  // the way in, and how that emptiness then travels back up to whoever
+  // handed it (a picker showing its row as unanswered).
+  //
+  // `stateNow` is what the group is worth as it is asked: what it keeps
+  // when there is nobody to ask, and what an aggregate reads to answer for
+  // what its children do not say — a selection whose row is not drawn (see
+  // ListSelectable) lives there and nowhere else.
+  const aggregateGroupUIState = (stateNow) => {
+    const someChildCanAnswer = childUIStateControllerArray.some(
+      shouldPropagateStateToChild,
+    );
+    if (!someChildCanAnswer) {
+      return stateNow;
+    }
+    const aggChildState = resolvedAggregateChildStates(
+      childUIStateControllerArray,
+      fallbackState,
+      stateNow,
+    );
+    if (aggChildState !== undefined) {
+      return aggChildState;
+    }
+    // A group with an aggregate of its own is the one who knows what its
+    // children add up to, `undefined` included — half a time is not a time,
+    // wheels nobody turned have settled nothing. Only the default shapes
+    // fall back to the empty of their type, where "no child says anything"
+    // and "the value is empty" are the same sentence.
+    //
+    // Not `fallbackState !== undefined`, tempting as it looks: `stateType`
+    // is what the group's OWN shape would be, and a caller-supplied
+    // aggregate is free to hold another one — TimeSpin and WheelTime are
+    // "HH:MM" strings inside groups declared `stateType: "object"`, and
+    // handing them `{}` for "unanswered" would empty a signal holding a
+    // time. An aggregate that does want the empty of the declared type
+    // takes it: it is handed `fallbackState` as its second argument (see
+    // ListSelectable, which returns it for an emptied multiple list).
+    return stateShapeIsTheDefaultOne ? fallbackState : undefined;
+  };
+
+  // onChange and applyState live inside init so they close over the stable
+  // signals/pubsub without needing external refs.
+  const onChange = (e, { notifyExternal, actingChild }) => {
+    if (groupIsRenderingRef.current) {
+      // Held until the layout effect below, WITH what it asked for: a child
+      // whose bound signal was written from the outside changes during the
+      // render that follows, and replaying that as a mount sync is what
+      // makes a group silently drift — its own state comes up to date while
+      // the form around it is never told anything moved. A real change
+      // deferred alongside a mount sync stays a real change.
+      const pendingChange = pendingChangeRef.current;
+      pendingChangeRef.current = {
+        // A default followed is not replaced by a mount deferred beside
+        // it: the event is what lets the sync below read the children.
+        e:
+          pendingChange && isOutsideValueFollow(pendingChange.e)
+            ? pendingChange.e
+            : e,
+        notifyExternal:
+          pendingChange?.notifyExternal === true ? true : notifyExternal,
+        actingChild,
+      };
+      return;
+    }
+    const { controller } = s;
+    if (isOutsideValueFollow(e)) {
+      // Not a partial reading: the child was there already and its value
+      // moved, told by the outside. The group is worth what its children
+      // show, whatever it was handed before — kept, the value it sends
+      // would be one the screen no longer shows.
+      controller.stateGivenFromAbove = false;
+    }
+    // A child mounting or unmounting is not somebody answering: while the
+    // children of a group are still arriving, their aggregate is a partial
+    // reading, and taking it for the truth is how the value the group was
+    // given gets destroyed one row at a time — the first row to register
+    // aggregates alone, the group drops to that, and every row after it is
+    // placed from what is left. A group that derived its own value has
+    // nothing to protect and aggregates as usual.
+    const groupUIState =
+      notifyExternal === "silent" && controller.stateGivenFromAbove
+        ? controller.uiState
+        : aggregateGroupUIState(controller.uiState);
+    if (notifyExternal === true || notifyExternal === "if-it-moves") {
+      if (
+        notifyExternal === "if-it-moves" &&
+        compareTwoJsValues(groupUIState, controller.announcedUIState)
+      ) {
+        // A child confirming what it already shows, to a group that has
+        // already said it: the value arrived while the popup was open and
+        // the group reacted then. One trip through a picker is one answer,
+        // so there is nothing left to say here. Measured against what was
+        // announced rather than against what the group holds — a picker
+        // mounting into a form folds its suggestion into that silently, and
+        // a value nobody was ever told is not one that has been said.
+        return;
+      }
+      // Somebody answered: what the group is worth is what its children say
+      // between them, from here on.
+      controller.stateGivenFromAbove = false;
+      if (resolvedDistributeChildStates) {
+        if (compareTwoJsValues(groupUIState, controller.uiState)) {
+          // The aggregate answered what the group already holds, which is
+          // how such a group says "not yet, ask me again". Some gestures
+          // cannot avoid an in-between — two people swapping seats means one
+          // leaves before the other arrives — and the aggregate is where
+          // that half-state is recognised. Placing the children from it
+          // would undo the half of the gesture that has already landed, and
+          // publishing it would hand a half-answer to the row above.
+          return;
+        }
+        // A group answering for all its children at once holds ONE answer
+        // its children are views OF, rather than a value that IS what they
+        // said: a list saying who plays and four seats saying who sits
+        // where. One view speaking moves the answer, so the others have to
+        // show it again — the same rule as a child arriving after the value
+        // did, for a child that was there when the value moved without it.
+        // The one that just acted is left alone: it is where the user put
+        // it.
+        controller.placeChildrenUIState(
+          groupUIState,
+          new CustomEvent("propagate_down_set_ui_state", { detail: {} }),
+          { except: actingChild },
+        );
+      }
+      applyState(groupUIState, e, { actingChild });
+    } else if (notifyExternal === "silent") {
+      const uiStateBefore = controller.uiState;
+      controller.syncInternalState(groupUIState);
+      if (
+        !controller.stateGivenFromAbove &&
+        !compareTwoJsValues(groupUIState, uiStateBefore)
+      ) {
+        // A group that works out its own value gains a key when a control
+        // arrives holding something — one revealed by a button, a picker
+        // mounted once the screen has something to ask about. Nobody is
+        // TOLD (that is what silent means: announcedUIState stays where it
+        // was, no action runs), but a bound signal is not somebody being
+        // told, it is where the value is read: left behind it says the
+        // group holds less than it does, and the difference only surfaces
+        // on send.
+        //
+        // Only when the value really moved, and only for a group that
+        // derived it: one still showing a value it was handed holds that
+        // value unchanged here (see above), and a child coming or going
+        // without changing what the group is worth — a row scrolled out of
+        // a virtualized list whose selection the aggregate keeps — has
+        // nothing to write back.
+        writeBoundSignal(groupUIState);
+      }
+      s.parentUIStateController?.onChildUIAction(controller, e, {
+        stateChanged: true,
+        silent: true,
+      });
+    } else {
+      controller.syncInternalState(groupUIState);
+      writeBoundSignal(groupUIState);
+    }
+  };
+
+  // The two-way half of a bound `signal`: the same write a leaf control
+  // makes from its own setUIState (see useUIStateController's boundSignal),
+  // for a group whose value is its children's put together.
+  //
+  // Called from every path where what the group holds really moves:
+  // applyState when the change is notified outward, the mount/unmount syncs
+  // when the group only brings itself up to date, and the value arriving
+  // from above (see isPropagateDownEvent). Which one it is gets decided at
+  // each call site rather than guessed at here — the initial push, and any
+  // sync of a group that is showing a value it was handed, leave the signal
+  // alone.
+  const writeBoundSignal = (newUIState) => {
+    const boundSignal = s.props?.signal;
+    if (boundSignal) {
+      boundSignal.value = newUIState;
+    }
+  };
+
+  // What putting a value on a child comes down to, whichever way the group
+  // worked out that value (one child at a time, or all of them at once).
+  const placeOneChild = (childUIStateController, childNewState, e) => {
+    if (
+      childUIStateController.hasStateProp &&
+      !childUIStateController.props.signal
+    ) {
+      // A child bound to a signal is placed like any other: bound is not
+      // frozen, and the placement writes the signal, so both ends keep
+      // saying the same thing. Only a child controlled by a `value` /
+      // `checked` prop cannot be moved — its owner decides. Worth saying
+      // out loud only when the two disagree: a child already showing what
+      // the group would put there has lost nothing, and both being fed from
+      // the same value is a legitimate way to write a group.
+      if (!compareTwoJsValues(childNewState, childUIStateController.uiState)) {
+        warnChildAnswersForItself(s.controller);
+      }
+      return;
+    }
+    placingChildrenDepth++;
+    try {
+      childUIStateController.setUIState(childNewState, e);
+    } finally {
+      placingChildrenDepth--;
+    }
+  };
+  // While the group puts values on its children (placing, resetting,
+  // rolling back, clearing them), a nested group among them tells the
+  // group its value moved, as it does when someone answers in it. That is
+  // the group's own placement coming back: the group works out what it
+  // holds once its children are placed, and taken for an answer the echo
+  // would clear stateGivenFromAbove and run the group's uiAction and
+  // command, then its parent's. A leaf handed a value tells nobody (see
+  // useUIStateController); this is where a nested group's telling stops.
+  let placingChildrenDepth = 0;
+  const whilePlacingChildren = (place) => {
+    placingChildrenDepth++;
+    try {
+      place();
+    } finally {
+      placingChildrenDepth--;
+    }
+  };
+
+  const applyState = (
+    newUIState,
+    e,
+    { internalBehavior = false, actingChild } = {},
+  ) => {
+    const { controller } = s;
+    const currentUIState = controller.uiState;
+    // Where the change somebody made reaches the group: everything it draws
+    // is photographed (see photographChange). The child that was pressed has
+    // asked for its render already, which the hold catches all the same: it
+    // is read when the render runs.
+    if (
+      s.props.viewTransition &&
+      somebodyActed(e) &&
+      !compareTwoJsValues(newUIState, currentUIState)
+    ) {
+      photographChange(s.props.viewTransition);
+    }
+    controller.uiState = newUIState;
+    // What the outside was last told, which is not what the group is worth:
+    // a child mounting into a group that derived its own value moves that
+    // value through syncInternalState, deliberately without telling anybody
+    // (see onChange). Only what goes through here has been said out loud.
+    controller.announcedUIState = newUIState;
+    uiStateSignal.value = newUIState;
+    publishUIState(newUIState);
+    if (!internalBehavior) {
+      writeBoundSignal(newUIState);
+    }
+    s.parentUIStateController?.onChildUIAction(controller, e, {
+      stateChanged: true,
+    });
+    controller.onUIAction(e, {
+      skipCommand: internalBehavior || nobodyActedOnTheGroup(e),
+      actingChild,
+    });
+    const el = controller.ref.current;
+    if (el) {
+      dispatchInternalCustomEvent(el, "navi_ui_state_change", {
+        event: e,
+        value: newUIState,
+      });
+    }
+  };
+
+  const controller = {
+    controlType,
+    // Published from the first render, like a leaf's: a group asks its
+    // parent whether anyone listens before its first update.
+    parentUIStateController: s.parentUIStateController,
+    id: s.id,
+    name: s.name,
+    value: s.value,
+    defaultValue: s.defaultValue,
+    // Same as the leaf's (see useUIStateController): the default last
+    // placed on the children, behind `defaultValue` while an edit waits.
+    defaultValueTaken: s.defaultValue,
+    hasValueProp: s.hasValueProp,
+    hasDefaultValueProp: s.hasDefaultValueProp,
+    props: s.props,
+    uiState: stateInitial,
+    announcedUIState: stateInitial,
+    // Whether what the group holds was HANDED to it (a parent distributing,
+    // a picker filling its popup, a value prop) rather than worked out from
+    // its children. What it protects is read in onChange.
+    stateGivenFromAbove: s.hasValueProp || s.hasDefaultValueProp,
+    // Its value carries keys none of its controls answers for (see
+    // keptAndNamedChildUIStates): a group merging it as a nameless
+    // grouping reads its controls instead of its value.
+    keepsUnansweredKeys:
+      resolvedAggregateChildStates === keptAndNamedChildUIStates,
+    uiStateSignal,
+    holdsFieldSignal,
+    wantRequesterButtonState,
+    ref: s.ref,
+    getPropFromState: (uiState) => uiState,
+    distributeChildUIState: resolvedDistributeChildUIState,
+    // One pass over every child, which is what a plural distribute needs:
+    // it is asked once, sees the whole group, and answers for all of them.
+    placeChildrenUIState: (groupUIState, e, { except } = {}) => {
+      if (!resolvedDistributeChildStates) {
+        for (const childUIStateController of childUIStateControllerArray) {
+          controller.placeChildUIState(childUIStateController, groupUIState, e);
+        }
+        return;
+      }
+      const monitoredChildren = childUIStateControllerArray.filter(
+        shouldPropagateStateToChild,
+      );
+      const stateByChild = resolvedDistributeChildStates(
+        groupUIState,
+        monitoredChildren,
+      );
+      if (!stateByChild) {
+        return;
+      }
+      for (const childUIStateController of monitoredChildren) {
+        if (childUIStateController === except) {
+          continue;
+        }
+        if (!stateByChild.has(childUIStateController)) {
+          // Not named by the answer: left where it is, the way
+          // CANNOT_DERIVE leaves a child a per-child distribute says
+          // nothing about.
+          continue;
+        }
+        placeOneChild(
+          childUIStateController,
+          stateByChild.get(childUIStateController),
+          e,
+        );
+      }
+    },
+    // Where the group puts a value on ONE child: the only place that knows
+    // what each child gets, and the only one that sees a child it cannot
+    // place — see warnChildAnswersForItself.
+    placeChildUIState: (childUIStateController, groupUIState, e) => {
+      if (!shouldPropagateStateToChild(childUIStateController)) {
+        return;
+      }
+      const childNewState = resolvedDistributeChildUIState(
+        groupUIState,
+        childUIStateController,
+      );
+      if (childNewState === CANNOT_DERIVE) {
+        return;
+      }
+      placeOneChild(childUIStateController, childNewState, e);
+    },
+    setUIState: (newUIState, e) => {
+      // `undefined` is how a parent empties a child (see the object
+      // group's distributeChildUIState): what a leaf holds when it holds
+      // nothing, and for a group of the default shape, the empty of its
+      // type — not a value of the wrong shape to refuse.
+      if (newUIState === undefined && stateShapeIsTheDefaultOne) {
+        newUIState = fallbackState;
+      }
+      if (
+        stateType === "object" &&
+        stateShapeIsTheDefaultOne &&
+        (newUIState === null || typeof newUIState !== "object")
+      ) {
+        console.warn(
+          describeShapeRefused(controlType, "object", newUIState, s),
+          newUIState,
+        );
+        return;
+      }
+      if (
+        stateType === "array" &&
+        stateShapeIsTheDefaultOne &&
+        !Array.isArray(newUIState)
+      ) {
+        console.warn(
+          describeShapeRefused(controlType, "array", newUIState, s),
+          newUIState,
+        );
+        return;
+      }
+      controller.stateGivenFromAbove = true;
+      const propagateEventType =
+        e.type === "initial_state_push"
+          ? "initial_state_push"
+          : "propagate_down_set_ui_state";
+      const propagateDownEvent = new CustomEvent(propagateEventType, {
+        detail: {},
+      });
+      chainEvent(propagateDownEvent, e);
+      controller.placeChildrenUIState(newUIState, propagateDownEvent);
+      const groupUIState = aggregateGroupUIState(newUIState);
+      if (e.type === "initial_state_push") {
+        const moved = !compareTwoJsValues(groupUIState, controller.uiState);
+        controller.syncInternalState(groupUIState);
+        writeBoundSignal(groupUIState);
+        if (moved) {
+          // Heard as a leaf hears it (see useUIStateController): nobody
+          // acted, but what the group holds moved.
+          controller.onUIAction(e, { skipCommand: true });
+        }
+        return;
+      }
+      applyState(groupUIState, e, { internalBehavior: true });
+      if (isPropagateDownEvent(e)) {
+        writeBoundSignal(groupUIState);
+      }
+    },
+    syncInternalState: (newUIState) => {
+      const currentUIState = controller.uiState;
+      if (newUIState === currentUIState) {
+        return;
+      }
+      controller.uiState = newUIState;
+      uiStateSignal.value = newUIState;
+      publishUIState(newUIState);
+    },
+    onUIAction: (e, { skipCommand, skipBoundSignal, actingChild } = {}) => {
+      const currentUIState = controller.uiState;
+      // The same write applyState/onChange make (see writeBoundSignal), for
+      // the case where the state did not move but the user acted all the
+      // same — a picker whose suggestion was confirmed untouched, say. A
+      // leaf control writes its signal from its own onUIAction for exactly
+      // this reason; setting a signal to what it already holds is a no-op,
+      // so the paths that write twice cost nothing. Not for a value the
+      // group follows (its signal moved, its `value` came back down): the
+      // signal is what it follows.
+      if (!skipBoundSignal) {
+        writeBoundSignal(currentUIState);
+      }
+      s.uiAction?.(currentUIState, e);
+      s.uiActionInternal?.(currentUIState, e);
+      if (!skipCommand && controller.props.command) {
+        const el = controller.ref.current;
+        if (el) {
+          // The command is the GROUP's — what it aims at is read around the
+          // group, not around the child — but the child is who asked, and a
+          // refusal is drawn on whoever asked (see triggerNaviCommand's
+          // `requester`). Without it a list refusing a name says so at its
+          // own foot, rows away from the name that was touched.
+          triggerNaviCommand(el, controller.props.command, e, {
+            requester: actingChild?.ref.current,
+          });
+        }
+      }
+    },
+    registerChild: (childUIStateController) => {
+      if (!isMonitoringChild(childUIStateController)) {
+        const currentParent = s.parentUIStateController;
+        if (!allowCapture && currentParent) {
+          delegatedChildren.set(childUIStateController, currentParent);
+          currentParent.registerChild(childUIStateController);
+        }
+        return;
+      }
+      const childControlType = childUIStateController.controlType;
+      childUIStateControllerArray.push(childUIStateController);
+      countFields();
+      debugUIGroup(
+        `${controlType}.registerChild("${childControlType}") -> registered (total: ${childUIStateControllerArray.length})`,
+      );
+      const stateToPlaceChildFrom = controller.hasValueProp
+        ? controller.value
+        : controller.hasDefaultValueProp
+          ? controller.defaultValue
+          : // What the group HOLDS, for a child arriving after the value
+            // did: a list item loaded later, a row scrolled back into a
+            // virtualized list, a popup built at open. Two conditions, and
+            // both are about not overwriting an answer with a silence — the
+            // group must actually hold something, and the child must have
+            // nothing of its own to show (one arriving with its own default
+            // is answering, and the group is what its answers add up to).
+            uiStateHoldsNothing(controller.uiState) ||
+              !uiStateHoldsNothing(childUIStateController.uiState)
+            ? undefined
+            : controller.uiState;
+      if (stateToPlaceChildFrom !== undefined) {
+        const initialEvent = new CustomEvent("initial_state_push", {
+          detail: {},
+        });
+        if (resolvedDistributeChildStates) {
+          // A group answering for all its children at once has to be asked
+          // again now that there is one more: what each of them shows may
+          // depend on who else is there.
+          controller.placeChildrenUIState(stateToPlaceChildFrom, initialEvent);
+        } else {
+          controller.placeChildUIState(
+            childUIStateController,
+            stateToPlaceChildFrom,
+            initialEvent,
+          );
+        }
+      }
+      onChange(new CustomEvent(`${childControlType}_mount`), {
+        notifyExternal: "silent",
+      });
+    },
+    // A radio/checkbox given another value, when what the group holds
+    // says which option it is: placed from that, the way one arriving is
+    // placed above. Preact reusing a row for another option (rows keyed by
+    // position) must show what a row built for it would.
+    onChildValueChange: (childUIStateController) => {
+      const delegatedTo = delegatedChildren.get(childUIStateController);
+      if (delegatedTo) {
+        return delegatedTo.onChildValueChange(childUIStateController);
+      }
+      if (!isMonitoringChild(childUIStateController)) {
+        return false;
+      }
+      if (!resolvedChoosesOption(childUIStateController)) {
+        return false;
+      }
+      const placeEvent = new CustomEvent("initial_state_push", {
+        detail: {},
+      });
+      if (resolvedDistributeChildStates) {
+        controller.placeChildrenUIState(controller.uiState, placeEvent);
+      } else {
+        controller.placeChildUIState(
+          childUIStateController,
+          controller.uiState,
+          placeEvent,
+        );
+      }
+      return true;
+    },
+    // registerChild above, asked ahead: monitored here, handed up, or
+    // captured and dropped.
+    collectsChild: (childUIStateController) => {
+      if (isMonitoringChild(childUIStateController)) {
+        return true;
+      }
+      const currentParent = s.parentUIStateController;
+      if (allowCapture || !currentParent) {
+        return false;
+      }
+      return currentParent.collectsChild(childUIStateController);
+    },
+    onChildUIAction: (
+      childUIStateController,
+      e,
+      { stateChanged, silent, onlyIfGroupValueMoves },
+    ) => {
+      const delegatedTo = delegatedChildren.get(childUIStateController);
+      if (delegatedTo) {
+        delegatedTo.onChildUIAction(childUIStateController, e, {
+          stateChanged,
+          silent,
+          onlyIfGroupValueMoves,
+        });
+        return;
+      }
+      if (!isMonitoringChild(childUIStateController)) {
+        return;
+      }
+      if (placingChildrenDepth > 0) {
+        // The echo of this group's own placement (see whilePlacingChildren).
+        return;
+      }
+      childUIStateController.controlType;
+      if (stateChanged) {
+        onChange(e, {
+          notifyExternal: silent
+            ? "silent"
+            : onlyIfGroupValueMoves
+              ? "if-it-moves"
+              : true,
+          actingChild: childUIStateController,
+        });
+      } else {
+        controller.onUIAction(e, { actingChild: childUIStateController });
+      }
+    },
+    unregisterChild: (childUIStateController) => {
+      const delegatedTo = delegatedChildren.get(childUIStateController);
+      if (delegatedTo) {
+        delegatedChildren.delete(childUIStateController);
+        delegatedTo.unregisterChild(childUIStateController);
+        return;
+      }
+      if (!isMonitoringChild(childUIStateController)) {
+        return;
+      }
+      const childControlType = childUIStateController.controlType;
+      const index = childUIStateControllerArray.indexOf(childUIStateController);
+      if (index === -1) {
+        debugUIGroup(
+          `${controlType}.unregisterChild("${childControlType}") -> not found`,
+        );
+        return;
+      }
+      childUIStateControllerArray.splice(index, 1);
+      countFields();
+      debugUIGroup(
+        `${controlType}.unregisterChild("${childControlType}") -> unregistered (remaining: ${childUIStateControllerArray.length})`,
+      );
+      onChange(new CustomEvent(`${childControlType}_unmount`), {
+        notifyExternal: "silent",
+      });
+    },
+    resetUIState: (e) => {
+      const ev = new CustomEvent("propagate_down_reset_ui_state", {
+        detail: {},
+      });
+      chainEvent(ev, e);
+      whilePlacingChildren(() => {
+        for (const c of childUIStateControllerArray) {
+          if (shouldPropagateStateToChild(c)) {
+            c.resetUIState(ev);
+          }
+        }
+      });
+      onChange(e, { notifyExternal: true });
+      controller.followDefaultValue();
+    },
+    rollbackUIState: (e) => {
+      const ev = new CustomEvent("propagate_down_rollback_ui_state", {
+        detail: {},
+      });
+      chainEvent(ev, e);
+      whilePlacingChildren(() => {
+        for (const c of childUIStateControllerArray) {
+          if (shouldPropagateStateToChild(c)) {
+            c.rollbackUIState(ev);
+          }
+        }
+      });
+      onChange(e, { notifyExternal: true });
+      controller.followDefaultValue();
+    },
+    clearUIState: (e) => {
+      const ev = new CustomEvent("propagate_down_clear_ui_state", {
+        detail: {},
+      });
+      chainEvent(ev, e);
+      whilePlacingChildren(() => {
+        for (const c of childUIStateControllerArray) {
+          if (
+            !isMonitoringChild(c) ||
+            c.controlType === "button" ||
+            c.controlType === "link"
+          ) {
+            continue;
+          }
+          c.clearUIState(ev);
+        }
+      });
+      onChange(e, { notifyExternal: true });
+    },
+    // The group was told yes, so what each of its parts shows is accepted
+    // too: a group holds no value of its own — its rollback puts the
+    // children back where they were (see rollbackUIState), and they can
+    // only go back to what was acknowledged if they were told.
+    acknowledgeUIState: () => {
+      for (const c of childUIStateControllerArray) {
+        if (shouldPropagateStateToChild(c)) {
+          c.acknowledgeUIState();
+        }
+      }
+      controller.followDefaultValue();
+    },
+    // A group holds no value of its own to have edited: it holds an edit
+    // when one of its children does.
+    holdsEdit: () => {
+      return childUIStateControllerArray.some(
+        (c) => shouldPropagateStateToChild(c) && c.holdsEdit(),
+      );
+    },
+    // The leaf's rule (see useUIStateController), for a group given a
+    // plain `defaultValue`: a new one is placed on the children the way
+    // the first one was as they registered, while none of them holds an
+    // edit — or, for an object, key by key (see placeAroundEdits). A
+    // signal's own default is followed by the update below.
+    followDefaultValue: () => {
+      if (controller.hasValueProp || controller.props.signal) {
+        return;
+      }
+      const { defaultValue } = controller;
+      if (compareTwoJsValues(defaultValue, controller.defaultValueTaken)) {
+        return;
+      }
+      const holdsEdit = controller.holdsEdit();
+      if (holdsEdit && !controller.placeAroundEdits) {
+        return;
+      }
+      controller.defaultValueTaken = defaultValue;
+      const followEvent = new CustomEvent("outside_value_follow", {
+        detail: {},
+      });
+      const placeEvent = new CustomEvent("initial_state_push", {
+        detail: {},
+      });
+      chainEvent(placeEvent, followEvent);
+      const newUIState =
+        defaultValue === undefined ? fallbackState : defaultValue;
+      if (holdsEdit) {
+        controller.placeAroundEdits(newUIState, placeEvent);
+      } else {
+        controller.setUIState(newUIState, placeEvent);
+      }
+      s.parentUIStateController?.onChildUIAction(controller, followEvent, {
+        stateChanged: true,
+        silent: true,
+      });
+    },
+    // An object's keys are separate answers, so a new default is taken
+    // key by key: what nobody touched shows it, and a field holding an
+    // edit keeps showing the edit, measured from then on against its
+    // share of the default — where a rollback takes it, and what makes it
+    // hold no edit once both say the same. Waiting for the edit instead
+    // would send the old value of every other key with it: a record
+    // someone else moved meanwhile, overwritten by an untouched field.
+    // Not for one value spread over its children (a radio, a list): two
+    // of them would each end up claiming it.
+    placeAroundEdits:
+      defaults === GROUP_DEFAULTS.object && stateShapeIsTheDefaultOne
+        ? (newUIState, e) => {
+            if (newUIState === undefined) {
+              newUIState = fallbackState;
+            }
+            controller.stateGivenFromAbove = true;
+            // An edit this group's run is sending is no edit any more: the
+            // default arriving while the run is out is the answer it waits
+            // for — a record saved, read back normalized.
+            const sendingUIState = controller.actionInFlight
+              ? controller.pendingActionEvent?.detail.uiState
+              : undefined;
+            for (const child of childUIStateControllerArray) {
+              if (!shouldPropagateStateToChild(child)) {
+                continue;
+              }
+              if (
+                !child.holdsEdit() ||
+                (sendingUIState !== undefined &&
+                  compareTwoJsValues(
+                    child.uiState,
+                    resolvedDistributeChildUIState(sendingUIState, child),
+                  ))
+              ) {
+                controller.placeChildUIState(child, newUIState, e);
+                continue;
+              }
+              const childNewState = resolvedDistributeChildUIState(
+                newUIState,
+                child,
+              );
+              if (childNewState === CANNOT_DERIVE) {
+                continue;
+              }
+              if (child.placeAroundEdits) {
+                child.placeAroundEdits(childNewState, e);
+                continue;
+              }
+              // Another kind of group goes on showing its edit as it stands.
+              if (child.getChildControllers || child.hasStateProp) {
+                continue;
+              }
+              // The default taken, behind the edit: where a rollback and a
+              // reset of the field go from now on.
+              child.state = childNewState;
+              child.startState = childNewState;
+            }
+            controller.syncInternalState(aggregateGroupUIState(newUIState));
+          }
+        : undefined,
+    onActionEnd: (e) => {
+      acknowledgeOwnAction(controller, e);
+      controller.rules.validation.syncValidity(e);
+    },
+    onActionError: (e) => {
+      controller.rules.validation.syncValidity(e, { report: true });
+    },
+    // Whether `maxLengthGuard` stands between this child and the selection.
+    // A guard on the gesture only: what the group already holds is left
+    // alone, however long, and a selected child is never blocked — it must
+    // stay takeable back. Read off the signal so the other children learn
+    // about the group filling up and emptying again.
+    isChildBlockedByMaxLengthGuard: (childUIStateController) => {
+      const { maxLengthGuard } = controller.props;
+      if (maxLengthGuard === undefined) {
+        return false;
+      }
+      if (childUIStateController.uiState !== undefined) {
+        return false;
+      }
+      const uiState = uiStateSignal.value;
+      if (!Array.isArray(uiState)) {
+        return false;
+      }
+      return uiState.length >= maxLengthGuard;
+    },
+    findChildById: (searchId) => {
+      for (const c of childUIStateControllerArray) {
+        if (c.id === searchId) {
+          return c;
+        }
+      }
+      return null;
+    },
+    getChildControllers: () => childUIStateControllerArray,
+    getManagedControls: () => {
+      if (!cascadeValidationToChildren) {
+        return [];
+      }
+      return childUIStateControllerArray.slice();
+    },
+    // Group children sit next to the group itself: a busy one really does
+    // prevent the group from acting as a whole.
+    getInteractionBlockingControls: () => {
+      return controller.getManagedControls();
+    },
+    subscribe: subscribeUIState,
+  };
+  const rules = createControlRules(controller, {
+    debugPopup,
+    debugInteraction,
+    debugUIState: debugUIGroup,
+    debugFocus,
+  });
+  controller.rules = rules;
+
+  return {
+    controller,
+    _onChange: onChange,
+  };
+};
+const updateGroupControllerScope = (
+  { controller },
+  {
+    ref,
+    parentUIStateController,
+    id,
+    name,
+    value,
+    defaultValue,
+    hasValueProp,
+    hasDefaultValueProp,
+    props,
+  },
+) => {
+  const prevDefaultValue = controller.defaultValue;
+  controller.props = props;
+  // Published like a leaf's (see the leaf update above): a child's named
+  // button reaches the group's owner through it (see the button branch of
+  // onUIAction).
+  controller.parentUIStateController = parentUIStateController;
+  controller.ref = ref;
+  controller.id = id;
+  controller.name = name;
+  controller.value = value;
+  controller.defaultValue = defaultValue;
+  controller.hasValueProp = hasValueProp;
+  controller.hasDefaultValueProp = hasDefaultValueProp;
+  // What the group holds, moved from outside — its `value` coming back
+  // down, its signal written elsewhere — and heard as a leaf hears its own
+  // (state_prop_change, see useUIStateController): its uiAction is told,
+  // since uiAction mirrors the state whoever moved it (docs/actions.md);
+  // no command, since nobody acted; the signal it follows left alone; and
+  // nobody above told, as for a leaf.
+  const placeChildrenFrom = (groupUIState) => {
+    const propagateDownEvent = new CustomEvent("propagate_down_set_ui_state", {
+      detail: {},
+    });
+    const uiStateBefore = controller.uiState;
+    controller.placeChildrenUIState(groupUIState, propagateDownEvent);
+    controller.syncInternalState(groupUIState);
+    if (!compareTwoJsValues(controller.uiState, uiStateBefore)) {
+      controller.onUIAction(new CustomEvent("state_prop_change"), {
+        skipCommand: true,
+        skipBoundSignal: true,
+      });
+    }
+  };
+  // A controlled group goes on showing the value it is given. A child
+  // answering for itself moves what the group is worth — that is what
+  // `uiAction` reports — but the value stays the owner's, so the test is
+  // against what the children are showing, not against the value handed
+  // down last time. A popup reopened on another subject hands down the very
+  // same empty value it did before, and the selection left inside it from
+  // the previous opening is what has to go.
+  //
+  // Except while the group is asking about that very difference: the run in
+  // flight carries what the user just chose, and the value is what the
+  // owner holds until it answers. Putting the children back on it here
+  // would take the choice off the screen on the first re-render — which the
+  // run itself causes, by making the group busy — so the press would appear
+  // to do nothing until the answer arrived, and the rollback on a refusal
+  // would have nothing left to undo.
+  const askingAboutIt =
+    controller.actionInFlight || controller.queuedActionAllowedEvent;
+  if (
+    hasValueProp &&
+    !askingAboutIt &&
+    !compareTwoJsValues(value, controller.uiState)
+  ) {
+    placeChildrenFrom(value);
+  }
+  if (
+    props.signal &&
+    !hasValueProp &&
+    !compareTwoJsValues(defaultValue, prevDefaultValue) &&
+    !compareTwoJsValues(defaultValue, controller.uiState)
+  ) {
+    // The signal moved from the outside: the children are placed from it
+    // again, exactly as they were when they registered. Without this a
+    // group would answer a write to its own signal by silently writing its
+    // former value back over it on the next child interaction. What the
+    // group wrote itself comes back here on the next render too, already
+    // shown by its children: placing it again would set every child to
+    // what it holds, at each keystroke.
+    placeChildrenFrom(defaultValue);
+  }
+  controller.followDefaultValue();
+};
 // Stable reference for an empty selection so the action always receives an
 // array (never undefined) and callers don't get a new reference each render.
 const EMPTY_ARRAY = [];
@@ -56889,257 +58492,257 @@ const EMPTY_OBJECT = {};
  *   before any layout effect, which places the value on the child with
  *   `initial_state_push` or `propagate_down_set_ui_state`.
  *
- * The `updatingRef` flag breaks the potential loop: the child changes → the
- * picker takes the value → it would push it back down → updatingRef is true →
+ * The `updating` flag breaks the potential loop: the child changes → the
+ * picker takes the value → it would push it back down → updating is true →
  * skipped.
  *
  * So a control placed inside the picker popup needs no
  * `command="--navi-update"` to reach the picker input.
  */
 const useUIFacadeStateController = (props, realUIStateController) => {
-  const firstChildControllerRef = useRef(null);
-  const updatingRef = useRef(false);
   const debugPopup = useDebugPopup();
   const debugInteraction = useDebugInteraction();
   const debugUIState = useDebugUIState();
   const debugFocus = useDebugFocus();
 
   // The facade controller's closures (registerChild/unregisterChild/onChildUIAction)
-  // must not capture `realUIStateController` directly: that parameter can legitimately
-  // point to a different controller instance on a later render (e.g. the picker's own
-  // controller getting recreated). Instead, closures read `s.realUIStateController`
-  // from the stable scope object, which is kept current by `update` on every render.
+  // read `s.realUIStateController`: it can legitimately point to a different
+  // controller instance on a later render (e.g. the picker's own controller
+  // getting recreated).
   const scope = useRenderScope(
-    // ── init: runs once on mount ───────────────────────────────────────────
-    (s) => {
-      const canRegisterAsFacadeChild = (childController) => {
-        if (s.props.picksNothing) {
-          // The popup is a question, not a choice: a control in it (the "I
-          // understand" checkbox gating a confirm) holds its own value, and
-          // that value is not the picker's. Adopted, it would reach the
-          // picker's action as its params, over whatever the caller bound.
-          return false;
-        }
-        if (childController.controlType === "button") {
-          return false;
-        }
-        if (childController.controlType === "link") {
-          return false;
-        }
-        if (childController.controlType === "facade") {
-          return false;
-        }
-        if (childController.isProxy) {
-          return false;
-        }
-        if (childController.props["navi-list"]) {
-          // Controls with navi-list act as list navigators driving some other
-          // list, not as the picker's synced child.
-          return false;
-        }
-        return true;
-      };
-
-      // Picker → child. Handed to the real controller during THIS render so it
-      // is in place before any layout effect runs: the value a parent form
-      // distributes reaches its children from their registration effect, which
-      // fires before the picker's own effects — a façade that only started
-      // listening from an effect of its own was told nothing, and the popup
-      // opened empty on a value the picker already held.
-      const pushStateDownToChild = (newUIState, e) => {
-        if (updatingRef.current) {
-          return;
-        }
-        const child = firstChildControllerRef.current;
-        if (!child) {
-          return;
-        }
-        updatingRef.current = true;
-        const propagateEventType =
-          e.type === "initial_state_push"
-            ? "initial_state_push"
-            : "propagate_down_set_ui_state";
-        const propagateDownEvent = new CustomEvent(propagateEventType, {
-          detail: {},
-        });
-        chainEvent(propagateDownEvent, e);
-        child.setUIState(newUIState, propagateDownEvent);
-        updatingRef.current = false;
-      };
-      realUIStateController.pushStateDownToFacadeChild = pushStateDownToChild;
-
-      const facadeUIStateController = {
-        controlType: "facade",
-        props,
-        pushStateDownToChild,
-        ref: realUIStateController.ref,
-        // Nothing for a button in the popup to inherit. The picker's value is
-        // what its one child holds, and a button is refused as that child
-        // (canRegisterAsFacadeChild): it answers for itself. Handed the value,
-        // its action would run with the picker's selection over the params it
-        // was bound with — a "refresh" in a sort picker sending the sort order.
-        uiStateSignal: null,
-        controlHostProps: realUIStateController.controlHostProps,
-        readOnlyWithoutRun: realUIStateController.readOnlyWithoutRun,
-        registerChild: (child) => {
-          if (!canRegisterAsFacadeChild(child)) {
-            return;
-          }
-          const childType = child.controlType;
-          if (firstChildControllerRef.current) {
-            console.warn(
-              `[navi] a second control ("${childType}"${child.name ? ` name="${child.name}"` : ""}) registered in the ${describePicker(props)} popup. ` +
-                `A picker talks to ONE control: the first one receives the picker's whole value and is the only one read back, ` +
-                `so this one is neither filled nor collected. ` +
-                `A popup holding several values needs one group around them — wrap them in a <ControlGroup>, name each control inside it, and give the picker type="object". ` +
-                `A control that answers for itself rather than for the picker — a search box, a list acting on every touch — says so with standalone and steps out of the way.`,
-              child,
-            );
-          } else {
-            debugUIState(
-              `[useUIFacadeStateController] "${childType}"${child.name ? ` name="${child.name}"` : ""} registered as the first child in the picker facade.`,
-            );
-            firstChildControllerRef.current = child;
-            s.realUIStateController.facadeChild = child;
-            // If the picker already has a meaningful state (from value or defaultValue),
-            // push it to the child on registration so it reflects the pre-set value.
-            const initialState = s.realUIStateController.uiState;
-            if (initialState !== undefined) {
-              updatingRef.current = true;
-              const initialEvent = new CustomEvent("initial_state_push", {
-                detail: {},
-              });
-              child.setUIState(initialState, initialEvent);
-              updatingRef.current = false;
-            }
-          }
-        },
-        unregisterChild: (child) => {
-          if (firstChildControllerRef.current === child) {
-            firstChildControllerRef.current = null;
-            s.realUIStateController.facadeChild = null;
-          }
-        },
-        // The picker holds what its one child is worth (registerChild
-        // above), not which option it is.
-        onChildValueChange: () => false,
-        // A refused child is not handed further up: the popup's controls
-        // answer to the picker or to nobody.
-        collectsChild: (child) => canRegisterAsFacadeChild(child),
-        getManagedControls: () => {
-          const child = firstChildControllerRef.current;
-          if (!child) {
-            return [];
-          }
-          return child.getManagedControls();
-        },
-        getInteractionBlockingControls: () => {
-          const child = firstChildControllerRef.current;
-          if (!child) {
-            return [];
-          }
-          return child.getInteractionBlockingControls();
-        },
-        // The popup's control left the page with its run out — the close it
-        // was optimistic about unmounted it (mount="while-opened") — and the
-        // run was refused: what it rolled back to comes here, the picker
-        // holding the value it adopted from it. A rollback, so nobody above
-        // hears an answer (see nobodyActedOnTheGroup).
-        takeBackFromLeftChild: (uiState, e) => {
-          updatingRef.current = true;
-          s.realUIStateController.setUIState(
-            uiStateOrEmpty(uiState, s.realUIStateController.emptyUIState),
-            e,
-          );
-          updatingRef.current = false;
-        },
-        onChildUIAction: (child, e, { stateChanged, silent = false }) => {
-          if (!stateChanged) {
-            return;
-          }
-          if (child !== firstChildControllerRef.current) {
-            return;
-          }
-          if (
-            silent &&
-            !isOutsideValueFollow(e) &&
-            uiStateHoldsNothing(child.uiState)
-          ) {
-            // A silent sync means the child's own structure changed (children
-            // mounted/unmounted), not that the user acted. A child that ends up
-            // with no value there is one that currently *cannot* express one —
-            // a <List loading> holds no items yet, a popup whose items are gone
-            // aggregates to the empty array its stateType falls back to — which
-            // must not read as the user clearing the picker, nor fire its
-            // uiAction. And when the picker holds nothing either, there is
-            // still nothing to adopt: the sync would only respell one nothing
-            // as another (an array picker's [] becoming undefined, say) and
-            // hand that to uiAction — an empty array picker opened its popup
-            // and told its owner the value changed. A default followed down to
-            // nothing is not that: the outside emptied a value the child held.
-            return;
-          }
-          updatingRef.current = true;
-          // Use a different event type for silent (mount/unmount) syncs so that
-          // the picker's setUIState does not fire navi_change or action pipelines.
-          const eventType = silent
-            ? "facade_child_mount_sync"
-            : "facade_propagate_up";
-          const propagateUpEvent = new CustomEvent(eventType, {
-            detail: {},
-          });
-          chainEvent(propagateUpEvent, e);
-          // What the popup aggregates arrives in the popup's terms, where an
-          // empty multiple list is `undefined`. The picker answers a question of
-          // its own shape (see resolveEmptyUIState): a <Picker type="array">
-          // whose last item was unselected holds [], the same thing clearing it
-          // leaves — not a value that changes type on its owner the moment it
-          // empties.
-          const uiStateToAdopt = uiStateOrEmpty(
-            child.uiState,
-            s.realUIStateController.emptyUIState,
-          );
-          s.realUIStateController.setUIState(uiStateToAdopt, propagateUpEvent);
-          updatingRef.current = false;
-        },
-      };
-      const rules = createControlRules(facadeUIStateController, {
-        debugPopup,
-        debugInteraction,
-        debugUIState,
-        debugFocus,
-      });
-      facadeUIStateController.rules = rules;
-
-      // No initial checkValidity() here — the facade has no controlHostProps and no children
-      // have registered yet, so any check would be a no-op. The real validity check happens
-      // when child controllers trigger UI actions through the facade.
-      return {
-        controller: facadeUIStateController,
-        realUIStateController,
-        props,
-      };
-    },
-    // ── update: runs every render after the first ─────────────────────────
-    (s) => {
-      s.controller.props = props;
-      s.controller.ref = realUIStateController.ref;
-      s.controller.controlHostProps = realUIStateController.controlHostProps;
-      s.controller.readOnlyWithoutRun =
-        realUIStateController.readOnlyWithoutRun;
-      s.controller.readOnlyMessageFromAbove =
-        realUIStateController.readOnlyMessageFromAbove;
-      realUIStateController.pushStateDownToFacadeChild =
-        s.controller.pushStateDownToChild;
-
-      return {
-        realUIStateController,
-        props,
-      };
-    },
+    createFacadeControllerScope,
+    updateFacadeControllerScope,
+    { realUIStateController, props },
+    { debugPopup, debugInteraction, debugUIState, debugFocus },
   );
 
   return scope.controller;
+};
+const createFacadeControllerScope = (
+  s,
+  { debugPopup, debugInteraction, debugUIState, debugFocus },
+) => {
+  let firstChildController = null;
+  let updating = false;
+
+  const canRegisterAsFacadeChild = (childController) => {
+    if (s.props.picksNothing) {
+      // The popup is a question, not a choice: a control in it (the "I
+      // understand" checkbox gating a confirm) holds its own value, and
+      // that value is not the picker's. Adopted, it would reach the
+      // picker's action as its params, over whatever the caller bound.
+      return false;
+    }
+    if (childController.controlType === "button") {
+      return false;
+    }
+    if (childController.controlType === "link") {
+      return false;
+    }
+    if (childController.controlType === "facade") {
+      return false;
+    }
+    if (childController.isProxy) {
+      return false;
+    }
+    if (childController.props["navi-list"]) {
+      // Controls with navi-list act as list navigators driving some other
+      // list, not as the picker's synced child.
+      return false;
+    }
+    return true;
+  };
+
+  // Picker → child. Handed to the real controller during THIS render so it
+  // is in place before any layout effect runs: the value a parent form
+  // distributes reaches its children from their registration effect, which
+  // fires before the picker's own effects — a façade that only started
+  // listening from an effect of its own was told nothing, and the popup
+  // opened empty on a value the picker already held.
+  const pushStateDownToChild = (newUIState, e) => {
+    if (updating) {
+      return;
+    }
+    const child = firstChildController;
+    if (!child) {
+      return;
+    }
+    updating = true;
+    const propagateEventType =
+      e.type === "initial_state_push"
+        ? "initial_state_push"
+        : "propagate_down_set_ui_state";
+    const propagateDownEvent = new CustomEvent(propagateEventType, {
+      detail: {},
+    });
+    chainEvent(propagateDownEvent, e);
+    warnIfChildCannotHold(s.props);
+    child.setUIState(newUIState, propagateDownEvent);
+    updating = false;
+  };
+  s.realUIStateController.pushStateDownToFacadeChild = pushStateDownToChild;
+
+  const facadeUIStateController = {
+    controlType: "facade",
+    props: s.props,
+    pushStateDownToChild,
+    ref: s.realUIStateController.ref,
+    // Nothing for a button in the popup to inherit. The picker's value is
+    // what its one child holds, and a button is refused as that child
+    // (canRegisterAsFacadeChild): it answers for itself. Handed the value,
+    // its action would run with the picker's selection over the params it
+    // was bound with — a "refresh" in a sort picker sending the sort order.
+    uiStateSignal: null,
+    controlHostProps: s.realUIStateController.controlHostProps,
+    readOnlyWithoutRun: s.realUIStateController.readOnlyWithoutRun,
+    registerChild: (child) => {
+      if (!canRegisterAsFacadeChild(child)) {
+        return;
+      }
+      const childType = child.controlType;
+      if (firstChildController) {
+        console.warn(
+          `[navi] a second control ("${childType}"${child.name ? ` name="${child.name}"` : ""}) registered in the ${describePicker(s.props)} popup. ` +
+            `A picker talks to ONE control: the first one receives the picker's whole value and is the only one read back, ` +
+            `so this one is neither filled nor collected. ` +
+            `A popup holding several values needs one group around them — wrap them in a <ControlGroup>, name each control inside it, and give the picker type="object". ` +
+            `A control that answers for itself rather than for the picker — a search box, a list acting on every touch — says so with standalone and steps out of the way.`,
+          child,
+        );
+      } else {
+        debugUIState(
+          `[useUIFacadeStateController] "${childType}"${child.name ? ` name="${child.name}"` : ""} registered as the first child in the picker facade.`,
+        );
+        firstChildController = child;
+        s.realUIStateController.facadeChild = child;
+        // If the picker already has a meaningful state (from value or defaultValue),
+        // push it to the child on registration so it reflects the pre-set value.
+        const initialState = s.realUIStateController.uiState;
+        if (initialState !== undefined) {
+          warnIfChildCannotHold(s.props);
+          updating = true;
+          const initialEvent = new CustomEvent("initial_state_push", {
+            detail: {},
+          });
+          child.setUIState(initialState, initialEvent);
+          updating = false;
+        }
+      }
+    },
+    unregisterChild: (child) => {
+      if (firstChildController === child) {
+        firstChildController = null;
+        s.realUIStateController.facadeChild = null;
+      }
+    },
+    // The picker holds what its one child is worth (registerChild
+    // above), not which option it is.
+    onChildValueChange: () => false,
+    // A refused child is not handed further up: the popup's controls
+    // answer to the picker or to nobody.
+    collectsChild: (child) => canRegisterAsFacadeChild(child),
+    getManagedControls: () => {
+      const child = firstChildController;
+      if (!child) {
+        return [];
+      }
+      return child.getManagedControls();
+    },
+    getInteractionBlockingControls: () => {
+      const child = firstChildController;
+      if (!child) {
+        return [];
+      }
+      return child.getInteractionBlockingControls();
+    },
+    // The popup's control left the page with its run out — the close it
+    // was optimistic about unmounted it (mount="while-opened") — and the
+    // run was refused: what it rolled back to comes here, the picker
+    // holding the value it adopted from it. A rollback, so nobody above
+    // hears an answer (see nobodyActedOnTheGroup).
+    takeBackFromLeftChild: (uiState, e) => {
+      updating = true;
+      s.realUIStateController.setUIState(
+        uiStateOrEmpty(uiState, s.realUIStateController.emptyUIState),
+        e,
+      );
+      updating = false;
+    },
+    onChildUIAction: (child, e, { stateChanged, silent = false }) => {
+      if (!stateChanged) {
+        return;
+      }
+      if (child !== firstChildController) {
+        return;
+      }
+      if (
+        silent &&
+        !isOutsideValueFollow(e) &&
+        uiStateHoldsNothing(child.uiState)
+      ) {
+        // A silent sync means the child's own structure changed (children
+        // mounted/unmounted), not that the user acted. A child that ends up
+        // with no value there is one that currently *cannot* express one —
+        // a <List loading> holds no items yet, a popup whose items are gone
+        // aggregates to the empty array its stateType falls back to — which
+        // must not read as the user clearing the picker, nor fire its
+        // uiAction. And when the picker holds nothing either, there is
+        // still nothing to adopt: the sync would only respell one nothing
+        // as another (an array picker's [] becoming undefined, say) and
+        // hand that to uiAction — an empty array picker opened its popup
+        // and told its owner the value changed. A default followed down to
+        // nothing is not that: the outside emptied a value the child held.
+        return;
+      }
+      updating = true;
+      // Use a different event type for silent (mount/unmount) syncs so that
+      // the picker's setUIState does not fire navi_change or action pipelines.
+      const eventType = silent
+        ? "facade_child_mount_sync"
+        : "facade_propagate_up";
+      const propagateUpEvent = new CustomEvent(eventType, {
+        detail: {},
+      });
+      chainEvent(propagateUpEvent, e);
+      // What the popup aggregates arrives in the popup's terms, where an
+      // empty multiple list is `undefined`. The picker answers a question of
+      // its own shape (see resolveEmptyUIState): a <Picker type="array">
+      // whose last item was unselected holds [], the same thing clearing it
+      // leaves — not a value that changes type on its owner the moment it
+      // empties.
+      const uiStateToAdopt = uiStateOrEmpty(
+        child.uiState,
+        s.realUIStateController.emptyUIState,
+      );
+      s.realUIStateController.setUIState(uiStateToAdopt, propagateUpEvent);
+      updating = false;
+    },
+  };
+  const rules = createControlRules(facadeUIStateController, {
+    debugPopup,
+    debugInteraction,
+    debugUIState,
+    debugFocus,
+  });
+  facadeUIStateController.rules = rules;
+
+  // No initial checkValidity() here — the facade has no controlHostProps and no children
+  // have registered yet, so any check would be a no-op. The real validity check happens
+  // when child controllers trigger UI actions through the facade.
+  return { controller: facadeUIStateController };
+};
+const updateFacadeControllerScope = (
+  { controller },
+  { realUIStateController, props },
+) => {
+  controller.props = props;
+  controller.ref = realUIStateController.ref;
+  controller.controlHostProps = realUIStateController.controlHostProps;
+  controller.readOnlyWithoutRun = realUIStateController.readOnlyWithoutRun;
+  controller.readOnlyMessageFromAbove =
+    realUIStateController.readOnlyMessageFromAbove;
+  realUIStateController.pushStateDownToFacadeChild =
+    controller.pushStateDownToChild;
 };
 
 /**
@@ -57207,6 +58810,27 @@ const visitControllers = (controller, visit, { childrenFirst } = {}) => {
 
 const describePicker = (props) =>
   `<Picker${props.name ? ` name="${props.name}"` : ""}${props.type ? ` type="${props.type}"` : ""}>`;
+
+// A group of the wrong shape is most often handed its value by the picker it is
+// the popup of (initial_state_push): a picker carrying one id over a list that
+// holds several. Said with the picker's name and the two shapes that work.
+const describeShapeRefused = (controlType, expected, newUIState, s) => {
+  const parent = s.parentUIStateController;
+  const valueText = JSON.stringify(newUIState);
+  if (parent?.controlType !== "facade") {
+    return `[${controlType}] setUIState received a non-${expected} value: ${valueText} (expected an ${expected}). Ignoring.`;
+  }
+  return (
+    `[navi] ${describePicker(parent.props)} hands its value to the "${controlType}"${s.name ? ` name="${s.name}"` : ""} in its popup, which holds an ${expected}: ${valueText} is not one, and is ignored. ` +
+    `Either that control IS the picker's value — then the picker holds an ${expected} too (type="${expected}")${expected === "object" ? ", one named control per key" : ""} — ` +
+    `or it answers for itself, acting on each touch with nothing reading it back: mark it standalone, and give the picker no value.`
+  );
+};
+const warnIfChildCannotHold = (props, child, newUIState) => {
+  {
+    return;
+  }
+};
 
 /**
  * Returns true when `e` should trigger parent notification (child → parent bubbling).
@@ -57295,6 +58919,73 @@ const nobodyActedOnTheGroup = (e) => {
 const isOutsideValueFollow = (e) => {
   return Boolean(findEvent(e, "outside_value_follow"));
 };
+// Somebody acting, all the way down the chain: an event navi makes for itself
+// is nobody acting even wrapped in another — a group catching up, after its
+// render, with what a child heard from the outside.
+const somebodyActed = (e) => {
+  return !findEvent(e, isInternalEvent);
+};
+
+/**
+ * A change somebody made on a control given `viewTransition`, played as a view
+ * transition of the document.
+ *
+ * The control writes what the press changes itself, its bound signal included,
+ * so whatever the application could start a transition from (`uiAction`, a
+ * reader of the signal) hears of it once the new value is already asked to
+ * render: Preact draws it in a microtask, and the browser takes the picture of
+ * the state being left at the next frame — both pictures would show the new
+ * state. So the control starts the transition, and holds the document's
+ * rendering until that picture is taken (see rendering_hold.js): what the press
+ * made Preact draw — the readers of the signal, what `uiAction` wrote, the
+ * control's own rendered state — is drawn by the update, which gives the hold
+ * back, before the new picture.
+ *
+ * Only the drawing waits. Writing the signal inside the update would hold the
+ * value back with it: for a frame the signal would say the old value while the
+ * control says the new one, and what `uiAction` wrote would still be drawn
+ * before the first picture.
+ *
+ * navi names nothing: the root wears CONTROL_TRANSITION_ATTRIBUTE for the
+ * length of the movement, and the application names what moves under it.
+ */
+const CONTROL_TRANSITION_ATTRIBUTE = "data-navi-control-transition";
+// One transition per document: a newer one skips the one playing, whose end
+// must not take the attribute off the one replacing it.
+let controlTransitionPlaying = null;
+const photographChange = (viewTransition) => {
+  // A browser with no view transitions has no picture of before, and whoever
+  // asked for less motion is answered with the change at once.
+  if (
+    !document.startViewTransition ||
+    document.startViewTransition.isPolyfill ||
+    prefersReducedMotion()
+  ) {
+    return;
+  }
+  const startViewTransition = ensureDocumentStartViewTransition();
+  const giveBackRendering = holdRendering();
+  const transition = startViewTransition(giveBackRendering);
+  controlTransitionPlaying = transition;
+  const root = document.documentElement;
+  const end = () => {
+    if (controlTransitionPlaying !== transition) {
+      return;
+    }
+    controlTransitionPlaying = null;
+    root.removeAttribute(CONTROL_TRANSITION_ATTRIBUTE);
+  };
+  transition.finished.then(end, end);
+  // Before the root is written: a box of the state being left, read there,
+  // costs no restyle in the press.
+  if (typeof viewTransition === "function") {
+    viewTransition(transition);
+  }
+  root.setAttribute(
+    CONTROL_TRANSITION_ATTRIBUTE,
+    typeof viewTransition === "string" ? viewTransition : "",
+  );
+};
 
 /**
  * A value handed DOWN to a control by whoever owns it: a picker filling its
@@ -57331,8 +59022,10 @@ const isPropagateDownEvent = (e) => {
  * talking to itself: `findEvent(e, "navi_clear_ui_state")` answers "the user
  * pressed the clear cross", the same way the facade hops are recognized.
  */
+const syntheticInputEventSet = new WeakSet();
 const dispatchSyntheticInput = (el, inputEvent, causeEvent) => {
   chainEvent(inputEvent, causeEvent);
+  syntheticInputEventSet.add(inputEvent);
   el.dispatchEvent(inputEvent);
 };
 const warnChildAnswersForItself = (groupController, child) => {
@@ -57905,7 +59598,11 @@ const useControlProps = (props, {
           // where this arises: its press IS the ui action, the action and the
           // command, in one breath. A field's ui action and its action are two
           // different moments (typing, then change/blur), and its command
-          // belongs to the first — there is nothing to wait for.
+          // belongs to the first — there is nothing to wait for. Except a
+          // picker with an action: that action is its answer, given as its
+          // popup closes or with a change on its closed trigger, and its
+          // command waits for it (see startAnswer in picker_custom.jsx and
+          // picker_closed_change.js).
           let deferredCommand = null;
           if (props.action && props.command) {
             uiStateController.commandDeferral = runCommand => {
@@ -58438,25 +60135,17 @@ const useControlProps = (props, {
     // a custom concept being combination of "input", "change" and may other events
     // this even if trigerred when value changes and can be controlled by actionDebounce and actionAfterChange
     const hasNaviChangeEventReaction = Boolean(eventReactionDefinitions?.naviChange || defaultEventReactionDefinitions?.naviChange);
-    // The input effect is installed once per element/options while the reaction
-    // closures (boundAction, custom reactions) are per-render: read through a
-    // ref so the effect always fires the current render's reaction.
-    const applyEventReactionRef = useRef();
-    applyEventReactionRef.current = applyEventReaction;
     const isTypedField = controlType === "input" && !isCheckable && props.type !== "range";
-    const refCallback = useCallback(field => {
-      const removeInputCancel = isTypedField ? addInputCancel(field, uiStateController) : undefined;
-      const removeInputEffect = hasNaviChangeEventReaction && actionEvent !== "custom" ? addInputEffect(field, e => applyEventReactionRef.current("naviChange", e), {
-        waitForChange: actionAfterChange,
-        debounce: actionDebounce,
-        debugInteraction
-      }) : undefined;
-      return () => {
-        removeInputCancel?.();
-        removeInputEffect?.();
-      };
-    }, [isTypedField, actionEvent, actionAfterChange, actionDebounce, hasNaviChangeEventReaction, ref]);
-    const refComposed = useComposeElementRef(refCallback, ref);
+    const refComposed = useInputListenersRef(ref, {
+      uiStateController,
+      applyEventReaction,
+      isTypedField,
+      actionEvent,
+      actionAfterChange,
+      actionDebounce,
+      hasNaviChangeEventReaction,
+      debugInteraction
+    });
     // A paste is spliced into the text of the field it lands in, and only a
     // typed field holds text. Any other host (a Details holding fields, a
     // select, a button) has nothing to splice it into: the caller's listener
@@ -58759,7 +60448,14 @@ const INPUT_TYPE_SUPPORTING_READONLY_SET = new Set(["text", "date", "datetime-lo
 // The group is asked, not assumed from a controller being above: a control in
 // between may only pass registration along (a <Details> holds none of the
 // values it folds), and a group may hand the control further up or drop it.
-const useIsControlListenedTo = (props, uiStateController) => {
+// `actionListens`: whether the control's `action` hears each change. It does
+// for a field and for a group its parts run (a radio group, a selectable
+// list); a form's or a ControlGroup's action hears the value at send only, and
+// a controlled group shows its owner's value again at every render (see
+// updateGroupControllerScope), so a change nobody else hears is put back.
+const useIsControlListenedTo = (props, uiStateController, {
+  actionListens = true
+} = {}) => {
   const isProxy = Boolean(props["navi-control-proxy-for"]);
   const formContext = useContext(FormContext);
   const {
@@ -58767,7 +60463,7 @@ const useIsControlListenedTo = (props, uiStateController) => {
   } = uiStateController;
   return Boolean(props.signal ||
   // a bound signal is written back on uiAction → interactive
-  props.uiAction || props.action || formContext || parentUIStateController?.collectsChild(uiStateController) || isProxy || props.command);
+  props.uiAction || actionListens && props.action || formContext || parentUIStateController?.collectsChild(uiStateController) || isProxy || props.command);
 };
 const useReadOnlyUncontrolled = (props, controlInfo, uiStateController) => {
   const listenedTo = useIsControlListenedTo(props, uiStateController);
@@ -58835,7 +60531,10 @@ const useControlgroupProps = (props, {
   // makes the group read-only so children don't appear interactive when they
   // can't change. A form or a group collecting it IS someone listening — that
   // is what will send the value and hand a new one back.
-  const listenedTo = useIsControlListenedTo(props, uiGroupStateController);
+  const partsRunAction = AUTO_ACTION_GROUP_TYPE_SET.has(controlType);
+  const listenedTo = useIsControlListenedTo(props, uiGroupStateController, {
+    actionListens: partsRunAction
+  });
   useRef(false);
   const implicitReadOnly = uiGroupStateController.hasValueProp && !listenedTo;
   if (implicitReadOnly && !props.readOnly) {
@@ -59080,13 +60779,7 @@ const useInteractiveProps = (props, {
     const controlReadOnlyMessageFromAbove = useContext(ReadOnlyMessageContext);
     const controlRequired = useContext(RequiredContext);
     const controlLoadingFromAbove = useContext(LoadingContext$1);
-    // A SIGNAL holding the element whose press the group's action is wearing
-    // (see useControlgroupProps). Subscribed to through a per-control computed
-    // rather than read raw: `.value` read here directly would re-render every
-    // control of the group on each new requester — the computed's boolean only
-    // changes for the control the requester leaves and the one it lands on.
-    const parentActionRequesterSignal = useContext(ActionRequesterContext);
-    const isActionRequesterComputed = useMemo(() => parentActionRequesterSignal ? computed(() => parentActionRequesterSignal.value === ref.current) : null, [parentActionRequesterSignal]);
+    const isActionRequesterComputed = useIsActionRequesterComputed(ref);
     const parallelGuard = useContext(ParallelGuardContext);
     const parentAction = useContext(ActionContext);
     // The instance the run in flight is using when there is one, and only
@@ -59199,27 +60892,8 @@ const useInteractiveProps = (props, {
     // the control the run belongs to, so a field or a submit inheriting a
     // form's wait inherits this with it.
     uiStateController.actionAbortable = Boolean(actionAbortable);
-    // Nobody is left waiting on a run declared givable-up once the control
-    // that started it leaves the page: called off as a closing popup would.
-    // Only the run it started itself (a field leaving a form that sends leaves
-    // the form's run alone), and only while it runs: an answer that removes
-    // the control has completed the run by the time the page renders it away.
-    // A suspension parking the page runs this cleanup too (preact parks a
-    // subtree by running its effect cleanups), so it counts as a leave.
-    useLayoutEffect(() => () => {
-      if (!uiStateController.actionAbortable || uiStateController.optimistic) {
-        return;
-      }
-      const ownRun = uiStateController.runningActionSignal.peek();
-      if (ownRun && ownRun.runningStateSignal.peek() === RUNNING) {
-        ownRun.abort("the control holding the run was removed");
-      }
-    }, [uiStateController]);
-    // What the interaction rule last refused is only true while the control is
-    // held; the state it was read from moves here (see refreshReport).
-    useLayoutEffect(() => {
-      uiStateController.rules.interaction.refreshReport(new CustomEvent("interactivity_change"));
-    }, [disabledResolved, readOnlyResolved, loadingResolved, controlLoading, uiStateController]);
+    useOwnRunAbortedOnLeave(uiStateController);
+    useInteractionReportRefreshed(uiStateController, [disabledResolved, readOnlyResolved, loadingResolved, controlLoading]);
     Object.assign(controlHostProps, {
       "required": requiredResolved,
       "aria-busy": loadingResolved ? "true" : "false",
@@ -59259,67 +60933,16 @@ const useInteractiveProps = (props, {
         controlHostProps["inert"] = "";
       }
     }
-    // Inform any associated label of our state (connected, disabled, readOnly,
-    // required — a Label with requiredIndicator marks itself from it rather
-    // than being told twice what the control already knows), through both
-    // channels a label can be reached by: a DOM event on the labels the element
-    // itself hands over (a wrapping <label>, or a label[for] on a native form
-    // element), and a publication under this control's id for the labels that
-    // only know it by that (see control_label_state.js).
-    //
-    // The id is remembered rather than re-read at unmount time: ref.current is
-    // often already null by then, and the labels subscribed under that id would
-    // stay told about a control that no longer exists.
-    const publishedIdRef = useRef(null);
-    // The labels last told about this control are the ones told it is gone:
-    // asked again at unmount, the DOM would scan the document once more per
-    // control (see getAssociatedLabels), and a page of controls leaving
-    // together pays it once each.
-    const toldLabelsRef = useRef(NO_LABELS);
-    useLayoutEffect(() => {
-      const element = ref.current;
-      if (!element) {
-        return;
-      }
-      const readOnlyForced = element.hasAttribute("data-readonly-forced");
-      const readOnly = readOnlyForced ? false : readOnlyResolved;
-      const controlState = {
-        disabled: disabledResolved,
-        readOnly,
-        required: requiredResolved,
-        nameOn
-      };
-      const labels = getAssociatedLabels(element);
-      toldLabelsRef.current = labels;
-      for (const label of labels) {
-        label.dispatchEvent(new CustomEvent("navi_control_state", {
-          detail: controlState
-        }));
-      }
-      publishedIdRef.current = element.id;
-      publishControlStateToLabels(element.id, controlState);
-    }, [disabledResolved, readOnlyResolved, requiredResolved, ref]);
-    useLayoutEffect(() => {
-      return () => {
-        for (const label of toldLabelsRef.current) {
-          label.dispatchEvent(new CustomEvent("navi_control_disconnected"));
-        }
-        unpublishControlStateToLabels(publishedIdRef.current);
-      };
-    }, []);
+    useControlStateToldToLabels(ref, {
+      disabled: disabledResolved,
+      readOnly: readOnlyResolved,
+      required: requiredResolved,
+      nameOn
+    });
     // Named on its root, the control is named by its labels' ids: they drop
     // their `for` for it (see control_label_state.js). A name the caller gives
     // wins.
-    const [labelledBy, setLabelledBy] = useState();
-    const {
-      id
-    } = props;
-    useLayoutEffect(() => {
-      if (nameOn !== "root" || !id) {
-        return undefined;
-      }
-      return subscribeToControlLabels(id, setLabelledBy);
-    }, [id]);
+    const labelledBy = useLabelledBy(nameOn === "root" ? props.id : undefined);
     if (labelledBy && controlRootProps["aria-label"] === undefined && controlRootProps["aria-labelledby"] === undefined) {
       controlRootProps["aria-labelledby"] = labelledBy;
     }
@@ -59702,6 +61325,144 @@ const useInteractiveProps = (props, {
   }
   return [controlRootProps, controlHostProps];
 };
+
+/*
+ * What a control keeps from one render to the next — a ref callback, an effect,
+ * a computed — is created in the hooks below, each taking only what it reads,
+ * and never in useControlProps or useInteractiveProps themselves. Their
+ * handlers read `props`, and every closure created in a function holds the
+ * same context (see useRenderScope in ui_state_controller.js): an effect
+ * written there would keep the props of the render that created it, with their
+ * children, for as long as its deps hold.
+ */
+const useInputListenersRef = (ref, {
+  uiStateController,
+  applyEventReaction,
+  isTypedField,
+  actionEvent,
+  actionAfterChange,
+  actionDebounce,
+  hasNaviChangeEventReaction,
+  debugInteraction
+}) => {
+  // The input effect is installed once per element/options while the reaction
+  // closures (boundAction, custom reactions) are per-render: read through a
+  // ref so the effect always fires the current render's reaction.
+  const applyEventReactionRef = useRef();
+  applyEventReactionRef.current = applyEventReaction;
+  const refCallback = useCallback(field => {
+    const removeInputCancel = isTypedField ? addInputCancel(field, uiStateController) : undefined;
+    const removeInputEffect = hasNaviChangeEventReaction && actionEvent !== "custom" ? addInputEffect(field, e => applyEventReactionRef.current("naviChange", e), {
+      waitForChange: actionAfterChange,
+      debounce: actionDebounce,
+      debugInteraction
+    }) : undefined;
+    return () => {
+      removeInputCancel?.();
+      removeInputEffect?.();
+    };
+  }, [isTypedField, actionEvent, actionAfterChange, actionDebounce, hasNaviChangeEventReaction, ref]);
+  return useComposeElementRef(refCallback, ref);
+};
+// Whether this control is the one whose press the group's action is wearing.
+// The group holds that element in a SIGNAL (see useControlgroupProps),
+// subscribed to through a per-control computed rather than read raw: `.value`
+// read directly would re-render every control of the group on each new
+// requester — the computed's boolean only changes for the control the requester
+// leaves and the one it lands on.
+const useIsActionRequesterComputed = ref => {
+  const parentActionRequesterSignal = useContext(ActionRequesterContext);
+  return useMemo(() => parentActionRequesterSignal ? computed(() => parentActionRequesterSignal.value === ref.current) : null, [parentActionRequesterSignal]);
+};
+// Nobody is left waiting on a run declared givable-up once the control
+// that started it leaves the page: called off as a closing popup would.
+// Only the run it started itself (a field leaving a form that sends leaves
+// the form's run alone), and only while it runs: an answer that removes
+// the control has completed the run by the time the page renders it away.
+// A suspension parking the page runs this cleanup too (preact parks a
+// subtree by running its effect cleanups), so it counts as a leave.
+const useOwnRunAbortedOnLeave = uiStateController => {
+  useLayoutEffect(() => () => {
+    if (!uiStateController.actionAbortable || uiStateController.optimistic) {
+      return;
+    }
+    const ownRun = uiStateController.runningActionSignal.peek();
+    if (ownRun && ownRun.runningStateSignal.peek() === RUNNING) {
+      ownRun.abort("the control holding the run was removed");
+    }
+  }, [uiStateController]);
+};
+// What the interaction rule last refused is only true while the control is
+// held; the state it was read from moves with `interactivityDeps` (see
+// refreshReport).
+const useInteractionReportRefreshed = (uiStateController, interactivityDeps) => {
+  useLayoutEffect(() => {
+    uiStateController.rules.interaction.refreshReport(new CustomEvent("interactivity_change"));
+  }, [...interactivityDeps, uiStateController]);
+};
+// Inform any associated label of our state (connected, disabled, readOnly,
+// required — a Label with requiredIndicator marks itself from it rather
+// than being told twice what the control already knows), through both
+// channels a label can be reached by: a DOM event on the labels the element
+// itself hands over (a wrapping <label>, or a label[for] on a native form
+// element), and a publication under this control's id for the labels that
+// only know it by that (see control_label_state.js).
+const useControlStateToldToLabels = (ref, {
+  disabled,
+  readOnly,
+  required,
+  nameOn
+}) => {
+  // The id is remembered rather than re-read at unmount time: ref.current is
+  // often already null by then, and the labels subscribed under that id would
+  // stay told about a control that no longer exists.
+  const publishedIdRef = useRef(null);
+  // The labels last told about this control are the ones told it is gone:
+  // asked again at unmount, the DOM would scan the document once more per
+  // control (see getAssociatedLabels), and a page of controls leaving
+  // together pays it once each.
+  const toldLabelsRef = useRef(NO_LABELS);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) {
+      return;
+    }
+    const readOnlyForced = element.hasAttribute("data-readonly-forced");
+    const controlState = {
+      disabled,
+      readOnly: readOnlyForced ? false : readOnly,
+      required,
+      nameOn
+    };
+    const labels = getAssociatedLabels(element);
+    toldLabelsRef.current = labels;
+    for (const label of labels) {
+      label.dispatchEvent(new CustomEvent("navi_control_state", {
+        detail: controlState
+      }));
+    }
+    publishedIdRef.current = element.id;
+    publishControlStateToLabels(element.id, controlState);
+  }, [disabled, readOnly, required, ref]);
+  useLayoutEffect(() => {
+    return () => {
+      for (const label of toldLabelsRef.current) {
+        label.dispatchEvent(new CustomEvent("navi_control_disconnected"));
+      }
+      unpublishControlStateToLabels(publishedIdRef.current);
+    };
+  }, []);
+};
+const useLabelledBy = id => {
+  const [labelledBy, setLabelledBy] = useState();
+  useLayoutEffect(() => {
+    if (!id) {
+      return undefined;
+    }
+    return subscribeToControlLabels(id, setLabelledBy);
+  }, [id]);
+  return labelledBy;
+};
 const NAME_ATTRIBUTE_SET = new Set(["aria-label", "aria-labelledby"]);
 const splitControlProps = (props, {
   listenersOn,
@@ -59755,7 +61516,8 @@ const LEAVING_COMMAND_SET = new Set(["--navi-close", "--navi-cancel"]);
 const pressOnlyLeaves = (controlType, props) => (controlType === "button" || controlType === "link") && LEAVING_COMMAND_SET.has(props.command) && !props.action;
 // What these commands move reads only the person's place: the slide shown,
 // the item pointed at, the scroll, the page (see commands.js).
-const COMMANDS_ASKING_NOTHING_OF_THE_WRITE = new Set(["--navi-right", "--navi-left", "--navi-down", "--navi-up", "--navi-previous", "--navi-next", "--navi-first", "--navi-last", "--navi-go-to-slide", "--navi-back", "--navi-scroll", "--navi-nav-to", "--navi-nav-back"]);
+const COMMANDS_ASKING_NOTHING_OF_THE_WRITE = new Set(["--navi-right", "--navi-left", "--navi-down", "--navi-up", "--navi-previous", "--navi-next", "--navi-first", "--navi-last", "--navi-go-to-slide", "--navi-back", "--navi-scroll", "--navi-nav-to", "--navi-nav-back", "--navi-nav-back-to"]);
+
 // A press on a button or a link that feeds nothing to the write it sits in.
 // A field always feeds it, and so does a command sending, updating or opening
 // what holds it. An action of its own is held by its own verb — `actionVerb`
@@ -62346,6 +64108,16 @@ time.navi_text {
   font-variant-numeric: tabular-nums;
 }
 
+[data-navi-space=""] {
+  display: contents;
+}
+
+[navi-box-flow*="flex"], [navi-box-flow*="grid"] {
+  & > [data-navi-space], & > .navi_text_bold_background > [data-navi-space], & > .navi_text_sizer > * > [data-navi-space] {
+    display: none;
+  }
+}
+
 .navi_text {
   & .navi_text_sizer, & .navi_text_sizer_placeholder, & .navi_text_sizer_overlay {
     display: inherit;
@@ -62550,7 +64322,7 @@ const REGULAR_SPACE = jsx("span", {
 // A space that uses padding-left instead of a real space character.
 // This avoids the underline that browsers draw under spaces inside links.
 const FAKE_SPACE = jsx("span", {
-  "data-navi-space": "",
+  "data-navi-space": "padding",
   style: "padding-left: 0.25em",
   children: "​"
 });
@@ -62689,6 +64461,13 @@ const markAsOutsideTextFlow = jsxElement => {
 const isMarkedAsOutsideTextFlow = jsxElement => {
   return outsideTextFlowSet.has(jsxElement.type);
 };
+
+// A string already holding its space, or punctuation written against the node
+// beside it, says what goes there: « <Link>conditions</Link>, qui » keeps its
+// comma against the link, « l'<Link>application</Link> » its elision. A French
+// « : » written with its non-breaking space starts with a space already.
+const GLUED_TO_NEXT_REGEX = /[\s([{«“‘'’¿¡]$/u;
+const GLUED_TO_PREVIOUS_REGEX = /^[\s,.;:!?)\]}…»”'’]/u;
 const shouldInjectSpacingBetween = (left, right) => {
   const leftIsNode = isValidElement(left);
   const rightIsNode = isValidElement(right);
@@ -62708,10 +64487,10 @@ const shouldInjectSpacingBetween = (left, right) => {
   if (leftIsNode && left.props?.revealOnInteraction) {
     return false;
   }
-  if (typeof left === "string" && /\s$/.test(left)) {
+  if (typeof left === "string" && GLUED_TO_NEXT_REGEX.test(left)) {
     return false;
   }
-  if (typeof right === "string" && /^\s/.test(right)) {
+  if (typeof right === "string" && GLUED_TO_PREVIOUS_REGEX.test(right)) {
     return false;
   }
   return true;
@@ -62777,9 +64556,15 @@ const shouldInjectSpacingBetween = (left, right) => {
  *
  * @param {boolean} [loading]
  *   Renders a shimmer skeleton animation in place of the text content.
+ *   The children only size the bar: they stay hidden for as long as the prop
+ *   is set. The text is hidden with `visibility` and the bar shown over it, so
+ *   an ancestor's `visibility: hidden` does not reach the bar — hide a
+ *   placeholder with `display` or `opacity`.
  *
  * @param {boolean} [skeleton]
  *   Same as `loading` but without the shimmer animation — the bar held still.
+ *   With `loading` beside it, the bar shimmers while `loading` is true; it is
+ *   a bar either way (see `docs/data_states.md`).
  *
  * @param {boolean} [attachLastChild]
  *   Keeps the last child on the same line as the word before it — a trailing
@@ -63708,8 +65493,8 @@ const css$10 = /* css */`@layer navi {
     --link-text-decoration: none;
   }
 
-  .navi_link[data-color-inherit] {
-    --link-color-visited: var(--navi-link-color-visited, var(--link-color));
+  .navi_link[data-color-given] {
+    --link-color-visited: var(--link-color);
   }
 }
 
@@ -64021,7 +65806,9 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  * - "current page" detection (`data-href-current`, `aria-current="page"`).
  * - anchor links (`href` starting with `#`) get `data-href-anchor`.
  * - an automatic end icon for `tel:`/`sms:`/`mailto:`/`github.com`, external
- *   (blank-target) links, and anchor links — each overridable/suppressible.
+ *   (blank-target) links, and anchor links — each overridable/suppressible,
+ *   and none when the link is drawn as an icon (`variant="icon"`, or children
+ *   that are one `Icon` or `svg`).
  *
  * @param {object} props
  * @param {string} [props.href] - Destination. Also the default `value`, and
@@ -64076,6 +65863,10 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  * @param {"text"|"icon"|"tab"} [props.variant] - Visual variant
  *   (`data-variant`); `"text"`/`"icon"` drop the link color/underline,
  *   `"tab"` renders a tab-like affordance.
+ * @param {string} [props.color] - The link's color (`"inherit"`: the one of its
+ *   surroundings). It holds once the address was visited: navi's darker
+ *   visited shade is for links in navi's own color. A visited shade of this
+ *   color is `--link-color-visited`.
  * @param {boolean|"top"|"bottom"|"left"|"right"} [props.currentIndicator] - A
  *   bar drawn on the given edge (or bottom when `true`) while current.
  * @param {boolean|"text-shadow"|"hold-space"} [props.currentEffectBold] - Bold
@@ -64128,7 +65919,8 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  *   radius: a rounded ancestor repeats it on the link
  *   (`<Link stretch borderRadius="m">`).
  * @param {boolean} [props.hrefFallback] - Use `href` as the visible text when
- *   no children are given; defaults to `true` unless `anchor`.
+ *   no children are given; defaults to `true` unless `anchor`, or the link is
+ *   named by `aria-label`/`aria-labelledby`.
  * @param {string|{type?: string, duration?: number|string, direction?: "forward"|"back"}} [props.routeTransition] -
  *   What pressing THIS link asks of a route transition, for that one
  *   navigation: a type name (`"slide-x"`, `"none"`, …), or an object to also
@@ -64136,7 +65928,9 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  *   `defineRouteTransition` wrote for the pair — `{ direction: "back" }` keeps
  *   the pair's movement and only turns it round, which is what the rare way
  *   round a pair usually needs. Said nowhere else, the relations answer as
- *   they always do.
+ *   they always do. `"none"` is no movement between pages at all: the
+ *   transition cuts, and a `<RouteTravel>` row the press moves lands on its
+ *   page without its travel.
  * @param {boolean} [props.pressableDuringRouteTransition] - Keep answering
  *   presses while a route transition plays. Everything a movement photographs
  *   goes deaf to the pointer for its whole length — a captured element is not
@@ -64187,8 +65981,8 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  * @param {string} [props.command] - What the press asks of a control around
  *   the link — `"--navi-close"` on a link that leaves the sheet it is in.
  *   Triggered on the press, before the navigation. A popup it closes that
- *   keeps its open state in the history entry (`navState`) is closed on the
- *   entry the navigation leads to: Back finds it open.
+ *   keeps its open state in the history entry (`navState`) or in a `signal`
+ *   is closed on the entry the navigation leads to: Back finds it open.
  * @param {Function} [props.action] - Work the press runs, before the
  *   navigation. Nothing waits for it — not the navigation, not `command`: what
  *   the next page must find has to be written synchronously (a draft in a
@@ -64275,7 +66069,9 @@ const LinkPlain = props => {
     badgeLabel,
     revealOnInteraction = false,
     stretch,
-    hrefFallback = !anchor,
+    // The address stands in for a missing name: a link named by aria-label
+    // (laid over a photo, a card) has one, and shows nothing.
+    hrefFallback = !anchor && props["aria-label"] === undefined && props["aria-labelledby"] === undefined,
     hrefText = href,
     routeTransition,
     pressableDuringRouteTransition,
@@ -64348,8 +66144,14 @@ const LinkPlain = props => {
   const innerRel = rel === undefined ? isSameSite ? undefined : "noopener noreferrer" : rel;
   let innerEndIcon;
   if (endIcon === undefined) {
+    // The automatic icons gloss a text with where it leads: a link drawn as an
+    // icon already says it (a handset in a tel: link would get a second one).
+    // What the caller gives in their place still shows.
+    if (variant === "icon" || isOneIcon(children)) {
+      innerEndIcon = innerTarget === "_blank" ? blankTargetIcon : anchorIcon;
+    }
     // Check for special protocol or domain-specific icons first
-    if (href?.startsWith("tel:")) {
+    else if (href?.startsWith("tel:")) {
       innerEndIcon = jsx(Icon, {
         children: jsx(PhoneSvg, {})
       });
@@ -64567,7 +66369,7 @@ const LinkPlain = props => {
     // Visual
     ,
     "data-variant": variant,
-    "data-color-inherit": props.color === "inherit" ? "" : undefined,
+    "data-color-given": props.color === undefined ? undefined : "",
     "data-current-effect-bold": currentEffectBoldTechnique,
     "data-current-effect-shadow": currentEffectShadow ? "" : undefined,
     "data-current-indicator-position": currentIndicatorPosition,
@@ -64600,6 +66402,18 @@ const LinkCurrentIndicator = () => {
   });
 };
 markAsOutsideTextFlow(LinkCurrentIndicator);
+
+// Children that are one icon and nothing else: navi's Icon, or an svg written
+// as is. An svg drawn by a component of the app's cannot be told from here:
+// that link says it with variant="icon".
+const isOneIcon = children => {
+  const items = toChildArray(children);
+  if (items.length !== 1) {
+    return false;
+  }
+  const [only] = items;
+  return typeof only === "object" && (only.type === Icon || only.type === "svg");
+};
 
 // A link to GitHub by its host, not by a substring a path may hold.
 const isGithubHref = href => {
@@ -64716,6 +66530,28 @@ const readSlideOnScreen = (element) =>
   element.getAttribute(SLIDE_CURRENT_ATTRIBUTE) ??
   undefined;
 
+/**
+ * Where a SlideContainer stands, read off the box at the moment it is asked:
+ * for what is painted by hand around the box, without a render, in a listener
+ * of `SLIDE_STATE_EVENT` on the box or on one of its followers. A component
+ * reads the same facts with `useSlideContainer`, which leaves out `base`.
+ *
+ * @param {Element} element - the SlideContainer's own element.
+ * @returns {{
+ *   known: true,
+ *   current: string|undefined,
+ *   toward: string|undefined,
+ *   base: string|undefined,
+ *   areas: string[],
+ *   ways: string[],
+ *   held: string[],
+ * }} `current` is the slide on screen, the one the row is heading to once a
+ *   hand has let go. `base` is the slide `--slide-travel-progress` counts from
+ *   and `toward` the other slide in the frame while the picture is between
+ *   two: what something drawing the travel measures from and towards.
+ *   `ways` and `held` are the ways out as words (`useSlideContainer` asks them
+ *   with `can` and `held`).
+ */
 const readSlideContainerState = (element) => ({
   known: true,
   current: readSlideOnScreen(element),
@@ -65884,11 +67720,15 @@ const Nav = ({
     expandY: expandY,
     spacing: spacing,
     ...props,
+    // Where a row that scrolls opens is its current tab's to say (see
+    // `overflowX` above), not where it was left.
+    scrollResetOnNavigation: true
     // The name the bar of the current tab wears, handed to the CSS above
     // rather than to the links: which bar wears it, and when, is decided
     // there. Written in every case: the property is not registered, so a row
     // asking for no slide would otherwise inherit the name of a row around
     // it, and two bars would wear it.
+    ,
     style: {
       ...props.style,
       "--nav-indicator-name": currentIndicatorSlides && !slideContainer ? indicatorNameRef.current : "none"
@@ -67259,6 +69099,7 @@ const css$Z = /* css */`@layer navi {
   z-index: -1;
   border-radius: inherit;
   box-shadow: var(--navi-fixed-bar-shadow);
+  will-change: transform;
   pointer-events: none;
   position: absolute;
   inset: 0;
@@ -68194,6 +70035,33 @@ const DetailsFieldContent = ({
   });
 };
 
+/**
+ * Two handlers of one event as one, called in order. Either may be missing.
+ *
+ * For a component answering an event its caller may listen to as well. Made
+ * here rather than written inline as `(e) => { rest.onClick?.(e); … }`: that
+ * closure puts `rest` in the context of the component's render, which every
+ * closure created there holds. A single one that outlives the render — an
+ * effect whose deps do not move — then keeps the caller's props, children and
+ * handlers of that render, for as long as the component is mounted (see
+ * useRenderScope in control/ui_state_controller.js).
+ *
+ * @param {Function} [first]
+ * @param {Function} [second]
+ */
+const chainHandlers = (first, second) => {
+  if (!first) {
+    return second;
+  }
+  if (!second) {
+    return first;
+  }
+  return (e) => {
+    first(e);
+    second(e);
+  };
+};
+
 installImportMetaCssBuild(import.meta);
 const css$V = /* css */`.navi_expandable {
   flex-direction: column;
@@ -68936,23 +70804,19 @@ const Expandable = props => {
     // The protocol every command target answers (see commands.js): a
     // `--navi-toggle`/`--navi-open`/`--navi-close` lands here as a
     // navi_command whose implementation dispatches the request events below.
-    onnavi_command: e => {
-      rest.onnavi_command?.(e);
+    onnavi_command: chainHandlers(rest.onnavi_command, e => {
       onNaviCommand(e);
-    },
-    onnavi_request_open: e => {
-      rest.onnavi_request_open?.(e);
+    }),
+    onnavi_request_open: chainHandlers(rest.onnavi_request_open, e => {
       openController.open(e);
-    }
+    })
     // The press announcing that request (see announceOpeningPress in
     // commands.js), heard where the request is.
     ,
-    onnavi_open_press: e => {
-      rest.onnavi_open_press?.(e);
+    onnavi_open_press: chainHandlers(rest.onnavi_open_press, e => {
       openController.onOpeningPress?.(e);
-    },
-    onnavi_request_close: e => {
-      rest.onnavi_request_close?.(e);
+    }),
+    onnavi_request_close: chainHandlers(rest.onnavi_request_close, e => {
       const closing = openController.requestClose(e, {
         isCancel: e.detail?.isCancel,
         requester: e.detail?.source
@@ -68961,11 +70825,8 @@ const Expandable = props => {
         // Said back to whoever asked: --navi-close:all stops climbing here.
         e.preventDefault();
       }
-    },
-    onKeyDown: e => {
-      rest.onKeyDown?.(e);
-      onRootKeyDown(e);
-    },
+    }),
+    onKeyDown: chainHandlers(rest.onKeyDown, onRootKeyDown),
     style: maxContentHeight === undefined ? rest.style : {
       "--navi-expandable-max-content-height": stringifyStyle$1(maxContentHeight, "maxHeight"),
       ...rest.style
@@ -69453,6 +71314,7 @@ const css$U = /* css */`@layer navi {
     --button-background-color-readonly: var(--button-background-color);
     --button-background-color-disabled: var(--button-background-color);
     font-size: inherit;
+    text-align: inherit;
     font-family: inherit;
     line-height: inherit;
   }
@@ -69475,6 +71337,11 @@ const css$U = /* css */`@layer navi {
 
   .navi_button[data-icon] {
     --button-padding: 0;
+  }
+
+  .navi_button[data-icon] .navi_button_content > svg:not([width], [height]) {
+    width: round(1em, 1px);
+    height: round(1em, 1px);
   }
 
   .navi_button[data-cta] {
@@ -69509,10 +71376,13 @@ const css$U = /* css */`@layer navi {
     border: none;
     padding: 0;
   }
+
+  a.navi_button {
+    text-align: center;
+  }
 }
 
 a.navi_button {
-  text-align: center;
   text-decoration: none;
 }
 
@@ -69535,10 +71405,6 @@ a.navi_button {
   user-select: none;
   outline: none;
   position: relative;
-
-  & .navi_button_content > [data-navi-space] {
-    display: contents;
-  }
 
   & .navi_button_content {
     --x-corner-top-left-radius: initial;
@@ -70269,6 +72135,15 @@ const ButtonWithRoute = props => {
     also: currentAlso
   });
 
+  // Without children the button says where it leads, as a Link does (see its
+  // hrefFallback): the address stands in for a missing name. One named by
+  // aria-label (laid over a photo, a card) has one, and shows nothing.
+  const hasChildren = children !== undefined && children !== null && children !== false && children !== "";
+  const named = rest["aria-label"] !== undefined || rest["aria-labelledby"] !== undefined;
+  const innerChildren = hasChildren || named ? children : route.buildRelativeUrl(routeParams, {
+    amend
+  });
+
   // Merged into whatever the caller already holds: a button can be forced into
   // a state for a demo and still learn its own current-ness from its route.
   return jsx(Next, {
@@ -70278,9 +72153,7 @@ const ButtonWithRoute = props => {
       ":-navi-href-current": current ?? linkMatching
     },
     ...rest,
-    children: children || route.buildRelativeUrl(routeParams, {
-      amend
-    })
+    children: innerChildren
   });
 };
 
@@ -70520,8 +72393,36 @@ const COMMAND_DEFAULT_PROPS_FACTORIES = {
  *   actionVerb?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
  *   badge?: boolean | import("preact").ComponentChildren,
  *   badgeLabel?: string,
+ *   variant?: "discrete" | "bare" | "border" | "discrete-border",
+ *   pressEffect?: "scale" | "none",
+ *   icon?: boolean,
+ *   cta?: boolean,
  *   [key: string]: any,
  * }>}
+ * @param {"discrete"|"bare"|"border"|"discrete-border"} [variant] How much of
+ *   a button is drawn; left out, a framed grey button. Each moves only navi's
+ *   defaults, so a color, border or background prop given beside it wins.
+ *   - `"discrete"`: no frame at rest, a wash on hover.
+ *   - `"bare"`: nothing at all — no frame, no padding, no wash, and the page's
+ *     font, line and alignment: for a control whose own drawing is the button
+ *     (a swatch, a bullet, a tile of the app's).
+ *   - `"border"`: the border without the background; `"discrete-border"`: the
+ *     border on hover only.
+ *
+ *   What answers the press follows: the frame shrinks under it, except
+ *   `"discrete"` where a pointer can hover (the wash answers there; a finger
+ *   still gets the shrink) and `"bare"`, which gets none. `pressEffect` says
+ *   otherwise.
+ * @param {"scale"|"none"} [pressEffect] The last word on the shrink under the
+ *   press, over what the variant guessed: `"scale"` for a bare or discrete
+ *   button whose content is a box of its own (a filled pill), `"none"` for a
+ *   framed one that must not move. A `<Link>` has no press effect: something
+ *   leading somewhere that wants one is a `<Button route>`.
+ * @param {boolean} [icon] The content is an icon: no padding, laid out as a box
+ *   centred in the button (which `alignX`/`alignY` move). An `<svg>` given no
+ *   `width`/`height` is drawn 1em, as navi's `Icon` draws one.
+ * @param {boolean} [cta] A call to action: filled with the accent
+ *   (`--button-cta-background-color`), its label white.
  * @param {boolean|import("preact").ComponentChildren} [badge] A mark across the
  *   top-right corner of the button's frame saying something waits where it
  *   leads (a contact means to repair, a task to do). `true` draws a dot;
@@ -70539,7 +72440,8 @@ const COMMAND_DEFAULT_PROPS_FACTORIES = {
  *   the button is drawn as an `<a>` to the route's url (with `routeParams`),
  *   and says whether it is the page one is on — `[data-href-current]` for the
  *   eye, `aria-current="page"` for assistive tech. A bar entry drawn as a
- *   button for its press feedback.
+ *   button for its press feedback. Without children it shows the route's
+ *   address, as a Link does, unless `aria-label` names it.
  * @param {boolean} [amend] With `route`: the address one is at with
  *   `routeParams` changed, the rest of the page kept — what `<Link amend>`
  *   says, for a press drawn as a button.
@@ -71241,14 +73143,22 @@ const createAvailableConstraint = (
  * @param {Function|object} [action]
  *   Runs with the group's value when it is sent — Enter in one of its fields,
  *   a `--navi-send` aimed at it — not on each change of a child: that is
- *   `uiAction`, or an `action` on the child itself.
+ *   `uiAction`, or an `action` on the child itself. So it hears no change
+ *   before the send: a group given `value` and only `action` is read-only.
+ *   Give it `defaultValue` (held until sent), a `signal`, or a `uiAction` that
+ *   takes each change back into `value`.
  * @param {Function} [aggregateChildStates]
- *   What the group is worth when that is not "one key per child": two wheels
- *   adding up to a number of minutes, three fields making one date. With
- *   `distributeChildUIState` (the way back down) the group takes and hands back
- *   a single value, so it can be driven by one `value`/`signal` like any other
- *   control — the mechanism InputDuration uses for its hour/minute/second
- *   fields. `name` still says under which key that value lands.
+ *   `(children, fallbackState, stateNow) => value`: what the group is worth
+ *   when that is not "one key per child": two wheels adding up to a number of
+ *   minutes, three fields making one date. With `distributeChildUIState` (the
+ *   way back down) the group takes and hands back a single value, so it can be
+ *   driven by one `value`/`signal` like any other control — the mechanism
+ *   InputDuration uses for its hour/minute/second fields. `name` still says
+ *   under which key that value lands. It is asked again when a child mounts or
+ *   unmounts, with the children still there, and a group bound to a signal
+ *   writes the answer into it: a child closed away (a filter folded) must not
+ *   empty the value. `stateNow` is what the group holds as it asks — read it
+ *   to answer for a child that is not there.
  * @param {Function} [distributeChildStates]
  *   The way down asked ONCE for all the children:
  *   `(groupValue, children) => Map<child, state>`, the mirror of
@@ -72189,36 +74099,20 @@ const Label = props => {
   if (!Object.hasOwn(props, "htmlFor") && controlId) {
     props.htmlFor = controlId;
   }
-  // A label pointing at its control by id is not inside it and does not contain
-  // it, so nothing in the DOM links the two — the control publishes its state
-  // under that id and this is where the label picks it up (see
-  // control_label_state.js). A label that wraps its control instead is told
-  // through the navi_control_state event below.
   const {
     htmlFor
   } = props;
-  useLayoutEffect(() => {
-    if (!htmlFor) {
-      return undefined;
-    }
-    return subscribeToControlState(htmlFor, controlState => {
-      setConnected(Boolean(controlState));
-      setDisabled(Boolean(controlState?.disabled));
-      setReadOnly(Boolean(controlState?.readOnly));
-      setRequired(Boolean(controlState?.required));
-      setNamesControlRoot(controlState?.nameOn === "root");
-    });
-  }, [htmlFor]);
+  useControlStateById(htmlFor, {
+    setConnected,
+    setDisabled,
+    setReadOnly,
+    setRequired,
+    setNamesControlRoot
+  });
   // A control whose role is on its root (a wheel) is named by this label's id
   // rather than by `for`, which can only point at its aria-hidden host (see
   // control_label_state.js).
-  const labelId = props.id;
-  useLayoutEffect(() => {
-    if (!htmlFor || !namesControlRoot) {
-      return undefined;
-    }
-    return publishLabelToControl(htmlFor, labelId);
-  }, [htmlFor, namesControlRoot, labelId]);
+  useLabelPublishedToControl(namesControlRoot ? htmlFor : undefined, props.id);
   // …and without `for`, the press that focuses the control is this label's
   // to answer. A press on something interactive inside the label stays that
   // thing's, as the browser does for a label[for].
@@ -72282,6 +74176,45 @@ const Label = props => {
       })
     })
   });
+};
+
+// The label's effects, each in a hook of its own that takes only what it
+// reads: created in Label, next to handlers reading `props`, an effect would
+// keep the props of the first render and the children in them for as long as
+// the label is mounted (see useRenderScope in ui_state_controller.js).
+
+// A label pointing at its control by id is not inside it and does not contain
+// it, so nothing in the DOM links the two — the control publishes its state
+// under that id and this is where the label picks it up (see
+// control_label_state.js). A label that wraps its control instead is told
+// through the navi_control_state event.
+const useControlStateById = (controlId, {
+  setConnected,
+  setDisabled,
+  setReadOnly,
+  setRequired,
+  setNamesControlRoot
+}) => {
+  useLayoutEffect(() => {
+    if (!controlId) {
+      return undefined;
+    }
+    return subscribeToControlState(controlId, controlState => {
+      setConnected(Boolean(controlState));
+      setDisabled(Boolean(controlState?.disabled));
+      setReadOnly(Boolean(controlState?.readOnly));
+      setRequired(Boolean(controlState?.required));
+      setNamesControlRoot(controlState?.nameOn === "root");
+    });
+  }, [controlId]);
+};
+const useLabelPublishedToControl = (controlId, labelId) => {
+  useLayoutEffect(() => {
+    if (!controlId) {
+      return undefined;
+    }
+    return publishLabelToControl(controlId, labelId);
+  }, [controlId, labelId]);
 };
 
 const InputTextualContext = createContext(null);
@@ -73000,7 +74933,12 @@ const css$N = /* css */`@layer navi {
     border-top-right-radius: var(--x-range-corner-top-right);
     border-bottom-right-radius: var(--x-range-corner-bottom-right);
     border-bottom-left-radius: var(--x-range-corner-bottom-left);
-    clip-path: inset(0 calc((1 - var(--x-fill-ratio)) * 100%) 0 0);
+    -webkit-mask-image: linear-gradient(to right,
+        #000 calc(var(--x-fill-ratio) * 100%),
+        transparent 0);
+    mask-image: linear-gradient(to right,
+        #000 calc(var(--x-fill-ratio) * 100%),
+        transparent 0);
     background-clip: content-box;
     position: absolute;
   }
@@ -74828,6 +76766,7 @@ const InputPseudoElements = ["::-navi-loader"];
  *   actionEvent?: "change" | "mousedown" | "custom",
  *   actionDebounce?: number,
  *   uiAction?: (value: any, event: Event) => void,
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   optimistic?: boolean,
  *   resetOnError?: boolean,
  *   resetOnAbort?: boolean,
@@ -74869,6 +76808,16 @@ const InputPseudoElements = ["::-navi-loader"];
  *   milliseconds, the value must stay still before `action` runs.
  * @param {Function} [uiAction] Told every value the field takes, whoever moved
  *   it; for what moves along with the value and cannot fail.
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [viewTransition]
+ *   On a checkbox or a radio standing alone (a group takes it for its own): a
+ *   press changing it plays as a view transition of the document: what reads its
+ *   `signal`, or what `uiAction` wrote, is seen going from where it was to
+ *   where the new value puts it. navi starts the transition and names
+ *   nothing: name what moves in CSS under `:root[data-navi-control-transition]`,
+ *   worn until the movement is over and valued with the string given here.
+ *   A function is called with the transition as it starts, the state being
+ *   left still on screen. The checked look has changed already; nothing plays
+ *   under reduced motion (docs/view_transitions.md).
  * @param {boolean} [optimistic] The field stays interactive while its action
  *   runs, and wears `data-optimistic`: a newer value calls the running one off
  *   and goes out once it settled, so the latest wins.
@@ -75934,7 +77883,7 @@ const useFormGroup = props => {
   // re-renders whenever it moves — the first take included, which nothing else
   // re-renders when the fields were already filled at their first render (a
   // record).
-  const sentUIStateSignal = useMemo(() => signal(undefined), []);
+  const sentUIStateSignal = useSignal(undefined);
   // What was sent is what the next submit is measured against. On success
   // only: an action that failed has not been sent, and the user must be able
   // to try the same value again. The value the run was asked with, carried by
@@ -75955,19 +77904,7 @@ const useFormGroup = props => {
     cascadeValidationToChildren: true
   });
   const uiStateController = childrenWrapperProps.uiGroupStateController;
-  // False until a field differs from what was last sent, true while it does,
-  // and false again the moment it comes back to it — the plain fact about the
-  // value, with no opinion about what a submit would do with it. A form
-  // holding no field — a "Continue", an "Accept", a "Join" alone in it — has
-  // no answer that could ever differ from the last one: "unchanged" would
-  // refuse every send, and its action would never run. The press is its whole
-  // answer, so it always has something to send.
-  //
-  // A signal read by the submit button waiting for it
-  // (`readOnlyWhileFormUnchanged`), which re-renders on its own as it flips.
-  // A plain value in FormContext would re-render every control of the form
-  // instead: each reads that context, to know it is in a form.
-  const changedSignal = useMemo(() => computed(() => !uiStateController.holdsFieldSignal.value || !compareTwoJsValues(withoutEmptyFields(uiStateController.uiStateSignal.value, uiStateController), sentUIStateSignal.value)), [uiStateController]);
+  const changedSignal = useChangedSignal(uiStateController, sentUIStateSignal);
   // Asked by the action gate at submit time, whichever way the submit came in —
   // a submit event, a --navi-send command, requestSubmit() (see
   // control_action.js). The value it is given, not `changed` above: a
@@ -76013,6 +77950,26 @@ const useFormGroup = props => {
       })
     })
   };
+};
+
+// False until a field differs from what was last sent, true while it does,
+// and false again the moment it comes back to it — the plain fact about the
+// value, with no opinion about what a submit would do with it. A form
+// holding no field — a "Continue", an "Accept", a "Join" alone in it — has
+// no answer that could ever differ from the last one: "unchanged" would
+// refuse every send, and its action would never run. The press is its whole
+// answer, so it always has something to send.
+//
+// A signal read by the submit button waiting for it
+// (`readOnlyWhileFormUnchanged`), which re-renders on its own as it flips.
+// A plain value in FormContext would re-render every control of the form
+// instead: each reads that context, to know it is in a form.
+//
+// A hook of its own: created in useFormGroup, whose closures read `props`, the
+// computed would keep the props of the first render for as long as the form is
+// mounted (see useRenderScope in ui_state_controller.js).
+const useChangedSignal = (uiStateController, sentUIStateSignal) => {
+  return useMemo(() => computed(() => !uiStateController.holdsFieldSignal.value || !compareTwoJsValues(withoutEmptyFields(uiStateController.uiStateSignal.value, uiStateController), sentUIStateSignal.value)), [uiStateController]);
 };
 const FormControl = props => {
   const {
@@ -79363,14 +81320,13 @@ const SlideContainer = ({
       // around that a finger pushes leaves this axis alone (see drag_to_travel.js).
       ,
       "data-travel-by-drag": dragAxes ?? undefined,
-      onPointerDown: e => {
+      onPointerDown: chainHandlers(e => {
         // A finger on a travel still playing: it is the row's from here, and the
         // row is where the travel is going.
         if (e.pointerType !== "mouse") {
           trackAnimationRef.current?.finish();
         }
-        rest.onPointerDown?.(e);
-      }
+      }, rest.onPointerDown)
       // The focusable one, and a Tab stop: a slide is not (see Slide), so the
       // keyboard lands on what the current slide holds, and on this box when it
       // holds nothing. It is also what makes the arrows and Home/End reachable
@@ -79464,10 +81420,9 @@ const SlideContainer = ({
       onnavi_command: e => {
         onNaviCommand(e);
       },
-      onKeyDown: e => {
+      onKeyDown: chainHandlers(e => {
         onKeyDownShortcuts(e);
-        rest.onKeyDown?.(e);
-      },
+      }, rest.onKeyDown),
       style: rest.style,
       children: jsx("div", {
         "data-slide-track": "",
@@ -79576,18 +81531,16 @@ const Slide = ({
         // The protocol every command target answers — a slide is one now
         // (--navi-done). navi_command does not bubble, so the container's own
         // handler is not an answer for what was aimed here.
-        onnavi_command: e => {
+        onnavi_command: chainHandlers(e => {
           onNaviCommand(e);
-          rest.onnavi_command?.(e);
-        }
+        }, rest.onnavi_command)
         // What was in this slide says it is finished (a form that just sent —
         // see resolveAfterSend in commands.js). It says nothing about where to
         // go: that is read here, from this slide's own place in the walk.
         ,
-        onnavi_done: e => {
+        onnavi_done: chainHandlers(() => {
           container?.done(slideArea);
-          rest.onnavi_done?.(e);
-        },
+        }, rest.onnavi_done),
         "data-slide": "",
         "data-slide-area": slideArea,
         "data-prevent-nav-next": nextIsLocked ? "" : undefined,
@@ -81222,6 +83175,10 @@ const css$I = /* css */`@property --x-popup-group-top {
   view-transition-class: navi_popup;
 }
 
+:root[data-navi-route-transition-layers] .navi_popup_group:modal {
+  will-change: opacity;
+}
+
 @supports (view-transition-name: match-element) {
   :root[data-navi-route-transition]:not([data-navi-route-transition-target="area"]) .navi_popup_group:modal {
     view-transition-name: match-element;
@@ -81953,8 +83910,8 @@ const armPressArbiter = (groupEl, group, engagement) => {
       return;
     }
     // A press on a peer goes on to it, so the close is told the pointerdown:
-    // told the mousedown, the focus restore cancels that mousedown, and the
-    // peer's own reaction to it with it (a picker opening at mousedown).
+    // told the mousedown, the close cancels that mousedown, and the peer's own
+    // reaction to it with it (a picker opening at mousedown).
     let closeEvent;
     if (isOnWall(event)) {
       closeEvent = event;
@@ -83472,6 +85429,19 @@ const popupCss = /* css */ `
     view-transition-class: navi_popup;
   }
 
+  /* Kept in the layer its capture gives it, a little past the movement (see
+     nav/route_transition.jsx). Let go as the pictures are dropped, its box joins
+     a layer nothing is drawn in yet, and Chrome for Android shows the popup
+     without it for a frame (docs/view_transitions.md). A modal dialog needs it
+     too: its painted wall spares it, an invisible one does not. opacity rather
+     than transform, which would make the popup what its position: fixed
+     descendants are placed against. */
+  :root[data-navi-route-transition-layers] .navi_popover:popover-open,
+  :root[data-navi-route-transition-layers]
+    .navi_dialog:is(:modal, :popover-open) {
+    will-change: opacity;
+  }
+
   /* The name, wherever nobody writes a better one. A movement played on an
      area names the popups standing over it itself, per element and in JS
      (nav/transition_furniture.js): only a real name tells the popup the two
@@ -83789,6 +85759,13 @@ const swipeAxesOf = (sides) => {
  * `effect` says what the push means once the popup is out: `"close"` is a
  * close that keeps, as its cross's; `"cancel"` is a cancel, as Escape's — for
  * a sheet only its own button keeps.
+ *
+ * The handler takes the element that travels as its second argument: the popup
+ * itself by default, or a part of it resting on the edge — the sheet at the
+ * bottom of a dialog filling the screen (see dialog.jsx). A part leaves through
+ * the popup's own box, which clips it, and stays out of sight once the popup
+ * closes: what the popup's closing plays (the picture a lift takes of it, a
+ * fade) must not show it coming back. It is put back as the popup opens again.
  */
 const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
   const command = effect === "cancel" ? "--navi-cancel" : "--navi-close";
@@ -83801,11 +85778,22 @@ const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
         CLOSE_DIRECTION_BY_SIDE[side] === sign,
     );
 
-  return (pointerDownEvent) => {
-    const panelEl = pointerDownEvent.currentTarget;
-    if (panelEl.getAttribute("aria-expanded") !== "true") {
+  return (pointerDownEvent, panelEl = pointerDownEvent.currentTarget) => {
+    const popupEl = pointerDownEvent.currentTarget;
+    if (popupEl.getAttribute("aria-expanded") !== "true") {
       return;
     }
+    // A popup opens inside its opener's own subtree, so a press in a popup
+    // nested in this one bubbles through here too: it is that popup's to push,
+    // or nobody's.
+    if (
+      pointerDownEvent.target.closest(
+        `[navi-control="dialog"], [navi-control="popover"]`,
+      ) !== popupEl
+    ) {
+      return;
+    }
+    const isPart = panelEl !== popupEl;
     if (grip) {
       // Read from the press outwards rather than by looking the grip up in the
       // panel: a popup may hold several (a header and whatever else was marked
@@ -83828,10 +85816,13 @@ const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
     // because the `translate` property carries where the panel *stands*
     // (applyNewPosition in visible_rect.js, which owns it), so the pull
     // composes under the placement instead of replacing it.
-    const styleAt = (distance) => ({
-      transform: translateOf(axis, distance),
-      clipPath: clipOf(sides, axis, distance),
-    });
+    const styleAt = (distance) =>
+      isPart
+        ? { transform: translateOf(axis, distance) }
+        : {
+            transform: translateOf(axis, distance),
+            clipPath: clipOf(sides, axis, distance),
+          };
     const paint = (distance) => {
       Object.assign(panelEl.style, styleAt(distance));
     };
@@ -83854,10 +85845,14 @@ const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
       animation.finished.then(onArrival, () => {});
     };
     const close = (event, out, span) => {
-      triggerNaviCommand(panelEl, command, event);
-      if (panelEl.getAttribute("aria-expanded") === "true") {
+      triggerNaviCommand(popupEl, command, event);
+      if (popupEl.getAttribute("aria-expanded") === "true") {
         // Refused: the panel is staying, so it goes back where it was.
         travelTo(out, 0, span, restore);
+        return;
+      }
+      if (isPart) {
+        restoreWhenOpened(popupEl, restore);
         return;
       }
       restore();
@@ -83874,7 +85869,7 @@ const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
           // gesture that starts by going the wrong way.
           return false;
         }
-        const size = distanceOut(panelEl, side);
+        const size = distanceOut(panelEl, popupEl, side);
         if (!size) {
           return false;
         }
@@ -83887,7 +85882,10 @@ const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
         distanceOutBySign.set(sign, size);
         const otherSide = sideTowards(gestureAxis, -sign);
         if (otherSide) {
-          distanceOutBySign.set(-sign, distanceOut(panelEl, otherSide));
+          distanceOutBySign.set(
+            -sign,
+            distanceOut(panelEl, popupEl, otherSide),
+          );
         }
         panelEl.style.transitionProperty = "none";
         // Only the ways out lead anywhere: pulling towards a side the panel
@@ -83919,13 +85917,38 @@ const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
 // between it and the edge it is pushed through — the room applyNewPosition
 // publishes on that side. Travelling its size alone, a popup kept off its edge
 // (a toast 12px above a bar) would stop with that much of itself still showing.
-const distanceOut = (element, side) => {
+// A part of the popup is out of sight once past the popup's own edge, which
+// clips it.
+const distanceOut = (element, popupEl, side) => {
   const rect = element.getBoundingClientRect();
+  if (element !== popupEl) {
+    const popupRect = popupEl.getBoundingClientRect();
+    if (side === "bottom") {
+      return popupRect.bottom - rect.top;
+    }
+    if (side === "top") {
+      return rect.bottom - popupRect.top;
+    }
+    if (side === "right") {
+      return popupRect.right - rect.left;
+    }
+    return rect.right - popupRect.left;
+  }
   const size = SWIPE_AXIS_BY_SIDE[side] === "x" ? rect.width : rect.height;
   const room = parseFloat(
     element.style.getPropertyValue(`--container-position-room-${side}`),
   );
   return Number.isNaN(room) ? size : size + room;
+};
+const restoreWhenOpened = (popupEl, restore) => {
+  const observer = new MutationObserver(() => {
+    if (popupEl.getAttribute("aria-expanded") !== "true") {
+      return;
+    }
+    observer.disconnect();
+    restore();
+  });
+  observer.observe(popupEl, { attributeFilter: ["aria-expanded"] });
 };
 const translateOf = (axis, distance) =>
   axis === "x"
@@ -84559,7 +86582,6 @@ const css$E = /* css */`
        surface, not a box with an opinion about its content — Popover has none
        either, and what is inside declares its own spacing. */
     padding: 0;
-    flex-direction: column;
 
     /* A new surface writes in its own ink, not in its container's — see
        --navi-popup-color. Declared here rather than left to the UA's own
@@ -84789,22 +86811,18 @@ const css$E = /* css */`
        letting the browser scroll the sheet under the same gesture would show
        two movements answering one drag. The same parts swipe_to_close.js takes
        hold of, said again here because CSS is the only place it can be said
-       before the finger lands. */
+       before the finger lands: in the dialog docked, or in the part of it that
+       rests on an edge. */
     &[data-swipe-to-close] [data-header],
-    &[data-swipe-to-close] [data-swipe-grip] {
+    &[data-swipe-to-close] [data-swipe-grip],
+    & [data-swipe-to-close]:not([navi-control]) [data-header],
+    & [data-swipe-to-close]:not([navi-control]) [data-swipe-grip] {
       touch-action: none;
     }
 
     /* …and the delegate stands down. */
     > [data-focus-outline-delegate] {
       --navi-focus-outline-style: none;
-    }
-
-    /* :popover-open too — a top-layer dialog with no wall is shown with
-       showPopover(), which never sets the [open] attribute. */
-    &[open],
-    &:popover-open {
-      display: flex;
     }
 
     /* Via-attribute renderer only — promoted to the top layer, so its
@@ -84824,17 +86842,12 @@ const css$E = /* css */`
        without a scrolling rule its max-height would only decide how big the box
        looks while the content kept painting straight through it. */
 
-    /* [open] above is already scoped (display only turns on while shown),
-       but that alone isn't enough: a consumer whose own CSS also sets an
-       *unconditional* display (e.g. Popup's own flex prop, needed so
-       SidePanel + List can share a bounded height — see side_panel.jsx)
-       still competes for the same property while dialogEl is closed, and
-       CSS origin rules mean *any* author rule — including that unrelated
-       one — beats the UA stylesheet's own dialog:not([open]) default
-       regardless of specificity. [navi-hidden] (see useDialogProps'
-       contentProps, toggled in openEffect/close below) is the real,
-       load-bearing hide mechanism whenever that happens; harmless/
-       redundant the rest of the time. */
+    /* What hides a closed dialog. The display is Box's (a column unless the
+       caller says otherwise, see useDialogProps' contentProps), written
+       whether the dialog is open or not, and any author rule beats the UA
+       stylesheet's dialog:not([open]) and [popover]:not(:popover-open)
+       whatever their specificity. [navi-hidden] is present from the first
+       render while closed, and toggled in openEffect/close below. */
     &[navi-hidden] {
       display: none !important;
     }
@@ -85027,7 +87040,18 @@ const css$E = /* css */`
  *   board something is dragged across keeps its own gestures. See
  *   `swipe_to_close.js`. In dev, a `"bottom"` sheet found holding a field that
  *   raises the keyboard is warned about at open, on any screen — the mistake
- *   itself only shows on a phone.
+ *   itself only shows on a phone — unless `keyboardInBottomSheet` says it is
+ *   deliberate.
+ * @param {"accepted"} [props.keyboardInBottomSheet] - Says that a sheet docked
+ *   to the bottom edge holds a field on purpose, and silences the dev warning
+ *   about it; nothing else reads it. What is accepted: the keyboard pushes the
+ *   sheet up into the strip left above it — by the whole keyboard for a short
+ *   sheet, by the gap above it for a tall one. The shape it is meant for is a
+ *   sheet tall enough that its fields, near its top, stay above the keyboard,
+ *   with its height held (a `minHeight` taller than that strip, or
+ *   `sizing="frozen"`) so that only what lies below the fields shrinks. A
+ *   sheet whose height follows its content also moves its fields whenever
+ *   what it holds grows or shrinks as one types.
  * @param {string} [props.positionArea="center"] - Where to dock the dialog
  *   within its container (the viewport for `layer="top"`, the positioned
  *   ancestor for `layer="local"`) — Dialog is never anchored to a real
@@ -85081,8 +87105,10 @@ const css$E = /* css */`
  *   `data-navi-popup-outside` (see docs/popup_backdrop.md).
  * @param {"close"|"cancel"} [props.dragEffect="close"] - What pushing a sheet
  *   docked by `dockedOnSmallTouchScreen` back through its edge means once it
- *   is out: `"close"` keeps, as the cross does; `"cancel"` closes it as a
- *   cancel, as Escape does — for a sheet whose only way out that keeps is a
+ *   is out — or a part of the dialog marked `data-swipe-to-close="bottom"`
+ *   (any edge), pushed by its grips through that edge of the dialog:
+ *   `"close"` keeps, as the cross does; `"cancel"` closes it as a cancel, as
+ *   Escape does — for a sheet whose only way out that keeps is a
  *   button of its own. A cancel is never asked about by `closeQuestion`.
  * @param {"auto"|"lift"|"discrete"|"invisible"} [props.backdropVariant="auto"]
  *   - How visible the backdrop is, independently of what it does. `"auto"`:
@@ -85341,7 +87367,9 @@ const css$E = /* css */`
  *   the dialog: its accessible name when neither `aria-label`/`aria-labelledby`
  *   nor a `<Dialog.Title>` names it. A Picker passes its trigger's.
  * @param {string} [props.openerAriaLabel] - The same, as a string.
- * @param {import("preact").ComponentChildren} props.children
+ * @param {import("preact").ComponentChildren} props.children - Laid out as a
+ *   column (`flex="y"`) unless `flex`, `grid` or `block` says otherwise: a
+ *   child with `expandY` takes the height the others leave.
  */
 const Dialog = props => {
   installPopupLiftCss();
@@ -85386,6 +87414,9 @@ const UncontrolledDialog = props => {
   // needs the dialog element to look at what it contains.
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
+  const {
+    ref
+  } = props;
   // The close is built once per opening (see useOpenController below): read
   // through a ref, an onClose given by a render while open is the one called.
   const onCloseRef = useRef(null);
@@ -85393,7 +87424,7 @@ const UncontrolledDialog = props => {
   const closeQuestionRef = useRef(null);
   closeQuestionRef.current = props.closeQuestion;
   const openController = useOpenController(openEvent => {
-    const dialogEl = props.ref.current;
+    const dialogEl = ref.current;
     const closeHeldByQuestion = createCloseQuestion(openController, () => closeQuestionRef.current);
     return {
       onRequestClose: requestCloseEvent => {
@@ -85549,7 +87580,9 @@ const DOCKED = {
 // a piece is dragged across, a list, a map — and a press there belongs to it. A
 // sheet with no header and nothing marked is not pushed back at all; it is
 // closed by its own controls, by the backdrop and by Escape.
-const DOCKED_SWIPE_GRIP = "[data-header],[data-swipe-grip]";
+const SHEET_SWIPE_GRIP = "[data-header],[data-swipe-grip]";
+const SWIPE_SHEET_SELECTOR = "[data-swipe-to-close]";
+const POPUP_ELEMENT_SELECTOR = `[navi-control="dialog"], [navi-control="popover"]`;
 const useDialogProps = props => {
   const backdropProps = {};
   const contentProps = {};
@@ -85563,6 +87596,7 @@ const useDialogProps = props => {
     // `backdrop` — see this file's top comment.
     layer = "top",
     dockedOnSmallTouchScreen,
+    keyboardInBottomSheet,
     // Same grammar as Popover's own positionArea — see parsePositionArea in
     // @jsenv/dom.
     positionArea: positionAreaProp,
@@ -85762,12 +87796,29 @@ const useDialogProps = props => {
   // Pushing the sheet back through the edge it rests on closes it — the way
   // it came in, and the way the thumb on that edge already pushes. Only a sheet
   // actually resting on an edge: anywhere else the gesture would send the
-  // dialog somewhere it never came from.
+  // dialog somewhere it never came from. Said on the dialog, which IS the
+  // sheet; a dialog that does not dock may hold one, and says it on that part
+  // (see onSwipePointerDown).
   const swipeToCloseSide = isDocked && (parsedPositionArea.y === "top" || parsedPositionArea.y === "bottom") ? parsedPositionArea.y : null;
-  const onSwipePointerDown = swipeToCloseSide ? createSwipeToClose([swipeToCloseSide], {
-    grip: DOCKED_SWIPE_GRIP,
-    effect: dragEffect
-  }) : null;
+  // The press is read where it lands: the sheet is the closest node saying
+  // `data-swipe-to-close` — the dialog docked, or a part of a dialog filling
+  // the screen that rests on its edge (the bench under a lifted card). A
+  // popup inside this one says it for itself, and pushes itself.
+  const onSwipePointerDown = pointerDownEvent => {
+    const dialogEl = pointerDownEvent.currentTarget;
+    const sheetEl = pointerDownEvent.target.closest(SWIPE_SHEET_SELECTOR);
+    if (!sheetEl || sheetEl.closest(POPUP_ELEMENT_SELECTOR) !== dialogEl) {
+      return;
+    }
+    const sides = sheetEl.getAttribute("data-swipe-to-close").split(" ").filter(side => side in SWIPE_AXIS_BY_SIDE);
+    if (sides.length === 0) {
+      return;
+    }
+    createSwipeToClose(sides, {
+      grip: SHEET_SWIPE_GRIP,
+      effect: dragEffect
+    })(pointerDownEvent, sheetEl);
+  };
   // A corner sitting exactly on the container's own corner must not be
   // rounded: the gap a radius carves out would show the container through it,
   // reading as a rendering glitch rather than as a rounded box. A corner is on
@@ -85986,13 +88037,9 @@ const useDialogProps = props => {
     } else {
       dialogEl.show();
     }
-    // Whichever show call ran — see the backdrop's own [navi-hidden] CSS rule
-    // and popover.jsx's identical reasoning: showModal()/show() alone only
-    // wins over a stray, still-present [navi-hidden] { display: none }
-    // default when nothing else authored also sets display on dialogEl —
-    // a consumer combining layer="top" with another authored display
-    // property (e.g. Popup's own flex prop) defeats the UA stylesheet's own
-    // dialog:not([open]) default the same way it can for Popover.
+    // Whichever show call ran: the display Box writes on dialogEl stands
+    // whether it is open or not, so [navi-hidden] is what keeps it hidden
+    // until here (see this file's CSS rule for dialogEl).
     dialogEl.removeAttribute("navi-hidden");
     if (isModal) ; else if (backdrop) {
       addCleanup(trapFocusInside(dialogEl, {
@@ -86025,8 +88072,8 @@ const useDialogProps = props => {
       }));
     }
 
-    // Positioning: dialogEl is already shown (display: flex, per this
-    // file's own [open] CSS) by this point, so its own dimensions are real
+    // Positioning: dialogEl is already shown ([navi-hidden] removed above)
+    // by this point, so its own dimensions are real
     // — pickPositionRelativeTo's own no-anchor/docked mode (no `anchor`
     // argument at all) docks it against the viewport (layer="top")
     // or its own positioned ancestor (layer="local", the same
@@ -86433,11 +88480,10 @@ const useDialogProps = props => {
     "aria-expanded": openController.openedInDom ? "true" : "false",
     // Present from the very first render (recomputed fresh from
     // openController.openedInDom every time, not a frozen mount-time constant —
-    // see popover.jsx's own identical prop for the full reasoning) so a
-    // consumer whose own CSS also sets display (e.g. Popup's flex prop)
-    // can't silently defeat showModal()/close()'s native open/close — see
-    // this file's own CSS rule for dialogEl and the open/close steps below
-    // for how it's toggled.
+    // see popover.jsx's own identical prop for the full reasoning): the
+    // display Box writes (the "flex" below) would otherwise show a closed
+    // dialog — see this file's own CSS rule for dialogEl and the open/close
+    // steps below for how it's toggled.
     "navi-hidden": openController.openedInDom ? undefined : "",
     // Unlike Popover (which genuinely can't resolve "auto" until it
     // measures against a real anchor), resolvedAnimation is already fully
@@ -86477,6 +88523,12 @@ const useDialogProps = props => {
     "backdropFilter": backdrop ? backdropFilter : undefined,
     "styleCSSVars": DIALOG_STYLE_CSS_VARS,
     ...rest,
+    // A column unless the caller lays it out otherwise, said to Box rather
+    // than written in this file's CSS: what is inside reads its parent's flow
+    // from Box, and an expandY child only grows as a flex item when Box knows
+    // it is one (otherwise it falls back to height: 100%, which a dialog sized
+    // by its content reads as auto).
+    "flex": declaresFlow(rest) ? rest.flex : "y",
     ...nameProps,
     ...autoFocusProps,
     "as": "dialog",
@@ -86490,10 +88542,9 @@ const useDialogProps = props => {
     // control, and still has to answer --navi-open,
     // --navi-close and --navi-toggle, which are dispatched here and do not
     // bubble.
-    "onnavi_command": e => {
+    "onnavi_command": chainHandlers(e => {
       onNaviCommand(e);
-      rest.onnavi_command?.(e);
-    },
+    }, rest.onnavi_command),
     // Its own requests (Escape) are judged here, by the dialog, which holds
     // no state a gate could refuse: what may keep it open is onRequestClose,
     // asking the runs it holds. Left to the first control inside, a disabled
@@ -86522,6 +88573,9 @@ const useDialogProps = props => {
     // it contains claim header/footer/body (see box.jsx) — a popup is always a
     // scrolling area, so it says so once, here.
     "overflow": "auto",
+    // A popup opens at its start. Its `id` would have Box keep where it was
+    // scrolled, and nothing would forget it at the close: the element stays.
+    "scrollResetOnNavigation": true,
     // Tells the two renderers apart for the CSS above (position: fixed vs.
     // absolute); the placement itself is JS-driven (positionDialog).
     "data-layer": layer,
@@ -86541,23 +88595,19 @@ const useDialogProps = props => {
     // this axis is already walked (see @jsenv/dom's drag_to_travel).
     "data-drag-travel": swipeToCloseSide ? SWIPE_AXIS_BY_SIDE[swipeToCloseSide] : undefined,
     "data-travel-by-drag": swipeToCloseSide ? SWIPE_AXIS_BY_SIDE[swipeToCloseSide] : undefined,
-    "onPointerDown": e => {
-      rest.onPointerDown?.(e);
-      onSwipePointerDown?.(e);
-    },
+    "onPointerDown": chainHandlers(rest.onPointerDown, onSwipePointerDown),
     // Where the outside begins when it is not the border box — see
     // handlePressOnOutsideRegion. The document-level listener in openEffect
     // above has already returned by then (the press is genuinely contained),
     // so the two never both answer one press.
-    "onMouseDown": e => {
-      rest.onMouseDown?.(e);
+    "onMouseDown": chainHandlers(rest.onMouseDown, e => {
       handlePressOnOutsideRegion(e, {
         popupEl: ref.current,
         openController,
         // In a group, the press the group's wall would get.
         pressOutside: popupGroup ? readPressOutsideInPopupGroup(pressOutside) : pressOutside
       });
-    },
+    }),
     "onKeyDown": e => {
       onKeyDown?.(e);
       onKeyDownShortcuts(e);
@@ -86669,6 +88719,18 @@ const DIALOG_STYLE_CSS_VARS = {
 };
 Dialog.Close = PopupClose;
 Dialog.Title = PopupTitle;
+
+// The props a Box reads its flow from: a caller giving any of them lays the
+// dialog out itself, `flex={false}` included.
+const FLOW_PROP_NAMES = ["flex", "grid", "block", "inline", "row", "column", "display"];
+const declaresFlow = props => {
+  for (const name of FLOW_PROP_NAMES) {
+    if (props[name] !== undefined) {
+      return true;
+    }
+  }
+  return false;
+};
 
 installImportMetaCssBuild(import.meta);
 // Custom renderer only (layer="local") — count of currently-open instances,
@@ -87294,9 +89356,14 @@ const css$D = /* css */`
  *     focusable of its own.
  *   - `"restore"` — the popover stays out of the opening focus chain unless it
  *     held focus when it closed.
- *   - `false` — no open-time focus transfer at all: nothing inside the popover
- *     receives focus, whoever had the keyboard keeps it — the combobox case,
- *     where suggestions open under an input being typed in.
+ *   - `false` — no focus transfer at all: whoever had the keyboard keeps it, at
+ *     the opening, at the press on the wall that closes it, and at a press on
+ *     the popover's own surface while a field outside is being typed in —
+ *     suggestions under an input, a menu beside a message field. A control
+ *     pressed inside still takes it; closing with the focus inside gives it
+ *     back to the field that had it at the opening. The popover hears no key
+ *     (Escape included): see "A popup opening beside a field being typed in"
+ *     in `docs/autofocus.md`.
  *   Wherever the keyboard is a virtual one (a touch device), the surface is
  *   already what one arrives on: a popup is read before it is reached there, so
  *   the focus only leaves it for something that asked by name (`autoFocus` on
@@ -87440,6 +89507,9 @@ const UncontrolledPopover = props => {
   // the popover element to read what it holds.
   const defaultRef = useRef();
   props.ref = props.ref || defaultRef;
+  const {
+    ref
+  } = props;
   // Read at the close, not captured at the opening: see UncontrolledDialog.
   const onCloseRef = useRef(null);
   onCloseRef.current = props.onClose;
@@ -87450,7 +89520,7 @@ const UncontrolledPopover = props => {
   // closing is that what it contains must not be interrupted mid-action, and
   // the question its caller asks before a close that keeps.
   const openController = useOpenController(openEvent => {
-    const popoverEl = props.ref.current;
+    const popoverEl = ref.current;
     const closeHeldByQuestion = createCloseQuestion(openController, () => closeQuestionRef.current);
     return {
       onRequestClose: requestCloseEvent => {
@@ -88223,7 +90293,10 @@ const usePopoverProps = props => {
       // tall page, since its ratio is often low even when nothing's
       // hidden. hasAnchorElement is already false for the custom
       // renderer, so this never triggers for it either.
-      if (hasAnchorElement && anchorVisibilityRatio <= 0.2) {
+      // A popover holding the focus stays shown and placed: hidden, it would
+      // take what one is typing into out of sight — and the keyboard its own
+      // field raised can be what covers the anchor.
+      if (hasAnchorElement && anchorVisibilityRatio <= 0.2 && !popoverEl.contains(document.activeElement)) {
         popoverEl.setAttribute("data-anchor-out-of-view", "");
         return false;
       }
@@ -88440,9 +90513,9 @@ const usePopoverProps = props => {
     // autoFocus={false}: opening moves no focus at all — whoever has the
     // keyboard keeps it (combobox-style suggestions under an input being
     // typed in). The element-level useAutoFocus hook is already a no-op for
-    // false; this skips the open transfer too, and with no transfer there is
-    // nothing to restore on close.
-    const restoreFocus = autoFocus === false ? null : openController.transferFocusOnOpen(popoverEl);
+    // false; this skips the open transfer too. Closing gives the focus back
+    // only when something pressed inside took it from a field.
+    const restoreFocus = autoFocus === false ? openController.leaveFocusOnOpen(popoverEl) : openController.transferFocusOnOpen(popoverEl);
     debugPopup(e, isTopLayer ? `openPopover() -> anchor: ${anchorElement?.tagName}, hasAnchorElement: ${hasAnchorElement}` : `openPopover() -> scroll-container (local)`);
 
     // The close callback openEffect returns — also inlined for the same
@@ -88603,12 +90676,16 @@ const usePopoverProps = props => {
       if (openedDuringThisPress(openController)) {
         return;
       }
-      // Ignore clicks that land inside the popover's bounding rect
-      // (padding and border area are part of the popover box but can
-      // forward pointer events to the backdrop behind them).
+      // A press inside the popover's bounding rect is a press on the popover
+      // as far as the eye goes, even when the wall is what heard it: a corner
+      // its border-radius cuts off, or the whole popover while a transition
+      // keeps it out of hit-testing (see suppressPointerEventsDuringTransition).
+      // It closes nothing, and its default would give the focus to the wall,
+      // which holds none: whoever has the focus would lose it to nobody.
       const rect = ref.current.getBoundingClientRect();
       const isOutside = mouseDownEvent.clientX < rect.left || mouseDownEvent.clientX > rect.right || mouseDownEvent.clientY < rect.top || mouseDownEvent.clientY > rect.bottom;
       if (!isOutside) {
+        mouseDownEvent.preventDefault();
         return;
       }
       // "capture" absorbs the click so it doesn't reach whatever's
@@ -88668,10 +90745,9 @@ const usePopoverProps = props => {
     // control, and still has to answer --navi-open,
     // --navi-close and --navi-toggle, which are dispatched here and do not
     // bubble.
-    "onnavi_command": e => {
+    "onnavi_command": chainHandlers(e => {
       onNaviCommand(e);
-      rest.onnavi_command?.(e);
-    },
+    }, rest.onnavi_command),
     // Its own requests (Escape) are judged here — see the same listener in
     // dialog.jsx.
     "onnavi_request_interaction": e => {
@@ -88683,6 +90759,9 @@ const usePopoverProps = props => {
     // it contains claim header/footer/body (see box.jsx) — a popup is always a
     // scrolling area, so it says so once, here.
     "overflow": "auto",
+    // A popup opens at its start. Its `id` would have Box keep where it was
+    // scrolled, and nothing would forget it at the close: the element stays.
+    "scrollResetOnNavigation": true,
     // Not a child on the line of whatever holds it: a popup renders inside its
     // opener's own subtree, so a Popover written next to the control that opens it
     // is a child of that control's own parent. A Group frames the children on
@@ -88695,15 +90774,17 @@ const usePopoverProps = props => {
     // Where the outside begins when it is not the border box — see
     // handlePressOnOutsideRegion. Placed after ...rest so a caller's own
     // onMouseDown still runs.
-    "onMouseDown": e => {
-      rest.onMouseDown?.(e);
+    "onMouseDown": chainHandlers(rest.onMouseDown, e => {
       handlePressOnOutsideRegion(e, {
         popupEl: ref.current,
         openController,
         // In a group, the press the group's wall would get.
         pressOutside: popupGroup ? readPressOutsideInPopupGroup(pressOutside) : pressOutside
       });
-    },
+      if (autoFocus === false) {
+        keepOutsideFieldFocused(e, ref.current);
+      }
+    }),
     "onKeyDown": e => {
       onKeyDown?.(e);
       onKeyDownShortcuts(e);
@@ -88715,18 +90796,14 @@ const usePopoverProps = props => {
       // same for the same reasons).
       "data-drag-travel": swipeAxesOf(swipeToCloseSides),
       "data-travel-by-drag": swipeAxesOf(swipeToCloseSides),
-      "onTouchMove": e => {
-        rest.onTouchMove?.(e);
-        keepTouchRefusable(e);
-      },
-      "onPointerDown": e => {
-        rest.onPointerDown?.(e);
+      "onTouchMove": chainHandlers(rest.onTouchMove, keepTouchRefusable),
+      "onPointerDown": chainHandlers(rest.onPointerDown, e => {
         // Placed against an anchor at this opening: it is not in its
         // container to be pushed out of (warned at the opening).
         if (!anchorElementRef.current) {
           swipeToClose(e);
         }
-      }
+      })
     } : null),
     // A popup opened from inside this one is in front of it, not a peer of
     // it: the group stops here.
@@ -88894,6 +90971,8 @@ const css$C = /* css */`@layer navi {
  *   that resolution lands is what decides whether it applies at all, so a
  *   popup meant to dock on a phone must not declare itself compact — see
  *   `maxWidth` below.
+ * @param {"accepted"} [props.keyboardInBottomSheet] - **Dialog-only**, same
+ *   guard (see `Dialog`'s own).
  * @param {boolean} [props.sizeFromAnchor] - **Dialog-only**, same guard.
  * @param {"box"|"scene"} [props.lift] - Forwarded to both: what a lift's two
  *   boxes are to each other (see `Dialog`'s own). A popover reads it on a
@@ -89037,6 +91116,7 @@ const Popup = props => {
     // Dialog-only, destructured out for the same reason: forwarded below only
     // in the dialog branch, so they never reach the popover element.
     dockedOnSmallTouchScreen,
+    keyboardInBottomSheet,
     sizeFromAnchor,
     ...restGiven
   } = props;
@@ -89056,6 +91136,7 @@ const Popup = props => {
     return jsx(Dialog, {
       ...rest,
       dockedOnSmallTouchScreen: dockedOnSmallTouchScreen,
+      keyboardInBottomSheet: keyboardInBottomSheet,
       sizeFromAnchor: sizeFromAnchor,
       animation: animation,
       maxWidth: maxWidth,
@@ -90390,12 +92471,19 @@ const PickerFileChooser = ({
       }
       const pickerInput = getPickerInput(chooser.closest(".navi_picker"));
       // The choice IS the answer, as a native picker's change is: held,
-      // then sent — the trigger busy while it runs, put back if it fails.
-      dispatchRequestAction(pickerInput, {
+      // then sent — the trigger busy while it runs, put back if it fails —
+      // a change on the closed trigger like a paste or the cross.
+      dispatchRequestInteraction(pickerInput, {
         event: e,
         name: "file chosen",
         allowed: () => {
-          pickerInput.__uiStateController__.setUIState(multiple ? files : files[0], e);
+          sendClosedPickerChange(pickerInput, {
+            event: e,
+            name: "file chosen",
+            change: () => {
+              pickerInput.__uiStateController__.setUIState(multiple ? files : files[0], e);
+            }
+          });
         }
       });
     }
@@ -90753,7 +92841,7 @@ const PickerCustom = props => {
   popupProps.ref = popupRef;
   // The `navi_request_confirm` a `--navi-confirm` dispatches right before its
   // `navi_request_close`: remembered here, answered once the popup has really
-  // closed (see onClose below) — a press that ran before the close would make
+  // closed (see onClosed below) — a press that ran before the close would make
   // the picker busy, and a busy picker refuses the very close that follows.
   const confirmEventRef = useRef(null);
   // The close is built once per opening (see useOpenController below), but
@@ -90857,6 +92945,11 @@ const PickerCustom = props => {
         heldAtOpen = isUIStateHeldPartByPart(pickerController);
       };
       pickerInput?.addEventListener("navi_ui_state_change", followOutsideUntilEdited);
+      // What this opening's answer leads to — its action, a confirmed press —
+      // kept by the close for onClosed: it starts from the screen the close
+      // leaves, never under the popup still being written open.
+      let startAnswerAction = null;
+      let confirmEventOfClose = null;
       onOpen?.(openEvent);
       return {
         onRequestClose: requestCloseEvent => {
@@ -90881,6 +92974,10 @@ const PickerCustom = props => {
           }
           const pickerEl = ref.current;
           const inputEl = getPickerInput(pickerEl);
+          // The picker's signal may have been written in this very tick (a
+          // position found, then `--navi-close`): what it says is the value
+          // at close, and reaches the picker as any outside write does.
+          inputEl.__uiStateController__?.followBoundSignalNow?.();
           const valueAtClose = getUIStateFromElement(inputEl);
           if (compareTwoJsValues(valueAtClose, valueAtOpen) && (heldAtOpen || valueAtOpen === undefined)) {
             // Nothing to say on the way out, for one of two reasons. Either the
@@ -90914,6 +93011,9 @@ const PickerCustom = props => {
             reportOnInvalid: true,
             onInvalid: () => {
               requestCloseEvent.preventDefault();
+            },
+            startAction: start => {
+              startAnswerAction = start;
             }
           });
           if (requestCloseEvent.defaultPrevented) {
@@ -90962,11 +93062,8 @@ const PickerCustom = props => {
               commitUIStateAsAnswer(controller, closeEvent);
             }
           }
-          const confirmEvent = confirmEventRef.current;
+          confirmEventOfClose = closeEvent.detail.isCancel ? null : confirmEventRef.current;
           confirmEventRef.current = null;
-          if (confirmEvent && !closeEvent.detail.isCancel) {
-            closePropsRef.current.onConfirm?.(confirmEvent);
-          }
           // After the value bookkeeping above — whoever listens reads the
           // picker's value as it ends up, committed or restored on a cancel —
           // and before leaveExpanded below, which is where the caller's
@@ -90982,6 +93079,14 @@ const PickerCustom = props => {
           });
           // Reset so the next opening re-evaluates screen size
           resetMode();
+        },
+        onClosed: closeEvent => {
+          if (startAnswerAction) {
+            startAnswer(ref.current, startAnswerAction, closeEvent);
+          }
+          if (confirmEventOfClose) {
+            closePropsRef.current.onConfirm?.(confirmEventOfClose);
+          }
         }
       };
     });
@@ -91042,21 +93147,13 @@ const PickerCustom = props => {
       anchor: props.anchor || props.ref,
       needed: mode === "callout" || popupMount !== MOUNT_DEFAULT || Boolean(opened) || Boolean(openSignal)
     });
-    const {
-      onActionStart,
-      children,
-      uiAction: uiActionProp
-    } = props;
     Object.assign(pickerProps, {
       "requestValue": valueInPopup && props.mount === undefined ? requestValue : undefined,
       "aria-expanded": Boolean(opened),
-      "onActionStart": e => {
-        onActionStart?.(e);
-        // requestClose(e);
-      },
-      "uiAction": (v, e) => {
-        uiActionProp?.(v, e);
-      },
+      // Always a function: a control someone listens to is one that can be
+      // changed (see useIsControlListenedTo), and the popup is what changes
+      // this one.
+      "uiAction": props.uiAction || noop,
       // The picker's own trigger also carries aria-expanded, so
       // resolveClosestExpandable() in commands.js can resolve *it* (not the
       // popup) as the target — e.g. a --navi-open/--navi-close/--navi-toggle
@@ -91077,8 +93174,7 @@ const PickerCustom = props => {
         if (!closing) {
           e.preventDefault();
         }
-      },
-      children
+      }
     });
     Object.assign(popupProps, {
       // The trigger, unless the caller names something else: a picker whose
@@ -91274,6 +93370,11 @@ const PickerCustom = props => {
       // below), and the keyboard keeps its own ways in (the shortcuts above).
       const openOnList = Array.isArray(openOn) ? openOn : [openOn];
       const opensOnPress = openOnList.includes("press");
+      // Read here, not in the press reaction below: a closure reading `props`
+      // puts it in this component's context, which every closure created in a
+      // render shares, so the close handlers of an opening would keep that
+      // render's children alive until the close.
+      const leavesFocusAtOpen = props.popupAutoFocus === false;
       // A press on the trigger of a picker a press opens is announced as it
       // starts, as a --navi-open button announces its own (see
       // announceOpeningPress in commands.js). Only a press that can open it: a
@@ -91282,8 +93383,7 @@ const PickerCustom = props => {
       // interactivity is asked alone, not the whole gate: a drag source
       // cancels the pointerdown, and the click that opens still comes.
       if (opensOnPress) {
-        pickerProps.onPointerDown = pointerdownEvent => {
-          props.onPointerDown?.(pointerdownEvent);
+        const onOpeningPointerDown = pointerdownEvent => {
           const pickerEl = ref.current;
           if (pointerdownEvent.button !== 0 || openController.opened || isWithinPickerContent(pointerdownEvent.target) || !allowsInteraction(pickerEl, {
             intent: "read"
@@ -91294,6 +93394,7 @@ const PickerCustom = props => {
             event: pointerdownEvent
           });
         };
+        pickerProps.onPointerDown = chainHandlers(props.onPointerDown, onOpeningPointerDown);
       }
       let interactions = props.interactions;
       if (!opensOnPress) {
@@ -91328,6 +93429,9 @@ const PickerCustom = props => {
                 })
               };
             }
+            if (!opensOnPress) {
+              return null;
+            }
             // The same dispute, said by a box AROUND the picker rather than
             // by the picker itself: a page that travels between tabs under the
             // finger, a panel that swipes closed, a card carried out of a
@@ -91335,7 +93439,12 @@ const PickerCustom = props => {
             // because that is where such a box says what it travels by — and
             // asked at every press, since what the picker sits in is not the
             // picker's to know at mount.
-            if (!opensOnPress || interactionsDispute || isPressDisputedByDrag(e.target) || isPressDisputedByHold(ref.current)) {
+            if (interactionsDispute || isPressDisputedByDrag(e.target) || isPressDisputedByHold(ref.current)) {
+              if (mode === "popover" && leavesFocusAtOpen) {
+                // It opens at the click: until then this press would give the
+                // trigger the focus the popup is told to leave where it is.
+                e.preventDefault();
+              }
               return null;
             }
             pressAnsweredAtMouseDownRef.current = readPressCount();
@@ -91344,7 +93453,7 @@ const PickerCustom = props => {
               intent: "read",
               allowed: () => {
                 requestOpen(e);
-                e.preventDefault(); // prevent browser trying to give focus to the select (popover will take focus)
+                e.preventDefault(); // the focus is the popup's to take, or to leave where it is (popupAutoFocus={false})
               }
             };
           },
@@ -91430,6 +93539,7 @@ const PickerCustom = props => {
     mode
   }, popupBuiltReason, popupStandInProps);
 };
+const noop = () => {};
 
 // Whether something reads a picker's value before its popup has opened, as
 // far as the picker sees from its own props: the drawing navi renders for it
@@ -91532,6 +93642,8 @@ const renderPickerContentInsidePopup = (props, popupBuiltReason, popupStandInPro
     // but popupProps is built explicitly here, so it only travels if named.
     // "popupLayer" rather than "layer": the picker itself is not the popup.
     popupLayer,
+    // Same reason: `autoFocus` on the picker is about its trigger.
+    popupAutoFocus,
     // Same reason: a `data-testid` on the picker names the trigger (see
     // docs/testid.md) — this one names the popup.
     popupTestId,
@@ -91564,6 +93676,7 @@ const renderPickerContentInsidePopup = (props, popupBuiltReason, popupStandInPro
     // itself, and this one does not. Popover ignores it, same as Dialog ignores
     // marginWithAnchor.
     dockedOnSmallTouchScreen,
+    keyboardInBottomSheet,
     // Same again: the dialog takes the trigger's box as a floor (Dialog's own
     // `sizeFromAnchor`) and, unless a dialogMaxWidth says otherwise, as a
     // ceiling (see maxWidth below) — what keeps a card its own width once
@@ -91696,6 +93809,7 @@ const renderPickerContentInsidePopup = (props, popupBuiltReason, popupStandInPro
       maxHeight: isPopover ? popoverMaxHeight : dialogMaxHeight,
       mode: mode,
       layer: popupLayer,
+      autoFocus: popupAutoFocus,
       animation: animation,
       animationDuration: animationDuration,
       positionArea: isPopover ? positionArea ?? (popoverMode === "nearby" ? "bottom-start" : "inset(top-left)") : positionArea,
@@ -91713,6 +93827,7 @@ const renderPickerContentInsidePopup = (props, popupBuiltReason, popupStandInPro
       expandX: isPopover ? undefined : dialogExpandX,
       expandY: isPopover ? undefined : dialogExpandY,
       dockedOnSmallTouchScreen: isPopover ? undefined : dockedOnSmallTouchScreen,
+      keyboardInBottomSheet: isPopover ? undefined : keyboardInBottomSheet,
       sizeFromAnchor: isPopover ? undefined : dialogSizeFromAnchor
       // A popover lifts on its close only (animation={{ open, close:
       // "lifting" }}), which is all these two are read for there.
@@ -92006,6 +94121,27 @@ const showNativePicker = (pickerInput, event) => {
   }
 };
 
+// A `command` beside the picker's `action` is what the answer leads to (a menu
+// around the picker closing): it runs once that action succeeded, never on a
+// failure or an abort — a `<Button action command>`'s rule, which a change on
+// the closed trigger follows too (see picker_closed_change.js). Aimed before
+// the run: the answer may take the picker off the page, and a command resolved
+// from a detached input finds nothing to aim at.
+const startAnswer = (pickerEl, start, closeEvent) => {
+  const inputEl = pickerEl ? getPickerInput(pickerEl) : null;
+  const controller = inputEl?.__uiStateController__;
+  const command = controller?.controlHostProps.command;
+  if (!command || !controller.props.action) {
+    start();
+    return;
+  }
+  const runCommand = resolveNaviCommand(inputEl, command, closeEvent);
+  const completion = watchActionCompletion(inputEl, start);
+  if (runCommand) {
+    runWhenActionSucceeded(completion, runCommand);
+  }
+};
+
 installImportMetaCssBuild(import.meta);
 const css$x = /* css */`.navi_picker_confirm_body {
   min-width: 180px;
@@ -92059,12 +94195,9 @@ const PickerConfirmResolver = props => {
   // trigger.
   const onConfirm = confirmEvent => {
     const inputEl = getPickerInput(ref.current);
-    const runCommand = () => {
-      triggerNaviCommand(inputEl, command, confirmEvent);
-    };
     if (action === undefined) {
       if (command) {
-        runCommand();
+        triggerNaviCommand(inputEl, command, confirmEvent);
       }
       return;
     }
@@ -92072,11 +94205,15 @@ const PickerConfirmResolver = props => {
     // and the command follows it, only if it worked — a delete that fails must
     // not send the user to the list it did not leave. Same rule a `<Button
     // action command>` has (see onButtonInteractionAllowed in control_hooks).
+    // Aimed now, at the yes, as the button aims at its press: the answer may
+    // swap this trigger for another control, and a command resolved from a
+    // detached input finds nothing to aim at.
+    const runCommand = command ? resolveNaviCommand(inputEl, command, confirmEvent) : undefined;
     const completion = watchActionCompletion(findControlHost(inputEl) || inputEl, () => dispatchRequestAction(inputEl, {
       event: confirmEvent,
       name: "confirm"
     }));
-    if (command) {
+    if (runCommand) {
       runWhenActionSucceeded(completion, runCommand);
     }
   };
@@ -94758,9 +96895,19 @@ const SearchNoMatchModeContext = createContext("remove");
 // window then holds whatever number of items that size takes — a few cards, a
 // few dozen one-line items (see evaluateWindow). Items declared one by one
 // (<List.Item>) are all drawn, whatever the budget.
+// The default is a size, so a run is a window whatever its count: a count
+// draws every item of a run that fits it before the first paint — an inbox of
+// 100 conversations for a screen showing twelve. Its first picture is the
+// screen alone (see settleWindow), the half screen more comes after the paint.
 const RENDER_BUDGET_DEFAULT = {
-  value: 100,
-  unit: "item"
+  initial: {
+    value: 100,
+    unit: "%"
+  },
+  after: {
+    value: 150,
+    unit: "%"
+  }
 };
 // The items of the very first commit when what it is to hold is a size:
 // nothing is laid out yet to measure one with. A few are drawn to be measured,
@@ -94941,6 +97088,12 @@ const css$u = /* css */`@property --list-group-label-height {
     overflow: auto;
   }
 
+  &[data-horizontal]:not([data-scroller], [data-flex-wrap], [data-grid]) {
+    & > .navi_list_scroll_container:not([data-scrollable-overflow]) {
+      overflow: auto hidden;
+    }
+  }
+
   &[data-scroller] {
     max-height: none;
     overflow: visible;
@@ -95064,7 +97217,7 @@ const css$u = /* css */`@property --list-group-label-height {
   color: var(--x-list-item-color);
   font-weight: var(--x-list-item-font-weight);
   background-color: var(--x-list-item-background-color);
-  border: var(--x-list-item-border-width) solid
+  border: var(--x-list-item-border-width) var(--list-item-border-style, solid)
       var(--x-list-item-border-color);
   border-radius: var(--list-item-border-radius, 0px);
   overflow-wrap: anywhere;
@@ -95388,6 +97541,12 @@ const css$u = /* css */`@property --list-group-label-height {
     }
   }
 
+  &[data-continued="above"] {
+    border-block-start-width: 0;
+    margin-block-start: 0;
+    padding-block-start: 0;
+  }
+
   &[data-continued="hole"] > .navi_list_item_group_label {
     visibility: hidden;
   }
@@ -95479,15 +97638,18 @@ const parseRenderBudget = (value, fallback) => {
   return fallback;
 };
 const resolveRenderBudget = renderBudget => {
+  if (renderBudget === undefined) {
+    return RENDER_BUDGET_DEFAULT;
+  }
   if (renderBudget && typeof renderBudget === "object") {
     return {
       initial: parseRenderBudget(renderBudget.initial, undefined),
-      after: parseRenderBudget(renderBudget.after, RENDER_BUDGET_DEFAULT)
+      after: parseRenderBudget(renderBudget.after, RENDER_BUDGET_DEFAULT.after)
     };
   }
   return {
     initial: undefined,
-    after: parseRenderBudget(renderBudget, RENDER_BUDGET_DEFAULT)
+    after: parseRenderBudget(renderBudget, RENDER_BUDGET_DEFAULT.after)
   };
 };
 const ListUI = props => {
@@ -95535,7 +97697,8 @@ const ListUI = props => {
   } = props;
   // Remembered by name, and a name made up at render (see ListFirstResolver)
   // names no list a later mount would recognize.
-  const rememberScroll = !scrollResetOnNavigation && !isGeneratedId(rest.id);
+  const listId = rest.id;
+  const rememberScroll = !scrollResetOnNavigation && !isGeneratedId(listId);
   // Where the list was when its screen was left, when this is the way back
   // (see scroll_restoration.js). Read once: `defaultScrolled` is held by
   // reference, and a place read again each render would be a list moved each
@@ -95544,7 +97707,7 @@ const ListUI = props => {
     if (!rememberScroll || scrolled !== undefined && scrolled !== null) {
       return undefined;
     }
-    return recallScrollerPosition(rest.id);
+    return recallScrollerPosition(listId);
   });
   const defaultScrolled = scrolledRemembered || defaultScrolledProp;
   const scrollBoxPaddingProps = {};
@@ -95566,13 +97729,13 @@ const ListUI = props => {
   } = resolveRenderBudget(renderBudgetProp);
   // Opening on a position that says how many items were on screen from its item
   // on (the way back to where the list was, see reportPosition): that is what
-  // the first picture shows, whatever `initial` guessed — with the item above
-  // when it stood partly in view. The rest waits for the paint like any
+  // the first picture shows, whatever `initial` guessed — with the items that
+  // showed before it. The rest waits for the paint like any
   // `initial`: a page coming back in a route transition builds it inside the
   // update callback, and every item below the fold delays the movement.
   const openingPosition = scrolled ?? defaultScrolled;
   const initialBudget = openingPosition && typeof openingPosition === "object" && typeof openingPosition.visibleCount === "number" ? {
-    value: openingPosition.visibleCount + (openingPosition.offset > 0 ? 1 : 0),
+    value: openingPosition.visibleCount + readVisibleCountBefore(openingPosition),
     unit: "item"
   } : initialBudgetProp;
 
@@ -95648,7 +97811,7 @@ const ListUI = props => {
     onScrolledChange,
     scrollResetKey,
     rememberScroll,
-    listId: rest.id,
+    listId,
     scroller,
     searchText,
     horizontal,
@@ -95662,7 +97825,7 @@ const ListUI = props => {
   // list without one.
   const renderBudgetWarnedRef = useRef(false);
   useLayoutEffect(() => {
-    if (props.renderBudget === undefined || renderBudgetWarnedRef.current) {
+    if (renderBudgetProp === undefined || renderBudgetWarnedRef.current) {
       return;
     }
     if (listItems.hasRuns() || listItems.itemsSignal.peek().length === 0) {
@@ -95794,6 +97957,20 @@ const ListUI = props => {
   // already gives it what expandX asks. An inline width from expandX would beat
   // that rule and lay the end room among the items again.
   const trackSizedByItsRule = horizontal && !scrollerAttribute && !overflowVisibleAttribute && !rest.flexWrap && !(columns || itemColumns);
+  // A Box given one scrolling axis scrolls along that one only. A list that
+  // scrolls itself keeps scrolling along its items when the axis named is the
+  // other one.
+  let scrollBoxOverflowX = overflowX;
+  let scrollBoxOverflowY = overflowY;
+  if (!scrollerAttribute && overflow === undefined) {
+    if (horizontal) {
+      if (overflowX === undefined && isScrollingOverflow(overflowY)) {
+        scrollBoxOverflowX = "auto";
+      }
+    } else if (overflowY === undefined && isScrollingOverflow(overflowX)) {
+      scrollBoxOverflowY = "auto";
+    }
+  }
   return jsxs(Box, {
     ...rest,
     ref: ref,
@@ -95806,6 +97983,7 @@ const ListUI = props => {
     "data-scroller": scrollerAttribute,
     "data-overflow-visible": overflowVisibleAttribute,
     "data-flex-wrap": rest.flexWrap ? "" : undefined,
+    "data-grid": columns || itemColumns ? "" : undefined,
     "navi-hover-while-scrolling": hoverWhileScrolling ? "" : undefined,
     "data-expand-x": expandX || expand ? "" : undefined,
     "data-expand-y": expandY || expand ? "" : undefined,
@@ -95874,27 +98052,15 @@ const ListUI = props => {
       renderWindow: renderWindow,
       pendingScrollRef: pendingScrollRef,
       overflow: overflow,
-      overflowX: overflowX,
-      overflowY: overflowY,
+      overflowX: scrollBoxOverflowX,
+      overflowY: scrollBoxOverflowY,
       scrollBoxPaddingProps: scrollBoxPaddingProps,
       children: content
-    }), jsx(ListLeaveWatcher, {
+    }), jsx(LeaveWatcher, {
       onLeave: onListLeave
     })]
   });
 };
-// What says a list is gone: its unmount. Not an effect cleanup — a Suspense
-// park runs every cleanup of what it parks, and keeps it (see
-// loading_park.js). A class component's componentWillUnmount runs at the
-// unmount alone: the park unmounts a copy of the tree with no component in it.
-class ListLeaveWatcher extends Component {
-  componentWillUnmount() {
-    this.props.onLeave();
-  }
-  render() {
-    return null;
-  }
-}
 /**
  * Takes an entry out of the list's registry when its component leaves the list
  * — not when a Suspense park runs its cleanups. A park keeps the component with
@@ -96195,7 +98361,7 @@ const useListScrollSync = ({
       place.listId = listId;
       if (rememberScroll) {
         // The list named before leaves, the one named now arrives: what an
-        // unmount and a mount would say (see ListLeaveWatcher).
+        // unmount and a mount would say (see LeaveWatcher).
         forgetScrollerUnlessPageLeft(listIdLeft);
         keptPlace = recallScrollerPosition(listId);
       }
@@ -96485,8 +98651,8 @@ const useListScrollSync = ({
 
   // How many items the window keeps above the item the list is held at. The
   // first window is a picture of the list opening on an item: that item and what
-  // is below it — with the one above when a remembered position says it stood
-  // partly in view. After it, the quarter a window keeps behind the screen
+  // is below it — with the ones a remembered position says showed before it.
+  // After it, the quarter a window keeps behind the screen
   // (see evaluateWindow), until the screen sizes it around that item.
   const itemsAboveOpening = (openAt, windowSize) => {
     // An item placed in the middle of the view, or at its end, has the items
@@ -96499,7 +98665,7 @@ const useListScrollSync = ({
       return windowSize - 1;
     }
     if (stageRef.current !== "steady") {
-      return openAt && typeof openAt === "object" && openAt.offset > 0 ? 1 : 0;
+      return openAt && typeof openAt === "object" ? readVisibleCountBefore(openAt) : 0;
     }
     return Math.floor(windowSize / 4);
   };
@@ -96803,10 +98969,10 @@ const useListScrollSync = ({
     virtualItemSizeSignal.value;
   }
   // The hold ending — the user reaching for the list, something else moving
-  // it, the item it opens on never coming — ends its hold on the document with
-  // it (see holdDocumentScroll), rather than at the next render, which nothing
+  // it, the item it opens on never coming — ends its hold on the scroller with
+  // it (see holdScroller), rather than at the next render, which nothing
   // owes: an offset put back on this page meanwhile is the reader's.
-  const releaseDocumentHoldRef = useRef(null);
+  const releaseScrollerHoldRef = useRef(null);
   // Said the moment it happens, not at the next render, which nothing owes
   // either: the runs ask nothing for a window the list is on its way out of
   // (holdPending), and a hand stopping a glide leaves them on such a window.
@@ -96815,10 +98981,10 @@ const useListScrollSync = ({
     const held = holdStands();
     startPlaceRef.current.userTookOver = true;
     startPlaceRef.current.glide = null;
-    const releaseDocumentHold = releaseDocumentHoldRef.current;
-    if (releaseDocumentHold) {
-      releaseDocumentHoldRef.current = null;
-      releaseDocumentHold();
+    const releaseScrollerHold = releaseScrollerHoldRef.current;
+    if (releaseScrollerHold) {
+      releaseScrollerHoldRef.current = null;
+      releaseScrollerHold();
     }
     if (held) {
       listItems.heldSomewhere = false;
@@ -96885,11 +99051,12 @@ const useListScrollSync = ({
       return;
     }
     hasBeenDisplayedRef.current = true;
-    const place = startPlaceRef.current;
-    if (!place.userTookOver && place.wanted !== "start" && place.wanted !== undefined) {
+    if (holdStands() || startPlaceRef.current.way !== null) {
       // Held somewhere: where the list opens is the hold's to say (see
       // placeWhereHeld). Scrolled here too, the list would go to the top or
-      // the selected item for as long as the hold takes to put it back.
+      // the selected item for as long as the hold takes to put it back. And
+      // for good when the hold is over already: an item gone by the time the
+      // list is back leaves it where that item stood.
       return;
     }
     if (getScroller() === document.scrollingElement) {
@@ -97547,19 +99714,19 @@ const useListScrollSync = ({
       settleWindow();
     });
   }, []);
-  // Held on an item of a list scrolling the document: where the document goes is
-  // this list's to say, measured on the item, not the url's offset in pixels
-  // (see holdDocumentScroll). The hold read again: a layout effect of this
+  // Held on an item: where the document, or the box around the list, goes is
+  // this list's to say, measured on the item, not the offset in pixels kept for
+  // them (see holdScroller). The hold read again: a layout effect of this
   // commit may have let go already (see placeWhereHeld).
   useLayoutEffect(() => {
-    if (!heldSomewhere || startPlaceRef.current.userTookOver || getScroller() !== document.scrollingElement) {
+    if (!heldSomewhere || startPlaceRef.current.userTookOver) {
       return undefined;
     }
-    const releaseDocumentHold = holdDocumentScroll(routePage);
-    releaseDocumentHoldRef.current = releaseDocumentHold;
+    const releaseScrollerHold = holdScroller(getScroller(), routePage);
+    releaseScrollerHoldRef.current = releaseScrollerHold;
     return () => {
-      releaseDocumentHoldRef.current = null;
-      releaseDocumentHold();
+      releaseScrollerHoldRef.current = null;
+      releaseScrollerHold();
     };
   }, [heldSomewhere, scrolledWanted, scrollerElResolved]);
   // A page kept while its route transition plays is hidden until it is taken
@@ -97601,17 +99768,19 @@ const useListScrollSync = ({
   };
   // Items that came in at another size than what stood in for them (a
   // skeleton becoming its item) leave the window short of the screen, or past
-  // it, and nothing scrolled to say so. A held list too: its hold places it but
-  // leaves the window to the screen (see holdWindow), and a placement that
+  // it, and nothing scrolled to say so. So does the screen growing around a
+  // list that stays where it is: a window made taller, a phone turned, a sheet
+  // growing around the list it scrolls. A held list too: its hold places it
+  // but leaves the window to the screen (see holdWindow), and a placement that
   // moves nothing — a document too short to scroll — fires no scroll that
   // would size it. Asked on the next frame, not inside the resize delivery:
   // the window it frames is a render, which resizes what is observed once
   // more, and the browser gives up on the loop ("ResizeObserver loop
   // completed with undelivered notifications").
-  const onItemsResizedRef = useRef(null);
-  onItemsResizedRef.current = () => {
+  const onResizedRef = useRef(null);
+  onResizedRef.current = reason => {
     settleWindow();
-    evaluateWindowRef.current("items resized");
+    evaluateWindowRef.current(reason);
   };
   // The box around a held list changing shape is the hold's to answer too: it
   // places the list again, the way it writes every scroll of its own (see
@@ -97752,21 +99921,31 @@ const useListScrollSync = ({
     axis: getAxis(),
     countVisible
   });
-  // Said from where the item lands on its own, and with `visibleCount`: the
-  // items on screen from that one on, which is what a list given this position
-  // back draws first (see ListUI).
+  // Said from where the item lands on its own, and with `visibleCount` and
+  // `visibleCountBefore`: the items on screen from that one on and before it,
+  // which is what a list given this position back draws first (see ListUI).
   const toScrolledPosition = position => {
     const itemEl = findItemElement(getListEl(), position.id);
     return {
       id: position.id,
       index: position.index,
       offset: position.offset - getItemScrollInset(getScroller(), itemEl, getAxis()),
-      visibleCount: position.visibleCount
+      visibleCount: position.visibleCount,
+      visibleCountBefore: position.visibleCountBefore
     };
   };
+  // Kept for a return, a position outlives the mount, and an id made up at
+  // render does not (see isGeneratedId): asked for by it, the item reads as
+  // gone. Its index says where it is.
+  const keepPosition = scrolledNow => {
+    rememberScrollerPosition(listIdRef.current, isGeneratedId(scrolledNow.id) ? {
+      ...scrolledNow,
+      id: undefined
+    } : scrolledNow);
+  };
   // A position read at a scroll event is read before the window has drawn what
-  // the scroll brought on screen: the items below the top one can still be
-  // fillers then, and `visibleCount` counts the items drawn. So it is read
+  // the scroll brought on screen: the items around the top one can still be
+  // fillers then, and the items counted are the ones drawn. So it is read
   // again once the screen is better known — a window change on screen, items
   // landing or resizing — and said again when it reads differently (`ifChanged`):
   // the same scroll, the screen said right.
@@ -97812,7 +99991,7 @@ const useListScrollSync = ({
     }
     announcedRef.current = scrolledNow;
     if (remember) {
-      rememberScrollerPosition(listIdRef.current, scrolledNow);
+      keepPosition(scrolledNow);
     }
     if (onScrolledChange) {
       onScrolledChange(scrolledNow);
@@ -97836,7 +100015,7 @@ const useListScrollSync = ({
     }
     const position = captureListAnchor(true);
     if (position) {
-      rememberScrollerPosition(listIdRef.current, toScrolledPosition(position));
+      keepPosition(toScrolledPosition(position));
     }
   };
   // The list's effects going down: at its unmount, or at a Suspense park, which
@@ -97844,7 +100023,7 @@ const useListScrollSync = ({
   // Nothing of the list can be measured out of the document, so it lets go of
   // whatever held it, says nothing until it is placed again, and keeps where it
   // was — the place it is held at again at the reveal (see parkedPlaceRef).
-  // Leaving is the unmount's alone to say (see ListLeaveWatcher): a park
+  // Leaving is the unmount's alone to say (see LeaveWatcher): a park
   // forgets nothing.
   useLayoutEffect(() => {
     return () => {
@@ -97864,7 +100043,7 @@ const useListScrollSync = ({
       letGo();
     };
   }, []);
-  // Said by the list as it unmounts (see ListLeaveWatcher): it leaves with its
+  // Said by the list as it unmounts (see LeaveWatcher): it leaves with its
   // page, or alone (see forgetScrollerUnlessPageLeft).
   const onListLeave = () => {
     if (rememberScrollRef.current) {
@@ -97888,24 +100067,30 @@ const useListScrollSync = ({
     // reading must not be touched — its items are held still by the anchoring,
     // which this would undo. The SCROLLER resizing is the window around it
     // changing shape, and then the item that was at the top goes back where it
-    // was.
-    let itemsResizedFrame;
-    const putTopItemBack = entries => {
-      const listResized = entries.some(entry => entry.target === listEl);
-      if (listResized) {
-        const placed = onGeometryChangeRef.current();
-        cancelAnimationFrame(itemsResizedFrame);
-        itemsResizedFrame = requestAnimationFrame(() => {
-          if (outOfDocument()) {
-            return;
-          }
-          onItemsResizedRef.current();
-        });
-        if (placed) {
+    // was. Either way the window is sized again on the next frame (see
+    // onResizedRef).
+    let resizedFrame;
+    const sizeWindowNextFrame = reason => {
+      cancelAnimationFrame(resizedFrame);
+      resizedFrame = requestAnimationFrame(() => {
+        if (outOfDocument()) {
           return;
         }
+        onResizedRef.current(reason);
+      });
+    };
+    const putTopItemBack = entries => {
+      const listResized = entries.some(entry => entry.target === listEl);
+      const scrollerResized = entries.some(entry => entry.target === scrollerEl);
+      if (listResized) {
+        sizeWindowNextFrame("items resized");
+      } else if (scrollerResized) {
+        sizeWindowNextFrame("scroller resized");
       }
-      if (!entries.some(entry => entry.target === scrollerEl)) {
+      if (listResized && onGeometryChangeRef.current()) {
+        return;
+      }
+      if (!scrollerResized) {
         return;
       }
       if (placeIfHeldRef.current()) {
@@ -97973,10 +100158,22 @@ const useListScrollSync = ({
       observer.observe(scrollerEl);
       observer.observe(listEl);
     });
+    // The document's box is as tall as its content, not as the screen it
+    // scrolls: a viewport growing resizes no box the observer could see.
+    const screenIsViewport = scrollerEl === document.scrollingElement;
+    const onViewportResize = () => {
+      sizeWindowNextFrame("screen resized");
+    };
+    if (screenIsViewport) {
+      window.addEventListener("resize", onViewportResize);
+    }
     return () => {
       cancelAnimationFrame(observeFrame);
       observer.disconnect();
-      cancelAnimationFrame(itemsResizedFrame);
+      if (screenIsViewport) {
+        window.removeEventListener("resize", onViewportResize);
+      }
+      cancelAnimationFrame(resizedFrame);
     };
   }, [scrollerElResolved]);
 
@@ -99170,8 +101367,8 @@ const getItemName = itemEl => itemEl.getAttribute("navi-list-item-real");
 // hit-testing the screen: a scrolling list takes its items out of hit-testing
 // (see the navi-scrolling rule in the css above), and the scroll event is
 // precisely when this is asked. `countVisible` adds how many items are on
-// screen from that one on: what a list coming back there has to draw before
-// anything else (see the first paint in ListUI).
+// screen from that one on, and before it: what a list coming back there has to
+// draw before anything else (see the first paint in ListUI).
 const captureScrollAnchor = ({
   scrollerEl,
   listEl,
@@ -99215,6 +101412,8 @@ const captureScrollAnchor = ({
     if (offset >= 0) {
       if (countVisible) {
         anchor.visibleCount = countItemsStartingBefore(itemEls, i, range.to, axis);
+        // The fallback is the first item on screen.
+        anchor.visibleCountBefore = fallbackAnchor ? item.index - fallbackAnchor.index : 0;
       }
       return anchor;
     }
@@ -99226,10 +101425,25 @@ const captureScrollAnchor = ({
       fallbackAnchor = anchor;
       if (countVisible) {
         anchor.visibleCount = countItemsStartingBefore(itemEls, i, range.to, axis);
+        anchor.visibleCountBefore = 0;
       }
     }
   }
   return fallbackAnchor;
+};
+// How many items showed before the one a position names. Counted where the
+// position was read: nothing in the offset says it, as it is measured from
+// where the item lands on its own, past a padding the items before show
+// through. A position written by hand does not count them: an item it puts
+// further down than that leaves one partly in view.
+const readVisibleCountBefore = ({
+  offset,
+  visibleCountBefore
+}) => {
+  if (typeof visibleCountBefore === "number") {
+    return visibleCountBefore;
+  }
+  return offset > 0 ? 1 : 0;
 };
 // Two positions handed out say the same thing (see reportPosition): the same
 // item, as far below the top within a pixel, as many items on screen.
@@ -99237,7 +101451,7 @@ const isSamePosition = (a, b) => {
   if (a.id !== b.id || a.index !== b.index) {
     return false;
   }
-  if (a.visibleCount !== b.visibleCount) {
+  if (a.visibleCount !== b.visibleCount || a.visibleCountBefore !== b.visibleCountBefore) {
     return false;
   }
   const offsetDelta = a.offset - b.offset;
@@ -100730,7 +102944,8 @@ const ListItemReal = props => {
   const readOnlyFromAbove = useContext(ReadOnlyContext);
   const readOnlyMessageFromAbove = useContext(ReadOnlyMessageContext);
   const readOnlyHandedDown = blocked ? true : readOnlyFromAbove;
-  const readOnlyMessageHandedDown = blocked ? listItemBlockedMessage(loading, props) : readOnlyMessageFromAbove;
+  const blockedMessage = blocked ? listItemBlockedMessage(loading, props) : undefined;
+  const readOnlyMessageHandedDown = blocked ? blockedMessage : readOnlyMessageFromAbove;
   // The primary button only: a right (or middle) click asks the browser for its
   // own menu — copying the item's text, opening a link it holds in a tab — and
   // none of that acts on the item, so a busy item has no reason to swallow it.
@@ -100780,7 +102995,7 @@ const ListItemReal = props => {
     if (calloutRef.current && calloutRef.current.opened) {
       return;
     }
-    calloutRef.current = openCallout(listItemBlockedMessage(loading, props), {
+    calloutRef.current = openCallout(blockedMessage, {
       anchorElement: event.currentTarget,
       status: "info",
       openingEvent: event
@@ -100832,7 +103047,7 @@ const ListItemReal = props => {
     "aria-busy": loading ? "true" : undefined,
     "aria-readonly": readOnly ? "true" : undefined,
     "navi-error": error ? "" : undefined,
-    "data-view-transition-name": itemTransition ? `navi_list_item_${id}` : undefined,
+    "data-view-transition-name": itemTransition ? viewTransitionNameOfItem(id) : undefined,
     onPointerDownCapture: blocked ? explainBlockedInteraction : undefined,
     onClickCapture: blocked ? event => {
       // A click no press made (the keyboard, detail 0) is not the one
@@ -100879,6 +103094,7 @@ const ListItemReal = props => {
 const LIST_ITEM_STYLE_CSS_VARS = {
   "borderRadius": "--list-item-border-radius",
   "borderWidth": "--list-item-border-width",
+  "borderStyle": "--list-item-border-style",
   "padding": "--list-item-padding",
   "paddingX": "--list-item-padding-x",
   "paddingY": "--list-item-padding-y",
@@ -100924,6 +103140,13 @@ const LIST_ITEM_STYLE_CSS_VARS = {
  * it says about itself (its value, whether it is selected) the one description
  * of it. Props not listed here are forwarded to the rendered <li> (Box layout
  * props included).
+ *
+ * Its paint is navi's rule, fed by `--list-item-*` variables: `backgroundColor`,
+ * `color`, `fontWeight`, `padding*`, `borderWidth`, `borderStyle`,
+ * `borderColor` and `borderRadius` write them, and so can an app class
+ * (`.card { --list-item-border-style: dotted }`). A class setting
+ * `background-color` or `border` itself ties with navi's rule, and the order
+ * the sheets were adopted in decides (see docs/css_architecture.md).
  *
  * @type {import("preact").FunctionComponent<{
  *   id?: string,
@@ -101205,8 +103428,9 @@ const VISIBILITY_HIDDEN_STYLE = {
  *   the only way a list that discovers its items page by page can have any.
  *   In a list whose items run along y, a group the render window cuts is laid
  *   out by the list, its label over its first items, so that the label — held
- *   in the room of the item opening the group — takes no room twice: what the
- *   group element is given may paint (see `groupProps`), never take room.
+ *   in the room of the item opening the group — takes no room twice; the
+ *   group's own start (a margin, a border, a padding `groupProps` gives it)
+ *   is held there too, and is not drawn while it lies above the window.
  *   Along x the label of a cut group takes its room, as in a group drawn
  *   whole.
  * @param {(index: number) => any} [props.groupOfMissing]
@@ -101233,9 +103457,9 @@ const VISIBILITY_HIDDEN_STYLE = {
  *   behind a section. Asked of the item opening the group as drawn, which is
  *   its first item the window holds when the window cuts the group: say
  *   something every item of the group shares, the group key at best, or the
- *   props change as the window slides. A paint is fine (a border, a
- *   background, an `::after` absolutely placed); a padding or a margin breaks
- *   the layout of a cut group (see `groupBy`).
+ *   props change as the window slides. A paint is fine, and so are a frame (a
+ *   border) and air (a margin, a padding) in a list along y: a group begun
+ *   above the window drops their start, off screen (see `groupBy`).
  * @param {boolean} [props.groupLabelSticky=true]
  *   `false`: the label stays in the flow, a boundary scrolled past with its
  *   group instead of riding the top of the screen — a thread of days whose
@@ -101353,7 +103577,7 @@ const ListItemsRun = ({
     onCountChange
   });
   const nodes = useRunItems(store, runProps);
-  nodes.push(jsx(ListLeaveWatcher, {
+  nodes.push(jsx(LeaveWatcher, {
     onLeave: store.letGo
   }, "navi-list-run-leave"));
   return nodes;
@@ -102320,17 +104544,25 @@ const useItemStore = ({
     // collection, drawn from its first item (which is also why a run reading a
     // collection that changes as a whole takes a key).
     if (!pagesRef.current || itemsRef.current !== items) {
-      itemsRef.current = items;
       const byIndex = new Map();
       let index = 0;
       while (index < items.length) {
         byIndex.set(index, items[index]);
         index++;
       }
-      pagesRef.current = {
-        byIndex,
-        count: items.length
-      };
+      const pagesOfPreviousItems = itemsRef.current === undefined ? null : pagesRef.current;
+      if (pagesOfPreviousItems) {
+        // Refilled, not replaced: the effects below hold the pages of the render
+        // that ran them, and would keep every item of that collection.
+        pagesOfPreviousItems.byIndex = byIndex;
+        pagesOfPreviousItems.count = items.length;
+      } else {
+        pagesRef.current = {
+          byIndex,
+          count: items.length
+        };
+      }
+      itemsRef.current = items;
       itemsHeldRef.current = false;
     }
   } else if (!pagesRef.current) {
@@ -102819,7 +105051,7 @@ const useItemStore = ({
       setFailure(null);
     },
     // The run leaving for good — its unmount, never a park, which keeps it
-    // (see ListLeaveWatcher): the items it holds are let go of in the source's
+    // (see LeaveWatcher): the items it holds are let go of in the source's
     // store. What the composition names stays there for the next list.
     letGo: () => {
       if (!inMemory) {
@@ -103378,6 +105610,7 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   error?: boolean | import("preact").ComponentChildren,
  *   separator?: boolean | import("preact").ComponentChildren | ((gapIndex: number) => import("preact").ComponentChildren),
  *   itemTransition?: boolean,
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   lockSize?: boolean,
  *   horizontal?: boolean,
  *   snap?: "start" | "center" | "end",
@@ -103446,6 +105679,9 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   corner, a badge crossing the edge. A list's scroll box clips by default,
  *   square (the frame's rounded corners clip nothing), and scrolling needs
  *   that clip: asking for visible gives it up.
+ *
+ *   A horizontal list whose items stand on one line scrolls along x only: an
+ *   item taller than the list is cut. `"auto"` lets it scroll along both axes.
  * @param {boolean|import("preact").ComponentChildren|((gapIndex: number) => any)} [props.separator]
  *   What is drawn between two items: `true` for the default line, a node, or a
  *   function given the gap's index (0 for the first one).
@@ -103488,7 +105724,7 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   are skeletons, the others hold their room. `0` says the list is already
  *   known to be empty: the empty `fallback` shows right away rather than an
  *   empty frame.
- * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.defaultScrolled="start"]
+ * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.defaultScrolled="start"]
  *   Where the list opens, after which the user owns the scroll — unless it is
  *   being come back to (see `scrollResetOnNavigation`). `"end"` is a
  *   thread read backwards — the last items are the ones to show, and the ones
@@ -103502,9 +105738,10 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   the screen it was saved on. `offset: 0` is where a `scrollIntoView()` puts
  *   it — in front of the fixed bar the scroller gives room for, below the
  *   sticky header and the group label the item lives under — so nothing of that
- *   room has to be restated as a number by whoever asks. The `index` and
- *   `visibleCount` it also hands out say where to aim before the item is found,
- *   and how many items to draw before the first paint (see `renderBudget`).
+ *   room has to be restated as a number by whoever asks. The `index`,
+ *   `visibleCount` and `visibleCountBefore` it also hands out say where to aim
+ *   before the item is found, and how many items to draw before the first paint
+ *   (see `renderBudget`).
  *   Without an `id`, `{index, offset, align}` is the number form placed the
  *   same way: whatever item stands at that index, never asked for by name.
  *   `align: "center"` puts the item in the middle of the view instead (`"end"`:
@@ -103513,7 +105750,7 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   A value that changes before anyone has moved the list is followed (a place
  *   read from a count that answered again): it is compared by value, so it can
  *   be computed at every render.
- * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.scrolled]
+ * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.scrolled]
  *   The same, but held: the list goes back there every time this changes, even
  *   after the user has scrolled — the caller owns where the list is (see
  *   `defaultScrolled` for the uncontrolled form, and `open`/`defaultOpen`
@@ -103540,19 +105777,23 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   asked for again after the user moved away from it. `--navi-scroll:smooth`
  *   glides there — instantly for someone who asked for less motion — and
  *   every other placement follows the scroller's `scroll-behavior`.
- * @param {(scrolled: {id: string, index: number, offset: number, visibleCount: number}) => void} [props.onScrolledChange]
+ * @param {(scrolled: {id: string, index: number, offset: number, visibleCount: number, visibleCountBefore: number}) => void} [props.onScrolledChange]
  *   Where the list is, as the user scrolls: the item at the top of the view and
  *   how far below the place an item lands on its own (see `defaultScrolled`) it
- *   starts, and how many items are on screen from that one on. Said again for
+ *   starts, how many items are on screen from that one on (`visibleCount`) and
+ *   how many show before it (`visibleCountBefore`). Said again for
  *   the same scroll when the screen reads differently once the items it
  *   brought are drawn, or once items landing change what it shows: the last
  *   one said is the one to keep. Keep it whole to come back to it later
  *   through `scrolled`/`defaultScrolled` — an index alone would not do, since
  *   items get inserted while a list is being read.
- * @param {number|string|{initial?: number|string, after?: number|string}} [props.renderBudget="100item"]
+ * @param {number|string|{initial?: number|string, after?: number|string}} [props.renderBudget={ initial: "100%", after: "150%" }]
  *   How much of a `<List.Items>` run is in the DOM at once: the render window,
  *   which slides as the user scrolls while fillers hold the room of the items
- *   outside it. A count of items (`"100item"`, or `100`), or a size: `"300px"`,
+ *   outside it. By default the screen at the first paint, then half a screen
+ *   more: a run is a window whatever its count, and a run shorter than that is
+ *   drawn whole. A count (`"100item"`, or `100`) draws that many items of a run
+ *   before the first paint, every one of a run that fits it. A size: `"300px"`,
  *   or `"150%"` of the viewport of the box that scrolls the list (see
  *   `scroller`). A size holds whatever number of items it takes — a few cards,
  *   a few dozen one-line items — which is what a list mixing items of very
@@ -103561,7 +105802,7 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   blank screens when a fling crosses the small ones. Items declared one by
  *   one as `<List.Item>` children are all drawn, whatever this says — a list
  *   with more than a few dozen items gives them to a run (see docs/scroll.md,
- *   "Many rows"). The window keeps three quarters of what the screen leaves of
+ *   "Many items"). The window keeps three quarters of what the screen leaves of
  *   it ahead of the scroll, and moves once what is left ahead has dropped by a
  *   screen, or by half of that lookahead when that is less — at "150%", once a
  *   fifth of a screen is left ahead. A move draws that much: about a screen of
@@ -103577,9 +105818,10 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   `after` from the paint on, around it. `initial: "100%"` is the screen and
  *   nothing more, whatever the items weigh: a few are drawn to be measured and
  *   the window is sized on them before the browser paints. A count
- *   (`initial: 6`) is drawn as it is, blind. Opening on a position that says
- *   how many items were on screen (`visibleCount`, see `onScrolledChange`)
- *   draws those first, whatever `initial` says. A first window narrower than a
+ *   (`initial: 6`) is drawn as it is, blind. A budget given as one value has
+ *   no `initial`: the whole window is built before the first paint. Opening
+ *   on a position that says how many items were on screen (`visibleCount`, see
+ *   `onScrolledChange`) draws those first, whatever `initial` says. A first window narrower than a
  *   page asks its source for a page (see `<List.Items pageSize>`), so the
  *   first picture costs no second request; a wider one is asked for whole.
  * @param {number} [props.virtualItemSize]
@@ -103672,12 +105914,26 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   name (see `List.Item`'s `id`). The list opens on its selected item when
  *   that item is among the first drawn: it knows an item's value only once it
  *   is drawn, so a run whose selected item may stand further down says where
- *   to open — `defaultScrolled={{ id, align: "center" }}`.
+ *   to open — `defaultScrolled={{ id, align: "center" }}`. The items are set
+ *   in the control font and line (`--navi-control-font-size`, as an `Input` or
+ *   a `Picker` is), to stand in a row with them: not the page's text size. A
+ *   `size` on the item, and on its skeleton, sets another (see
+ *   docs/typography.md).
  * @param {boolean} [props.deselectable]
  *   A single-select list allowed to hold nothing: the selected item, pressed
  *   again, lets go. Without it the list is a radio group — a choice, once
  *   made, moves to another item but never goes away. A `multiple` list toggles
  *   its items already.
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
+ *   For a `selectable` list: a choice made in it plays as a view transition of
+ *   the document. The items drawn selected, what reads the list's `signal`,
+ *   what its `uiAction` wrote, are seen going from where they were to where
+ *   the new value puts them. navi starts the transition and names nothing:
+ *   name what moves in CSS under `:root[data-navi-control-transition]`, worn
+ *   until the movement is over and valued with the string given here. A
+ *   function is called with the transition as it starts, the state being left
+ *   still on screen. Nothing plays under reduced motion
+ *   (docs/view_transitions.md).
  * @param {any[]} [props.placeholder]
  *   The values a `selectable` list that holds nothing means — an alert with no
  *   level chosen means the person's own level, nobody chosen as organizer means
@@ -103721,6 +105977,24 @@ const List = /*#__PURE__*/Object.assign(ListResolved, {
   Items: ListItems,
   Group: ListItemGroup
 });
+
+// The name an item is paired by under <List itemTransition>, read by the css
+// as a <custom-ident>: an id holding a colon, a space or a dot would be no name
+// at all, and that item alone would cut while the others slide. Every
+// character but [A-Za-z0-9-] is written as `_<hex code point>_`, so two ids
+// never share a name — a name worn twice skips the whole transition.
+const IDENT_SAFE_CHAR_REGEX = /[A-Za-z0-9-]/;
+const viewTransitionNameOfItem = id => {
+  let name = "navi_list_item_";
+  for (const char of String(id)) {
+    if (IDENT_SAFE_CHAR_REGEX.test(char)) {
+      name += char;
+    } else {
+      name += `_${char.codePointAt(0).toString(16)}_`;
+    }
+  }
+  return name;
+};
 
 /**
  * PickerNaviTime — a fully custom time picker driven by min/max/step.
@@ -104658,10 +106932,12 @@ const PickerButton = props => {
               event: e,
               name: "cut",
               allowed: () => {
-                dispatchRequestClearUIState(inputRef.current, e);
                 sendClosedPickerChange(inputRef.current, {
                   event: e,
-                  name: "cut"
+                  name: "cut",
+                  change: () => {
+                    dispatchRequestClearUIState(inputRef.current, e);
+                  }
                 });
               }
             });
@@ -104687,12 +106963,14 @@ const PickerButton = props => {
               event: e,
               name: "paste",
               allowed: () => {
-                dispatchRequestSetUIState(inputRef.current, pasteValue, {
-                  event: e
-                });
                 sendClosedPickerChange(inputRef.current, {
                   event: e,
-                  name: "paste"
+                  name: "paste",
+                  change: () => {
+                    dispatchRequestSetUIState(inputRef.current, pasteValue, {
+                      event: e
+                    });
+                  }
                 });
               }
             });
@@ -104955,13 +107233,15 @@ const requestPickerListEntry = (pickerEl, pickerInputEl, e, goal) => {
     name: goal,
     prevented: () => e.preventDefault(),
     allowed: () => {
-      dispatchRequestSetUIState(pickerInputEl, uiStateNext, {
-        event: e
-      });
       sendClosedPickerChange(pickerInputEl, {
         event: e,
         name: goal,
-        requester
+        requester,
+        change: () => {
+          dispatchRequestSetUIState(pickerInputEl, uiStateNext, {
+            event: e
+          });
+        }
       });
     }
   });
@@ -105203,6 +107483,7 @@ const PickerUI = /*#__PURE__*/Object.assign(PickerDefaultUI, {
  *   error?: boolean | string,
  *   uiAction?: (value: any, event: Event) => void,
  *   action?: (value: any, { event, signal }: { event: Event, signal: AbortSignal }) => void,
+ *   command?: string,
  *   children?: import("preact").ComponentChildren,
  *   mode?: "popover" | "dialog" | "callout",
  *   openOn?: "press" | "longpress" | "contextmenu" | string | string[],
@@ -105256,6 +107537,7 @@ const PickerUI = /*#__PURE__*/Object.assign(PickerDefaultUI, {
  *   picksNothing?: boolean,
  *   standalone?: boolean,
  *   popupLayer?: "top" | "local",
+ *   popupAutoFocus?: boolean | "last-resort" | "restore",
  *   popupTestId?: string,
  *   popupAriaLabel?: string,
  *   popupAriaLabelledBy?: string,
@@ -105268,6 +107550,7 @@ const PickerUI = /*#__PURE__*/Object.assign(PickerDefaultUI, {
  *   dialogExpandY?: boolean,
  *   dialogSizeFromAnchor?: boolean,
  *   dockedOnSmallTouchScreen?: boolean | "top" | "bottom",
+ *   keyboardInBottomSheet?: "accepted",
  *   marginWithContainer?: number | string,
  *   anchor?: import("preact").RefObject<HTMLElement> | HTMLElement,
  *   escapeEffect?: "cancel" | "close",
@@ -105344,7 +107627,18 @@ const PickerUI = /*#__PURE__*/Object.assign(PickerDefaultUI, {
  *   Under `variant="icon"` there is no value to draw, so this IS the trigger:
  *   left out it is the icon the right slot would have shown (`rightSlotIcon`,
  *   or the chevron), and given it is drawn instead — one icon of the caller's
- *   own, and nothing else.
+ *   own, and nothing else. It keeps its drawing's width rather than the
+ *   picker's: a drawing that paints a surface and must fill the picker is a
+ *   `variant="bare"` one.
+ *
+ *   Under `variant="text"` the dotted underline is a text decoration: it reaches
+ *   words written on the line, not a drawing laid out as a box of its own (an
+ *   inline-flex `<Box>`, an `<Icon>`).
+ *
+ *   The drawings navi uses are there to reuse, in a `ui` or a `rightSlotIcon`:
+ *   `Picker.UI.ChevronDownSvg`, `PencilSvg`, `ClockSvg`, `DurationSvg`,
+ *   `CalendarSvg`, `FileSvg`, `ColorSvg`, beside each type's default drawing
+ *   (`Picker.UI.Date`, `Picker.UI.Time`…).
  *
  *   Under `variant="bare"` it is the trigger as well, and the picker adds
  *   nothing around it: whatever this draws is what the picker measures. Its
@@ -105595,6 +107889,16 @@ const PickerUI = /*#__PURE__*/Object.assign(PickerDefaultUI, {
  *   picking it again is how the person asks for it to be put right, and the
  *   action sees the same value and re-asks what there is to re-ask. A press
  *   outside, Escape and the cross still send nothing: nothing was pressed.
+ * @param {string} [command] With an `action`, what that action leads to — the
+ *   menu around the picker closing (`--navi-close`), a page to go to: it runs
+ *   once the action succeeded, the one a close that keeps starts or the one a
+ *   change on the closed trigger sends, and not at all on a refusal, a failure
+ *   or an abort. Aimed when the answer is given, so a picker the answer takes
+ *   off the page still reaches what it named; `--navi-close` aims at the
+ *   surface the picker sits on, its own popup being closed by then. A close
+ *   that sends nothing (a cancel, a value left as it was) runs no command.
+ *   Without an `action` there is nothing to wait for: the command goes with
+ *   each change made on the trigger, as a field's does.
  * @param {(openEvent: CustomEvent) => void} [onOpen] Called when the popup
  *   opens, whatever asked for it (a press, a command, history bringing it
  *   back). You most likely do NOT need this pair: "the user validated" is
@@ -105707,6 +108011,9 @@ const PickerUI = /*#__PURE__*/Object.assign(PickerDefaultUI, {
  *   virtual keyboard's way; `"bottom"` the bottom one, for a sheet that is
  *   read and tapped. Anywhere else it stays the centered box. Ignored in
  *   popover mode.
+ * @param {"accepted"} [keyboardInBottomSheet] Dialog mode, Dialog's own: a
+ *   `"bottom"` sheet holds a field on purpose, and the dev warning about it is
+ *   silenced. Ignored in popover mode.
  * @param {"cancel"|"close"} [escapeEffect="cancel"] What Escape does to an open
  *   picker. "cancel" puts back the value the picker had at open, and a dialog
  *   picker with an explicit `id` (its opening being an entry of its own)
@@ -105773,6 +108080,14 @@ const PickerUI = /*#__PURE__*/Object.assign(PickerDefaultUI, {
  *   Dialog's own in dialog mode: `3appw` in the top layer, `3cqw` under
  *   `popupLayer="local"`, 0 for a dialog docked by
  *   `dockedOnSmallTouchScreen`.
+ * @param {boolean|"last-resort"|"restore"} [popupAutoFocus="last-resort"] The
+ *   popup's own `autoFocus` (see Popover's and Dialog's): where the keyboard
+ *   goes when it opens. `autoFocus` on the picker itself is about its trigger.
+ *   `false` leaves the keyboard to the field being typed in beside the picker,
+ *   the press on the trigger included, and needs `mode="popover"`: a dialog,
+ *   what a picker left to itself opens on a narrow screen, makes the page
+ *   behind it inert, the field with it. See "A popup opening beside a field
+ *   being typed in" in docs/autofocus.md. Not read by `mode="callout"`.
  * @param {string} [popupTestId] The `data-testid` of the popup element — the
  *   popover or dialog the children open in. A `data-testid` on the picker
  *   itself names the trigger (see docs/testid.md); this one is for a test that
@@ -106123,9 +108438,10 @@ const TRAVELS_NONE = [];
  *   becomes. "muted" draws it pale and keeps it pressable, to say why nothing
  *   happens; "hidden" leaves it out, its room kept — for a short list where a
  *   pale chevron would still read as a way to go.
- * @param {any} [fallbackValue] What is shown when nobody said anything: a spin
- *   always shows a value, so there is always one to fall back on. The first of
- *   `options` when there are some.
+ * @param {any} [fallbackValue] What is shown when nobody said anything. The
+ *   first of `options` when there are some; `DaySpin` and `NumberSpin` have
+ *   theirs. Without one, a spin holding nothing shows nothing, and both ways out
+ *   lead nowhere until a value arrives.
  * @param {string} [type="text"] What kind of value it is, handed to the control
  *   holding it — a picker's `type` ("date", "time"…) or an input's.
  * @param {boolean} [editable] The middle is typed into rather than pressed:
@@ -106155,7 +108471,8 @@ const TRAVELS_NONE = [];
  *   twin), so a theme that spaces its fields spaces this one with them.
  * @param {number} [maxLines] How many lines the value may take before it is cut
  *   with an ellipsis — `maxLines={1}` keeps it on one line. Without it a value
- *   too long for the box wraps, and the box grows.
+ *   too long for the box wraps, and the box grows. Words `renderValue` returns
+ *   are cut here; an element it returns is handed `maxLines` to honour.
  * @param {boolean} [vertical] The same control standing up: the ways out above
  *   and below rather than left and right.
  * @param {boolean} [growsUpward] Which end of a standing spin holds the value
@@ -106243,24 +108560,7 @@ const Spin = ({
   // the signal could then never hold nothing while a spin is bound to it, and a
   // day the app took back would come back as today.
   const signalValue = signalProp ? signalProp.value : undefined;
-  // The value as of the render this effect belongs to, and not one the closure
-  // captured a while ago: a step writes the signal, the signal brings us back
-  // here, and comparing against a stale value would set it a second time — one
-  // uiAction per step becoming two.
-  const valueRef = useRef(valueShown);
-  valueRef.current = valueShown;
-  useLayoutEffect(() => {
-    const controlEl = controlRef.current;
-    if (!signalProp || !controlEl) {
-      return;
-    }
-    if (signalValue === undefined) {
-      return;
-    }
-    if (signalValue !== valueRef.current) {
-      dispatchRequestSetUIState(controlEl, signalValue, {});
-    }
-  }, [signalValue]);
+  useControlFollowsSignalValue(controlRef, signalValue);
 
   // A step is a change made to the control, not beside it: it goes in the way a
   // paste or a pick from the calendar goes in, so the signal, the form and
@@ -106348,8 +108648,11 @@ const Spin = ({
     }
     return undefined;
   };
-  const valuePrevious = valueAtStep(valueShown, -step);
-  const valueNext = valueAtStep(valueShown, step);
+
+  // Nothing shown (no value, and no fallbackValue to show instead) has no
+  // neighbours: nothing to step from, and both ways out lead nowhere.
+  const valuePrevious = valueShown === undefined ? undefined : valueAtStep(valueShown, -step);
+  const valueNext = valueShown === undefined ? undefined : valueAtStep(valueShown, step);
   const hasMin = min !== undefined && min !== "";
   const hasMax = max !== undefined && max !== "";
   // A step lands somewhere one may go: there is something that way, and it is
@@ -106449,6 +108752,10 @@ const Spin = ({
     // Where the spin stands when this travel starts: behind the ones already
     // queued, rather than where the eye is now.
     const valueFrom = travelsQueued.length ? travelsQueued[travelsQueued.length - 1].value : valueShown;
+    if (valueFrom === undefined) {
+      // Nothing shown to travel from: the value is set in place.
+      return;
+    }
     const direction = compareValues(valueRequested, valueFrom);
     if (direction === 0) {
       return;
@@ -106489,39 +108796,33 @@ const Spin = ({
       event: e.detail.event ?? e
     }]);
   };
-  useLayoutEffect(() => {
-    const middleEl = middleRef.current;
-    const onRequestSetUIState = e => {
-      onRequestSetUIStateRef.current(e);
-    };
-    // On the way DOWN, and on the box holding the control rather than on the
-    // control: the request is dispatched AT the control host, where the
-    // controller is already listening, and the spin has to be able to take it
-    // before the value is set.
-    middleEl.addEventListener("navi_set_ui_state", onRequestSetUIState, true);
-    return () => {
-      middleEl.removeEventListener("navi_set_ui_state", onRequestSetUIState, true);
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (!travelPending) {
-      return;
-    }
-    // What `--navi-left` and friends ask the container for (see
-    // registerSlideCommand): asked directly because the container already
-    // carries a `commandfor` of its own — pressing the middle opens the picker
-    // — so a command triggered from it would be about the picker.
-    dispatchCustomEvent(document.getElementById(containerId), "navi_slide_move", {
-      event: travelPending.event,
-      dx: travelPending.dx,
-      dy: travelPending.dy
-    });
-  }, [travelPending]);
+  useSetUIStateRequestCaptured(middleRef, onRequestSetUIStateRef);
+  useTravelPlayed(containerId, travelPending);
   // What the slide the travel is heading for shows: the value being travelled
   // TO, not the neighbour that place holds at rest — one travel covers the
   // whole distance, so the far value is what arrives.
   const valueDrawnAtStart = travelPending?.area === "start" ? travelPending.value : valueAtStart;
   const valueDrawnAtEnd = travelPending?.area === "end" ? travelPending.value : valueAtEnd;
+
+  // Nothing is drawn where there is no value: past an end (valueAtStep said
+  // there is nothing that way), or in the middle of a spin with nothing to
+  // show. Words a renderer returns are cut at `maxLines` here; a renderer
+  // drawing its own element is handed `maxLines` to honour.
+  const drawValue = valueToDraw => {
+    if (valueToDraw === undefined) {
+      return null;
+    }
+    const drawn = renderValue(valueToDraw, {
+      maxLines
+    });
+    if (maxLines !== undefined && (typeof drawn === "string" || typeof drawn === "number")) {
+      return jsx(Text, {
+        maxLines: maxLines,
+        children: drawn
+      });
+    }
+    return drawn;
+  };
   const wayOut = atStart => {
     const isNext = atStart ? startIsNext : !startIsNext;
     const allowed = atStart ? startAllowed : endAllowed;
@@ -106722,9 +109023,7 @@ const Spin = ({
             area: "start",
             flex: true,
             align: "center",
-            children: valueDrawnAtStart === undefined ? null : renderValue(valueDrawnAtStart, {
-              maxLines
-            })
+            children: drawValue(valueDrawnAtStart)
           }), jsx(Slide, {
             area: "current",
             flex: true,
@@ -106735,21 +109034,68 @@ const Spin = ({
             ,
             preventNavPrevious: !startAllowed,
             preventNavNext: !endAllowed,
-            children: renderValue(valueShown, {
-              maxLines
-            })
+            children: drawValue(valueShown)
           }), jsx(Slide, {
             area: "end",
             flex: true,
             align: "center",
-            children: valueDrawnAtEnd === undefined ? null : renderValue(valueDrawnAtEnd, {
-              maxLines
-            })
+            children: drawValue(valueDrawnAtEnd)
           })]
         })]
       })
     }), wayOut(false)]
   });
+};
+
+// The effects of Spin, each in a hook of its own: what an effect closes over
+// is kept until its deps change, and written in Spin that is everything the
+// render holds — the props of the first one, for as long as the spin is there.
+const useControlFollowsSignalValue = (controlRef, signalValue) => {
+  useLayoutEffect(() => {
+    const controlEl = controlRef.current;
+    if (signalValue === undefined || !controlEl) {
+      return;
+    }
+    // Asked of the control and not of what Spin last drew: the control is bound
+    // to the signal too and has usually taken the value during this very
+    // render. Set a second time, one move would be two uiActions.
+    const valueHeld = getUIStateFromElement(findControlHost(controlEl) || controlEl);
+    if (signalValue !== valueHeld) {
+      dispatchRequestSetUIState(controlEl, signalValue, {});
+    }
+  }, [signalValue]);
+};
+// On the way DOWN, and on the box holding the control rather than on the
+// control: the request is dispatched AT the control host, where the controller
+// is already listening, and the spin has to be able to take it before the value
+// is set.
+const useSetUIStateRequestCaptured = (middleRef, onRequestSetUIStateRef) => {
+  useLayoutEffect(() => {
+    const middleEl = middleRef.current;
+    const onRequestSetUIState = e => {
+      onRequestSetUIStateRef.current(e);
+    };
+    middleEl.addEventListener("navi_set_ui_state", onRequestSetUIState, true);
+    return () => {
+      middleEl.removeEventListener("navi_set_ui_state", onRequestSetUIState, true);
+    };
+  }, []);
+};
+const useTravelPlayed = (containerId, travelPending) => {
+  useLayoutEffect(() => {
+    if (!travelPending) {
+      return;
+    }
+    // What `--navi-left` and friends ask the container for (see
+    // registerSlideCommand): asked directly because the container already
+    // carries a `commandfor` of its own — pressing the middle opens the picker
+    // — so a command triggered from it would be about the picker.
+    dispatchCustomEvent(document.getElementById(containerId), "navi_slide_move", {
+      event: travelPending.event,
+      dx: travelPending.dx,
+      dy: travelPending.dy
+    });
+  }, [travelPending]);
 };
 
 // A way out is a place one presses, not a control: no <button>, on purpose.
@@ -107171,7 +109517,8 @@ const numberAtStep = (value, count, {
  *   maxMessage?: any,
  *   step?: number,
  *   lang?: string,
- *   renderDay?: (day: string) => import("preact").ComponentChildren,
+ *   format?: "long" | "short" | "numeric",
+ *   renderDay?: (day: string, context: { lang?: string, format: "long" | "short" | "numeric", maxLines?: number }) => import("preact").ComponentChildren,
  *   [key: string]: any,
  * }>}
  * @param {string} [value] The day shown, as "YYYY-MM-DD".
@@ -107182,10 +109529,11 @@ const numberAtStep = (value, count, {
  * @param {"long"|"short"|"numeric"} [format="long"] How the date is written.
  *   Long by default, since this is a control one reads rather than a column
  *   one scans; `short` where the room is not there.
- * @param {(day: string) => import("preact").ComponentChildren} [renderDay] What
- *   to write for a day. Defaults to the date plus what it is to today when
- *   there is a word for it ("samedi 8 août (demain)"), since a day near now is
- *   read as a distance from now before it is read as a date.
+ * @param {Function} [renderDay] What to write for a day. Defaults to the date
+ *   plus what it is to today when there is a word for it ("samedi 8 août
+ *   (demain)"), since a day near now is read as a distance from now before it
+ *   is read as a date. Words returned are cut at the spin's `maxLines`; an
+ *   element returned is handed `maxLines` to honour.
  */
 const DaySpin = ({
   min,
@@ -107502,6 +109850,7 @@ const css$r = /* css */`.navi_checkbox_group {
  * @type {import("preact").FunctionComponent<{
  *   maxLength?: number,
  *   maxLengthGuard?: number,
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   [key: string]: any,
  * }>}
  * @param {number} [props.maxLength]
@@ -107517,6 +109866,16 @@ const css$r = /* css */`.navi_checkbox_group {
  *   not called. The checked ones can always be unchecked, so a value that
  *   arrived too long can always be brought back under the limit. Implies
  *   `maxLength` for validity.
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
+ *   A box checked or unchecked in the group plays as a view transition of the
+ *   document: what reads the group's `signal`, or what its `uiAction` wrote, is
+ *   seen going from where it was to where the new value puts it. navi starts
+ *   the transition and names nothing: name what moves in CSS under
+ *   `:root[data-navi-control-transition]`, worn until the movement is over and
+ *   valued with the string given here. A function is called with the
+ *   transition as it starts, the state being left still on screen. The box's
+ *   own checked look has changed already; nothing plays under reduced motion
+ *   (docs/view_transitions.md).
  */
 const CheckboxGroup = props => {
   const refDefault = useRef(null);
@@ -107801,63 +110160,13 @@ const InputDuration = props => {
     cascadeValidationToChildren: true,
     // The host is an <input type="hidden"> carrying the value.
     listenersOn: "root",
-    // Aggregates sub-input values into an ISO 8601-like duration string.
-    // durationToISOString preserves non-numeric mid-edit values
-    // (e.g. hours="ab") between their unit markers ("PTabH30M"),
-    // which round-trips correctly through parseISODuration.
-    aggregateChildStates: childUIStateControllers => {
-      let h = "";
-      let m = "";
-      let s = "";
-      let ms = "";
-      for (const child of childUIStateControllers) {
-        if (child.name === "hour") h = child.uiState ?? "";
-        if (child.name === "minute") m = child.uiState ?? "";
-        if (child.name === "second") s = child.uiState ?? "";
-        if (child.name === "millisecond") ms = child.uiState ?? "";
-      }
-      const durationObj = {};
-      if (showHours && h !== "") {
-        durationObj.hours = h;
-      }
-      if (showMinutes && m !== "") {
-        durationObj.minutes = m;
-      }
-      if (showSeconds && s !== "") {
-        durationObj.seconds = s;
-      }
-      if (showMilliseconds && ms !== "") {
-        durationObj.milliseconds = ms;
-      }
-      // Return undefined (not "") when all fields are empty so that a
-      // picker signal initialised with undefined stays undefined on mount.
-      return durationToISOString(durationObj) ?? undefined;
-    },
-    // Reverse mapping: duration string → { hour, minute, second, millisecond }
-    // so that when the picker cancels and calls setUIState(storedValue), the
-    // sub-inputs are correctly reset to their original raw string values.
-    // ISO 8601 encodes milliseconds as fractional seconds (e.g. "PT0.5S" = 500ms),
-    // so fractional seconds are split back into whole seconds + ms.
-    distributeChildUIState: (groupState, childUIStateController) => {
-      const components = parseDuration(groupState);
-      if (!components) {
-        return undefined;
-      }
-      const rawSeconds = components.seconds;
-      let secondForField = rawSeconds;
-      let millisecondForField = components.milliseconds;
-      if (typeof rawSeconds === "number" && rawSeconds % 1 !== 0 && millisecondForField === undefined) {
-        secondForField = Math.floor(rawSeconds);
-        millisecondForField = Math.round(rawSeconds % 1 * 1000);
-      }
-      const fieldMap = {
-        hour: components.hours,
-        minute: components.minutes,
-        second: secondForField,
-        millisecond: millisecondForField
-      };
-      return fieldMap[childUIStateController.name];
-    }
+    aggregateChildStates: createDurationAggregate({
+      showHours,
+      showMinutes,
+      showSeconds,
+      showMilliseconds
+    }),
+    distributeChildUIState: distributeDuration
   });
   const {
     required,
@@ -107936,6 +110245,73 @@ const InputDuration = props => {
       })
     })]
   });
+};
+
+// Aggregates sub-input values into an ISO 8601-like duration string.
+// durationToISOString preserves non-numeric mid-edit values
+// (e.g. hours="ab") between their unit markers ("PTabH30M"),
+// which round-trips correctly through parseISODuration.
+// Built here and not in the component: the group keeps it for as long as it is
+// mounted, and it would keep the props of its render with it.
+const createDurationAggregate = ({
+  showHours,
+  showMinutes,
+  showSeconds,
+  showMilliseconds
+}) => {
+  return childUIStateControllers => {
+    let h = "";
+    let m = "";
+    let s = "";
+    let ms = "";
+    for (const child of childUIStateControllers) {
+      if (child.name === "hour") h = child.uiState ?? "";
+      if (child.name === "minute") m = child.uiState ?? "";
+      if (child.name === "second") s = child.uiState ?? "";
+      if (child.name === "millisecond") ms = child.uiState ?? "";
+    }
+    const durationObj = {};
+    if (showHours && h !== "") {
+      durationObj.hours = h;
+    }
+    if (showMinutes && m !== "") {
+      durationObj.minutes = m;
+    }
+    if (showSeconds && s !== "") {
+      durationObj.seconds = s;
+    }
+    if (showMilliseconds && ms !== "") {
+      durationObj.milliseconds = ms;
+    }
+    // Return undefined (not "") when all fields are empty so that a
+    // picker signal initialised with undefined stays undefined on mount.
+    return durationToISOString(durationObj) ?? undefined;
+  };
+};
+// Reverse mapping: duration string → { hour, minute, second, millisecond }
+// so that when the picker cancels and calls setUIState(storedValue), the
+// sub-inputs are correctly reset to their original raw string values.
+// ISO 8601 encodes milliseconds as fractional seconds (e.g. "PT0.5S" = 500ms),
+// so fractional seconds are split back into whole seconds + ms.
+const distributeDuration = (groupState, childUIStateController) => {
+  const components = parseDuration(groupState);
+  if (!components) {
+    return undefined;
+  }
+  const rawSeconds = components.seconds;
+  let secondForField = rawSeconds;
+  let millisecondForField = components.milliseconds;
+  if (typeof rawSeconds === "number" && rawSeconds % 1 !== 0 && millisecondForField === undefined) {
+    secondForField = Math.floor(rawSeconds);
+    millisecondForField = Math.round(rawSeconds % 1 * 1000);
+  }
+  const fieldMap = {
+    hour: components.hours,
+    minute: components.minutes,
+    second: secondForField,
+    millisecond: millisecondForField
+  };
+  return fieldMap[childUIStateController.name];
 };
 const getVisibleFields = container => {
   return ["hour", "minute", "second", "millisecond"].filter(f => container.querySelector(`[navi-input-type="${f}"]`) !== null);
@@ -108282,6 +110658,21 @@ const css$p = /* css */`.navi_radio_group {
  * ```
  *
  * See `<CheckboxGroup>` for the same shape holding an array.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
+ *   [key: string]: any,
+ * }>}
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
+ *   A radio checked in the group plays as a view transition of the document:
+ *   what reads the group's `signal`, or what its `uiAction` wrote, is seen
+ *   going from where it was to where the new value puts it. navi starts the
+ *   transition and names nothing: name what moves in CSS under
+ *   `:root[data-navi-control-transition]`, worn until the movement is over and
+ *   valued with the string given here. A function is called with the
+ *   transition as it starts, the state being left still on screen. The
+ *   radio's own checked look has changed already; nothing plays under reduced
+ *   motion (docs/view_transitions.md).
  */
 const RadioGroup = props => {
   const refDefault = useRef(null);
@@ -108355,6 +110746,7 @@ const css$o = /* css */`.navi_input.navi_select {
  *   signal?: import("@preact/signals").Signal<string>,
  *   name?: string,
  *   width?: string,
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   [key: string]: any,
  * }>}
  * @param {string} [value] The choice the control is GIVEN — what is already
@@ -108364,6 +110756,16 @@ const css$o = /* css */`.navi_input.navi_select {
  *   something to send.
  * @param {string} [width] The control's width. Left out, the box takes the
  *   width of its widest option.
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [viewTransition]
+ *   An option chosen plays as a view transition of the document: what reads
+ *   the control's `signal`, or what its `uiAction` wrote, is seen going from
+ *   where it was to where the new value puts it. navi starts the transition
+ *   and names nothing: name what moves in CSS under
+ *   `:root[data-navi-control-transition]`, worn until the movement is over and
+ *   valued with the string given here. A function is called with the
+ *   transition as it starts, the state being left still on screen. The select
+ *   shows the new option already; nothing plays under reduced motion
+ *   (docs/view_transitions.md).
  */
 const Select = ({
   width,
@@ -108485,6 +110887,7 @@ const css$n = /* css */`.navi_split_button {
  *   dialogExpandX?: boolean,
  *   dialogExpandY?: boolean,
  *   dockedOnSmallTouchScreen?: boolean | "top" | "bottom",
+ *   keyboardInBottomSheet?: "accepted",
  *   marginWithContainer?: number | string,
  *   backdrop?: boolean,
  *   backdropVariant?: "auto" | "lift" | "discrete" | "invisible",
@@ -108493,6 +110896,7 @@ const css$n = /* css */`.navi_split_button {
  *   pressOutside?: "close" | "cancel" | "capture",
  *   escapeEffect?: "cancel" | "close",
  *   popupLayer?: "top" | "local",
+ *   popupAutoFocus?: boolean | "last-resort" | "restore",
  *   popupTestId?: string,
  *   seamColor?: string,
  *   seamWidth?: number | string,
@@ -108546,10 +110950,11 @@ const css$n = /* css */`.navi_split_button {
  *   border (Group's `seamColor`); `seamWidth` its thickness, 1px by default.
  *
  * Every other prop the Picker's popup answers to is forwarded as-is —
- * `dockedOnSmallTouchScreen`, `dialogExpand*`, `dialogMinWidth`/`Height`,
- * `dialogMaxWidth`/`Height`,
+ * `dockedOnSmallTouchScreen`, `keyboardInBottomSheet`, `dialogExpand*`,
+ * `dialogMinWidth`/`Height`, `dialogMaxWidth`/`Height`,
  * `marginWithContainer`, `popoverMode`, `popoverSpacing`, `popupLayer`,
- * `popupTestId`, `popupWidthFitContent`, `popoverMaxHeight`, `backdrop`,
+ * `popupAutoFocus`, `popupTestId`, `popupWidthFitContent`,
+ * `popoverMaxHeight`, `backdrop`,
  * `backdropVariant`, `backdropColor`, `backdropFilter`,
  * `pressOutside`, `escapeEffect`, `closeOnFocusOut`,
  * `scrollCapture`, `focusCapture`, `popupBackgroundColor`,
@@ -108773,7 +111178,7 @@ const SplitButton = props => {
 // What the Picker's popup answers to — Picker's own popup props, named here so
 // a caller reaches all of them through the split button (see picker.jsx's JSDoc
 // for what each one says).
-const POPUP_PROP_SET = new Set(["mode", "popupLayer", "popupTestId", "positionArea", "popoverMode", "popoverSpacing", "popupWidthFitContent", "popoverMaxHeight", "dialogMinWidth", "dialogMinHeight", "dialogMaxWidth", "dialogMaxHeight", "dialogExpand", "dialogExpandX", "dialogExpandY", "dockedOnSmallTouchScreen", "marginWithContainer", "backdrop", "backdropVariant", "backdropColor", "backdropFilter", "pressOutside", "dragEffect", "escapeEffect", "closeOnFocusOut", "scrollCapture", "focusCapture", "popupBackgroundColor", "popupBorderRadius", "animation"]);
+const POPUP_PROP_SET = new Set(["mode", "popupLayer", "popupAutoFocus", "popupTestId", "positionArea", "popoverMode", "popoverSpacing", "popupWidthFitContent", "popoverMaxHeight", "dialogMinWidth", "dialogMinHeight", "dialogMaxWidth", "dialogMaxHeight", "dialogExpand", "dialogExpandX", "dialogExpandY", "dockedOnSmallTouchScreen", "keyboardInBottomSheet", "marginWithContainer", "backdrop", "backdropVariant", "backdropColor", "backdropFilter", "pressOutside", "dragEffect", "escapeEffect", "closeOnFocusOut", "scrollCapture", "focusCapture", "popupBackgroundColor", "popupBorderRadius", "animation"]);
 // Vertical padding is said about both halves so they stay the same height; the
 // horizontal one is the main half's alone, the chevron half's own (paddingX="s")
 // being what gives it its width.
@@ -110105,9 +112510,12 @@ const css$l = /* css */`.navi_wheel_container {
 
 .navi_wheel_layer[data-layer="center"] {
   color: var(--wheel-color-resolved);
+  -webkit-mask-image: var(--wheel-band);
+  mask-image: var(--wheel-band);
   pointer-events: none;
   position: absolute;
   inset: 0;
+  mask-repeat: no-repeat;
 }
 
 .navi_wheel_list {
@@ -110149,6 +112557,11 @@ const css$l = /* css */`.navi_wheel_container {
       #000 calc(100% - var(--wheel-band-inset)),
       #0009 68%,
       transparent 100%);
+  --wheel-band: linear-gradient(var(--wheel-fade-direction),
+      transparent var(--wheel-band-inset),
+      #000 var(--wheel-band-inset),
+      #000 calc(100% - var(--wheel-band-inset)),
+      transparent calc(100% - var(--wheel-band-inset)));
 
   & .navi_wheel_pane {
     z-index: 1;
@@ -110195,10 +112608,6 @@ const css$l = /* css */`.navi_wheel_container {
 
     & .navi_wheel_layer[data-layer="base"] {
       height: 100%;
-    }
-
-    & .navi_wheel_layer[data-layer="center"] {
-      clip-path: inset(var(--wheel-band-inset) 0);
     }
 
     & .navi_wheel_list {
@@ -110260,10 +112669,6 @@ const css$l = /* css */`.navi_wheel_container {
 
     & .navi_wheel_layer[data-layer="base"] {
       width: 100%;
-    }
-
-    & .navi_wheel_layer[data-layer="center"] {
-      clip-path: inset(0 var(--wheel-band-inset));
     }
 
     & .navi_wheel_list {
@@ -117544,7 +119949,13 @@ const parseQuantityValue = children => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$8 = /* css */`@layer navi {
+const css$8 = /* css */`@property --x-meter-fill-end {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@layer navi {
   .navi_meter {
     --loader-color: var(--navi-loader-color);
     --track-color: #efefef;
@@ -117590,10 +120001,14 @@ const css$8 = /* css */`@layer navi {
       background-color: var(--x-fill-color);
       border-width: var(--border-width);
       border-radius: inherit;
-      clip-path: inset(0
-            calc(100% - var(--border-width) - var(--x-fill-ratio, 0) *
-                (100% - var(--border-width) * 2))
-            0 0);
+      --x-meter-fill-end: calc(var(--border-width) + var(--x-fill-ratio, 0) *
+            (100% - var(--border-width) * 2));
+      -webkit-mask-image: linear-gradient(to right,
+          #000 var(--x-meter-fill-end),
+          transparent 0);
+      mask-image: linear-gradient(to right,
+          #000 var(--x-meter-fill-end),
+          transparent 0);
       border-style: solid;
       border-color: #0000;
       position: absolute;
@@ -117643,7 +120058,7 @@ const css$8 = /* css */`@layer navi {
     & .navi_meter_fill {
       width: calc(var(--x-fill-ratio) * (100% - var(--border-width) * 2) +
             var(--border-width) * 2);
-      clip-path: unset;
+      mask-image: none;
     }
   }
 
@@ -117655,7 +120070,7 @@ const css$8 = /* css */`@layer navi {
 
   &[data-transition] {
     & .navi_meter_fill {
-      transition: clip-path .4s;
+      transition: --x-meter-fill-end .4s;
     }
 
     &[data-fill-round] .navi_meter_fill {
@@ -117990,6 +120405,7 @@ const IMAGE_ATTRIBUTE_PROP_SET = new Set(["width", "height"]);
  *   highlight to mix with black instead of white.
  */
 const Image = ({
+  ref,
   placeholderColor,
   placeholderDark = false,
   srcset,
@@ -117998,26 +120414,40 @@ const Image = ({
   ...rest
 }) => {
   import.meta.css = [css$6, "@jsenv/navi/src/graphic/image.jsx"];
-  const loadedRef = useRef();
+  const defaultRef = useRef(null);
+  const imageRef = ref || defaultRef;
+
+  // An image the browser has in memory is complete as soon as src is set, but
+  // its load event comes in a later task, after a frame is painted: waiting
+  // for it would show the placeholder over an image that is there.
+  useLayoutEffect(() => {
+    const imageEl = imageRef.current;
+    // A failed image is complete too, with no width: it keeps its placeholder.
+    if (imageEl.complete && imageEl.naturalWidth > 0) {
+      liftPlaceholder(imageEl);
+    }
+  }, [src, srcset, srcSet]);
   let resolvedPlaceholder = placeholderColor;
   if (resolvedPlaceholder === undefined) {
     resolvedPlaceholder = placeholderDark ? DEFAULT_PLACEHOLDER_DARK : DEFAULT_PLACEHOLDER_LIGHT;
   }
   return jsx(Box, {
     ...rest,
+    ref: imageRef,
     as: "img",
     baseClassName: "navi_image",
-    childPropSet: IMAGE_ATTRIBUTE_PROP_SET,
-    "navi-placeholder": loadedRef.current ? undefined : "",
+    childPropSet: IMAGE_ATTRIBUTE_PROP_SET
+    // Always "": a prop that never changes is left alone by later renders,
+    // so what liftPlaceholder does to the element stays.
+    ,
+    "navi-placeholder": "",
     style: {
       "--placeholder-color": resolvedPlaceholder || undefined,
       "--placeholder-shimmer-color": placeholderDark ? "black" : "white",
       ...rest.style
     },
     onLoad: e => {
-      const imageEl = e.currentTarget;
-      imageEl.removeAttribute("navi-placeholder");
-      imageEl.setAttribute("navi-loaded", "");
+      liftPlaceholder(e.currentTarget);
       rest.onLoad?.(e);
     }
     // Last, srcset before src: an <img> decides its request when they are
@@ -118028,6 +120458,10 @@ const Image = ({
     srcSet: srcSet,
     src: src
   });
+};
+const liftPlaceholder = imageEl => {
+  imageEl.removeAttribute("navi-placeholder");
+  imageEl.setAttribute("navi-loaded", "");
 };
 
 const Svg = props => {
@@ -118251,7 +120685,13 @@ const CardLayout = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$3 = /* css */`.navi_step_list {
+const css$3 = /* css */`@property --x-step-list-fill-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.navi_step_list {
   --x-step-list-accent: var(--step-list-accent, #4f8ef7);
   --x-step-list-on-accent: var(--step-list-on-accent, white);
   --x-step-list-muted: var(--step-list-muted, light-dark(#8a93a8, #8b99b8));
@@ -118306,7 +120746,13 @@ const css$3 = /* css */`.navi_step_list {
 }
 
 .navi_step_list_rail_filled {
-  transition: clip-path var(--x-step-list-duration) ease;
+  -webkit-mask-image: linear-gradient(to right,
+      #000 var(--x-step-list-fill-end),
+      transparent 0);
+  mask-image: linear-gradient(to right,
+      #000 var(--x-step-list-fill-end),
+      transparent 0);
+  transition: --x-step-list-fill-end var(--x-step-list-duration) ease;
 }
 
 .navi_step_list_rail_filled line {
@@ -118578,62 +121024,12 @@ const StepList = ({
     }
   }
   const indexOf = value => steps.findIndex(step => step.value === value);
-
-  // Where the slides are, read off the container: which slide is current,
-  // and — while a travel or a drag is playing — which one the picture leans
-  // towards. The current area re-renders this component (the emphasized
-  // label, the data-current dot); the in-between positions never do: they
-  // are written as numbers on this element and interpolated by the CSS
-  // above, at the pace of --slide-travel-progress.
-  const [containerCurrent, setContainerCurrent] = useState(undefined);
-  useLayoutEffect(() => {
-    if (!slideContainer || dotXs.length === 0) {
-      return undefined;
-    }
-    const containerElement = document.getElementById(slideContainer);
-    if (!containerElement) {
-      console.warn(`<StepList slideContainer="${slideContainer}"> but no element with that id found`);
-      return undefined;
-    }
-    const rootElement = rootRef.current;
-    const read = () => {
-      const currentArea = containerElement.getAttribute(SLIDE_CURRENT_ATTRIBUTE);
-      const towardArea = containerElement.getAttribute(SLIDE_TOWARD_ATTRIBUTE);
-      // Which step is lit follows the screen. The halo counts from the current slide,
-      // which is what the progress it draws with is measured against.
-      setContainerCurrent(readSlideOnScreen(containerElement));
-      const currentIdx = currentArea === null ? -1 : indexOf(currentArea);
-      if (currentIdx === -1) {
-        // A slide no step names (a confirmation screen): the halo is not
-        // rendered, and the last position is left standing for the path.
-        return;
-      }
-      const x = dotXs[currentIdx];
-      let dx = 0;
-      if (towardArea && towardArea !== currentArea) {
-        const towardIdx = indexOf(towardArea);
-        if (towardIdx !== -1 && towardIdx !== currentIdx) {
-          // The container counts +1 when the picture leans on a slide BEFORE
-          // the current one, -1 after: the delta is signed the same way, so
-          // progress × delta lands exactly on the other dot.
-          const sign = towardIdx > currentIdx ? -1 : 1;
-          dx = (dotXs[towardIdx] - x) * sign;
-        }
-      }
-      rootElement.style.setProperty("--step-list-pos-x", x);
-      rootElement.style.setProperty("--step-list-pos-dx", dx);
-    };
-    read();
-    // Read off the container, and re-read when it says something has changed:
-    // a write is not a change, and the attribute the halo follows is written on
-    // every frame of a gesture with the same value in it.
-    containerElement.addEventListener(SLIDE_STATE_EVENT, read);
-    return () => {
-      containerElement.removeEventListener(SLIDE_STATE_EVENT, read);
-    };
-    // width: the dots move when the room does, and the written positions are
-    // pixels of those dots.
-  }, [slideContainer, width, stepCount]);
+  const containerCurrent = useSlideOnScreen(rootRef, {
+    slideContainer,
+    stepValues: steps.map(step => step.value),
+    dotXs,
+    width
+  });
   const resolvedCurrent = slideContainer ? containerCurrent : current;
   const currentIndex = resolvedCurrent === undefined ? -1 : indexOf(resolvedCurrent);
   // The path, deduced from what the Items say: the steps answered without a
@@ -118667,7 +121063,7 @@ const StepList = ({
   const renderRail = filled => jsxs("svg", {
     className: filled ? "navi_step_list_rail navi_step_list_rail_filled" : "navi_step_list_rail",
     style: filled ? {
-      clipPath: `inset(0 ${width - fillX}px 0 0)`
+      "--x-step-list-fill-end": `${fillX}px`
     } : undefined,
     width: width,
     height: RAIL_H,
@@ -118807,10 +121203,76 @@ const StepList = ({
   });
 };
 
-// The same steps saying the same things: nothing to redraw. The labels are
-// vnodes, fresh objects on every render — comparing them would always say
-// "changed", so they are left out: what they show changes through the state
-// it came from, which re-renders this list anyway.
+// Where the slides are, read off the container: which slide is current,
+// and — while a travel or a drag is playing — which one the picture leans
+// towards. The current area re-renders this component (the emphasized
+// label, the data-current dot); the in-between positions never do: they
+// are written as numbers on this element and interpolated by the CSS
+// above, at the pace of --slide-travel-progress.
+// A hook of its own: what the effect closes over is kept until its deps change,
+// and written in StepList that is the labels of every step of that render.
+const useSlideOnScreen = (rootRef, {
+  slideContainer,
+  stepValues,
+  dotXs,
+  width
+}) => {
+  const [containerCurrent, setContainerCurrent] = useState(undefined);
+  useLayoutEffect(() => {
+    if (!slideContainer || dotXs.length === 0) {
+      return undefined;
+    }
+    const containerElement = document.getElementById(slideContainer);
+    if (!containerElement) {
+      console.warn(`<StepList slideContainer="${slideContainer}"> but no element with that id found`);
+      return undefined;
+    }
+    const rootElement = rootRef.current;
+    const read = () => {
+      const currentArea = containerElement.getAttribute(SLIDE_CURRENT_ATTRIBUTE);
+      const towardArea = containerElement.getAttribute(SLIDE_TOWARD_ATTRIBUTE);
+      // Which step is lit follows the screen. The halo counts from the current slide,
+      // which is what the progress it draws with is measured against.
+      setContainerCurrent(readSlideOnScreen(containerElement));
+      const currentIdx = currentArea === null ? -1 : stepValues.indexOf(currentArea);
+      if (currentIdx === -1) {
+        // A slide no step names (a confirmation screen): the halo is not
+        // rendered, and the last position is left standing for the path.
+        return;
+      }
+      const x = dotXs[currentIdx];
+      let dx = 0;
+      if (towardArea && towardArea !== currentArea) {
+        const towardIdx = stepValues.indexOf(towardArea);
+        if (towardIdx !== -1 && towardIdx !== currentIdx) {
+          // The container counts +1 when the picture leans on a slide BEFORE
+          // the current one, -1 after: the delta is signed the same way, so
+          // progress × delta lands exactly on the other dot.
+          const sign = towardIdx > currentIdx ? -1 : 1;
+          dx = (dotXs[towardIdx] - x) * sign;
+        }
+      }
+      rootElement.style.setProperty("--step-list-pos-x", x);
+      rootElement.style.setProperty("--step-list-pos-dx", dx);
+    };
+    read();
+    // Read off the container, and re-read when it says something has changed:
+    // a write is not a change, and the attribute the halo follows is written on
+    // every frame of a gesture with the same value in it.
+    containerElement.addEventListener(SLIDE_STATE_EVENT, read);
+    return () => {
+      containerElement.removeEventListener(SLIDE_STATE_EVENT, read);
+    };
+    // width: the dots move when the room does, and the written positions are
+    // pixels of those dots.
+  }, [slideContainer, width, stepValues.length]);
+  return containerCurrent;
+};
+
+// The same steps saying the same things: nothing to redraw. A label that is
+// not a string is a fresh object on every render of the page, and always reads
+// as changed: what it shows may be, and only drawing it tells. That costs one
+// more render of this list and no loop, its children being the same vnodes.
 const sameSteps = (previousSteps, nextSteps) => {
   if (previousSteps.length !== nextSteps.length) {
     return false;
@@ -118819,7 +121281,7 @@ const sameSteps = (previousSteps, nextSteps) => {
   while (index < previousSteps.length) {
     const previous = previousSteps[index];
     const next = nextSteps[index];
-    if (previous.value !== next.value || previous.done !== next.done || previous.pressable !== next.pressable) {
+    if (previous.value !== next.value || previous.done !== next.done || previous.pressable !== next.pressable || previous.label !== next.label) {
       return false;
     }
     if (!sameShallow(previous.buttonProps, next.buttonProps)) {
@@ -119426,22 +121888,15 @@ const BottomSheet = props => {
     ,
     onTouchMove: keepTouchRefusable,
     ...rest,
-    onPointerDown: e => {
-      rest.onPointerDown?.(e);
-      onPointerDown(e);
-    },
-    onnavi_command: e => {
-      rest.onnavi_command?.(e);
+    // Its `id` keeps its height (see keptName), not how far its rows are
+    // scrolled: that is the `id` of the list in it.
+    scrollResetOnNavigation: true,
+    onPointerDown: chainHandlers(rest.onPointerDown, onPointerDown),
+    onnavi_command: chainHandlers(rest.onnavi_command, e => {
       onNaviCommand(e);
-    },
-    onnavi_request_open: e => {
-      rest.onnavi_request_open?.(e);
-      onRequestOpen(e);
-    },
-    onnavi_request_close: e => {
-      rest.onnavi_request_close?.(e);
-      onRequestClose(e);
-    },
+    }),
+    onnavi_request_open: chainHandlers(rest.onnavi_request_open, onRequestOpen),
+    onnavi_request_close: chainHandlers(rest.onnavi_request_close, onRequestClose),
     style: {
       "--x-bottom-sheet-height": opened ? dropped ?? stringifyStyle$1(openHeight, "height") : "0px",
       ...rest.style
@@ -119449,7 +121904,7 @@ const BottomSheet = props => {
     children: [jsx(BottomSheetContext.Provider, {
       value: sheetContextValue,
       children: children
-    }), jsx(SheetLeaveWatcher, {
+    }), jsx(LeaveWatcher, {
       onLeave: () => {
         const name = keptNameRef.current;
         if (name) {
@@ -119525,8 +121980,7 @@ const BottomSheetHead = ({
     onnavi_request_open: onRequestOpen,
     onnavi_request_close: onRequestClose,
     ...rest,
-    onClick: clickEvent => {
-      rest.onClick?.(clickEvent);
+    onClick: chainHandlers(rest.onClick, clickEvent => {
       // A navi control inside the head cancels the click it consumed.
       if (clickEvent.defaultPrevented) {
         return;
@@ -119535,9 +121989,8 @@ const BottomSheetHead = ({
         return;
       }
       toggle(clickEvent);
-    },
-    onKeyDown: keyboardEvent => {
-      rest.onKeyDown?.(keyboardEvent);
+    }),
+    onKeyDown: chainHandlers(rest.onKeyDown, keyboardEvent => {
       if (keyboardEvent.defaultPrevented) {
         return;
       }
@@ -119552,22 +122005,10 @@ const BottomSheetHead = ({
         keyboardEvent.preventDefault();
         toggle(keyboardEvent);
       }
-    }
+    })
   });
 };
 BottomSheet.Head = BottomSheetHead;
-
-// What says the sheet is gone: its unmount, not an effect cleanup, which a
-// Suspense park runs too while it keeps the sheet (as ListLeaveWatcher in
-// list.jsx).
-class SheetLeaveWatcher extends Component {
-  componentWillUnmount() {
-    this.props.onLeave();
-  }
-  render() {
-    return null;
-  }
-}
 
 installImportMetaCssBuild(import.meta);
 const css = /* css */`.navi_side_panel {
@@ -120247,5 +122688,5 @@ const UserSvg = () => jsx("svg", {
   })
 });
 
-export { ActionRenderer, ActiveKeyboardShortcuts, Address, Badge, BadgeCount, BadgeList, Binder, BottomSheet, Box, Button, ButtonCopyToClipboard, CalloutStatusIcon, Caption, CardLayout, CheckSvg, CheckboxGroup, CloseSvg, Code, Col, Colgroup, Color, ConstructionSvg, ControlGroup, ControlSwap, DaySpin, Details, Dialog, Editable, ErrorBoundary, ErrorBoundaryContext, ExclamationSvg, Expandable, EyeClosedSvg, EyeSvg, Field, FixedBar, Form, Group, Head, HeartSvg, HomeSvg, Icon, Image, InfoSvg, Input, InputDuration, Interpolate, Label, Link, LinkAnchorSvg, LinkBlankTargetSvg, LinkCurrentSvg, List, ListItem, ListItemGroup, ListItems, Loading, LoadingDotsSvg, LoadingIndicator, LoadingIndicatorFluid, LoadingOutline, MessageBox, Meter, Nav, NaviDebug, NetworkPolicyError, NumberSpin, Paragraph, Picker, Popover, Popup, PopupGroup, Quantity, RadioGroup, Route, RouteTransitionArea, RouteTravel, RowNumberCol, RowNumberTableCell, SVGMaskOverlay, SearchSvg, Select, SelectableInput, SelectionContext, Separator, SettingsSvg, SidePanel, Slide, SlideContainer, SortHeader, Spin, SpinGroup, SplitButton, StarSvg, Step, StepList, SummaryMarker, Svg, Table, TableCell, Tbody, Text, TextBox, Textarea, TextareaCharCount, Thead, Time, TimeRange, TimeRangeSpin, TimeRangeWheel, TimeSpin, TimeWheel, Title, Tr, UITransition, Unit, UserSvg, ViewportLayout, Wheel, WheelGroup, WheelItem, actionRunEffect, activeRouteActionsSignal, activeRouteReadsSignal, anyMatchingRouteSignal, applySearch, askPopup, canNavBackSignal, canNavForwardSignal, compareTwoJsValues, constraintFromValidityRule, createAction, createAvailableConstraint, createSearch, createSelectionKeyboardShortcuts, createSlot, defineInteractionDetector, defineRouteDefaultTransition, defineRouteTransition, detectHorizontalOverflow, dispatchRequestSetUIState, enableDebugActions, enableDebugOnDocumentLoading, enableNavigationApi, enableVirtualKeyboardOverlay, ensureDocumentStartViewTransition, errorIsDisplayed, filterTableSelection, forgetOwner, getNowHours, getNowHoursRoundedToStep, hourTickSignal, isCellSelected, isColumnSelected, isNetworkPolicyError, isPressOnControl, isRowSelected, isScrolling, isToday, keepPageOnScreen, languagesSignal, localStorageSignal, markAsOutsideTextFlow, markErrorAsDisplayedBy, minuteTickSignal, moveArrayItemByIndex, moveFocusTo, navBack, navForward, navIntegratedVia, navTo, naviI18n, openCallout, preloadUrl, rawUrlPart, registerGlobalConstraint, reload, renderedPageSignal, rerunActions, resource, route, routeAction, routeFallback, routeTravelSettledPageSignal, scrollActivitySignal, secondTickSignal, setBaseUrl, setNetworkPolicy, setPreferredLanguage, setSupportedLanguages, setUrlTargetOptions, setupRoutes, smallTouchScreenSignal, stateSignal, stateSignalGroup, stopLoad, stringifyTableSelectionValue, swapArrayItemByIndex, syncOwnedResourceToSignals, todaySignal, touchScreenSignal, triggerNaviCommand, useActionStatus, useArraySignalMembership, useAsyncData, useCalloutElement, useCalloutRequestClose, useCanNavBack, useCanNavForward, useCellGridFromRows, useConstraintValidityState, useCopyToClipboard, useDependenciesDiff, useDisplayedLayoutEffect, useDocumentResource, useDocumentState, useDocumentUrl, useEditionController, useFocusGroup, useHoldScrollRestoration, useInputGroup, useKeyboardShortcuts, useListItemState, useNavState, useNetworkPolicyReason, useOrderedColumns, usePickerState, usePopupMode, usePopupValue, useRouteStatus, useSearchText, useSelectableElement, useSelectionController, useSignalSync, useSlideContainer, useSlideValue, useTitleLevel, useTransitionCover, useUrlSearchParam, useUrlTargetId, whenPageAtRest, windowWidthSignal };
+export { ActionRenderer, ActiveKeyboardShortcuts, Address, Badge, BadgeCount, BadgeList, Binder, BottomSheet, Box, Button, ButtonCopyToClipboard, CalloutStatusIcon, Caption, CardLayout, CheckSvg, CheckboxGroup, CloseSvg, Code, Col, Colgroup, Color, ConstructionSvg, ControlGroup, ControlSwap, DaySpin, Details, Dialog, Editable, ErrorBoundary, ErrorBoundaryContext, ExclamationSvg, Expandable, EyeClosedSvg, EyeSvg, Field, FixedBar, Form, Group, Head, HeartSvg, HomeSvg, Icon, Image, InfoSvg, Input, InputDuration, Interpolate, Label, Link, LinkAnchorSvg, LinkBlankTargetSvg, LinkCurrentSvg, List, ListItem, ListItemGroup, ListItems, Loading, LoadingDotsSvg, LoadingIndicator, LoadingIndicatorFluid, LoadingOutline, MessageBox, Meter, Nav, NaviDebug, NetworkPolicyError, NumberSpin, Paragraph, Picker, Popover, Popup, PopupGroup, Quantity, RadioGroup, Route, RouteTransitionArea, RouteTravel, RowNumberCol, RowNumberTableCell, SLIDE_STATE_EVENT, SVGMaskOverlay, SearchSvg, Select, SelectableInput, SelectionContext, Separator, SettingsSvg, SidePanel, Slide, SlideContainer, SortHeader, Spin, SpinGroup, SplitButton, StarSvg, Step, StepList, SummaryMarker, Svg, Table, TableCell, Tbody, Text, TextBox, Textarea, TextareaCharCount, Thead, Time, TimeRange, TimeRangeSpin, TimeRangeWheel, TimeSpin, TimeWheel, Title, Tr, UITransition, Unit, UserSvg, ViewportLayout, Wheel, WheelGroup, WheelItem, actionRunEffect, activeRouteActionsSignal, activeRouteReadsSignal, anyMatchingRouteSignal, applySearch, askPopup, canNavBackSignal, canNavForwardSignal, compareTwoJsValues, constraintFromValidityRule, createAction, createAvailableConstraint, createSearch, createSelectionKeyboardShortcuts, createSlot, defineInteractionDetector, defineRouteDefaultTransition, defineRouteTransition, detectHorizontalOverflow, dispatchRequestSetUIState, enableDebugActions, enableDebugOnDocumentLoading, enableNavigationApi, enableVirtualKeyboardOverlay, ensureDocumentStartViewTransition, errorIsDisplayed, filterTableSelection, forgetOwner, getNowHours, getNowHoursRoundedToStep, hourTickSignal, isCellSelected, isColumnSelected, isNetworkPolicyError, isPressOnControl, isRowSelected, isScrolling, isToday, keepPageOnScreen, languagesSignal, localStorageSignal, markAsOutsideTextFlow, markErrorAsDisplayedBy, minuteTickSignal, moveArrayItemByIndex, moveFocusTo, navBack, navBackTo, navForward, navIntegratedVia, navTo, naviI18n, openCallout, preloadUrl, rawUrlPart, readSlideContainerState, registerGlobalConstraint, reload, renderedPageSignal, rerunActions, resource, route, routeAction, routeFallback, routeTravelSettledPageSignal, scrollActivitySignal, scrolledAt, secondTickSignal, setBaseUrl, setNetworkPolicy, setPreferredLanguage, setSupportedLanguages, setUrlTargetOptions, setupRoutes, smallTouchScreenSignal, stateSignal, stateSignalGroup, stopLoad, stringifyTableSelectionValue, swapArrayItemByIndex, syncOwnedResourceToSignals, todaySignal, touchScreenSignal, triggerNaviCommand, useActionStatus, useArraySignalMembership, useAsyncData, useCalloutElement, useCalloutRequestClose, useCanNavBack, useCanNavForward, useCellGridFromRows, useConstraintValidityState, useCopyToClipboard, useDependenciesDiff, useDisplayedLayoutEffect, useDocumentResource, useDocumentState, useDocumentUrl, useEditionController, useFocusGroup, useHoldScrollRestoration, useInputGroup, useKeyboardShortcuts, useListItemState, useNavState, useNetworkPolicyReason, useOrderedColumns, usePickerState, usePopupMode, usePopupValue, useRouteStatus, useSearchText, useSelectableElement, useSelectionController, useSignalSync, useSlideContainer, useSlideValue, useTitleLevel, useTransitionCover, useUrlSearchParam, useUrlTargetId, whenPageAtRest, windowWidthSignal };
 //# sourceMappingURL=jsenv_navi.js.map

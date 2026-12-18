@@ -1,6 +1,6 @@
 ---
 name: dependency-updates
-description: How npm dependencies are updated in this monorepo, and how a dependency bump affects our own packages' versions. Use when updating npm dependencies. For version syncing and publishing, see the publish skill.
+description: How npm dependencies are updated in this monorepo, and how a dependency bump affects our own packages' versions. Use when updating npm dependencies. The sync commands and publishing are in the publish skill.
 ---
 
 ## Updating dependencies — the steps, in order
@@ -11,12 +11,15 @@ description: How npm dependencies are updated in this monorepo, and how a depend
 2. While doing so, bump the patch version of any of our own packages whose real
    dependency (not devDependency) changed — see "Bumping a package's own
    version" below.
-3. Run `npm install` to refresh `node_modules` against the updated
-   `package.json` files. The step 2 bumps are not synced yet, so dependents
-   that pin a bumped package get its published copy, not the workspace:
-   nothing tested at this point exercises those sources. The sync and the
-   cleanup it then needs are in
-   [the publish skill, step 2](../publish/SKILL.md#2-sync-versions).
+3. Sync the step 2 bumps and make `node_modules` follow them, as
+   [the publish skill, step 2](../publish/SKILL.md#2-sync-versions) describes:
+   `monorepo:sync_versions`, delete the stale `@jsenv/*` copies, `npm install`.
+   The working tree must still build once the update is applied. A bump left
+   unsynced leaves its dependents pinning the previous version, `npm install`
+   downloads that published copy, and under `--conditions=dev:jsenv` it points
+   at a `src/` it does not ship: `npm run build` fails with
+   `ERR_MODULE_NOT_FOUND`. The sync cascades patch bumps to every package that
+   pins a bumped one; that is expected, list them in the hand-off.
 4. **Stop here and hand off to the human.** Don't run builds or the test suite
    yourself at this point — say the updates are applied and ask them to review
    the diff and verify things still work (builds, some or all tests) before
@@ -39,8 +42,10 @@ If a package's dependency got bumped to a newer version, bump that package's own
 
 ## Syncing and publishing
 
-Both belong to the release flow, not to a dependency update — steps, cascade
-behavior and commands are in [the publish skill](../publish/SKILL.md).
+Syncing is part of a dependency update (step 3), since an unsynced bump breaks
+the dev setup. Its commands and the cascade are written once, in
+[the publish skill](../publish/SKILL.md). Publishing belongs to the release
+flow, in the same skill.
 
 ## Why there's no package-lock.json
 

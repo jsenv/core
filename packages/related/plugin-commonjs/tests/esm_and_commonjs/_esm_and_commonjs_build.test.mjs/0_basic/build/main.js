@@ -1,1 +1,1 @@
-import"/js/foo_index.js?v=dbf75e43";
+import"/js/foo_index.js?v=dfda50ed";

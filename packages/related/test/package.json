@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/test",
-  "version": "3.7.61",
+  "version": "3.7.62",
   "type": "module",
   "repository": {
     "type": "git",
@@ -9,7 +9,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.11.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "exports": {
     ".": {
@@ -31,9 +31,9 @@
   },
   "dependencies": {
     "@c88/v8-coverage": "0.1.1",
-    "@jsenv/ast": "6.10.18",
-    "@jsenv/plugin-supervisor": "1.8.37",
-    "@jsenv/sourcemap": "1.4.20",
+    "@jsenv/ast": "6.10.19",
+    "@jsenv/plugin-supervisor": "1.8.38",
+    "@jsenv/sourcemap": "1.4.21",
     "he": "2.0.0",
     "istanbul-lib-coverage": "3.2.2",
     "istanbul-lib-instrument": "6.0.3",
@@ -65,8 +65,8 @@
     "@jsenv/url-meta": "../../tooling/url-meta",
     "@jsenv/urls": "../../tooling/urls",
     "@jsenv/utils": "../../tooling/utils",
-    "prettier": "3.10.2",
-    "strip-ansi": "7.2.0",
+    "prettier": "3.10.3",
+    "strip-ansi": "8.0.0",
     "supports-color": "11.0.0"
   },
   "publishConfig": {

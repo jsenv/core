@@ -97,13 +97,16 @@ const initAutoreload = ({ mainFilePath }) => {
         reloader.changes.remove(reloadMessage);
       };
       const setReloadMessagePromise = (reloadMessage, promise) => {
+        reloadMessagesBeingApplied.add(reloadMessage);
         promise.then(
           () => {
+            reloadMessagesBeingApplied.delete(reloadMessage);
             onApplied(reloadMessage);
             reloader.currentExecution = null;
             dispatchAfterPartialReload();
           },
           (e) => {
+            reloadMessagesBeingApplied.delete(reloadMessage);
             reloader.status.goTo("failed");
             if (typeof window.reportError === "function") {
               window.reportError(e);
@@ -119,6 +122,10 @@ This could be due to syntax errors or importing non-existent modules (see errors
         );
       };
       for (const reloadMessage of reloader.changes.value) {
+        if (reloadMessagesBeingApplied.has(reloadMessage)) {
+          // a change arriving while this one is still being applied
+          continue;
+        }
         if (reloadMessage.type === "hot") {
           const promise = addToHotQueue(() => {
             return applyHotReload(reloadMessage);
@@ -131,30 +138,18 @@ This could be due to syntax errors or importing non-existent modules (see errors
     },
   };
 
-  let pendingCallbacks = [];
-  let running = false;
-  const addToHotQueue = async (callback) => {
-    pendingCallbacks.push(callback);
-    dequeue();
-  };
-  const dequeue = async () => {
-    if (running) {
-      return;
-    }
-    const callbacks = pendingCallbacks.slice();
-    pendingCallbacks = [];
-    running = true;
-    try {
-      await callbacks.reduce(async (previous, callback) => {
-        await previous;
-        await callback();
-      }, Promise.resolve());
-    } finally {
-      running = false;
-      if (pendingCallbacks.length) {
-        dequeue();
-      }
-    }
+  // A message stays in reloader.changes until applied, so a reload asked
+  // meanwhile must not queue it a second time.
+  const reloadMessagesBeingApplied = new Set();
+  // Hot reloads are applied one after the other. The promise returned settles
+  // with that reload, once applied: "afterPartialReload" and the "failed"
+  // status are read from it.
+  let hotQueue = Promise.resolve();
+  const addToHotQueue = (callback) => {
+    const promise = hotQueue.then(callback);
+    // a reload that failed does not keep the ones queued after it from running
+    hotQueue = promise.catch(() => {});
+    return promise;
   };
 
   const applyHotReload = async ({ cause, hotInstructions }) => {

@@ -42,14 +42,6 @@ const test = async () => {
         ignoreHttpsError: true,
       });
     };
-    const clickToCheckUpdate = async (page) => {
-      const updateCheckButton = await page.locator(
-        "button#update_check_button",
-      );
-      await updateCheckButton.click();
-      // wait a bit so that service worker is "installed" (and not installing)
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    };
     let snapshotCount = 0;
     const takeSnapshots = async ([pageA, pageB], name) => {
       name = `${snapshotCount}_${name}`;
@@ -97,72 +89,92 @@ const test = async () => {
         () => window.readyPromise,
         /* eslint-enable no-undef */
       );
-      const pageBReadyPromise = pageA.evaluate(
+      const pageBReadyPromise = pageB.evaluate(
         /* eslint-disable no-undef */
         () => window.readyPromise,
         /* eslint-enable no-undef */
       );
       await Promise.all([pageAReadyPromise, pageBReadyPromise]);
     };
-    const clickToHotReplace = async () => {
-      const pageAUpdateNowButton = await pageA.locator("#update_now_button");
-      await pageAUpdateNowButton.click();
-      // wait a bit, corresponds to:
-      // - time for service worker to switch from "installed" to "activated"
-      //   (execution of "activate" event)
-      // - time for service_worker_facade to hot replace (a fetch request to new url)
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    // sw.js holds "installing" and "activating" until page A resolves them:
+    // a step waits for what the pages show, never for a duration, so each
+    // snapshot is taken in the state it is named after
+    const waitForPages = async (pages, selector) => {
+      await Promise.all(pages.map((page) => page.locator(selector).waitFor()));
+    };
+    const click = async (page, selector) => {
+      await page.locator(selector).click();
+    };
+    const findUpdate = async (name) => {
+      await buildStory(name);
+      await click(pageA, "#update_check_button");
+      await waitForPages([pageA, pageB], "#update_installing");
+      await takeSnapshots([pageA, pageB], `${name}_installing`);
+      await click(pageA, "#update_resolve_install");
+      await waitForPages([pageA, pageB], "#update_installed");
+      await takeSnapshots([pageA, pageB], `${name}_found`);
+    };
+    let hotReplaceCount = 0;
+    const hotReplace = async (name) => {
+      await click(pageA, "#update_now_button");
+      await waitForPages([pageA, pageB], "#update_activating");
+      // the activating worker controls the pages from the start of its
+      // activation; its name is shown once it answers "inspect"
+      await waitForPages([pageA, pageB], `#controller:text-is("${name}")`);
+      await takeSnapshots([pageA, pageB], `${name}_activating`);
+      await click(pageA, "#update_resolve_activate");
+      await waitForPages([pageA, pageB], "#update_activated");
+      hotReplaceCount++;
+      await waitForPages(
+        [pageA, pageB],
+        `img[data-hot-replaced="${hotReplaceCount}"]`,
+      );
+      await takeSnapshots([pageA, pageB], `${name}_after_hot_replace`);
     };
 
     await waitForPagesReady();
     await takeSnapshots([pageA, pageB], "after_load");
-    const pageARegisterButton = await pageA.locator("button#register");
-    await pageARegisterButton.click();
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    await takeSnapshots([pageA, pageB], "dog_after_register");
+    await click(pageA, "#register");
+    // page B knows nothing of the registration until the worker claims it
+    await waitForPages([pageA], "#installing");
+    await takeSnapshots([pageA, pageB], "dog_installing");
+    await click(pageA, "#resolve_install");
+    await waitForPages([pageA], "#activating");
+    await takeSnapshots([pageA, pageB], "dog_activating");
+    await click(pageA, "#resolve_activate");
+    await waitForPages([pageA, pageB], "#activated");
+    await waitForPages([pageA, pageB], `#controller:text-is("dog")`);
+    await takeSnapshots([pageA, pageB], "dog_activated");
     await Promise.all([pageA.reload(), pageB.reload()]);
     await waitForPagesReady();
+    await waitForPages([pageA, pageB], "#activated");
+    await waitForPages([pageA, pageB], `#controller:text-is("dog")`);
     await takeSnapshots([pageA, pageB], "dog_after_reload");
 
-    await buildStory("cat");
-    await clickToCheckUpdate(pageA);
-    await takeSnapshots([pageA, pageB], "cat_found");
-    const pageARestartButton = await pageA.locator(
-      "button#update_by_restart_button",
-    );
+    await findUpdate("cat");
+    await click(pageA, "#update_by_restart_button");
+    await waitForPages([pageA, pageB], "#update_activating");
+    await waitForPages([pageA, pageB], `#controller:text-is("cat")`);
+    await takeSnapshots([pageA, pageB], "cat_activating");
     const pageAReloadPromise = pageA.waitForNavigation();
     const pageBReloadPromise = pageB.waitForNavigation();
-    await pageARestartButton.click();
+    await click(pageA, "#update_resolve_activate");
     await pageAReloadPromise;
     await pageBReloadPromise;
     await waitForPagesReady();
+    await waitForPages([pageA, pageB], "#activated");
+    await waitForPages([pageA, pageB], `#controller:text-is("cat")`);
     await takeSnapshots([pageA, pageB], "cat_after_reload");
 
-    const pageAHotUpdateCheckbox = await pageA.locator(
-      "input#image_hot_update",
-    );
-    await pageAHotUpdateCheckbox.click();
-    const pageBHotUpdateCheckbox = await pageB.locator(
-      "input#image_hot_update",
-    );
-    await pageBHotUpdateCheckbox.click();
-    await buildStory("horse");
-    await clickToCheckUpdate(pageA);
-    await takeSnapshots([pageA, pageB], "horse_found");
-    await clickToHotReplace(pageA);
-
-    await takeSnapshots([pageA, pageB], "horse_after_hot_replace");
-    await buildStory("bear");
-    await clickToCheckUpdate(pageA);
-    await takeSnapshots([pageA, pageB], "bear_found");
-    await clickToHotReplace(pageA);
-    await takeSnapshots([pageA, pageB], "bear_after_hot_replace");
-
+    await click(pageA, "#image_hot_update");
+    await click(pageB, "#image_hot_update");
+    await findUpdate("horse");
+    await hotReplace("horse");
+    await findUpdate("bear");
+    await hotReplace("bear");
     // ensure going back to horse is possible
-    await buildStory("horse");
-    await clickToCheckUpdate(pageA);
-    await clickToHotReplace(pageA);
-    await takeSnapshots([pageA, pageB], "back_to_horse");
+    await findUpdate("horse");
+    await hotReplace("horse");
   } finally {
     browser.close();
   }

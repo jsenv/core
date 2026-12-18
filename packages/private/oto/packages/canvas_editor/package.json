@@ -2,7 +2,7 @@
   "name": "canvas-editor",
   "private": true,
   "dependencies": {
-    "@preact/signals": "2.11.4",
+    "@preact/signals": "2.12.0",
     "preact": "11.3.0"
   },
   "devDependencies": {

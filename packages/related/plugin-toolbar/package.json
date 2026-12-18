@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-toolbar",
-  "version": "1.5.56",
+  "version": "1.5.57",
   "type": "module",
   "repository": {
     "type": "git",
@@ -28,15 +28,15 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@jsenv/ast": "6.10.18"
+    "@jsenv/ast": "6.10.19"
   },
   "devDependencies": {
     "@jsenv/core": "../../../",
     "@jsenv/filesystem": "../../tooling/filesystem",
     "@jsenv/plugin-toolbar": "./",
     "@jsenv/utils": "../../tooling/utils",
-    "@preact/signals": "2.11.4",
-    "playwright": "1.65.2"
+    "@preact/signals": "2.12.0",
+    "playwright": "1.66.1"
   },
   "publishConfig": {
     "access": "public"

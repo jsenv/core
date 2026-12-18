@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/github-pull-request-impact",
-  "version": "1.8.61",
+  "version": "1.8.62",
   "type": "module",
   "description": "Report pull request impact on something",
   "repository": {
@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./src/main.js",
   "exports": {
@@ -23,8 +23,8 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/filesystem": "4.15.34",
-    "@jsenv/humanize": "1.8.11"
+    "@jsenv/filesystem": "4.15.35",
+    "@jsenv/humanize": "1.8.12"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert"

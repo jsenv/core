@@ -14,7 +14,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=16.13.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./dist/browser/jsenv_assert_browser.js",
   "exports": {
@@ -48,7 +48,7 @@
     "@jsenv/snapshot": "../snapshot",
     "@jsenv/terminal-text-size": "../terminal-text-size/",
     "graphemer": "1.4.0",
-    "strip-ansi": "7.2.0"
+    "strip-ansi": "8.0.0"
   },
   "publishConfig": {
     "access": "public"

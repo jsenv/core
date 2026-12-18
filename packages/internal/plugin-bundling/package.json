@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-bundling",
-  "version": "2.10.42",
+  "version": "2.10.43",
   "type": "module",
   "repository": {
     "type": "git",
@@ -21,13 +21,13 @@
     "@jsenv/core": "*"
   },
   "dependencies": {
-    "@jsenv/humanize": "1.8.11",
-    "@jsenv/node-esm-resolution": "1.3.20",
-    "@jsenv/sourcemap": "1.4.20",
+    "@jsenv/humanize": "1.8.12",
+    "@jsenv/node-esm-resolution": "1.3.21",
+    "@jsenv/sourcemap": "1.4.21",
     "@jsenv/url-meta": "8.5.8",
-    "@jsenv/urls": "2.9.22",
+    "@jsenv/urls": "2.9.23",
     "lightningcss": "1.33.0",
-    "rollup": "4.70.0"
+    "rollup": "5.0.2"
   },
   "devDependencies": {
     "@jsenv/filesystem": "../../tooling/filesystem",
