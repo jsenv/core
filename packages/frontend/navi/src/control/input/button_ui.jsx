@@ -169,11 +169,14 @@ const css = /* css */ `
       --button-background-color-disabled: var(--button-background-color);
 
       /* The drawing is the caller's, so it is written on the page's line at
-         the page's size — the control font and the control line belong to the
-         drawings navi makes, which this one is not. Layered like the button's
-         own font: a rule of the app's own still wins. */
+         the page's size, aligned as the page aligns — the control font, the
+         control line and the centred label belong to the drawings navi makes,
+         which this one is not (a sentence wrapping in it would be centred).
+         Layered like the button's own font: a rule of the app's own still
+         wins. */
       font-size: inherit;
       font-family: inherit;
+      text-align: inherit;
       line-height: inherit;
     }
     /* discrete-border: border on hover (drawn outside the layer, below) */
@@ -196,6 +199,15 @@ const css = /* css */ `
     }
     .navi_button[data-icon] {
       --button-padding: 0;
+    }
+    /* An svg with no size of its own, drawn in an icon button as navi's Icon
+       draws one: 1em. Unsized, it has nothing to measure against once the
+       button shrinks to fit its content (absolutely positioned, alone in a
+       row), and the button comes out 0 × 0. Layered: a class sizing the svg
+       wins. */
+    .navi_button[data-icon] .navi_button_content > svg:not([width], [height]) {
+      width: round(1em, 1px);
+      height: round(1em, 1px);
     }
     /* cta: call-to-action — a filled button whose border matches its fill.
        Like the variants above it moves the DEFAULTS, so a backgroundColor /
@@ -254,10 +266,15 @@ const css = /* css */ `
       background: none;
       border: none;
     }
+    /* What the browser gives a <button> and not an <a>: a label centred.
+       Layered as the browser's own is, so the bare variant above and an app's
+       rule both win over it. */
+    a.navi_button {
+      text-align: center;
+    }
   }
 
   a.navi_button {
-    text-align: center;
     text-decoration: none;
   }
 
@@ -305,14 +322,6 @@ const css = /* css */ `
     cursor: var(--x-button-cursor);
     touch-action: manipulation;
     user-select: none;
-
-    /* The space the frame writes between its children (see Text's spacing) is
-       a space on a line, and nothing in a flex or grid frame — the button's
-       flow is inherited, so Text cannot tell: as a box it would be one more
-       item, which the gap counts on both sides of. */
-    .navi_button_content > [data-navi-space] {
-      display: contents;
-    }
 
     .navi_button_content {
       /* The ask stops here: this element is the button's frame, so what is

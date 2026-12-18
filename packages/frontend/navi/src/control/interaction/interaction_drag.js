@@ -628,9 +628,10 @@ defineInteractionDetector({
     const carriesCopy =
       canReorder || canLand || canToss || (canLeave && !canMove && !canMoving);
 
-    // Whether there is anywhere to land, asked at the first press rather than
-    // here: the places are drawn by whatever renders them, which at setup may
-    // not have happened yet.
+    // Whether there is anywhere to land, asked at the first release rather than
+    // here or at the press: the places are drawn by whatever renders them, which
+    // at setup may not have happened yet, and a place shown only while something
+    // is carried (a bin) is drawn by the grab.
     let placesLookedFor = false;
 
     // The carry itself, from a press on the element or from one handed over.
@@ -638,10 +639,6 @@ defineInteractionDetector({
     // request that handed it over — which reaches back to the press through
     // its own chain, and says how it got here as well.
     const carry = (pressEvent, causeEvent, { handedOver } = {}) => {
-      if (import.meta.dev && canLand && !placesLookedFor) {
-        placesLookedFor = true;
-        warnWhenNothingToLandOn(element, dropContainer, canLeave);
-      }
       const tellSettled = (outcome, refused) => {
         if (tellsWhenSettled) {
           trigger(SETTLE, causeEvent, { id: element.id, outcome, refused });
@@ -766,6 +763,10 @@ defineInteractionDetector({
         // before the outcome below is answered, and nothing is done with what
         // comes back either.
         onRelease: ({ gestureInfo, x, y, outcome }) => {
+          if (import.meta.dev && canLand && !placesLookedFor) {
+            placesLookedFor = true;
+            warnWhenNothingToLandOn(element, dropContainer, canLeave);
+          }
           // A release of its own, whatever an earlier one of this carry left
           // writing (a copy taken back in hand on its way home).
           optimisticWrite = null;
@@ -936,6 +937,7 @@ defineInteractionDetector({
   },
 });
 
+const DRAG_CLONE_SELECTOR = "[navi-drag-clone-wrapper]";
 // A place is looked for INSIDE the container and nowhere else, so the surface a
 // piece already stands on is not one of them — a search never finds what it starts
 // from. Nothing then happens at all, and beside `leave` it is worse than nothing:
@@ -948,7 +950,9 @@ const warnWhenNothingToLandOn = (element, dropContainer, canLeave) => {
   for (const droppable of container.querySelectorAll(
     `[${DROPPABLE_ATTRIBUTE}]`,
   )) {
-    if (droppable !== element) {
+    // The copy in hand is a clone of the element, attributes included, and it
+    // stands among the places until the answer is over.
+    if (droppable !== element && !droppable.closest(DRAG_CLONE_SELECTOR)) {
       return;
     }
   }

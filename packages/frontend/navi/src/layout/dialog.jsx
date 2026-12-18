@@ -382,7 +382,6 @@ const css = /* css */ `
        surface, not a box with an opinion about its content — Popover has none
        either, and what is inside declares its own spacing. */
     padding: 0;
-    flex-direction: column;
 
     /* A new surface writes in its own ink, not in its container's — see
        --navi-popup-color. Declared here rather than left to the UA's own
@@ -612,22 +611,18 @@ const css = /* css */ `
        letting the browser scroll the sheet under the same gesture would show
        two movements answering one drag. The same parts swipe_to_close.js takes
        hold of, said again here because CSS is the only place it can be said
-       before the finger lands. */
+       before the finger lands: in the dialog docked, or in the part of it that
+       rests on an edge. */
     &[data-swipe-to-close] [data-header],
-    &[data-swipe-to-close] [data-swipe-grip] {
+    &[data-swipe-to-close] [data-swipe-grip],
+    & [data-swipe-to-close]:not([navi-control]) [data-header],
+    & [data-swipe-to-close]:not([navi-control]) [data-swipe-grip] {
       touch-action: none;
     }
 
     /* …and the delegate stands down. */
     > [data-focus-outline-delegate] {
       --navi-focus-outline-style: none;
-    }
-
-    /* :popover-open too — a top-layer dialog with no wall is shown with
-       showPopover(), which never sets the [open] attribute. */
-    &[open],
-    &:popover-open {
-      display: flex;
     }
 
     /* Via-attribute renderer only — promoted to the top layer, so its
@@ -647,17 +642,12 @@ const css = /* css */ `
        without a scrolling rule its max-height would only decide how big the box
        looks while the content kept painting straight through it. */
 
-    /* [open] above is already scoped (display only turns on while shown),
-       but that alone isn't enough: a consumer whose own CSS also sets an
-       *unconditional* display (e.g. Popup's own flex prop, needed so
-       SidePanel + List can share a bounded height — see side_panel.jsx)
-       still competes for the same property while dialogEl is closed, and
-       CSS origin rules mean *any* author rule — including that unrelated
-       one — beats the UA stylesheet's own dialog:not([open]) default
-       regardless of specificity. [navi-hidden] (see useDialogProps'
-       contentProps, toggled in openEffect/close below) is the real,
-       load-bearing hide mechanism whenever that happens; harmless/
-       redundant the rest of the time. */
+    /* What hides a closed dialog. The display is Box's (a column unless the
+       caller says otherwise, see useDialogProps' contentProps), written
+       whether the dialog is open or not, and any author rule beats the UA
+       stylesheet's dialog:not([open]) and [popover]:not(:popover-open)
+       whatever their specificity. [navi-hidden] is present from the first
+       render while closed, and toggled in openEffect/close below. */
     &[navi-hidden] {
       display: none !important;
     }
@@ -850,7 +840,18 @@ const css = /* css */ `
  *   board something is dragged across keeps its own gestures. See
  *   `swipe_to_close.js`. In dev, a `"bottom"` sheet found holding a field that
  *   raises the keyboard is warned about at open, on any screen — the mistake
- *   itself only shows on a phone.
+ *   itself only shows on a phone — unless `keyboardInBottomSheet` says it is
+ *   deliberate.
+ * @param {"accepted"} [props.keyboardInBottomSheet] - Says that a sheet docked
+ *   to the bottom edge holds a field on purpose, and silences the dev warning
+ *   about it; nothing else reads it. What is accepted: the keyboard pushes the
+ *   sheet up into the strip left above it — by the whole keyboard for a short
+ *   sheet, by the gap above it for a tall one. The shape it is meant for is a
+ *   sheet tall enough that its fields, near its top, stay above the keyboard,
+ *   with its height held (a `minHeight` taller than that strip, or
+ *   `sizing="frozen"`) so that only what lies below the fields shrinks. A
+ *   sheet whose height follows its content also moves its fields whenever
+ *   what it holds grows or shrinks as one types.
  * @param {string} [props.positionArea="center"] - Where to dock the dialog
  *   within its container (the viewport for `layer="top"`, the positioned
  *   ancestor for `layer="local"`) — Dialog is never anchored to a real
@@ -904,8 +905,10 @@ const css = /* css */ `
  *   `data-navi-popup-outside` (see docs/popup_backdrop.md).
  * @param {"close"|"cancel"} [props.dragEffect="close"] - What pushing a sheet
  *   docked by `dockedOnSmallTouchScreen` back through its edge means once it
- *   is out: `"close"` keeps, as the cross does; `"cancel"` closes it as a
- *   cancel, as Escape does — for a sheet whose only way out that keeps is a
+ *   is out — or a part of the dialog marked `data-swipe-to-close="bottom"`
+ *   (any edge), pushed by its grips through that edge of the dialog:
+ *   `"close"` keeps, as the cross does; `"cancel"` closes it as a cancel, as
+ *   Escape does — for a sheet whose only way out that keeps is a
  *   button of its own. A cancel is never asked about by `closeQuestion`.
  * @param {"auto"|"lift"|"discrete"|"invisible"} [props.backdropVariant="auto"]
  *   - How visible the backdrop is, independently of what it does. `"auto"`:
@@ -1164,7 +1167,9 @@ const css = /* css */ `
  *   the dialog: its accessible name when neither `aria-label`/`aria-labelledby`
  *   nor a `<Dialog.Title>` names it. A Picker passes its trigger's.
  * @param {string} [props.openerAriaLabel] - The same, as a string.
- * @param {import("preact").ComponentChildren} props.children
+ * @param {import("preact").ComponentChildren} props.children - Laid out as a
+ *   column (`flex="y"`) unless `flex`, `grid` or `block` says otherwise: a
+ *   child with `expandY` takes the height the others leave.
  */
 export const Dialog = (props) => {
   installPopupLiftCss();
@@ -1378,7 +1383,9 @@ const DOCKED = {
 // a piece is dragged across, a list, a map — and a press there belongs to it. A
 // sheet with no header and nothing marked is not pushed back at all; it is
 // closed by its own controls, by the backdrop and by Escape.
-const DOCKED_SWIPE_GRIP = "[data-header],[data-swipe-grip]";
+const SHEET_SWIPE_GRIP = "[data-header],[data-swipe-grip]";
+const SWIPE_SHEET_SELECTOR = "[data-swipe-to-close]";
+const POPUP_ELEMENT_SELECTOR = `[navi-control="dialog"], [navi-control="popover"]`;
 
 const useDialogProps = (props) => {
   const backdropProps = {};
@@ -1393,6 +1400,7 @@ const useDialogProps = (props) => {
     // `backdrop` — see this file's top comment.
     layer = "top",
     dockedOnSmallTouchScreen,
+    keyboardInBottomSheet,
 
     // Same grammar as Popover's own positionArea — see parsePositionArea in
     // @jsenv/dom.
@@ -1611,18 +1619,36 @@ const useDialogProps = (props) => {
   // Pushing the sheet back through the edge it rests on closes it — the way
   // it came in, and the way the thumb on that edge already pushes. Only a sheet
   // actually resting on an edge: anywhere else the gesture would send the
-  // dialog somewhere it never came from.
+  // dialog somewhere it never came from. Said on the dialog, which IS the
+  // sheet; a dialog that does not dock may hold one, and says it on that part
+  // (see onSwipePointerDown).
   const swipeToCloseSide =
     isDocked &&
     (parsedPositionArea.y === "top" || parsedPositionArea.y === "bottom")
       ? parsedPositionArea.y
       : null;
-  const onSwipePointerDown = swipeToCloseSide
-    ? createSwipeToClose([swipeToCloseSide], {
-        grip: DOCKED_SWIPE_GRIP,
-        effect: dragEffect,
-      })
-    : null;
+  // The press is read where it lands: the sheet is the closest node saying
+  // `data-swipe-to-close` — the dialog docked, or a part of a dialog filling
+  // the screen that rests on its edge (the bench under a lifted card). A
+  // popup inside this one says it for itself, and pushes itself.
+  const onSwipePointerDown = (pointerDownEvent) => {
+    const dialogEl = pointerDownEvent.currentTarget;
+    const sheetEl = pointerDownEvent.target.closest(SWIPE_SHEET_SELECTOR);
+    if (!sheetEl || sheetEl.closest(POPUP_ELEMENT_SELECTOR) !== dialogEl) {
+      return;
+    }
+    const sides = sheetEl
+      .getAttribute("data-swipe-to-close")
+      .split(" ")
+      .filter((side) => side in SWIPE_AXIS_BY_SIDE);
+    if (sides.length === 0) {
+      return;
+    }
+    createSwipeToClose(sides, { grip: SHEET_SWIPE_GRIP, effect: dragEffect })(
+      pointerDownEvent,
+      sheetEl,
+    );
+  };
   // A corner sitting exactly on the container's own corner must not be
   // rounded: the gap a radius carves out would show the container through it,
   // reading as a rendering glitch rather than as a rounded box. A corner is on
@@ -1784,7 +1810,7 @@ const useDialogProps = (props) => {
     }
     if (import.meta.dev) {
       warnAboutUnreachableOutsideRegions(dialogEl);
-      if (sheetRestsOnBottom) {
+      if (sheetRestsOnBottom && keyboardInBottomSheet !== "accepted") {
         warnBottomSheetHoldingKeyboardControl(dialogEl);
       }
     }
@@ -1880,13 +1906,9 @@ const useDialogProps = (props) => {
     } else {
       dialogEl.show();
     }
-    // Whichever show call ran — see the backdrop's own [navi-hidden] CSS rule
-    // and popover.jsx's identical reasoning: showModal()/show() alone only
-    // wins over a stray, still-present [navi-hidden] { display: none }
-    // default when nothing else authored also sets display on dialogEl —
-    // a consumer combining layer="top" with another authored display
-    // property (e.g. Popup's own flex prop) defeats the UA stylesheet's own
-    // dialog:not([open]) default the same way it can for Popover.
+    // Whichever show call ran: the display Box writes on dialogEl stands
+    // whether it is open or not, so [navi-hidden] is what keeps it hidden
+    // until here (see this file's CSS rule for dialogEl).
     dialogEl.removeAttribute("navi-hidden");
     if (isModal) {
       // Native focus trap — the browser's own top-layer modal already
@@ -1926,8 +1948,8 @@ const useDialogProps = (props) => {
       );
     }
 
-    // Positioning: dialogEl is already shown (display: flex, per this
-    // file's own [open] CSS) by this point, so its own dimensions are real
+    // Positioning: dialogEl is already shown ([navi-hidden] removed above)
+    // by this point, so its own dimensions are real
     // — pickPositionRelativeTo's own no-anchor/docked mode (no `anchor`
     // argument at all) docks it against the viewport (layer="top")
     // or its own positioned ancestor (layer="local", the same
@@ -2397,11 +2419,10 @@ const useDialogProps = (props) => {
     "aria-expanded": openController.openedInDom ? "true" : "false",
     // Present from the very first render (recomputed fresh from
     // openController.openedInDom every time, not a frozen mount-time constant —
-    // see popover.jsx's own identical prop for the full reasoning) so a
-    // consumer whose own CSS also sets display (e.g. Popup's flex prop)
-    // can't silently defeat showModal()/close()'s native open/close — see
-    // this file's own CSS rule for dialogEl and the open/close steps below
-    // for how it's toggled.
+    // see popover.jsx's own identical prop for the full reasoning): the
+    // display Box writes (the "flex" below) would otherwise show a closed
+    // dialog — see this file's own CSS rule for dialogEl and the open/close
+    // steps below for how it's toggled.
     "navi-hidden": openController.openedInDom ? undefined : "",
     // Unlike Popover (which genuinely can't resolve "auto" until it
     // measures against a real anchor), resolvedAnimation is already fully
@@ -2441,6 +2462,12 @@ const useDialogProps = (props) => {
     "backdropFilter": backdrop ? backdropFilter : undefined,
     "styleCSSVars": DIALOG_STYLE_CSS_VARS,
     ...rest,
+    // A column unless the caller lays it out otherwise, said to Box rather
+    // than written in this file's CSS: what is inside reads its parent's flow
+    // from Box, and an expandY child only grows as a flex item when Box knows
+    // it is one (otherwise it falls back to height: 100%, which a dialog sized
+    // by its content reads as auto).
+    "flex": declaresFlow(rest) ? rest.flex : "y",
     ...nameProps,
     ...autoFocusProps,
     "as": "dialog",
@@ -2635,7 +2662,7 @@ const warnBottomSheetHoldingKeyboardControl = (dialogEl) => {
     return;
   }
   console.warn(
-    `[navi] a Dialog docked to the bottom edge (dockedOnSmallTouchScreen="bottom") holds a field that raises the virtual keyboard. On a phone the keyboard rises from the edge the sheet rests on and reflows the sheet into the strip left above it, at every keystroke. A sheet one types into rests on the top edge: dockedOnSmallTouchScreen without a value. "bottom" is for a sheet one reads and taps.`,
+    `[navi] a Dialog docked to the bottom edge (dockedOnSmallTouchScreen="bottom") holds a field that raises the virtual keyboard. On a phone the keyboard rises from the edge the sheet rests on and reflows the sheet into the strip left above it, at every keystroke. A sheet one types into rests on the top edge: dockedOnSmallTouchScreen without a value. "bottom" is for a sheet one reads and taps. A sheet tall enough that its fields stay above the keyboard, its height held, says it is deliberate with keyboardInBottomSheet="accepted".`,
     controlEl,
   );
 };
@@ -2694,3 +2721,23 @@ const DIALOG_STYLE_CSS_VARS = {
 
 Dialog.Close = PopupClose;
 Dialog.Title = PopupTitle;
+
+// The props a Box reads its flow from: a caller giving any of them lays the
+// dialog out itself, `flex={false}` included.
+const FLOW_PROP_NAMES = [
+  "flex",
+  "grid",
+  "block",
+  "inline",
+  "row",
+  "column",
+  "display",
+];
+const declaresFlow = (props) => {
+  for (const name of FLOW_PROP_NAMES) {
+    if (props[name] !== undefined) {
+      return true;
+    }
+  }
+  return false;
+};

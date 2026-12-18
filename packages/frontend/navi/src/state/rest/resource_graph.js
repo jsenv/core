@@ -174,7 +174,8 @@ const SCOPED_MANY_OPTIONS = new Set([
  *
  * Each REST callback receives the params passed to the action call and must return
  * the data that will be upserted into the store:
- * - GET / POST / PUT / PATCH → the full item object, e.g. `{ id, name }`
+ * - GET / POST / PUT / PATCH → the full item object, e.g. `{ id, name }`; renaming its id,
+ *   `[oldId, props]` or `[property, value, props]` (the row whose `property` is `value`)
  * - DELETE                   → the id or `{ id }` of the removed item
  * - GET_MANY / POST_MANY / … → an array of item objects
  * - GET_RANGE                 → `{ items, start, count }`, one slice of the collection
@@ -217,8 +218,9 @@ const SCOPED_MANY_OPTIONS = new Set([
  *   and invalidates the `GET_RANGE` readers; `reads: ["GET_RANGE"]` narrows that to
  *   the reads it names (with no `on`, after every write). A function returning
  *   that list names resources declared after this one (two resources depending
- *   on each other): it is called once, before the first request of any
- *   resource leaves
+ *   on each other): it is called before the first request of any resource
+ *   leaves, and again before the next one while a resource it names is not
+ *   initialized yet (a `run()` at the top level, above that declaration)
  * @param {Record<string, { verb: "POST" | "PUT" | "PATCH" | "DELETE", callback: Function, rerunOn?: { GET?: boolean, GET_MANY?: boolean, GET_RANGE?: boolean } }>} [restCallbacks.writes] -
  *   the writes on an item that are not its sub-objects — cancel, archive, mark
  *   as seen — one action each, exposed under its name (`ORDER.cancel`) beside
@@ -907,7 +909,7 @@ ${relationLabel} source location: ${declarationSite}`,
                 result,
               );
             }
-          } else if (!isProps(result)) {
+          } else if (!isItemProps(result)) {
             throwInvalidResult(
               action.name,
               `an object (that will be used to upsert "${name}" resource)`,
@@ -1187,10 +1189,10 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
             if (ownerName) {
               throwJoinOnScopedItem(action.name);
             }
-          } else if (!isProps(result)) {
+          } else if (!isItemProps(result) && !isRenameAnswer(result)) {
             throwInvalidResult(
               action.name,
-              `an object (that will be used to upsert child item)`,
+              `an object (that will be used to upsert child item), or [oldId, props] / [property, value, props] renaming it`,
               result,
             );
           }
@@ -1281,7 +1283,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         inheritData: true,
         resultToValue: (result, action) => {
           if (verb === "GET") {
-            if (!isProps(result)) {
+            if (!isItemProps(result)) {
               throwInvalidResult(
                 action.name,
                 `an object (that will be used to upsert "${name}" resource with many relationships)`,
@@ -1624,6 +1626,9 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
    *   which is how a backend answering a sub-route with the refreshed parent is absorbed
    *
    * `ownerId` may also be `{ [uniqueKey]: value }` when the owner is known by an alternate key.
+   * The owner's property is `undefined` until its row carries it or a `*_MANY` answers for
+   * it, and `[]` when that answer holds none: a row from a list that does not embed it is
+   * « not read yet », never « nothing ».
    * A singular POST upserts the child but does not append it to the collection; ordering is
    * the backend's, so the owner's GET is rerun instead (only when its last response embedded
    * `propertyName`), and the child's own GET_MANY reruns per its `rerunOn`. A `*_MANY`
@@ -1796,7 +1801,11 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       });
       return {
         childStore,
-        idArraySignal: signal([]),
+        // The collection: `undefined` until something answers for this owner
+        // — its row carrying the property, or a plural callback — and `[]`
+        // once an answer says it holds none, as scopedOne tells « not read
+        // yet » from « nothing ».
+        idArraySignal: signal(undefined),
         // The owner row it belongs to, once one has taken it (see
         // addItemSetup): undefined for children read by a key before their
         // owner arrived.
@@ -1864,16 +1873,25 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         idArraySignal,
         { wholeChildren: true },
       );
-      // The parent may not carry the property at all (e.g. created by a POST
-      // that does not embed it): leave the collection of a reused scope
-      // untouched — children may have been fetched by uniqueKey before the
-      // parent was loaded. Only an explicit value replaces the collection.
-      if (item[propertyName] !== undefined) {
-        updateChildItemIdArray(item[propertyName], answer);
-      }
+      // `undefined` says nothing, as for scopedOne: a row that does not carry
+      // the property (a list row, a POST that does not embed it) leaves the
+      // collection of a reused scope untouched — children may have been
+      // fetched by uniqueKey before the parent was loaded — and so does a copy
+      // of a row taken before anything was read, written back.
+      const applyOwnerCollection = (value, answer) => {
+        if (value === undefined) {
+          return false;
+        }
+        return updateChildItemIdArray(value, answer);
+      };
+      applyOwnerCollection(item[propertyName], answer);
 
       const childItemArraySignal = computed(() => {
-        const childItemArray = childStore.selectAll(idArraySignal.value);
+        const idArray = idArraySignal.value;
+        if (idArray === undefined) {
+          return undefined;
+        }
+        const childItemArray = childStore.selectAll(idArray);
         Object.defineProperty(childItemArray, SYMBOL_OBJECT_SIGNAL, {
           value: childItemArraySignal,
           writable: false,
@@ -1886,7 +1904,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       Object.defineProperty(item, propertyName, {
         enumerable: true,
         get: () => childItemArraySignal.value,
-        set: updateChildItemIdArray,
+        set: applyOwnerCollection,
       });
       if (ownerName) {
         // The item's own scope, named by no key and read by no one but it.
@@ -1965,19 +1983,25 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
 
           if (verb === "DELETE") {
             // The collection may still name a child by an id it was renamed
-            // away from: read through the store, as its rows are.
+            // away from: read through the store, as its rows are. A collection
+            // nothing has read yet stays unread: the child leaves the store.
+            const collection = idArraySignal.peek();
             if (isMany) {
               const idArray = childStore.drop(rest[0]);
               const toRemoveSet = new Set(idArray);
-              idArraySignal.value = idArraySignal
-                .peek()
-                .filter((id) => !toRemoveSet.has(childStore.resolveId(id)));
+              if (collection) {
+                idArraySignal.value = collection.filter(
+                  (id) => !toRemoveSet.has(childStore.resolveId(id)),
+                );
+              }
               return [ownerId, idArray];
             }
             const childId = childStore.drop(rest[0]);
-            idArraySignal.value = idArraySignal
-              .peek()
-              .filter((id) => childStore.resolveId(id) !== childId);
+            if (collection) {
+              idArraySignal.value = collection.filter(
+                (id) => childStore.resolveId(id) !== childId,
+              );
+            }
             return [ownerId, childId];
           }
 
@@ -2195,8 +2219,8 @@ const createRestActionFactoryForRoot = (
       verb === "DELETE"
         ? (itemIdOrItemProps) => store.drop(itemIdOrItemProps)
         : (result) => {
-            // An array result is [property, value, props] — used to rename the
-            // idKey of an item: store.upsert("name", "currentName", { name: "newName" })
+            // An array result is a rename (see isRenameAnswer):
+            // store.upsert("name", "currentName", { name: "newName" })
             const item = Array.isArray(result)
               ? store.upsertAnswer(...result)
               : store.upsertAnswer(result);
@@ -2222,17 +2246,21 @@ const createRestActionFactoryForRoot = (
           }
           return applyResultToValue(result);
         }
-        if (!isProps(result)) {
+        const renames = isRenameAnswer(result);
+        if (!renames && !isItemProps(result)) {
           throwInvalidResult(
             action.name,
-            `an object (that will be used to upsert "${name}" resource)`,
+            `an object (that will be used to upsert "${name}" resource), or [oldId, props] / [property, value, props] renaming it`,
             result,
           );
         }
         // Track which top-level properties the GET response contained so that
         // lifecycle rules can detect whether sub-resources were embedded.
         if (verb === "GET") {
-          recordGetResultProperties(action, Object.keys(result));
+          recordGetResultProperties(
+            action,
+            Object.keys(renames ? result[result.length - 1] : result),
+          );
           const itemId = applyResultToValue(result);
           lastGetItemIdWeakMap.set(action, itemId);
           if (persistence) {
@@ -2368,7 +2396,11 @@ const applyNetworkPolicy = (
         }
       }
     }
-    return Promise.reject(new NetworkPolicyError(policy.reason));
+    // The verb held goes with the error: a control whose function action
+    // called this write is told which actionVerb it should declare.
+    const error = new NetworkPolicyError(policy.reason);
+    error.verb = verb;
+    return Promise.reject(error);
   };
 };
 
@@ -2554,11 +2586,22 @@ const describeEntry = (value) => {
   const shown = keys.slice(0, 5).join(", ");
   return `{ ${shown}${keys.length > 5 ? ", …" : ""} }`;
 };
+const describeResult = (result) => {
+  if (!Array.isArray(result)) {
+    return describeEntry(result);
+  }
+  const shown = result
+    .slice(0, 3)
+    .map((entry) => (Array.isArray(entry) ? "[…]" : describeEntry(entry)))
+    .join(", ");
+  return `[${shown}${result.length > 3 ? ", …" : ""}]`;
+};
 
+// `result` is the callback's answer, or a description of it already written.
 const createInvalidResultThrower = (originalActionName, declarationSite) => {
   return (actionLabel, expected, result) => {
     throw new TypeError(
-      `${actionLabel} must return ${expected}, received ${result}.
+      `${actionLabel} must return ${expected}, received ${describeResult(result)}.
 ${originalActionName} source location: ${declarationSite}`,
     );
   };
@@ -2597,7 +2640,9 @@ ${relationLabel} source location: ${declarationSite}`,
 // Shared by .many() and .scopedMany(): converts a raw relationship value (an
 // array of child props/ids, or anything else meaning "empty") into an array of
 // child ids, upserting each entry into the child store. The id array signal is
-// only touched when the resulting ids actually differ.
+// only touched when the resulting ids actually differ; `undefined` in it is a
+// collection nothing has answered for yet (.scopedMany()), which any value
+// replaces.
 // Returns whether the children the row points to changed — what the store asks
 // a relation (see assign in array_signal_store.js). `answer`: the children come
 // from an answer, and are written as one (see upsertAnswer).
@@ -2612,14 +2657,14 @@ const createChildIdArrayUpdater = (
   return (valueArray, answer) => {
     const currentIdArray = idArraySignal.peek();
     if (!Array.isArray(valueArray)) {
-      if (currentIdArray.length > 0) {
+      if (currentIdArray === undefined || currentIdArray.length > 0) {
         idArraySignal.value = [];
         return true;
       }
       return false;
     }
     const idArray = [];
-    let modified = false;
+    let modified = currentIdArray === undefined;
     for (const value of valueArray) {
       let childItemProps;
       if (isProps(value)) {
@@ -2635,7 +2680,7 @@ const createChildIdArrayUpdater = (
         ? childStore.upsertAnswer(childItemProps)
         : childStore.upsert(childItemProps);
       const childItemId = childItem[childIdKey];
-      if (currentIdArray[idArray.length] !== childItemId) {
+      if (!modified && currentIdArray[idArray.length] !== childItemId) {
         modified = true;
       }
       idArray.push(childItemId);
@@ -2683,6 +2728,22 @@ const toWholeScopedChildInStore = (childStore, childIdKey, props) => {
 
 const isProps = (value) => {
   return value !== null && typeof value === "object";
+};
+const isItemProps = (value) => {
+  return isProps(value) && !Array.isArray(value);
+};
+// The array a write of one item may answer: a rename, `[oldId, props]` or
+// `[property, value, props]` (see upsert in array_signal_store.js). Spread into
+// the store, any other array is read as one of its argument forms: `[]` throws
+// deep inside it, a list is taken as rows.
+const isRenameAnswer = (result) => {
+  if (!Array.isArray(result)) {
+    return false;
+  }
+  if (result.length !== 2 && result.length !== 3) {
+    return false;
+  }
+  return isItemProps(result[result.length - 1]);
 };
 
 // An item's relations, set up as it enters its store. What a setup returns is

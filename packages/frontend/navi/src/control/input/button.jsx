@@ -146,8 +146,36 @@ const COMMAND_DEFAULT_PROPS_FACTORIES = {
  *   actionVerb?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
  *   badge?: boolean | import("preact").ComponentChildren,
  *   badgeLabel?: string,
+ *   variant?: "discrete" | "bare" | "border" | "discrete-border",
+ *   pressEffect?: "scale" | "none",
+ *   icon?: boolean,
+ *   cta?: boolean,
  *   [key: string]: any,
  * }>}
+ * @param {"discrete"|"bare"|"border"|"discrete-border"} [variant] How much of
+ *   a button is drawn; left out, a framed grey button. Each moves only navi's
+ *   defaults, so a color, border or background prop given beside it wins.
+ *   - `"discrete"`: no frame at rest, a wash on hover.
+ *   - `"bare"`: nothing at all — no frame, no padding, no wash, and the page's
+ *     font, line and alignment: for a control whose own drawing is the button
+ *     (a swatch, a bullet, a tile of the app's).
+ *   - `"border"`: the border without the background; `"discrete-border"`: the
+ *     border on hover only.
+ *
+ *   What answers the press follows: the frame shrinks under it, except
+ *   `"discrete"` where a pointer can hover (the wash answers there; a finger
+ *   still gets the shrink) and `"bare"`, which gets none. `pressEffect` says
+ *   otherwise.
+ * @param {"scale"|"none"} [pressEffect] The last word on the shrink under the
+ *   press, over what the variant guessed: `"scale"` for a bare or discrete
+ *   button whose content is a box of its own (a filled pill), `"none"` for a
+ *   framed one that must not move. A `<Link>` has no press effect: something
+ *   leading somewhere that wants one is a `<Button route>`.
+ * @param {boolean} [icon] The content is an icon: no padding, laid out as a box
+ *   centred in the button (which `alignX`/`alignY` move). An `<svg>` given no
+ *   `width`/`height` is drawn 1em, as navi's `Icon` draws one.
+ * @param {boolean} [cta] A call to action: filled with the accent
+ *   (`--button-cta-background-color`), its label white.
  * @param {boolean|import("preact").ComponentChildren} [badge] A mark across the
  *   top-right corner of the button's frame saying something waits where it
  *   leads (a contact means to repair, a task to do). `true` draws a dot;
@@ -165,7 +193,8 @@ const COMMAND_DEFAULT_PROPS_FACTORIES = {
  *   the button is drawn as an `<a>` to the route's url (with `routeParams`),
  *   and says whether it is the page one is on — `[data-href-current]` for the
  *   eye, `aria-current="page"` for assistive tech. A bar entry drawn as a
- *   button for its press feedback.
+ *   button for its press feedback. Without children it shows the route's
+ *   address, as a Link does, unless `aria-label` names it.
  * @param {boolean} [amend] With `route`: the address one is at with
  *   `routeParams` changed, the rest of the page kept — what `<Link amend>`
  *   says, for a press drawn as a button.

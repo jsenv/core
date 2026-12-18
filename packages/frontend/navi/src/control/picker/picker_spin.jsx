@@ -44,7 +44,7 @@ import {
   SlideContainer,
 } from "@jsenv/navi/src/layout/slide_container.jsx";
 import { LoadingOutline } from "@jsenv/navi/src/graphic/loading/loading_outline.jsx";
-import { Icon } from "@jsenv/navi/src/text/text.jsx";
+import { Icon, Text } from "@jsenv/navi/src/text/text.jsx";
 import { constraintI18n, spinI18n } from "@jsenv/navi/src/text/navi_i18n.js";
 import { Time } from "@jsenv/navi/src/text/time.jsx";
 import { todaySignal } from "@jsenv/navi/src/utils/clock.js";
@@ -556,9 +556,10 @@ const TRAVELS_NONE = [];
  *   becomes. "muted" draws it pale and keeps it pressable, to say why nothing
  *   happens; "hidden" leaves it out, its room kept — for a short list where a
  *   pale chevron would still read as a way to go.
- * @param {any} [fallbackValue] What is shown when nobody said anything: a spin
- *   always shows a value, so there is always one to fall back on. The first of
- *   `options` when there are some.
+ * @param {any} [fallbackValue] What is shown when nobody said anything. The
+ *   first of `options` when there are some; `DaySpin` and `NumberSpin` have
+ *   theirs. Without one, a spin holding nothing shows nothing, and both ways out
+ *   lead nowhere until a value arrives.
  * @param {string} [type="text"] What kind of value it is, handed to the control
  *   holding it — a picker's `type` ("date", "time"…) or an input's.
  * @param {boolean} [editable] The middle is typed into rather than pressed:
@@ -588,7 +589,8 @@ const TRAVELS_NONE = [];
  *   twin), so a theme that spaces its fields spaces this one with them.
  * @param {number} [maxLines] How many lines the value may take before it is cut
  *   with an ellipsis — `maxLines={1}` keeps it on one line. Without it a value
- *   too long for the box wraps, and the box grows.
+ *   too long for the box wraps, and the box grows. Words `renderValue` returns
+ *   are cut here; an element it returns is handed `maxLines` to honour.
  * @param {boolean} [vertical] The same control standing up: the ways out above
  *   and below rather than left and right.
  * @param {boolean} [growsUpward] Which end of a standing spin holds the value
@@ -781,8 +783,12 @@ export const Spin = ({
     return undefined;
   };
 
-  const valuePrevious = valueAtStep(valueShown, -step);
-  const valueNext = valueAtStep(valueShown, step);
+  // Nothing shown (no value, and no fallbackValue to show instead) has no
+  // neighbours: nothing to step from, and both ways out lead nowhere.
+  const valuePrevious =
+    valueShown === undefined ? undefined : valueAtStep(valueShown, -step);
+  const valueNext =
+    valueShown === undefined ? undefined : valueAtStep(valueShown, step);
   const hasMin = min !== undefined && min !== "";
   const hasMax = max !== undefined && max !== "";
   // A step lands somewhere one may go: there is something that way, and it is
@@ -885,6 +891,10 @@ export const Spin = ({
     const valueFrom = travelsQueued.length
       ? travelsQueued[travelsQueued.length - 1].value
       : valueShown;
+    if (valueFrom === undefined) {
+      // Nothing shown to travel from: the value is set in place.
+      return;
+    }
     const direction = compareValues(valueRequested, valueFrom);
     if (direction === 0) {
       return;
@@ -941,6 +951,24 @@ export const Spin = ({
     travelPending?.area === "start" ? travelPending.value : valueAtStart;
   const valueDrawnAtEnd =
     travelPending?.area === "end" ? travelPending.value : valueAtEnd;
+
+  // Nothing is drawn where there is no value: past an end (valueAtStep said
+  // there is nothing that way), or in the middle of a spin with nothing to
+  // show. Words a renderer returns are cut at `maxLines` here; a renderer
+  // drawing its own element is handed `maxLines` to honour.
+  const drawValue = (valueToDraw) => {
+    if (valueToDraw === undefined) {
+      return null;
+    }
+    const drawn = renderValue(valueToDraw, { maxLines });
+    if (
+      maxLines !== undefined &&
+      (typeof drawn === "string" || typeof drawn === "number")
+    ) {
+      return <Text maxLines={maxLines}>{drawn}</Text>;
+    }
+    return drawn;
+  };
 
   const wayOut = (atStart) => {
     const isNext = atStart ? startIsNext : !startIsNext;
@@ -1178,12 +1206,8 @@ export const Spin = ({
             >
               {/* Three places, not three values: "start" is the one above (or
                   to the left), whichever value the spin puts there. */}
-              {/* Nothing is drawn past an end: valueAtStep said there is
-                  nothing that way, and that is not a value to render. */}
               <Slide area="start" flex align="center">
-                {valueDrawnAtStart === undefined
-                  ? null
-                  : renderValue(valueDrawnAtStart, { maxLines })}
+                {drawValue(valueDrawnAtStart)}
               </Slide>
               <Slide
                 area="current"
@@ -1195,12 +1219,10 @@ export const Spin = ({
                 preventNavPrevious={!startAllowed}
                 preventNavNext={!endAllowed}
               >
-                {renderValue(valueShown, { maxLines })}
+                {drawValue(valueShown)}
               </Slide>
               <Slide area="end" flex align="center">
-                {valueDrawnAtEnd === undefined
-                  ? null
-                  : renderValue(valueDrawnAtEnd, { maxLines })}
+                {drawValue(valueDrawnAtEnd)}
               </Slide>
             </SlideContainer>
           </>
@@ -1682,7 +1704,8 @@ const numberAtStep = (value, count, { min, max, loop }) => {
  *   maxMessage?: any,
  *   step?: number,
  *   lang?: string,
- *   renderDay?: (day: string) => import("preact").ComponentChildren,
+ *   format?: "long" | "short" | "numeric",
+ *   renderDay?: (day: string, context: { lang?: string, format: "long" | "short" | "numeric", maxLines?: number }) => import("preact").ComponentChildren,
  *   [key: string]: any,
  * }>}
  * @param {string} [value] The day shown, as "YYYY-MM-DD".
@@ -1693,10 +1716,11 @@ const numberAtStep = (value, count, { min, max, loop }) => {
  * @param {"long"|"short"|"numeric"} [format="long"] How the date is written.
  *   Long by default, since this is a control one reads rather than a column
  *   one scans; `short` where the room is not there.
- * @param {(day: string) => import("preact").ComponentChildren} [renderDay] What
- *   to write for a day. Defaults to the date plus what it is to today when
- *   there is a word for it ("samedi 8 août (demain)"), since a day near now is
- *   read as a distance from now before it is read as a date.
+ * @param {Function} [renderDay] What to write for a day. Defaults to the date
+ *   plus what it is to today when there is a word for it ("samedi 8 août
+ *   (demain)"), since a day near now is read as a distance from now before it
+ *   is read as a date. Words returned are cut at the spin's `maxLines`; an
+ *   element returned is handed `maxLines` to honour.
  */
 export const DaySpin = ({
   min,

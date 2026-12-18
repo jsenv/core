@@ -51,7 +51,8 @@ export const resolveEffectiveDocumentState = (
 /**
  * What a press on a link handed to the navigation it starts (see the
  * integrations' `carryByLinkNavigation`): each write is an `editState` applied
- * to the entry that navigation writes, and an `otherwise` that makes the write
+ * to the entry that navigation writes, an optional `afterRouting` called once
+ * the routes have read that entry, and an `otherwise` that makes the write
  * where it would have been made, for a press that starts no navigation here.
  */
 export const applyPressWrites = (state, pressWrites) => {
@@ -60,9 +61,24 @@ export const applyPressWrites = (state, pressWrites) => {
   }
   let stateWritten = state;
   for (const { editState } of pressWrites) {
-    stateWritten = editState(stateWritten);
+    if (editState) {
+      stateWritten = editState(stateWritten);
+    }
   }
   return stateWritten;
+};
+// A write living in the address (a popup's url-bound `signal`) has nothing to
+// edit in the entry's state: what the address it lands on says is known once
+// the routes have read it.
+export const runPressWritesAfterRouting = (pressWrites) => {
+  if (!pressWrites) {
+    return;
+  }
+  for (const { afterRouting } of pressWrites) {
+    if (afterRouting) {
+      afterRouting();
+    }
+  }
 };
 export const writePressWritesHere = (pressWrites) => {
   if (!pressWrites) {

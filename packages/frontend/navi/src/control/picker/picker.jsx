@@ -2241,6 +2241,7 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   dialogExpandY?: boolean,
  *   dialogSizeFromAnchor?: boolean,
  *   dockedOnSmallTouchScreen?: boolean | "top" | "bottom",
+ *   keyboardInBottomSheet?: "accepted",
  *   marginWithContainer?: number | string,
  *   anchor?: import("preact").RefObject<HTMLElement> | HTMLElement,
  *   escapeEffect?: "cancel" | "close",
@@ -2317,7 +2318,18 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   Under `variant="icon"` there is no value to draw, so this IS the trigger:
  *   left out it is the icon the right slot would have shown (`rightSlotIcon`,
  *   or the chevron), and given it is drawn instead — one icon of the caller's
- *   own, and nothing else.
+ *   own, and nothing else. It keeps its drawing's width rather than the
+ *   picker's: a drawing that paints a surface and must fill the picker is a
+ *   `variant="bare"` one.
+ *
+ *   Under `variant="text"` the dotted underline is a text decoration: it reaches
+ *   words written on the line, not a drawing laid out as a box of its own (an
+ *   inline-flex `<Box>`, an `<Icon>`).
+ *
+ *   The drawings navi uses are there to reuse, in a `ui` or a `rightSlotIcon`:
+ *   `Picker.UI.ChevronDownSvg`, `PencilSvg`, `ClockSvg`, `DurationSvg`,
+ *   `CalendarSvg`, `FileSvg`, `ColorSvg`, beside each type's default drawing
+ *   (`Picker.UI.Date`, `Picker.UI.Time`…).
  *
  *   Under `variant="bare"` it is the trigger as well, and the picker adds
  *   nothing around it: whatever this draws is what the picker measures. Its
@@ -2680,6 +2692,9 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   virtual keyboard's way; `"bottom"` the bottom one, for a sheet that is
  *   read and tapped. Anywhere else it stays the centered box. Ignored in
  *   popover mode.
+ * @param {"accepted"} [keyboardInBottomSheet] Dialog mode, Dialog's own: a
+ *   `"bottom"` sheet holds a field on purpose, and the dev warning about it is
+ *   silenced. Ignored in popover mode.
  * @param {"cancel"|"close"} [escapeEffect="cancel"] What Escape does to an open
  *   picker. "cancel" puts back the value the picker had at open, and a dialog
  *   picker with an explicit `id` (its opening being an entry of its own)

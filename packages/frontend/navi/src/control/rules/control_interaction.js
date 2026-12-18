@@ -339,7 +339,13 @@ export const onRequestInteraction = (
     always?.();
   };
 
-  if (event.defaultPrevented) {
+  // Not for an automatic follow-up: it continues a press the part's own gate
+  // already took, and the key that started it was prevented by whoever
+  // answered it — a field driving a list keeping its Enter, a radio keeping
+  // Enter from submitting its form. Read here, that says "handled", not "not
+  // for this control": Enter on an item would check it and never run the
+  // group's action.
+  if (event.defaultPrevented && !automatic) {
     onPrevented("event.defaultPrevented");
     return false;
   }

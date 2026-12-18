@@ -581,7 +581,7 @@ emptiness.
 </Dialog>
 
 // RIGHT — the cap stays a constraint, each slide scrolls its own content
-<Dialog maxHeight="min(80vh, 640px)" flex="y">
+<Dialog maxHeight="min(80vh, 640px)">
   <Box header flexShrink="0">tabs</Box>
   <SlideContainer>
     <Slide overflow="auto">
@@ -749,8 +749,10 @@ a space than it needs: it builds one or two more, and the screen is covered. An
 item guessed **bigger** makes it count too few, and a blank shows until they
 are measured. So a size you give is the **worst case**: in a list whose items
 differ in height, `virtualItemSize` is the smallest an item can be — the
-one-line item, in a thread of one-line items and cards. The scrollbar then
-under-states a list made mostly of big items; the screen stays covered.
+one-line item, in a thread of one-line items and cards. It is a **room**, not a
+box: an item's box plus the gap or separator before it, so a 116 px card under
+an 8 px `spacing` is 124. The scrollbar then under-states a list made mostly of
+big items; the screen stays covered.
 
 A guess costs something else when its item is drawn above the screen: the item
 takes its real room, and what is on screen moves by the difference. The list

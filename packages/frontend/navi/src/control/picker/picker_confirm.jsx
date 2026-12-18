@@ -17,7 +17,7 @@
  */
 
 import { buttonI18n } from "@jsenv/navi/src/text/navi_i18n.js";
-import { triggerNaviCommand } from "../commands.js";
+import { resolveNaviCommand, triggerNaviCommand } from "../commands.js";
 import { findControlHost } from "../control_dom.js";
 import { Button } from "../input/button.jsx";
 import {
@@ -87,12 +87,9 @@ export const PickerConfirmResolver = (props) => {
   // trigger.
   const onConfirm = (confirmEvent) => {
     const inputEl = getPickerInput(ref.current);
-    const runCommand = () => {
-      triggerNaviCommand(inputEl, command, confirmEvent);
-    };
     if (action === undefined) {
       if (command) {
-        runCommand();
+        triggerNaviCommand(inputEl, command, confirmEvent);
       }
       return;
     }
@@ -100,6 +97,12 @@ export const PickerConfirmResolver = (props) => {
     // and the command follows it, only if it worked — a delete that fails must
     // not send the user to the list it did not leave. Same rule a `<Button
     // action command>` has (see onButtonInteractionAllowed in control_hooks).
+    // Aimed now, at the yes, as the button aims at its press: the answer may
+    // swap this trigger for another control, and a command resolved from a
+    // detached input finds nothing to aim at.
+    const runCommand = command
+      ? resolveNaviCommand(inputEl, command, confirmEvent)
+      : undefined;
     const completion = watchActionCompletion(
       findControlHost(inputEl) || inputEl,
       () =>
@@ -108,7 +111,7 @@ export const PickerConfirmResolver = (props) => {
           name: "confirm",
         }),
     );
-    if (command) {
+    if (runCommand) {
       runWhenActionSucceeded(completion, runCommand);
     }
   };

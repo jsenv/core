@@ -107,7 +107,23 @@ let dispatchActions = (params) => {
   return requestedResult;
 };
 
+// What the four methods read off their argument (see updateActions); the sets
+// are dispatchSingleAction's own.
+const OPTIONS_RUN_READS = new Set([
+  "reason",
+  "event",
+  "isReplace",
+  "globalAbortSignal",
+  "abortSignal",
+  "abortSignalMap",
+  "onComplete",
+  "onAbort",
+  "onError",
+]);
 const dispatchSingleAction = (action, method, options) => {
+  if (import.meta.dev && options !== undefined) {
+    warnParamsGivenToRun(action, method, options);
+  }
   const requestedResult = dispatchActions({
     prerunSet: method === "prerun" ? new Set([action]) : undefined,
     runSet: method === "run" ? new Set([action]) : undefined,
@@ -900,7 +916,7 @@ const resolveActionProxies = (actionSet) => {
 };
 
 export const NO_PARAMS = { __no_params__: true };
-const mergeActionParams = (currentParams, newParams) => {
+const mergeActionParams = (currentParams, newParams, action) => {
   if (newParams === null) {
     // `null` is a question that cannot be asked: a callback destructuring its
     // params throws on it. It is what a computed says when it has not got
@@ -928,7 +944,30 @@ const mergeActionParams = (currentParams, newParams) => {
     // bindParams stay in place.
     return currentParams;
   }
+  if (import.meta.dev) {
+    warnParamsReplacedByValue(action, currentParams, newParams);
+  }
   return mergeTwoJsValues(currentParams, newParams);
+};
+// A control's value merges over the params bound to the action it is handed,
+// and one that is not an object replaces them: what they named is gone, and
+// the call fails wherever it needed it, far from the binding that lost it.
+const paramsReplacedWarnedSet = new Set();
+const warnParamsReplacedByValue = (action, currentParams, newParams) => {
+  if (
+    typeof newParams === "object" ||
+    !isPlainObject(currentParams) ||
+    Object.keys(currentParams).length === 0
+  ) {
+    return;
+  }
+  if (paramsReplacedWarnedSet.has(action.name)) {
+    return;
+  }
+  paramsReplacedWarnedSet.add(action.name);
+  console.warn(
+    `${action.name}: the params bound to it, ${stringifyForDisplay(currentParams)}, are replaced by ${stringifyForDisplay(newParams)} — the value of the control it was handed to, which is not an object — so ${action.name}(${stringifyForDisplay(newParams)}) runs without them. Pass a function keeping them in its closure, action={() => ${action.name}({ …, sure: true })}, or bind them where a value completes them (docs/actions.md, "The instance a control runs").`,
+  );
 };
 
 // What createAction reads off the options (see warnUnknownOptions): a key it
@@ -1001,9 +1040,10 @@ const actionWeakMap = new WeakMap();
  *   resource's `dependencies` are: a resource listed bare counts every write,
  *   `{ resource, on: ["POST", "DELETE"] }` only the callbacks it names (a
  *   write named in that resource's `writes` included), and a function
- *   returning that list is called once, before the first request of any
- *   resource leaves. `reads` throws: an action is one question, asked again
- *   whole.
+ *   returning that list is called before the first request of any resource
+ *   leaves; while a name it reads is not declared yet (a `run()` at the top of
+ *   a module, above that declaration), it is read again before the next
+ *   request. `reads` throws: an action is one question, asked again whole.
  * @param {Object<string, Object>} [rootOptions.carries] - which objects of the
  *   answer are rows of a resource, by path: `{ "clubs[].place": PLACE }` (a
  *   property, `[]` for each entry of an array, `.` between; `"[]"` alone for an
@@ -1101,6 +1141,9 @@ export const createAction = (callback, rootOptions = {}) => {
      * An asynchronous callback answers with a promise, joined or not:
      * `ACTION.run().catch(…)` holds in every state. A synchronous one answers
      * synchronously, and throws its failure.
+     *
+     * @param {{ reason?: string, event?: Event }} [options] - options, never
+     *   params: the params are bound first, `ACTION.bindParams({ id }).run()`.
      */
     const run = (options) => {
       action.debug(`${action}.run(${stringifyForDisplay(options)})`);
@@ -1184,7 +1227,7 @@ export const createAction = (callback, rootOptions = {}) => {
         let combinedParamsPrevious = NO_COMBINED_PARAMS_YET;
         const combinedParamsSignal = computed(() => {
           const newParams = newParamsOrSignal.value;
-          const result = mergeActionParams(params, newParams);
+          const result = mergeActionParams(params, newParams, action);
           if (
             combinedParamsPrevious !== NO_COMBINED_PARAMS_YET &&
             compareTwoJsValues(result, combinedParamsPrevious)
@@ -1233,7 +1276,11 @@ export const createAction = (callback, rootOptions = {}) => {
               params: newParamsOrSignal,
             });
           }
-          const combinedParams = mergeActionParams(params, newParamsOrSignal);
+          const combinedParams = mergeActionParams(
+            params,
+            newParamsOrSignal,
+            action,
+          );
           if (combinedParams === params) {
             // Binding added nothing (mergeTwoJsValues returns the current
             // params by reference when the new ones change no key): equal
@@ -1483,7 +1530,7 @@ export const createAction = (callback, rootOptions = {}) => {
       matchAllSelfOrDescendant,
       replaceParams: (newParams) => {
         const currentParams = paramsSignal.value;
-        const nextParams = mergeActionParams(currentParams, newParams);
+        const nextParams = mergeActionParams(currentParams, newParams, action);
         if (nextParams === currentParams) {
           return false;
         }
@@ -1637,7 +1684,10 @@ export const createAction = (callback, rootOptions = {}) => {
         });
 
         const args = [];
-        args.push(params);
+        // NO_PARAMS marks, inside this module, an instance nothing was bound
+        // to. To the callback that is a call without params, as a button
+        // pressing that instance makes it.
+        args.push(params === NO_PARAMS ? undefined : params);
         args.push({
           reason,
           event,
@@ -2140,6 +2190,7 @@ const createActionProxyFromSignal = (
           mergeActionParams(
             paramsSignal.value,
             readParamsHandedToBind(newParamsOrSignal),
+            action,
           ),
         ),
         options,
@@ -2249,7 +2300,7 @@ const createActionProxyFromSignal = (
   actionProxy.replaceParams = (newParams) => {
     if (currentAction === action) {
       const currentParams = proxyParamsSignal.value;
-      const nextParams = mergeActionParams(currentParams, newParams);
+      const nextParams = mergeActionParams(currentParams, newParams, action);
       if (nextParams === currentParams) {
         return false;
       }
@@ -2319,6 +2370,32 @@ const isPlainObject = (obj) => {
   return (
     Object.getPrototypeOf(obj) === proto || Object.getPrototypeOf(obj) === null
   );
+};
+
+// run(), rerun(), prerun() and reset() take options. Params are what makes an
+// instance, bound before it is asked (`ACTION.bindParams({ id }).run()`): handed
+// to one of these methods, they land among the options and nothing reads them.
+const runHandedNonObjectWarnedSet = new Set();
+const warnParamsGivenToRun = (action, method, options) => {
+  const where = `${action.name}.${method}()`;
+  if (!isPlainObject(options)) {
+    if (runHandedNonObjectWarnedSet.has(where)) {
+      return;
+    }
+    runHandedNonObjectWarnedSet.add(where);
+    console.warn(
+      `${where} takes options, not params: ${stringifyForDisplay(options)} is read by nothing. Bind the params first: ${action.name}.bindParams(…).${method}().`,
+    );
+    return;
+  }
+  const hints = {};
+  for (const key of Object.keys(options)) {
+    if (!OPTIONS_RUN_READS.has(key)) {
+      hints[key] =
+        `${method}() takes options, not params: ${action.name}.bindParams({ ${key} }).${method}().`;
+    }
+  }
+  warnUnknownOptions(where, options, OPTIONS_RUN_READS, hints);
 };
 
 // Every state write of a run (start, end, failure, abort, reset), batched. An

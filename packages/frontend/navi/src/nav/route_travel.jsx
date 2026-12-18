@@ -490,6 +490,9 @@ export const RouteTravel = ({
       ...fields,
     };
     movementRef.current = movement;
+    if (import.meta.dev) {
+      warnRowOffDevicePixel(row);
+    }
     // In a window the page is a picture, contained with what it holds.
     if (!windowed && paneAtRest) {
       heldPaneRef.current = paneAtRest;
@@ -1629,4 +1632,29 @@ const currentPageIndex = (pages) => {
     }
   }
   return currentIndex;
+};
+
+// A page brought in is painted apart while it travels and rounds against where
+// the row starts: a row standing between two device pixels (a tab band 49.16px
+// tall above it) shows the arriving page a device pixel off, which drops into
+// place when the row lands. Nothing here can round what lies above the row, so
+// it is said once, in dev, at the first movement that would show it.
+const rowsWarnedOffDevicePixel = new WeakSet();
+const warnRowOffDevicePixel = (row) => {
+  if (rowsWarnedOffDevicePixel.has(row)) {
+    return;
+  }
+  const { left, top } = row.getBoundingClientRect();
+  const ratio = window.devicePixelRatio;
+  const offDevicePixel = (value) => {
+    const devicePixels = value * ratio;
+    return Math.abs(devicePixels - Math.round(devicePixels)) > 0.01;
+  };
+  if (!offDevicePixel(left) && !offDevicePixel(top)) {
+    return;
+  }
+  rowsWarnedOffDevicePixel.add(row);
+  console.warn(
+    `[navi] <RouteTravel> row starts at ${left}px, ${top}px, between two device pixels: the page it brings in moves by a device pixel when the row lands. Keep what lies above and before the row whole pixels tall and wide (see docs/drag_to_travel.md).`,
+  );
 };

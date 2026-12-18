@@ -153,7 +153,9 @@ const STATE_SIGNAL_OPTIONS = new Set([
  *   value is persisted under `${id}#${owner}` (`${id}@${version}#${owner}` with a version).
  *   When the owner changes, the state starts again as at creation, for that owner: what the address
  *   says when it carries the param, otherwise that owner's copy, otherwise the default. The previous
- *   owner's value is never carried across.
+ *   owner's value is never carried across: a search param (`history: "replace"`) the address carries
+ *   only because this state wrote it there is the previous owner's, and that owner's copy is read
+ *   instead. Given by the address (an arrival, a link, a back), it is the address's, and kept.
  *   `undefined` or `null` is an owner not known yet: nothing is read and nothing is kept, the state
  *   holds its default and what is written lives in memory until an owner is known.
  *   At creation the copy kept under the bare id (from before the state had an owner) is removed, as
@@ -559,10 +561,16 @@ export const stateSignal = (defaultValue, options = {}) => {
   // render or the batch that made it — and reads it there. The next write
   // replaces it, so it never answers for another value.
   let askOfWrite = null;
+  // Whether the value held is one the address gave (an arrival, a link, a
+  // back), rather than one this state wrote there itself: an address carrying
+  // back what the state already held leaves it as it was. Read at an owner
+  // switch (see readAddress in route.js).
+  let heldFromAddress = false;
   // `isDefault`: the value written is the default, put there because nothing
   // gives one. Any other write gives the state its value, absence aside.
   const write = (newValue, ask, isDefault = false) => {
     askOfWrite = ask;
+    heldFromAddress = ask === ASK_OF_ADDRESS;
     const processedValue = processValue(newValue);
     // const currentValue = valueDescriptor.get.call(preactSignal);
     // if (compareTwoJsValues(processedValue, currentValue)) {
@@ -777,6 +785,7 @@ export const stateSignal = (defaultValue, options = {}) => {
           if (valueFromAddress) {
             // eslint-disable-next-line signals/no-conditional-value-read -- a plain { value } from an address reader, not a signal
             write(valueFromAddress.value, null, valueFromAddress.isDefault);
+            heldFromAddress = true;
             return;
           }
           // read once the key is the new owner's
@@ -820,6 +829,7 @@ export const stateSignal = (defaultValue, options = {}) => {
     takeHistoryOfWrite,
     // Whether the last write is the address's own (see writeStateFromAddress).
     isWrittenByAddress: () => askOfWrite === ASK_OF_ADDRESS,
+    isHeldFromAddress: () => heldFromAddress,
     debounceUrl,
   };
   globalSignalRegistry.set(signalIdString, {

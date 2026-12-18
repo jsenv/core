@@ -98,6 +98,8 @@ const css = /* css */ `
  *   that resolution lands is what decides whether it applies at all, so a
  *   popup meant to dock on a phone must not declare itself compact — see
  *   `maxWidth` below.
+ * @param {"accepted"} [props.keyboardInBottomSheet] - **Dialog-only**, same
+ *   guard (see `Dialog`'s own).
  * @param {boolean} [props.sizeFromAnchor] - **Dialog-only**, same guard.
  * @param {"box"|"scene"} [props.lift] - Forwarded to both: what a lift's two
  *   boxes are to each other (see `Dialog`'s own). A popover reads it on a
@@ -241,6 +243,7 @@ export const Popup = (props) => {
     // Dialog-only, destructured out for the same reason: forwarded below only
     // in the dialog branch, so they never reach the popover element.
     dockedOnSmallTouchScreen,
+    keyboardInBottomSheet,
     sizeFromAnchor,
     ...restGiven
   } = props;
@@ -264,6 +267,7 @@ export const Popup = (props) => {
       <Dialog
         {...rest}
         dockedOnSmallTouchScreen={dockedOnSmallTouchScreen}
+        keyboardInBottomSheet={keyboardInBottomSheet}
         sizeFromAnchor={sizeFromAnchor}
         animation={animation}
         maxWidth={maxWidth}

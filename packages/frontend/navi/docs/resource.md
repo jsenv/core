@@ -682,7 +682,10 @@ out with an example in its JSDoc:
   id rename) `[ownerId, oldId, props]`; `DELETE` `[ownerId, childId]`; any
   `*_MANY` `[ownerId, itemArray]`, which replaces the whole collection;
   `DELETE_MANY` `[ownerId, [childId, …]]`. `idKey` names the child's own key
-  inside its owner (`"id"` by default). Where the collection arrives — a
+  inside its owner (`"id"` by default). The property is `undefined` until the
+  owner's row carries it or a `*_MANY` answers for that owner, `[]` when that
+  answer holds none: an owner row from a list that does not embed it reads
+  `undefined`, as a scopedOne does. Where the collection arrives — a
   `*_MANY` answer, an owner answer embedding the property — each child is set
   to what it received: a field the held child has and the answer lacks becomes
   `undefined`, since nothing else holds a part of a scoped child (a seat
@@ -1009,11 +1012,14 @@ const PLAYER_GROUP = resource("player_group", {
 });
 ```
 
-It is called once, before the first request of any resource leaves — every
-module has been evaluated by then — and what it returns is checked as a list
-written in place is; what fails throws into that first run. A cycle is fine: a
-rerun is one hop, and it reruns reads only. `createAction`'s `dependencies` take
-the same function form.
+It is called before the first request of any resource leaves, and what it
+returns is checked as a list written in place is; what fails throws into that
+first run. A request can leave while the modules are still evaluated — a
+`run()` at the top level of the file, above the declaration of a resource the
+function names — and that resource is not initialized yet: the function is read
+again before the next request or the next answer, until it can be. A cycle is
+fine: a rerun is one hop, and it reruns reads only. `createAction`'s
+`dependencies` take the same function form.
 
 As written, that `USER` entry reruns every profile and every list of people
 read in the session at each member added or removed — five more requests for

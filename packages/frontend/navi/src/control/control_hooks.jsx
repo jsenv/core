@@ -33,7 +33,9 @@ import {
 import { RUNNING } from "@jsenv/navi/src/action/action_run_states.js";
 import { useAction } from "@jsenv/navi/src/action/use_action.js";
 import {
+  isNetworkPolicyError,
   isWriteAction,
+  isWriteVerb,
   useNetworkPolicyReason,
 } from "@jsenv/navi/src/action/network_policy.js";
 import { useExecuteAction } from "@jsenv/navi/src/action/use_execute_action.js";
@@ -1517,14 +1519,23 @@ const INPUT_TYPE_SUPPORTING_READONLY_SET = new Set([
 // The group is asked, not assumed from a controller being above: a control in
 // between may only pass registration along (a <Details> holds none of the
 // values it folds), and a group may hand the control further up or drop it.
-const useIsControlListenedTo = (props, uiStateController) => {
+// `actionListens`: whether the control's `action` hears each change. It does
+// for a field and for a group its parts run (a radio group, a selectable
+// list); a form's or a ControlGroup's action hears the value at send only, and
+// a controlled group shows its owner's value again at every render (see
+// updateGroupControllerScope), so a change nobody else hears is put back.
+const useIsControlListenedTo = (
+  props,
+  uiStateController,
+  { actionListens = true } = {},
+) => {
   const isProxy = Boolean(props["navi-control-proxy-for"]);
   const formContext = useContext(FormContext);
   const { parentUIStateController } = uiStateController;
   return Boolean(
     props.signal || // a bound signal is written back on uiAction → interactive
     props.uiAction ||
-    props.action ||
+    (actionListens && props.action) ||
     formContext ||
     parentUIStateController?.collectsChild(uiStateController) ||
     isProxy ||
@@ -1608,15 +1619,21 @@ export const useControlgroupProps = (
   // makes the group read-only so children don't appear interactive when they
   // can't change. A form or a group collecting it IS someone listening — that
   // is what will send the value and hand a new one back.
-  const listenedTo = useIsControlListenedTo(props, uiGroupStateController);
+  const partsRunAction = AUTO_ACTION_GROUP_TYPE_SET.has(controlType);
+  const listenedTo = useIsControlListenedTo(props, uiGroupStateController, {
+    actionListens: partsRunAction,
+  });
   const implicitReadOnlyWarnedRef = useRef(false);
   const implicitReadOnly = uiGroupStateController.hasValueProp && !listenedTo;
   if (implicitReadOnly && !props.readOnly) {
     if (import.meta.dev && !implicitReadOnlyWarnedRef.current) {
       implicitReadOnlyWarnedRef.current = true;
       console.warn(
-        `[${controlType}] is controlled (has "value" prop) but has no action handler. ` +
-          `Use "defaultValue" for uncontrolled mode, or provide "action"/"uiAction".`,
+        props.action
+          ? `[${controlType}] is controlled (has "value" prop) and its "action" runs only when it is sent, so nothing hears a change made in it: it is read-only. ` +
+              `Use "defaultValue" for a value it holds until sent, bind a "signal", or pass "uiAction" to take each change back into "value".`
+          : `[${controlType}] is controlled (has "value" prop) but has no action handler. ` +
+              `Use "defaultValue" for uncontrolled mode, or provide "action"/"uiAction".`,
       );
     }
     props.readOnly = true;
@@ -2416,6 +2433,9 @@ const useInteractiveProps = (
       onnavi_action_error: (e) => {
         const { error } = e.detail;
         debugAction(e, `action error`, error);
+        if (import.meta.dev) {
+          warnOnWriteHeldAfterPress(uiStateController, e);
+        }
         uiStateController.forgetLastActionValue?.();
         if (resetOnError) {
           dispatchRequestRollbackUIState(e.currentTarget, e);
@@ -2728,6 +2748,32 @@ const COMMANDS_ASKING_NOTHING_OF_THE_WRITE = new Set([
   "--navi-nav-back",
   "--navi-nav-back-to",
 ]);
+
+// A control held by a network policy refuses before the press and says why —
+// when navi can see that its action writes. A function action is opaque: the
+// write it calls is held only once the press went through, and the person
+// reads a failure where a refusal was due. Said once per control, with the
+// verb the policy held.
+const writeHeldAfterPressWarnedSet = new WeakSet();
+const warnOnWriteHeldAfterPress = (uiStateController, actionErrorEvent) => {
+  const { error, action } = actionErrorEvent.detail;
+  if (!isNetworkPolicyError(error) || !isWriteVerb(error.verb)) {
+    return;
+  }
+  if (action && isWriteAction(action)) {
+    return;
+  }
+  if (writeHeldAfterPressWarnedSet.has(uiStateController)) {
+    return;
+  }
+  writeHeldAfterPressWarnedSet.add(uiStateController);
+  const element = actionErrorEvent.currentTarget;
+  console.warn(
+    `[navi] the network policy held a ${error.verb} after the press on ${element ? getElementSignature(element) : `a "${uiStateController.controlType}"`}: its action is a function, and navi cannot see that it writes. ` +
+      `Declare actionVerb="${error.verb}" on it, and it is held before the press, saying why (docs/network_policy.md).`,
+  );
+};
+
 // A press on a button or a link that feeds nothing to the write it sits in.
 // A field always feeds it, and so does a command sending, updating or opening
 // what holds it. An action of its own is held by its own verb — `actionVerb`

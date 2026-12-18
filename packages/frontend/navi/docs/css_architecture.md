@@ -280,11 +280,33 @@ that frame; size, position and margins stay on the control. A `style={{…}}` is
 not sorted: all its keys paint the outer element, so a background or a shadow
 written there lands around the frame rather than on it. Write them as props.
 
-What navi's unlayered structure sets — a control's `position: relative` —
-changes with the prop (`<Button absolute inset>`), or with the variable that
-feeds it where there is one (`--nav-width`), never with a class: one class only
-ties with navi's rule, and sheet order decides the tie (see
-[Where CSS lives](#where-css-lives-importmetacss)).
+A class is not sorted either: it lands on the outer element. On a `Button`,
+whose frame is `.navi_button_content`:
+
+- the frame takes the button's flow — `flex-direction`, `flex-wrap`,
+  `align-items`, `justify-content`, `gap` — so the flow is written on the
+  button (its class, or `flex`, `alignX`, `alignY`, `spacing`); a rule aimed at
+  the frame's flow only ties with navi's;
+- the frame holds the padding (`--button-padding*`): a `padding` in the class
+  pads the `<button>` around the frame, and adds to it;
+- the frame holds the paint, and it is what shrinks under the press: a
+  `border` or a `background` in the class stays put around it. They go as
+  props, or as `--button-border*`, `--button-background*` and
+  `--button-border-radius` on the class;
+- the children are the frame's: `.x > .navi_button_content > .child` matches
+  them, `.x > .child` never does.
+
+What navi's unlayered rules set — a control's `position: relative`, a `Link`'s
+background, a `List.Item`'s background and border — changes with the prop
+(`<Button absolute inset>`, `<Link backgroundColor>`), or with the variable
+that feeds it where there is one (`--nav-width`; `--link-background-color`, or
+`--link-background` for a gradient or an image; `--list-item-background-color`,
+`--list-item-border-width`, `--list-item-border-style`,
+`--list-item-border-color`), never with a class: one class only ties with
+navi's rule, and sheet order decides the tie (see
+[Where CSS lives](#where-css-lives-importmetacss)) — an order that can differ
+between the dev server and the build, and before and after a component first
+renders.
 
 ### 2. CSS variables (for global or theme-level changes)
 

@@ -1823,7 +1823,14 @@ const usePopoverProps = (props) => {
       // tall page, since its ratio is often low even when nothing's
       // hidden. hasAnchorElement is already false for the custom
       // renderer, so this never triggers for it either.
-      if (hasAnchorElement && anchorVisibilityRatio <= 0.2) {
+      // A popover holding the focus stays shown and placed: hidden, it would
+      // take what one is typing into out of sight — and the keyboard its own
+      // field raised can be what covers the anchor.
+      if (
+        hasAnchorElement &&
+        anchorVisibilityRatio <= 0.2 &&
+        !popoverEl.contains(document.activeElement)
+      ) {
         popoverEl.setAttribute("data-anchor-out-of-view", "");
         return false;
       }

@@ -71,6 +71,13 @@ export const swipeAxesOf = (sides) => {
  * `effect` says what the push means once the popup is out: `"close"` is a
  * close that keeps, as its cross's; `"cancel"` is a cancel, as Escape's — for
  * a sheet only its own button keeps.
+ *
+ * The handler takes the element that travels as its second argument: the popup
+ * itself by default, or a part of it resting on the edge — the sheet at the
+ * bottom of a dialog filling the screen (see dialog.jsx). A part leaves through
+ * the popup's own box, which clips it, and stays out of sight once the popup
+ * closes: what the popup's closing plays (the picture a lift takes of it, a
+ * fade) must not show it coming back. It is put back as the popup opens again.
  */
 export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
   const command = effect === "cancel" ? "--navi-cancel" : "--navi-close";
@@ -83,11 +90,12 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
         CLOSE_DIRECTION_BY_SIDE[side] === sign,
     );
 
-  return (pointerDownEvent) => {
-    const panelEl = pointerDownEvent.currentTarget;
-    if (panelEl.getAttribute("aria-expanded") !== "true") {
+  return (pointerDownEvent, panelEl = pointerDownEvent.currentTarget) => {
+    const popupEl = pointerDownEvent.currentTarget;
+    if (popupEl.getAttribute("aria-expanded") !== "true") {
       return;
     }
+    const isPart = panelEl !== popupEl;
     if (grip) {
       // Read from the press outwards rather than by looking the grip up in the
       // panel: a popup may hold several (a header and whatever else was marked
@@ -110,10 +118,13 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
     // because the `translate` property carries where the panel *stands*
     // (applyNewPosition in visible_rect.js, which owns it), so the pull
     // composes under the placement instead of replacing it.
-    const styleAt = (distance) => ({
-      transform: translateOf(axis, distance),
-      clipPath: clipOf(sides, axis, distance),
-    });
+    const styleAt = (distance) =>
+      isPart
+        ? { transform: translateOf(axis, distance) }
+        : {
+            transform: translateOf(axis, distance),
+            clipPath: clipOf(sides, axis, distance),
+          };
     const paint = (distance) => {
       Object.assign(panelEl.style, styleAt(distance));
     };
@@ -136,10 +147,14 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
       animation.finished.then(onArrival, () => {});
     };
     const close = (event, out, span) => {
-      triggerNaviCommand(panelEl, command, event);
-      if (panelEl.getAttribute("aria-expanded") === "true") {
+      triggerNaviCommand(popupEl, command, event);
+      if (popupEl.getAttribute("aria-expanded") === "true") {
         // Refused: the panel is staying, so it goes back where it was.
         travelTo(out, 0, span, restore);
+        return;
+      }
+      if (isPart) {
+        restoreWhenOpened(popupEl, restore);
         return;
       }
       restore();
@@ -156,7 +171,7 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
           // gesture that starts by going the wrong way.
           return false;
         }
-        const size = distanceOut(panelEl, side);
+        const size = distanceOut(panelEl, popupEl, side);
         if (!size) {
           return false;
         }
@@ -169,7 +184,10 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
         distanceOutBySign.set(sign, size);
         const otherSide = sideTowards(gestureAxis, -sign);
         if (otherSide) {
-          distanceOutBySign.set(-sign, distanceOut(panelEl, otherSide));
+          distanceOutBySign.set(
+            -sign,
+            distanceOut(panelEl, popupEl, otherSide),
+          );
         }
         panelEl.style.transitionProperty = "none";
         // Only the ways out lead anywhere: pulling towards a side the panel
@@ -201,13 +219,38 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
 // between it and the edge it is pushed through — the room applyNewPosition
 // publishes on that side. Travelling its size alone, a popup kept off its edge
 // (a toast 12px above a bar) would stop with that much of itself still showing.
-const distanceOut = (element, side) => {
+// A part of the popup is out of sight once past the popup's own edge, which
+// clips it.
+const distanceOut = (element, popupEl, side) => {
   const rect = element.getBoundingClientRect();
+  if (element !== popupEl) {
+    const popupRect = popupEl.getBoundingClientRect();
+    if (side === "bottom") {
+      return popupRect.bottom - rect.top;
+    }
+    if (side === "top") {
+      return rect.bottom - popupRect.top;
+    }
+    if (side === "right") {
+      return popupRect.right - rect.left;
+    }
+    return rect.right - popupRect.left;
+  }
   const size = SWIPE_AXIS_BY_SIDE[side] === "x" ? rect.width : rect.height;
   const room = parseFloat(
     element.style.getPropertyValue(`--container-position-room-${side}`),
   );
   return Number.isNaN(room) ? size : size + room;
+};
+const restoreWhenOpened = (popupEl, restore) => {
+  const observer = new MutationObserver(() => {
+    if (popupEl.getAttribute("aria-expanded") !== "true") {
+      return;
+    }
+    observer.disconnect();
+    restore();
+  });
+  observer.observe(popupEl, { attributeFilter: ["aria-expanded"] });
 };
 const translateOf = (axis, distance) =>
   axis === "x"

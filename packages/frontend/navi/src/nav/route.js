@@ -454,10 +454,11 @@ export const route = (pattern, options = {}) => {
       });
     };
     route.matchesParams = (providedParams = {}) => {
-      // paramsSignal (not route.params) so a component calling this during render
-      // subscribes to param changes: a navigation from /games/me/a to /games/me/b
-      // leaves matchingSignal untouched, only the params change.
+      // paramsSignal (not route.params) so a component calling this during
+      // render subscribes to param changes: a navigation from /games/me/a to
+      // /games/me/b leaves matchingSignal untouched, only the params change.
       const currentParams = route.paramsSignal.value;
+      const rawParams = route.rawParamsSignal.value;
       // A param given as undefined names the address leaving it out, as a url
       // built from it does (and as pageIsAt reads it). Read off the address,
       // because the params say what an absent param resolves to — its default,
@@ -469,7 +470,7 @@ export const route = (pattern, options = {}) => {
           namedParams[name] = value;
           continue;
         }
-        if (route.rawParamsSignal.value[name] !== undefined) {
+        if (rawParams[name] !== undefined) {
           return false;
         }
       }
@@ -477,8 +478,15 @@ export const route = (pattern, options = {}) => {
         ...currentParams,
         ...namedParams,
       });
-      const same = compareTwoJsValues(currentParams, resolvedParams);
-      return same;
+      // Each param compared in the form the address writes it: `{ slot: 2 }`
+      // names the page whose address carries "2", whatever type the state
+      // holds (a path param is never cast). Param by param rather than two
+      // built urls, because a built url writes a given value equal to the
+      // present dynamic default, and that value is still the page on screen.
+      return compareTwoJsValues(
+        paramsInAddressForm(currentParams),
+        paramsInAddressForm(resolvedParams),
+      );
     };
   });
   // relativeUrl/url
@@ -691,14 +699,20 @@ export const route = (pattern, options = {}) => {
           if (!route.matchingSignal.peek()) {
             return null;
           }
+          // A search param qualifies the screen and leaves the address to
+          // storage, silent or saying what this state wrote there itself: the
+          // previous owner's value. A path segment or a pushed param names
+          // the place one is at, which an owner switch does not move.
+          const leftToStorage =
+            connection.paramType === "query" && connection.history !== "push";
           const urlParamValue = route.rawParamsSignal.peek()[paramName];
           if (urlParamValue !== undefined) {
+            if (leftToStorage && !paramSignal.options.isHeldFromAddress()) {
+              return null;
+            }
             return { value: urlParamValue };
           }
-          if (
-            connection.paramType === "query" &&
-            connection.history !== "push"
-          ) {
+          if (leftToStorage) {
             return null;
           }
           return { value: connection.getDefaultValue(), isDefault: true };
@@ -1609,17 +1623,21 @@ export const useRouteStatus = (route) => {
   };
 };
 
+// Each message names the route (its toString): the render throwing it is the
+// whole page's, and a page with a dozen links must say which one to fix.
 export const assertRoute = (route) => {
   if (!route.isRoute) {
     throw new Error(
-      "The route prop must be a route object created with route()",
+      `The route prop must be a route object created with route(), got ${typeof route === "string" ? `"${route}"` : typeof route}`,
     );
   }
   if (!setupRoutesCalled) {
-    throw new Error("setupRoutes() was not called");
+    throw new Error(`${route} is used before setupRoutes() was called`);
   }
   if (!route.setupCalled) {
-    throw new Error("The route was not passed to setupRoutes()");
+    throw new Error(
+      `${route} was not passed to setupRoutes(): add it to the routes given to setupRoutes([...])`,
+    );
   }
 };
 
@@ -1703,4 +1721,31 @@ const findMostSpecificMatchingRoute = (route, routeSet) => {
     }
   }
   return mostSpecificRoute;
+};
+
+// The text each param has in an address, as buildQueryString writes it: an
+// absent value has none, an array is its items joined by commas, `true` is the
+// bare key, a date its UTC day.
+const paramsInAddressForm = (params) => {
+  const addressForm = {};
+  for (const name of Object.keys(params)) {
+    const value = params[name];
+    if (value === undefined || value === null) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      addressForm[name] = value.map((item) => String(item)).join(",");
+      continue;
+    }
+    if (value === true) {
+      addressForm[name] = "";
+      continue;
+    }
+    if (value instanceof Date) {
+      addressForm[name] = value.toISOString().slice(0, 10);
+      continue;
+    }
+    addressForm[name] = String(value);
+  }
+  return addressForm;
 };

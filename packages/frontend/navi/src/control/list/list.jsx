@@ -637,7 +637,7 @@ const css = /* css */ `
     color: var(--x-list-item-color);
     font-weight: var(--x-list-item-font-weight);
     background-color: var(--x-list-item-background-color);
-    border: var(--x-list-item-border-width) solid
+    border: var(--x-list-item-border-width) var(--list-item-border-style, solid)
       var(--x-list-item-border-color);
     border-radius: var(--list-item-border-radius, 0px);
     /*
@@ -1161,6 +1161,17 @@ const css = /* css */ `
       > .navi_list_item_group_label {
         align-self: start;
       }
+    }
+    /* Begun above the window, its own start is held by the filler too, in
+       the room of the item opening it: a margin, a border or a padding a
+       groupProps class gives the group would otherwise be counted twice, and
+       move every item on screen by its size. Off screen, nothing is lost. A
+       group begun in a hole keeps its start: the items not held before it
+       take the room they are drawn at, which never held it. */
+    &[data-continued="above"] {
+      margin-block-start: 0;
+      padding-block-start: 0;
+      border-block-start-width: 0;
     }
     /* Begun in the items not held just before it: its label stands where the
        group does not start, over an item, and it is drawn again where the
@@ -7250,7 +7261,7 @@ const ListItemReal = (props) => {
       aria-readonly={readOnly ? "true" : undefined}
       navi-error={error ? "" : undefined}
       data-view-transition-name={
-        itemTransition ? `navi_list_item_${id}` : undefined
+        itemTransition ? viewTransitionNameOfItem(id) : undefined
       }
       onPointerDownCapture={blocked ? explainBlockedInteraction : undefined}
       onClickCapture={
@@ -7312,6 +7323,7 @@ const ListItemReal = (props) => {
 const LIST_ITEM_STYLE_CSS_VARS = {
   "borderRadius": "--list-item-border-radius",
   "borderWidth": "--list-item-border-width",
+  "borderStyle": "--list-item-border-style",
   "padding": "--list-item-padding",
   "paddingX": "--list-item-padding-x",
   "paddingY": "--list-item-padding-y",
@@ -7357,6 +7369,13 @@ const LIST_ITEM_STYLE_CSS_VARS = {
  * it says about itself (its value, whether it is selected) the one description
  * of it. Props not listed here are forwarded to the rendered <li> (Box layout
  * props included).
+ *
+ * Its paint is navi's rule, fed by `--list-item-*` variables: `backgroundColor`,
+ * `color`, `fontWeight`, `padding*`, `borderWidth`, `borderStyle`,
+ * `borderColor` and `borderRadius` write them, and so can an app class
+ * (`.card { --list-item-border-style: dotted }`). A class setting
+ * `background-color` or `border` itself ties with navi's rule, and the order
+ * the sheets were adopted in decides (see docs/css_architecture.md).
  *
  * @type {import("preact").FunctionComponent<{
  *   id?: string,
@@ -7655,8 +7674,9 @@ const VISIBILITY_HIDDEN_STYLE = { visibility: "hidden" };
  *   the only way a list that discovers its items page by page can have any.
  *   In a list whose items run along y, a group the render window cuts is laid
  *   out by the list, its label over its first items, so that the label — held
- *   in the room of the item opening the group — takes no room twice: what the
- *   group element is given may paint (see `groupProps`), never take room.
+ *   in the room of the item opening the group — takes no room twice; the
+ *   group's own start (a margin, a border, a padding `groupProps` gives it)
+ *   is held there too, and is not drawn while it lies above the window.
  *   Along x the label of a cut group takes its room, as in a group drawn
  *   whole.
  * @param {(index: number) => any} [props.groupOfMissing]
@@ -7683,9 +7703,9 @@ const VISIBILITY_HIDDEN_STYLE = { visibility: "hidden" };
  *   behind a section. Asked of the item opening the group as drawn, which is
  *   its first item the window holds when the window cuts the group: say
  *   something every item of the group shares, the group key at best, or the
- *   props change as the window slides. A paint is fine (a border, a
- *   background, an `::after` absolutely placed); a padding or a margin breaks
- *   the layout of a cut group (see `groupBy`).
+ *   props change as the window slides. A paint is fine, and so are a frame (a
+ *   border) and air (a margin, a padding) in a list along y: a group begun
+ *   above the window drops their start, off screen (see `groupBy`).
  * @param {boolean} [props.groupLabelSticky=true]
  *   `false`: the label stays in the flow, a boundary scrolled past with its
  *   group instead of riding the top of the screen — a thread of days whose
@@ -10373,7 +10393,11 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   name (see `List.Item`'s `id`). The list opens on its selected item when
  *   that item is among the first drawn: it knows an item's value only once it
  *   is drawn, so a run whose selected item may stand further down says where
- *   to open — `defaultScrolled={{ id, align: "center" }}`.
+ *   to open — `defaultScrolled={{ id, align: "center" }}`. The items are set
+ *   in the control font and line (`--navi-control-font-size`, as an `Input` or
+ *   a `Picker` is), to stand in a row with them: not the page's text size. A
+ *   `size` on the item, and on its skeleton, sets another (see
+ *   docs/typography.md).
  * @param {boolean} [props.deselectable]
  *   A single-select list allowed to hold nothing: the selected item, pressed
  *   again, lets go. Without it the list is a radio group — a choice, once
@@ -10422,3 +10446,21 @@ export const List = /*#__PURE__*/ Object.assign(ListResolved, {
   Items: ListItems,
   Group: ListItemGroup,
 });
+
+// The name an item is paired by under <List itemTransition>, read by the css
+// as a <custom-ident>: an id holding a colon, a space or a dot would be no name
+// at all, and that item alone would cut while the others slide. Every
+// character but [A-Za-z0-9-] is written as `_<hex code point>_`, so two ids
+// never share a name — a name worn twice skips the whole transition.
+const IDENT_SAFE_CHAR_REGEX = /[A-Za-z0-9-]/;
+const viewTransitionNameOfItem = (id) => {
+  let name = "navi_list_item_";
+  for (const char of String(id)) {
+    if (IDENT_SAFE_CHAR_REGEX.test(char)) {
+      name += char;
+    } else {
+      name += `_${char.codePointAt(0).toString(16)}_`;
+    }
+  }
+  return name;
+};

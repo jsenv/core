@@ -142,7 +142,10 @@ held stays drawn.
 
 navi's own placeholders take that flag rather than inventing it: `<Text loading>`
 shimmers, `<Text skeleton>` is the same bar held still, and
-`<Text skeleton loading={loading}>` is one that tells the truth either way. A
+`<Text skeleton loading={loading}>` is one that tells the truth either way. Each
+of them is the bar and nothing else, whatever its children: the value replaces
+it in the branch, as `ItemList` replaces `ItemsSkeleton` above, and a `skeleton`
+left on the Text holding the value keeps the bar over it once it arrived. A
 spinner beside a value is `<LoadingIndicator>` — never `<Loading>`, which is the
 boundary a delegated wait suspends into and draws nothing of its own.
 

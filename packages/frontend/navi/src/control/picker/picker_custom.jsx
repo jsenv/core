@@ -621,6 +621,10 @@ const PickerCustom = (props) => {
           }
           const pickerEl = ref.current;
           const inputEl = getPickerInput(pickerEl);
+          // The picker's signal may have been written in this very tick (a
+          // position found, then `--navi-close`): what it says is the value
+          // at close, and reaches the picker as any outside write does.
+          inputEl.__uiStateController__?.followBoundSignalNow?.();
           const valueAtClose = getUIStateFromElement(inputEl);
           if (
             compareTwoJsValues(valueAtClose, valueAtOpen) &&
@@ -1070,6 +1074,11 @@ const PickerCustom = (props) => {
       // below), and the keyboard keeps its own ways in (the shortcuts above).
       const openOnList = Array.isArray(openOn) ? openOn : [openOn];
       const opensOnPress = openOnList.includes("press");
+      // Read here, not in the press reaction below: a closure reading `props`
+      // puts it in this component's context, which every closure created in a
+      // render shares, so the close handlers of an opening would keep that
+      // render's children alive until the close.
+      const leavesFocusAtOpen = props.popupAutoFocus === false;
       // A press on the trigger of a picker a press opens is announced as it
       // starts, as a --navi-open button announces its own (see
       // announceOpeningPress in commands.js). Only a press that can open it: a
@@ -1142,7 +1151,7 @@ const PickerCustom = (props) => {
               isPressDisputedByDrag(e.target) ||
               isPressDisputedByHold(ref.current)
             ) {
-              if (mode === "popover" && props.popupAutoFocus === false) {
+              if (mode === "popover" && leavesFocusAtOpen) {
                 // It opens at the click: until then this press would give the
                 // trigger the focus the popup is told to leave where it is.
                 e.preventDefault();
@@ -1402,6 +1411,7 @@ const renderPickerContentInsidePopup = (
     // itself, and this one does not. Popover ignores it, same as Dialog ignores
     // marginWithAnchor.
     dockedOnSmallTouchScreen,
+    keyboardInBottomSheet,
     // Same again: the dialog takes the trigger's box as a floor (Dialog's own
     // `sizeFromAnchor`) and, unless a dialogMaxWidth says otherwise, as a
     // ceiling (see maxWidth below) — what keeps a card its own width once
@@ -1580,6 +1590,7 @@ const renderPickerContentInsidePopup = (
         dockedOnSmallTouchScreen={
           isPopover ? undefined : dockedOnSmallTouchScreen
         }
+        keyboardInBottomSheet={isPopover ? undefined : keyboardInBottomSheet}
         sizeFromAnchor={isPopover ? undefined : dialogSizeFromAnchor}
         // A popover lifts on its close only (animation={{ open, close:
         // "lifting" }}), which is all these two are read for there.

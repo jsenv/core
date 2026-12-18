@@ -43,7 +43,6 @@ jobs:
       - name: Increase Linux fs limits
         run: |
           sudo sysctl fs.inotify.max_user_watches=524288
-          sudo sysctl -p
           sudo sh -c "ulimit -n 65536 && exec su $LOGNAME"
           ulimit -n
       - name: Install node modules

@@ -33,6 +33,7 @@ import { isPollRun, startPolling } from "../../action/action_poll.js";
 import { getActionPrivateProperties } from "../../action/action_private_properties.js";
 import { createAction } from "../../action/actions.js";
 import { prerunUnwatched, runUnwatched } from "../../action/run_unwatched.js";
+import { warnWhenNobodyRunsIt } from "../../action/warn_reader_nobody_runs.js";
 import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
 import { documentUrlSignal } from "../../nav/browser_integration/document_url_signal.js";
 import { suspendScrollRecording } from "../../nav/browser_integration/scroll_restoration.js";
@@ -617,6 +618,10 @@ const readActionAsyncData = (
     !goOnWaiting
   ) {
     return [action.dataSignal.peek(), false, undefined];
+  }
+
+  if (import.meta.dev && runningState === IDLE && !goOnWaiting) {
+    warnWhenNobodyRunsIt(action, instance);
   }
 
   // `loading: true` says the component draws its own wait, so this hook never

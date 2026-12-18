@@ -194,7 +194,8 @@ const css = /* css */ `
       /* --navi-link-color-visited is intentionally left undefined: by default a
          visited link is derived from whatever --link-color ended up being on
          the link itself (see link.jsx), which a :root token cannot see. Set it
-         here from an app to pin one visited color for every link. */
+         here from an app to pin one visited color for every link drawn in
+         navi's color: a link given a color keeps it. */
       --navi-link-color-pressed: red;
       --navi-link-current-indicator-color: rgb(205, 52, 37);
 

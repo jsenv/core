@@ -432,6 +432,20 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   flex direction: `justify-content` or `align-items` is picked from it
  *   (`text-align` outside flex and grid).
  * @param {string} [alignY] Vertical alignment, the same way.
+ * @param {boolean|number|"content"} [expandX] Takes the room left along x. In
+ *   a flex row, a share of the free space beside its siblings (`expandX={2}`
+ *   claims two); elsewhere the width its container offers, its margins kept
+ *   inside it. Siblings share what is left once each one's padding is counted,
+ *   so two of them come out equal only with equal padding. In a row whose
+ *   width comes from its content (a popover) the shares are equal and the
+ *   longer content wraps: `"content"` grows from the content's own size
+ *   instead, and lets a sibling of a `flexWrap` row go to the next line.
+ *   `expand` is both axes.
+ * @param {boolean|number|"content"} [expandY] The same along y; in a flex row
+ *   it stretches the item across the row. Outside a flex column or row it is
+ *   `height: 100%`, which counts only against a container whose height is set.
+ * @param {string} [font] The font family (`font-family`), not the `font`
+ *   shorthand: the size is `size`, the weight `bold` or `fontWeight`.
  * @param {string|number} [spacing] The gap between children in a flex or grid
  *   box (`spacingX`/`spacingY` per axis) — there is no `gap` prop. Spacing
  *   props (`spacing`, `margin*`, `padding*`) take the scale `"xxs"`…`"xxl"`
@@ -938,6 +952,11 @@ const computeBox = (props, parentBoxFlow) => {
     const canForwardToChild = hasChildUsingForwardedProps;
 
     const addStyle = (value, name, styleContext, stylesTarget) => {
+      if (value === undefined) {
+        // An undefined style is an absent key, whatever the order of the props:
+        // `paddingTop={undefined}` keeps what `padding` wrote.
+        return false;
+      }
       const mergedValue = prepareStyleValue(
         stylesTarget[name],
         value,
@@ -1014,6 +1033,9 @@ const computeBox = (props, parentBoxFlow) => {
       const isPseudoElement = name.startsWith("::");
       const isPseudoClass = name.startsWith(":");
       if (isPseudoElement || isPseudoClass) {
+        if (value === undefined) {
+          return;
+        }
         styleDeps.push(name);
         pseudoClassesFromStyleSet.add(name);
         if (boxPseudoNamedStyles === PSEUDO_NAMED_STYLES_DEFAULT) {
@@ -1066,6 +1088,11 @@ const computeBox = (props, parentBoxFlow) => {
       }
       const isPseudoStyle = styleOrigin === "pseudo_style";
       if (isStyleProp(name)) {
+        if (value === undefined) {
+          // Before expanding it: an expansion would read undefined as false
+          // (shrinkX={undefined} is not flexShrink: 0).
+          return;
+        }
         // it's a style prop, we need first to check if we have css var to handle them
         // otherwise we decide to put it either on self or child
         const visualChildPropStrategy =

@@ -668,6 +668,13 @@ was: that is the history. A popup bound to a `history: "push"`
 signal closes this way by itself
 ([popup_open.md](./popup_open.md#signal--the-app-holds-it-both-ways)).
 
+What `navBackTo` lands with is `navBack`'s `landOn`: the url (and state) the
+entry reached reads once landed, written over it within the back's own
+navigation, so the routes never read that entry as it was.
+`navBack({ fallback: url, landOn: { url } })` goes back whatever is behind and
+lands on `url` — the address as it stands, with what was written on the entry
+left; `navBackTo(url)` goes back only when the entry behind is that place.
+
 ## Tabs that travel: `RouteTravel`
 
 `<RouteTravel>` wraps the `<Route>` tree of a row of tabs and makes it a row the

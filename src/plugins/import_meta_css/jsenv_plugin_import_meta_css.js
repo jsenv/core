@@ -172,15 +172,13 @@ const injectImportMetaCss = (
     importVariableName = importName;
   }
 
+  // The dev installer keeps a module's sheet across its hot-reloaded versions
+  // through import.meta.hot; naming it here is also what makes
+  // "jsenv:import_meta_hot" (which runs after this plugin) give the module one.
   const prelude = hot
     ? `import ${importBeforeFrom} from ${importMetaCssClientFileReference.generatedSpecifier};
 
-const remove = ${importVariableName}(import.meta);
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    remove();
-  });
-}
+${importVariableName}(import.meta, import.meta.hot);
 
 `
     : `import ${importBeforeFrom} from ${importMetaCssClientFileReference.generatedSpecifier};

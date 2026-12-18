@@ -429,7 +429,12 @@ const createLeafControllerScope = (
         if (
           controlType === "input" &&
           controller.controlHostProps.type === "radio" &&
-          !isInternalEvent(e)
+          !isInternalEvent(e) &&
+          // The input a change dispatches comes back through here with the
+          // state already in place, and the group was told of that change
+          // before it was dispatched: told again, it runs its uiAction and
+          // its command twice for one Enter, one --navi-select.
+          !syntheticInputEventSet.has(e)
         ) {
           s.parentUIStateController?.onChildUIAction(controller, e, {
             stateChanged: false,
@@ -821,6 +826,42 @@ const createLeafControllerScope = (
         defaultValue,
         new CustomEvent("outside_value_follow", { detail: {} }),
       );
+    },
+    // A bound signal reaches the control at the render its write schedules.
+    // A reader answering before that render (a picker closed in the tick its
+    // signal was written) takes the signal now, through the render's own
+    // rule; the render then finds nothing new. A checkbox's signal speaks in
+    // booleans and is left to the render.
+    followBoundSignalNow: () => {
+      const { controlInfo } = s;
+      const boundSignal = controlInfo.signal;
+      if (!boundSignal || controlInfo.signalHoldsChecked) {
+        return;
+      }
+      const signalValue = boundSignal.peek();
+      const followingInfo = controlInfo.hasStateProp
+        ? {
+            ...controlInfo,
+            state: signalValue,
+            stateInitial: signalValue,
+            value:
+              controlInfo.controlType === "input"
+                ? signalValue
+                : controlInfo.value,
+          }
+        : {
+            ...controlInfo,
+            stateFromSignal:
+              signalValue === undefined
+                ? controller.props.defaultValue
+                : signalValue,
+          };
+      updateLeafControllerScope(s, {
+        props: s.props,
+        controlInfo: followingInfo,
+        emptyUIState: s.emptyUIState,
+        parentUIStateController: s.parentUIStateController,
+      });
     },
     // Read by the callout manager when it has nowhere else to point.
     getCalloutAnchorElement: (event) =>
@@ -2102,7 +2143,7 @@ const createGroupControllerScope = (
         (newUIState === null || typeof newUIState !== "object")
       ) {
         console.warn(
-          `[${controlType}] setUIState received a non-object value: ${JSON.stringify(newUIState)} (expected an object). Ignoring.`,
+          describeShapeRefused(controlType, "object", newUIState, s),
           newUIState,
         );
         return;
@@ -2113,7 +2154,7 @@ const createGroupControllerScope = (
         !Array.isArray(newUIState)
       ) {
         console.warn(
-          `[${controlType}] setUIState received a non-array value: ${JSON.stringify(newUIState)} (expected an array). Ignoring.`,
+          describeShapeRefused(controlType, "array", newUIState, s),
           newUIState,
         );
         return;
@@ -2998,6 +3039,22 @@ const visitControllers = (controller, visit, { childrenFirst } = {}) => {
 const describePicker = (props) =>
   `<Picker${props.name ? ` name="${props.name}"` : ""}${props.type ? ` type="${props.type}"` : ""}>`;
 
+// A group of the wrong shape is most often handed its value by the picker it is
+// the popup of (initial_state_push): a picker carrying one id over a list that
+// holds several. Said with the picker's name and the two shapes that work.
+const describeShapeRefused = (controlType, expected, newUIState, s) => {
+  const parent = s.parentUIStateController;
+  const valueText = JSON.stringify(newUIState);
+  if (parent?.controlType !== "facade") {
+    return `[${controlType}] setUIState received a non-${expected} value: ${valueText} (expected an ${expected}). Ignoring.`;
+  }
+  return (
+    `[navi] ${describePicker(parent.props)} hands its value to the "${controlType}"${s.name ? ` name="${s.name}"` : ""} in its popup, which holds an ${expected}: ${valueText} is not one, and is ignored. ` +
+    `Either that control IS the picker's value — then the picker holds an ${expected} too (type="${expected}")${expected === "object" ? ", one named control per key" : ""} — ` +
+    `or it answers for itself, acting on each touch with nothing reading it back: mark it standalone, and give the picker no value.`
+  );
+};
+
 // A picker holding an object hands that object to the control in its popup, and
 // a control that is not itself a group has nowhere to put it: it takes the
 // object as its own value and writes it wherever it is bound — a signal, the
@@ -3148,8 +3205,10 @@ const isPropagateDownEvent = (e) => {
  * talking to itself: `findEvent(e, "navi_clear_ui_state")` answers "the user
  * pressed the clear cross", the same way the facade hops are recognized.
  */
+const syntheticInputEventSet = new WeakSet();
 const dispatchSyntheticInput = (el, inputEvent, causeEvent) => {
   chainEvent(inputEvent, causeEvent);
+  syntheticInputEventSet.add(inputEvent);
   el.dispatchEvent(inputEvent);
 };
 

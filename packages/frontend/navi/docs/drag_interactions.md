@@ -324,7 +324,7 @@ board is. When what is carried does not stand among the places — a palette
 BESIDE the surface it fills, a marker drawn INSIDE the surface it can be put back
 on — say what holds both with `data-drop-container`, on an ancestor of the
 places: a surface that is itself the place is never found from inside itself.
-Missed, nothing lands, so the first press on a `land` with no place in reach
+Missed, nothing lands, so the first release of a `land` with no place in reach
 warns, and names the surface it is standing on.
 
 ```jsx
@@ -337,6 +337,15 @@ warns, and names the surface it is standing on.
   <Plan id="plan" data-droppable />
 </div>
 ```
+
+**A place may exist only while something is carried** — a bin drawn at `grab`
+and taken away at `release`. The places are looked for on every frame of the
+carry, and one the release takes away is still where the copy came down:
+`syncCloneWithDropTarget()` lands it on the box the place had when the hand let
+go. An answer that lands nothing — the bin, where the thing goes away — leaves
+the copy where the hand let go of it until the answer settles, then it is gone at
+once; declared [optimistic](#answered-at-once-optimistic), the answer holds it
+only for its drawing.
 
 **When the place is bigger than what stands on it** — a zone holding a smaller
 card, a square holding a piece — the copy must not take the place's box, or it

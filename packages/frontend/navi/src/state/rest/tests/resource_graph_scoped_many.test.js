@@ -21,7 +21,7 @@ await snapshotTests(import.meta.url, ({ test }) => {
 
     await TABLE.POST({ name: "users" });
     const table = TABLE.store.arraySignal.value[0];
-    const columnsBeforeLoad = [...table.columns];
+    const columnsBeforeLoad = table.columns;
 
     await TABLE_COLUMNS.GET_MANY({ id: 1 });
     const columnsAfterLoad = [...table.columns];

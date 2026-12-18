@@ -107,15 +107,64 @@ export const createResourceLifecycleManager = () => {
 
   // `dependencies` given as a function name resources declared after the one
   // listing them (two resources depending on each other, a file's order). It
-  // is read once, before the first request leaves or the first action
-  // completes, whichever comes first: every module has been evaluated by then,
-  // and nothing reads a dependency earlier. A function throwing, or naming
-  // what cannot fire, throws into that run.
+  // is read before the first request leaves or the first action completes,
+  // whichever comes first; nothing reads a dependency earlier. A function
+  // throwing, or naming what cannot fire, throws into that run.
+  // A request can leave while the modules are still evaluated — a run() at
+  // the top level of the file declaring the resources — and a resource
+  // declared below that line is not initialized yet: reading it throws a
+  // ReferenceError. That function waits, and is read again before the next
+  // request or completion.
   const pendingDependencyResolutionArray = [];
+  let neverDeclaredCheck;
   const resolvePendingDependencies = () => {
-    while (pendingDependencyResolutionArray.length > 0) {
-      const resolve = pendingDependencyResolutionArray.shift();
-      resolve();
+    const waitingArray = [];
+    try {
+      while (pendingDependencyResolutionArray.length > 0) {
+        const pending = pendingDependencyResolutionArray.shift();
+        let dependencyArray;
+        try {
+          dependencyArray = pending.dependencies();
+        } catch (e) {
+          if (!(e instanceof ReferenceError)) {
+            throw e;
+          }
+          waitingArray.push(pending);
+          continue;
+        }
+        if (!Array.isArray(dependencyArray)) {
+          throw new Error(
+            `${pending.dependentLabel}: "dependencies" returned ${dependencyArray}, an array of resources was expected`,
+          );
+        }
+        pending.register(dependencyArray, { lazy: true });
+      }
+    } finally {
+      pendingDependencyResolutionArray.push(...waitingArray);
+    }
+    if (import.meta.dev && waitingArray.length > 0 && !neverDeclaredCheck) {
+      neverDeclaredCheck = setTimeout(warnDependenciesNeverDeclared);
+    }
+  };
+  // Once the task that evaluated the modules is over, a function still
+  // throwing a ReferenceError reads a name nothing declares: its writes would
+  // never be heard, and nothing else would say so.
+  const warnDependenciesNeverDeclared = () => {
+    neverDeclaredCheck = undefined;
+    for (const pending of pendingDependencyResolutionArray) {
+      if (pending.warned) {
+        continue;
+      }
+      try {
+        pending.dependencies();
+      } catch (e) {
+        if (e instanceof ReferenceError) {
+          pending.warned = true;
+          console.error(
+            `${pending.dependentLabel}: "dependencies" throws ${e} once the modules have evaluated — a name it reads is declared nowhere, or after a top-level await. It is read again before the next request.`,
+          );
+        }
+      }
     }
   };
   const readDependencies = (dependencies, dependentLabel, register) => {
@@ -123,14 +172,11 @@ export const createResourceLifecycleManager = () => {
       register(dependencies, { lazy: false });
       return;
     }
-    pendingDependencyResolutionArray.push(() => {
-      const dependencyArray = dependencies();
-      if (!Array.isArray(dependencyArray)) {
-        throw new Error(
-          `${dependentLabel}: "dependencies" returned ${dependencyArray}, an array of resources was expected`,
-        );
-      }
-      register(dependencyArray, { lazy: true });
+    pendingDependencyResolutionArray.push({
+      dependentLabel,
+      dependencies,
+      register,
+      warned: false,
     });
   };
 

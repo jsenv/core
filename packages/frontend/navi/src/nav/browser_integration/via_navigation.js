@@ -68,6 +68,7 @@ import {
   documentStateSignal,
   dropGeneratedIdKeys,
   resolveEffectiveDocumentState,
+  runPressWritesAfterRouting,
   updateDocumentState,
   writePressWritesHere,
 } from "./document_state_signal.js";
@@ -378,6 +379,7 @@ export const setupBrowserIntegrationViaNavigation = ({
       allResult = routingResult.allResult;
       return routingResult.requestedResult;
     });
+    runPressWritesAfterRouting(pressWrites);
     // Same rule, same timing as via_history.js's own, and the same reading of
     // a replace: only the row that travels knows one of its own is an arrival.
     if (isReturn) {
@@ -892,6 +894,7 @@ export const setupBrowserIntegrationViaNavigation = ({
     );
     writeEntryState(effectiveState);
     updateDocumentState(effectiveState);
+    runPressWritesAfterRouting(pressWrites);
   };
 
   // A click on a link is answered on the link itself, after the link's own

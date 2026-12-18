@@ -33,14 +33,22 @@ import {
  * @param {Function|object} [action]
  *   Runs with the group's value when it is sent — Enter in one of its fields,
  *   a `--navi-send` aimed at it — not on each change of a child: that is
- *   `uiAction`, or an `action` on the child itself.
+ *   `uiAction`, or an `action` on the child itself. So it hears no change
+ *   before the send: a group given `value` and only `action` is read-only.
+ *   Give it `defaultValue` (held until sent), a `signal`, or a `uiAction` that
+ *   takes each change back into `value`.
  * @param {Function} [aggregateChildStates]
- *   What the group is worth when that is not "one key per child": two wheels
- *   adding up to a number of minutes, three fields making one date. With
- *   `distributeChildUIState` (the way back down) the group takes and hands back
- *   a single value, so it can be driven by one `value`/`signal` like any other
- *   control — the mechanism InputDuration uses for its hour/minute/second
- *   fields. `name` still says under which key that value lands.
+ *   `(children, fallbackState, stateNow) => value`: what the group is worth
+ *   when that is not "one key per child": two wheels adding up to a number of
+ *   minutes, three fields making one date. With `distributeChildUIState` (the
+ *   way back down) the group takes and hands back a single value, so it can be
+ *   driven by one `value`/`signal` like any other control — the mechanism
+ *   InputDuration uses for its hour/minute/second fields. `name` still says
+ *   under which key that value lands. It is asked again when a child mounts or
+ *   unmounts, with the children still there, and a group bound to a signal
+ *   writes the answer into it: a child closed away (a filter folded) must not
+ *   empty the value. `stateNow` is what the group holds as it asks — read it
+ *   to answer for a child that is not there.
  * @param {Function} [distributeChildStates]
  *   The way down asked ONCE for all the children:
  *   `(groupValue, children) => Map<child, state>`, the mirror of

@@ -84,6 +84,13 @@ while the document scrolls**, `travelByDrag={false}` or not. A horizontal scroll
 through, so the row is what sticky sticks to, and the row never scrolls vertically.
 A page that scrolls by itself inside the row is not concerned.
 
+**What lies above and before a `RouteTravel` row is whole pixels tall and wide.**
+A page brought in is painted apart while it travels, and rounds against where
+the row starts: a row starting between two device pixels (under a tab band
+49.16px tall because a badge grows with its digits) shows the arriving page a
+device pixel off, and it drops into place when the row lands. In dev, the first
+movement of such a row warns.
+
 ## A box pushed aside: the press
 
 - A press is not a gesture until it has wandered 10px with a mouse, 6px with a
@@ -142,8 +149,8 @@ box moves:
    travel starts there like anywhere else.
 2. **A scroller in between with room left that way.** It keeps the gesture until
    it has no room left, and only then hands the travel over — so a row that
-   scrolls sideways inside a page still scrolls sideways. A row swiped with
-   `interactions` is the exception: its swipe does not ask.
+   scrolls sideways inside a page still scrolls sideways. A swipe declared with
+   `interactions` asks too.
 3. **Another travelling box in between** — see
    [Boxes inside boxes](#boxes-inside-boxes).
 4. **Something in between that is picked up and carried** — see
@@ -154,7 +161,8 @@ box moves:
 And one thing narrows it from the other end: a docked `Dialog` reads the press
 only on its grip — its header, plus anything carrying `data-swipe-grip` — so a
 board, a map or a list it holds keeps its own gestures, and a sheet with neither
-is not pushed back at all. A `SidePanel`, and a `Popover` with `closeByDrag`,
+is not pushed back at all. The same holds for the part of a dialog marked
+`data-swipe-to-close` (see [dialog_shape.md](./dialog_shape.md)). A `SidePanel`, and a `Popover` with `closeByDrag`,
 are pushed from their whole surface.
 
 A `BottomSheet` decides by the way the finger goes. Its head is a grip, both
@@ -292,6 +300,14 @@ on the box itself, for what it draws around its slides (a pseudo-element). It
 does not reach into the slides: inherited there, it would restyle all their
 content at every frame of a travel. It counts
 from the current slide (`data-slide-current`), or once a hand has carried the row
-past it from `data-slide-travel-base`, towards `data-slide-travel-toward`.
+past it from `data-slide-travel-base`, towards `data-slide-travel-toward`. The
+current slide changes at rest only: once a hand has let go, the box names the
+slide the row is on its way to in `data-slide-heading`, until it lands. When
+any of these changes, or the ways out (`data-slide-ways`, `data-slide-held`),
+the box and each follower receive a `navi_slide_state` event whose `detail`
+holds them all (`current` being the slide on screen: the heading one, if any).
+Something painted by hand listens to that event rather than watching the
+attributes, which a finger rewrites on every frame with the same values; a
+component reads the same facts with `useSlideContainer`.
 `RouteTravel` needs nothing: a `<Nav currentIndicator>` draws its bar under the hand
 for any row it holds tabs for.

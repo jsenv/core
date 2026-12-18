@@ -221,8 +221,10 @@ built from the walk's signal, the tiles carrying the matching ids. When that
 signal is the address's (the popup's `signal`, see
 [popup_open.md](./popup_open.md#signal--the-app-holds-it-both-ways)), a close
 through the address, the back button, empties it before the popup knows it is
-closing, and a name built from it at that render names no tile: build it from
-the last key the walk held — a ref written while the signal holds one.
+closing, and a name built from it at that render names no tile. Give a function
+instead: it is called at the close with what the popup was open on, and a popup
+bound to the walk's signal is open on each key the walk moves to, never on the
+emptiness the close writes — ``liftAnchor={(key) => `cup_tile_${key}`}``.
 
 **A press on the surface that dismisses is `data-navi-popup-outside`** (see
 [popup_backdrop.md](./popup_backdrop.md#where-the-outside-begins)). The row

@@ -19,7 +19,7 @@ const TABLE_COLUMNS = TABLE.scopedMany("columns", {
 
 await TABLE.POST({ name: "users" });
 const table = TABLE.store.arraySignal.value[0];
-const columnsBeforeLoad = [...table.columns];
+const columnsBeforeLoad = table.columns;
 
 await TABLE_COLUMNS.GET_MANY({ id: 1 });
 const columnsAfterLoad = [...table.columns];
@@ -40,7 +40,7 @@ return {
 
 ```js
 {
-  "columnsBeforeLoad": [],
+  "columnsBeforeLoad": undefined,
   "columnsAfterLoad": [
     {
       "name": "id",

@@ -158,6 +158,16 @@ where a separator would leave a stray gap next to something invisible; and
 `preventSpaceUnderlines`, which `Link` sets, so an underline stops at the text
 instead of running under the spaces.
 
+Punctuation written against an element stays against it: no separator before a
+string opening with closing punctuation (`<Link>…</Link>, qui`) or after one
+ending with opening punctuation or an elision (`l'<Link>…</Link>`).
+
+In a flex or grid box the separator is no item: the gap is the spacing. That
+holds for the `flex` and `grid` props, for a sized inline `Text` (a flex row
+navi makes), and for a display set by a class. The one exception is the space
+`preventSpaceUnderlines` writes, which is a box of its own: on a `Link` laid
+out by a class, give it the `flex` or `grid` prop, or `spacing="0"`.
+
 ## Faces
 
 The document writes in the browser's control face: navi sets it as
@@ -206,6 +216,14 @@ A control takes it snapped to the pixel (`--navi-control-line-height`,
 remainder under the glyph, which then sits a pixel above the middle of its
 field. The page's text keeps the plain number, which follows the font size when
 inherited.
+
+That line is a length, and a length is inherited as it is: a text of another
+size inside a control keeps the control's pixels. A `<Text size="s">` in an 18px
+button sits on 23px lines, and two lines of it take 46px. A control drawn small
+takes the `size` itself, and its line follows. A smaller text beside the
+control's own label gets its line on the box that holds its lines
+(`lineHeight="var(--navi-line-height)"`): on an inline `Text` the prop changes
+nothing, because a line never gets shorter than the line of the box it runs in.
 
 Change it on `:root` for a whole app. Do not unset it on a component, do not let
 one fall back to `normal`, and do not raise a local `lineHeight` because of an

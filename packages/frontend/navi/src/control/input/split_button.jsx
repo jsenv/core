@@ -111,6 +111,7 @@ const css = /* css */ `
  *   dialogExpandX?: boolean,
  *   dialogExpandY?: boolean,
  *   dockedOnSmallTouchScreen?: boolean | "top" | "bottom",
+ *   keyboardInBottomSheet?: "accepted",
  *   marginWithContainer?: number | string,
  *   backdrop?: boolean,
  *   backdropVariant?: "auto" | "lift" | "discrete" | "invisible",
@@ -173,8 +174,8 @@ const css = /* css */ `
  *   border (Group's `seamColor`); `seamWidth` its thickness, 1px by default.
  *
  * Every other prop the Picker's popup answers to is forwarded as-is —
- * `dockedOnSmallTouchScreen`, `dialogExpand*`, `dialogMinWidth`/`Height`,
- * `dialogMaxWidth`/`Height`,
+ * `dockedOnSmallTouchScreen`, `keyboardInBottomSheet`, `dialogExpand*`,
+ * `dialogMinWidth`/`Height`, `dialogMaxWidth`/`Height`,
  * `marginWithContainer`, `popoverMode`, `popoverSpacing`, `popupLayer`,
  * `popupAutoFocus`, `popupTestId`, `popupWidthFitContent`,
  * `popoverMaxHeight`, `backdrop`,
@@ -460,6 +461,7 @@ const POPUP_PROP_SET = new Set([
   "dialogExpandX",
   "dialogExpandY",
   "dockedOnSmallTouchScreen",
+  "keyboardInBottomSheet",
   "marginWithContainer",
   "backdrop",
   "backdropVariant",

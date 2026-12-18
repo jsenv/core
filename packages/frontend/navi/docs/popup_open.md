@@ -269,7 +269,10 @@ corrected (a flicker at best, stale fields at worst). Only
 opening, or warmed by a press or a hover, is already built when `onOpen` runs
 (see [what the popup holds while it is closed](#what-the-popup-holds-while-it-is-closed)).
 A `Picker`'s `onOpen` is not this moment: it runs once its popup is built and
-shown.
+shown. A signal its popup reads is seeded before the opening — when it is
+created, and kept current while nothing is open — never in a Picker's
+`onOpen`: written there, it renders the built popup again, and content keyed
+on it is built a second time.
 
 The other places one could listen are not that moment: `onnavi_command` on the
 popup runs **after** the opening, so what it writes lands on a popup already
@@ -841,7 +844,11 @@ it stands (a tab switched under the sheet stays switched), a cancel goes back
 to the entry as it was. That holds only when the entry behind is the page the
 popup closes onto ([`navBackTo`](./navigation.md#the-back-arrow-navback)). A
 popup opened by a url opened cold, or by a link from another page, closes in
-place, and that page stays behind it for Back. On Android, the back gesture
+place, and that page stays behind it for Back. A link's `--navi-close` is part
+of the link's navigation, as it is under
+[`navState`](#navstate--the-history-entry-holds-it): nothing is written on the
+entry the link leaves, so Back finds the popup open, and the popup is closed on
+the entry the link leads to when that address still says open. On Android, the back gesture
 over a modal `Dialog` reaches it as a cancel rather than as a traversal: the
 browser hands the press to the dialog, and the cancel above makes the one step
 back.

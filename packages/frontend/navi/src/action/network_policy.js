@@ -153,13 +153,29 @@ export const getNetworkPolicyReadOnlyMessage = () => {
  * out. The class names the mechanism, never the reason.
  */
 export class NetworkPolicyError extends Error {
-  constructor(reason, message = constraintI18n("network_policy.held")) {
+  constructor(reason, message) {
     super(message);
     this.name = "NetworkPolicyError";
     this.reason = reason;
     // A flag beside the class: the error crosses layers that may copy it, and
     // instanceof does not survive a copy.
     this.networkPolicy = true;
+  }
+
+  // navi's sentence is looked up when it is read, in the language of that
+  // moment: the error can be built while modules evaluate (a run at the top
+  // level of one), before the app has said which languages it offers. A
+  // message handed to the constructor is an own property and wins.
+  get message() {
+    return constraintI18n("network_policy.held");
+  }
+
+  set message(value) {
+    Object.defineProperty(this, "message", {
+      value,
+      writable: true,
+      configurable: true,
+    });
   }
 }
 

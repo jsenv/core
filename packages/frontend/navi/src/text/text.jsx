@@ -34,7 +34,24 @@ const css = /* css */ `
     font-variant-numeric: tabular-nums;
   }
 
-  *[data-navi-space] {
+  /* The space written between children is text on a line, and nothing in a
+     flex or grid box, where a run of white space is not rendered: as a box of
+     its own it would be one more item, a grid cell, counted twice by the gap.
+     The flow can come from a class Text cannot see, so the space is left to
+     the layout rather than decided at render. */
+  [data-navi-space=""] {
+    display: contents;
+  }
+  /* The padding one has no white space to drop: where navi laid the box out
+     as a flex or grid (a sized inline box, an inherited flow), the gap is the
+     spacing, as with the flex and grid props. */
+  [navi-box-flow*="flex"],
+  [navi-box-flow*="grid"] {
+    > [data-navi-space],
+    > .navi_text_bold_background > [data-navi-space],
+    > .navi_text_sizer > * > [data-navi-space] {
+      display: none;
+    }
   }
 
   .navi_text {
@@ -322,7 +339,7 @@ const REGULAR_SPACE = <span data-navi-space=""> </span>;
 // A space that uses padding-left instead of a real space character.
 // This avoids the underline that browsers draw under spaces inside links.
 const FAKE_SPACE = (
-  <span data-navi-space="" style="padding-left: 0.25em">
+  <span data-navi-space="padding" style="padding-left: 0.25em">
     &#8203;
   </span>
 );
@@ -467,6 +484,12 @@ const isMarkedAsOutsideTextFlow = (jsxElement) => {
   return outsideTextFlowSet.has(jsxElement.type);
 };
 
+// A string already holding its space, or punctuation written against the node
+// beside it, says what goes there: « <Link>conditions</Link>, qui » keeps its
+// comma against the link, « l'<Link>application</Link> » its elision. A French
+// « : » written with its non-breaking space starts with a space already.
+const GLUED_TO_NEXT_REGEX = /[\s([{«“‘'’¿¡]$/u;
+const GLUED_TO_PREVIOUS_REGEX = /^[\s,.;:!?)\]}…»”'’]/u;
 const shouldInjectSpacingBetween = (left, right) => {
   const leftIsNode = isValidElement(left);
   const rightIsNode = isValidElement(right);
@@ -486,10 +509,10 @@ const shouldInjectSpacingBetween = (left, right) => {
   if (leftIsNode && left.props?.revealOnInteraction) {
     return false;
   }
-  if (typeof left === "string" && /\s$/.test(left)) {
+  if (typeof left === "string" && GLUED_TO_NEXT_REGEX.test(left)) {
     return false;
   }
-  if (typeof right === "string" && /^\s/.test(right)) {
+  if (typeof right === "string" && GLUED_TO_PREVIOUS_REGEX.test(right)) {
     return false;
   }
   return true;
@@ -555,9 +578,15 @@ const shouldInjectSpacingBetween = (left, right) => {
  *
  * @param {boolean} [loading]
  *   Renders a shimmer skeleton animation in place of the text content.
+ *   The children only size the bar: they stay hidden for as long as the prop
+ *   is set. The text is hidden with `visibility` and the bar shown over it, so
+ *   an ancestor's `visibility: hidden` does not reach the bar — hide a
+ *   placeholder with `display` or `opacity`.
  *
  * @param {boolean} [skeleton]
  *   Same as `loading` but without the shimmer animation — the bar held still.
+ *   With `loading` beside it, the bar shimmers while `loading` is true; it is
+ *   a bar either way (see `docs/data_states.md`).
  *
  * @param {boolean} [attachLastChild]
  *   Keeps the last child on the same line as the word before it — a trailing

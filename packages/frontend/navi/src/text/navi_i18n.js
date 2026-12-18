@@ -353,11 +353,13 @@ const CONSTRAINT_MESSAGES = {
     fr: "Ça ne peut pas partir.",
     en: "This cannot be sent.",
   },
-  // What a request the policy held settles with. Which policy held it is the
-  // reason, carried by the error; the sentence must fit both.
+  // What a request the policy held settles with, and what a person reads when
+  // a screen shows that failure as it shows any other. Which policy held it is
+  // the reason, carried by the error; the sentence must fit both, a read as
+  // well as a write.
   "network_policy.held": {
-    fr: "Rien n'a été demandé.",
-    en: "Nothing was requested.",
+    fr: "La demande n'est pas partie.",
+    en: "The request was not sent.",
   },
   "constraint.busy.button": {
     fr: "Cette action est en cours...",

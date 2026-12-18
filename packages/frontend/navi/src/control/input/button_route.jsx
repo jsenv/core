@@ -59,6 +59,21 @@ const ButtonWithRoute = (props) => {
     also: currentAlso,
   });
 
+  // Without children the button says where it leads, as a Link does (see its
+  // hrefFallback): the address stands in for a missing name. One named by
+  // aria-label (laid over a photo, a card) has one, and shows nothing.
+  const hasChildren =
+    children !== undefined &&
+    children !== null &&
+    children !== false &&
+    children !== "";
+  const named =
+    rest["aria-label"] !== undefined || rest["aria-labelledby"] !== undefined;
+  const innerChildren =
+    hasChildren || named
+      ? children
+      : route.buildRelativeUrl(routeParams, { amend });
+
   // Merged into whatever the caller already holds: a button can be forced into
   // a state for a demo and still learn its own current-ness from its route.
   return (
@@ -70,7 +85,7 @@ const ButtonWithRoute = (props) => {
       }}
       {...rest}
     >
-      {children || route.buildRelativeUrl(routeParams, { amend })}
+      {innerChildren}
     </Next>
   );
 };

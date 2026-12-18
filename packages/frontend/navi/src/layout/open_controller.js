@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import { useDebugInteraction } from "@jsenv/navi/src/navi_debug.jsx";
 import {
+  carryByLinkNavigation,
   navBackTo,
   useNavState,
   whenBackLanded,
@@ -990,8 +991,28 @@ const writeInSignal = (signal, value, { history }) => {
 // Read and written on the entry the document lands on: a close asked while
 // another popup's back is in flight (a popup closed with the one under it)
 // would otherwise read the url that back is leaving, and write onto it.
-const writeOpenedInSignal = (...args) => {
-  whenBackLanded(() => writeOpenedInLandedSignal(...args));
+//
+// A close the press of a link asks for (its --navi-close) is made by the
+// navigation that link starts, as a navState's is: nothing is written before
+// the link's own push, so the entry left keeps the popup open and a back
+// finds it as the reader saw it. Once the link has landed, the close is made
+// on that entry, where the address may still say open (a param lent by a
+// route covering both pages, a link to the address one is at); one landing
+// without the param has closed it already.
+const writeOpenedInSignal = (signal, opened, event, popupValue, discard) => {
+  const write = () => {
+    whenBackLanded(() =>
+      writeOpenedInLandedSignal(signal, opened, event, popupValue, discard),
+    );
+  };
+  if (
+    !opened &&
+    event &&
+    carryByLinkNavigation(event, { afterRouting: write, otherwise: write })
+  ) {
+    return;
+  }
+  write();
 };
 const writeOpenedInLandedSignal = (
   signal,

@@ -1765,7 +1765,7 @@
                 padding="m"
                 flex="y"
                 spacing="m"
-                value={committed}
+                defaultValue={committed}
                 action={(value) => {
                   push("action", value);
                   setCommitted(value);
@@ -1805,7 +1805,7 @@
                 padding="m"
                 flex="y"
                 spacing="m"
-                value={committed}
+                defaultValue={committed}
                 action={async (value) => {
                   push("action start", value);
                   await perform(value);

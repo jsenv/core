@@ -2296,7 +2296,17 @@ export const setupRoutePatterns = (routePatterns) => {
         ancestorConnection,
       ] of ancestorRoutePattern.queryConnectionMap) {
         // Skip if descendant already has this parameter
-        if (routePattern.queryConnectionMap.has(paramName)) {
+        const ownConnection = routePattern.queryConnectionMap.get(paramName);
+        if (ownConnection) {
+          if (import.meta.dev) {
+            warnSearchParamDeclaredTwice(
+              paramName,
+              ancestorRoutePattern,
+              ancestorConnection,
+              routePattern,
+              ownConnection,
+            );
+          }
           continue;
         }
 
@@ -2424,7 +2434,9 @@ export const setupRoutePatterns = (routePatterns) => {
   // and the address writes every value, the default included. Both routes must
   // be declared: with none at the bare address, that address is the default's
   // ("/admin" opens on "/admin/settings/:tab"); with no literal for the default,
-  // the bare address IS the default section ("/games/me").
+  // the bare address IS the default section ("/games/me"). The literal route
+  // must stop at that segment: "/me/players/history" is a page under the
+  // default section, and says nothing about where the section itself stands.
   // The state keeps its default (getDefaultValue): what the signal holds while
   // another page of the family says nothing about it (see route.js).
   for (const routePattern of routePatternSet) {
@@ -2455,7 +2467,8 @@ export const setupRoutePatterns = (routePatterns) => {
         if (otherSegment) {
           if (
             otherSegment.type === "literal" &&
-            otherSegment.value === String(defaultValue)
+            otherSegment.value === String(defaultValue) &&
+            otherSegments.length === index + 1
           ) {
             defaultHasLiteral = true;
           }
@@ -2483,6 +2496,35 @@ export const setupRoutePatterns = (routePatterns) => {
     calculatePatternDepth(routePattern);
   }
   debug("Pattern registry updated");
+};
+// An ancestor covering a route still matches on its addresses, and reads its
+// own signal there: a search param both declare with two signals opens the
+// ancestor's layer along with the route's own sheet.
+const searchParamsDeclaredTwiceWarned = new Set();
+const warnSearchParamDeclaredTwice = (
+  paramName,
+  ancestorRoutePattern,
+  ancestorConnection,
+  routePattern,
+  ownConnection,
+) => {
+  if (
+    ownConnection.inherited ||
+    ownConnection.signal === ancestorConnection.signal
+  ) {
+    // An inherited one is the closer ancestor's, warned about there.
+    return;
+  }
+  const ancestorPattern = ancestorRoutePattern.originalPattern;
+  const pattern = routePattern.originalPattern;
+  const key = `${ancestorPattern} ${pattern} ${paramName}`;
+  if (searchParamsDeclaredTwiceWarned.has(key)) {
+    return;
+  }
+  searchParamsDeclaredTwiceWarned.add(key);
+  console.warn(
+    `[navi] "?${paramName}" is declared by "${ancestorPattern}" and by "${pattern}" with two signals: "${ancestorPattern}" matches on "${pattern}" too, so the address writes both. Rename one of them, or give both the same signal.`,
+  );
 };
 // Whether two patterns spell the same path before `index`: the same literals,
 // and a param wherever the other has one

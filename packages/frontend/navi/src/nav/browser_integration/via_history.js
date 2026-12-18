@@ -37,6 +37,7 @@ import {
   documentStateSignal,
   dropGeneratedIdKeys,
   resolveEffectiveDocumentState,
+  runPressWritesAfterRouting,
   updateDocumentState,
   writePressWritesHere,
 } from "./document_state_signal.js";
@@ -329,6 +330,7 @@ export const setupBrowserIntegrationViaHistory = ({
     // (e.g. useNavState updating document state without changing the route).
     // Decided against the url left, read above before the history was written.
     if (isStateOnlyNavigation(url, options, urlLeft)) {
+      runPressWritesAfterRouting(pressWrites);
       return undefined;
     }
 
@@ -355,6 +357,7 @@ export const setupBrowserIntegrationViaHistory = ({
       isVisited,
       state,
     });
+    runPressWritesAfterRouting(pressWrites);
     // Where the document lands, said by what kind of arrival this is. Never
     // before the picture of a transition is taken, which would be of a page
     // at its top (see rendering_hold.js), and after the history has been

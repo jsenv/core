@@ -266,6 +266,26 @@ const resolveClosestExpandable = (el) => {
   }
   return expandableRepeatedBy(expandable) || expandable;
 };
+// The expandable a close or a cancel is about. From a picker's host the walk
+// lands on the picker itself (see expandableRepeatedBy), which is right while
+// its popup is open: a pick closing it. Closed, the picker has nothing left to
+// close, and its command is what the trigger says on the surface it sits on —
+// a confirm picker's runs after its question closed, any picker's after a
+// change made on its closed trigger. That surface is the one meant, as for a
+// send (resolvePopupAround).
+const resolveExpandableToClose = (source) => {
+  const expandable = resolveClosestExpandable(source);
+  if (
+    !expandable ||
+    expandable === source ||
+    expandable.getAttribute("aria-expanded") === "true" ||
+    findControlRoot(source) !== expandable
+  ) {
+    return expandable;
+  }
+  const parent = expandable.parentElement;
+  return parent ? resolveClosestExpandable(parent) : null;
+};
 // The popup a decision taken inside it answers (a clear, a send). A section
 // revealed in the page flow (<Expandable>, data-in-flow) is not one: it belongs
 // to whatever holds it, a page or a popup, so the walk goes through it.
@@ -1118,7 +1138,7 @@ export const announceOpeningPress = (source, command, pointerdownEvent) => {
 // one cannot be out of the sheet while still in the badge.
 const closeCommand = (source, event, { argument }) => {
   const target =
-    resolveExplicitTarget(source) || resolveClosestExpandable(source);
+    resolveExplicitTarget(source) || resolveExpandableToClose(source);
   if (!target) {
     return undefined;
   }
@@ -1151,7 +1171,7 @@ const requestCloseUpward = (target, detail) => {
 };
 const cancelCommand = (source, event) => {
   const target =
-    resolveExplicitTarget(source) || resolveClosestExpandable(source);
+    resolveExplicitTarget(source) || resolveExpandableToClose(source);
   if (!target) {
     return undefined;
   }

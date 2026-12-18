@@ -301,6 +301,11 @@ export const navBack = (options) => getBrowserIntegration().navBack(options);
 // a write made there is gone with it.
 export const whenBackLanded = (callback) =>
   getBrowserIntegration().whenBackLanded(callback);
+// Hands a write the press of a link asked for to the navigation that link
+// starts (see the integrations' own carryByLinkNavigation): false, with
+// nothing taken, when `event` is not a link's press still being answered.
+export const carryByLinkNavigation = (event, pressWrite) =>
+  getBrowserIntegration().carryByLinkNavigation(event, pressWrite);
 /**
  * Go to `target` the way closing something pushed over the screen goes there
  * — a card over a map, a layer whose open state is a `history: "push"` param:
@@ -380,7 +385,7 @@ const useNavStateWithWarnings = (id, options) => {
         `useNavState ID conflict detected!
 ID "${id}" is already in use by another component.
 This can cause UI state conflicts and unexpected behavior.
-Consider using unique IDs for each component instance.`,
+Two instances on screen need an id each. With one in the DOM, it was built twice: a key that changed while it was mounted, or a signal its popup reads written in a Picker's onOpen, which runs once the popup is built (seed that signal before the opening, see docs/popup_open.md).`,
       );
     } else {
       idUsageMap.set(id, { owner, stackTrace: new Error().stack });

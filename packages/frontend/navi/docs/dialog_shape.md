@@ -82,6 +82,24 @@ screen.
 <Dialog dockedOnSmallTouchScreen="bottom" /> // no field in here, thumbs first
 ```
 
+One shape holds fields on the bottom edge on purpose: a sheet so tall that its
+fields, near its top, stay in the strip left above the keyboard. Its height is
+held there (a `minHeight` taller than that strip, or `sizing="frozen"`), so the
+keyboard only shrinks what lies below the fields, a list for instance. The
+fields still rise by the gap above the sheet when the keyboard opens. The sheet
+says this is deliberate with `keyboardInBottomSheet="accepted"`, which silences
+the dev warning and changes nothing else. A sheet whose height follows its
+content can say it too, but its fields move again whenever what it holds grows
+or shrinks as one types: that is the mistake the warning is for.
+
+```jsx
+<Dialog
+  dockedOnSmallTouchScreen="bottom"
+  keyboardInBottomSheet="accepted"
+  minHeight="85dvh"
+>
+```
+
 The edge is the prop's own value rather than `positionArea` because
 `positionArea` places _both_ shapes: `positionArea="bottom"` also pins the
 centered box to the bottom of a desktop window.
@@ -112,6 +130,25 @@ A docked sheet closes by a swipe through the edge it rests on, held by its
 `header` and by anything carrying `data-swipe-grip` — never by the whole sheet,
 so a board something is dragged across keeps its own gestures (see
 [`drag_to_travel.md`](./drag_to_travel.md)).
+
+A dialog that does not dock can still hold a sheet: the part of it resting on
+an edge, the bench under a card lifted to the top of a dialog filling the
+screen. That part says so, `data-swipe-to-close="bottom"` (or the edge it rests
+on), and is pushed the same way, by its grips, and the dialog closes as by
+`dragEffect`. The docked sheet wears the same attribute itself. The part leaves
+through the dialog's own edge, and stays out of sight while the dialog closes:
+a lift's closing brings the card home without the sheet coming back up first.
+A `data-swipe-grip` in no such part pushes nothing.
+
+```jsx
+<Dialog expand animation="lifting" …>
+  <Box data-lift>{court}</Box>
+  <Box data-swipe-to-close="bottom">
+    <Box data-swipe-grip="" />
+    {bench}
+  </Box>
+</Dialog>
+```
 
 **`expandY` (or `expand`) cancels docking outright.** A dialog already filling
 the height touches both edges; all docking could still do is take away the

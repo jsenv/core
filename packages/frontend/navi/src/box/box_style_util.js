@@ -475,7 +475,6 @@ const TYPO_PROPS = {
   size: applyOnCSSProp("fontSize"),
   fontSize: PASS_THROUGH,
   bold: applyToCssPropWhenTruthy("fontWeight", "bold", "normal"),
-  think: applyToCssPropWhenTruthy("fontWeight", "thin", "normal"),
   italic: applyToCssPropWhenTruthy("fontStyle", "italic", "normal"),
   underline: applyToCssPropWhenTruthy("textDecoration", "underline", "none"),
   underlineStyle: applyOnCSSProp("textDecorationStyle"),

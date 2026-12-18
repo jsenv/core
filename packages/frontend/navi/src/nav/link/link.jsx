@@ -1,3 +1,4 @@
+import { toChildArray } from "preact";
 import { useContext, useLayoutEffect, useRef } from "preact/hooks";
 
 import { triggerNaviCommand } from "../../control/commands.js";
@@ -96,10 +97,13 @@ const css = /* css */ `
       --link-color: unset;
       --link-text-decoration: none;
     }
-    /* Its color is the one of its surroundings, not one of its own to darken
-       once visited: white on a photo would turn grey. */
-    .navi_link[data-color-inherit] {
-      --link-color-visited: var(--navi-link-color-visited, var(--link-color));
+    /* The visited shade is navi's link color darkened. A color the caller
+       gave (a prop, "inherit" included) is not one to darken: a white link on
+       a navy pill would turn grey, and only once its address was opened.
+       Over the theme's --navi-link-color-visited too, which is about the links
+       in navi's color. */
+    .navi_link[data-color-given] {
+      --link-color-visited: var(--link-color);
     }
   }
 
@@ -489,7 +493,9 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  * - "current page" detection (`data-href-current`, `aria-current="page"`).
  * - anchor links (`href` starting with `#`) get `data-href-anchor`.
  * - an automatic end icon for `tel:`/`sms:`/`mailto:`/`github.com`, external
- *   (blank-target) links, and anchor links — each overridable/suppressible.
+ *   (blank-target) links, and anchor links — each overridable/suppressible,
+ *   and none when the link is drawn as an icon (`variant="icon"`, or children
+ *   that are one `Icon` or `svg`).
  *
  * @param {object} props
  * @param {string} [props.href] - Destination. Also the default `value`, and
@@ -544,6 +550,10 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  * @param {"text"|"icon"|"tab"} [props.variant] - Visual variant
  *   (`data-variant`); `"text"`/`"icon"` drop the link color/underline,
  *   `"tab"` renders a tab-like affordance.
+ * @param {string} [props.color] - The link's color (`"inherit"`: the one of its
+ *   surroundings). It holds once the address was visited: navi's darker
+ *   visited shade is for links in navi's own color. A visited shade of this
+ *   color is `--link-color-visited`.
  * @param {boolean|"top"|"bottom"|"left"|"right"} [props.currentIndicator] - A
  *   bar drawn on the given edge (or bottom when `true`) while current.
  * @param {boolean|"text-shadow"|"hold-space"} [props.currentEffectBold] - Bold
@@ -596,7 +606,8 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  *   radius: a rounded ancestor repeats it on the link
  *   (`<Link stretch borderRadius="m">`).
  * @param {boolean} [props.hrefFallback] - Use `href` as the visible text when
- *   no children are given; defaults to `true` unless `anchor`.
+ *   no children are given; defaults to `true` unless `anchor`, or the link is
+ *   named by `aria-label`/`aria-labelledby`.
  * @param {string|{type?: string, duration?: number|string, direction?: "forward"|"back"}} [props.routeTransition] -
  *   What pressing THIS link asks of a route transition, for that one
  *   navigation: a type name (`"slide-x"`, `"none"`, …), or an object to also
@@ -655,8 +666,8 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  * @param {string} [props.command] - What the press asks of a control around
  *   the link — `"--navi-close"` on a link that leaves the sheet it is in.
  *   Triggered on the press, before the navigation. A popup it closes that
- *   keeps its open state in the history entry (`navState`) is closed on the
- *   entry the navigation leads to: Back finds it open.
+ *   keeps its open state in the history entry (`navState`) or in a `signal`
+ *   is closed on the entry the navigation leads to: Back finds it open.
  * @param {Function} [props.action] - Work the press runs, before the
  *   navigation. Nothing waits for it — not the navigation, not `command`: what
  *   the next page must find has to be written synchronously (a draft in a
@@ -766,7 +777,11 @@ const LinkPlain = (props) => {
     badgeLabel,
     revealOnInteraction = false,
     stretch,
-    hrefFallback = !anchor,
+    // The address stands in for a missing name: a link named by aria-label
+    // (laid over a photo, a card) has one, and shows nothing.
+    hrefFallback = !anchor &&
+      props["aria-label"] === undefined &&
+      props["aria-labelledby"] === undefined,
     hrefText = href,
     routeTransition,
     pressableDuringRouteTransition,
@@ -840,8 +855,14 @@ const LinkPlain = (props) => {
 
   let innerEndIcon;
   if (endIcon === undefined) {
+    // The automatic icons gloss a text with where it leads: a link drawn as an
+    // icon already says it (a handset in a tel: link would get a second one).
+    // What the caller gives in their place still shows.
+    if (variant === "icon" || isOneIcon(children)) {
+      innerEndIcon = innerTarget === "_blank" ? blankTargetIcon : anchorIcon;
+    }
     // Check for special protocol or domain-specific icons first
-    if (href?.startsWith("tel:")) {
+    else if (href?.startsWith("tel:")) {
       innerEndIcon = (
         <Icon>
           <PhoneSvg />
@@ -1076,7 +1097,7 @@ const LinkPlain = (props) => {
       attachLastChild={Boolean(endIconEl)}
       // Visual
       data-variant={variant}
-      data-color-inherit={props.color === "inherit" ? "" : undefined}
+      data-color-given={props.color === undefined ? undefined : ""}
       data-current-effect-bold={currentEffectBoldTechnique}
       data-current-effect-shadow={currentEffectShadow ? "" : undefined}
       data-current-indicator-position={currentIndicatorPosition}
@@ -1116,6 +1137,20 @@ const LinkCurrentIndicator = () => {
   return <span className="navi_current_indicator" />;
 };
 markAsOutsideTextFlow(LinkCurrentIndicator);
+
+// Children that are one icon and nothing else: navi's Icon, or an svg written
+// as is. An svg drawn by a component of the app's cannot be told from here:
+// that link says it with variant="icon".
+const isOneIcon = (children) => {
+  const items = toChildArray(children);
+  if (items.length !== 1) {
+    return false;
+  }
+  const [only] = items;
+  return (
+    typeof only === "object" && (only.type === Icon || only.type === "svg")
+  );
+};
 
 // A link to GitHub by its host, not by a substring a path may hold.
 const isGithubHref = (href) => {

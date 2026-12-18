@@ -385,7 +385,7 @@
                 room (expandY) can be given it: without a column to grow in,
                 a tall list simply overflows the popup and the popup itself
                 becomes what scrolls — header included */}
-            <Dialog id={`${id}_dialog`} minWidth="300px" flex="y">
+            <Dialog id={`${id}_dialog`} minWidth="300px">
               <Content />
             </Dialog>
           </div>
@@ -1439,7 +1439,7 @@
                 <Button command="--navi-open" commandFor="focus_ring_dialog">
                   Open the dialog
                 </Button>
-                <Dialog id="focus_ring_dialog" minWidth="260px" flex="y">
+                <Dialog id="focus_ring_dialog" minWidth="260px">
                   <FocusRingSlides focusVisible={forced} />
                 </Dialog>
               </div>

@@ -1874,6 +1874,11 @@ const startDragToCarryCopy = (
           // it is captured where it lands rather than where it was let go of.
           const landCopyOn = async (targetElement, answer) => {
             const clone = cloneWrapper.firstElementChild;
+            // The place is the application's, and so is how long it lives: one
+            // drawn only while something is carried may be taken away by the
+            // release, before the answer lands the copy on it. Its box as the hand
+            // let go on it is then the only one there is.
+            const targetRectAtRelease = targetElement.getBoundingClientRect();
             // Bake the current visual position (transform included) into the CSS vars
             // so the copy stays where the user released it when the transform goes.
             setCloneViewportRect(cloneWrapper, cloneWrapper);
@@ -1886,7 +1891,14 @@ const startDragToCarryCopy = (
             const syncCloneWithDropTarget = (
               landingElement = targetElement,
             ) => {
-              setCloneViewportRect(cloneWrapper, landingElement);
+              if (
+                landingElement === targetElement &&
+                !targetElement.isConnected
+              ) {
+                writeCloneViewportRect(cloneWrapper, targetRectAtRelease);
+              } else {
+                setCloneViewportRect(cloneWrapper, landingElement);
+              }
               // Removing this attr drops the CSS scale, so the browser captures the
               // copy at scale 1 as the "new" state.
               clone.removeAttribute("navi-drag-clone");
@@ -1993,7 +2005,9 @@ const startDragToCarryCopy = (
 // fixed-position popover, so that is the space it lives in — and the one the
 // pointer dragging it works in too.
 const setCloneViewportRect = (cloneWrapper, el) => {
-  const rect = el.getBoundingClientRect();
+  writeCloneViewportRect(cloneWrapper, el.getBoundingClientRect());
+};
+const writeCloneViewportRect = (cloneWrapper, rect) => {
   cloneWrapper.style.setProperty("--clone-top", `${rect.top}px`);
   cloneWrapper.style.setProperty("--clone-left", `${rect.left}px`);
   cloneWrapper.style.setProperty("--clone-width", `${rect.width}px`);

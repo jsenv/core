@@ -1699,8 +1699,9 @@ export const pickPositionRelativeTo = (
   const anchorDocumentRight = anchorRight + scrollLeft;
   const anchorDocumentBottom = anchorBottom + scrollTop;
 
-  // For overlap variants the element starts at the anchor edge (not past it),
-  // so the usable space includes the anchor dimension.
+  // For an overlap variant on y the element starts at the anchor edge (not
+  // past it), so the usable space includes the anchor dimension (on x, see
+  // effectiveSpaceLeft below).
   // marginWithAnchor (gap between anchor and element) and marginWithContainer are subtracted
   // so callers get the net usable space directly.
   const containerWidthAvailable = availableWidth - 2 * marginWithContainer;
@@ -1737,16 +1738,25 @@ export const pickPositionRelativeTo = (
     : (finalY === "inset-top" ? spaceBelow + anchorHeight : spaceBelow) -
       (finalY === "bottom" ? marginWithAnchor : 0) -
       marginWithContainer;
-  const effectiveSpaceLeft = !hasValidAnchor
-    ? containerWidthAvailable
-    : (finalX === "inset-right" ? spaceLeft + anchorWidth : spaceLeft) -
-      (finalX === "left" ? marginWithAnchor : 0) -
-      marginWithContainer;
-  const effectiveSpaceRight = !hasValidAnchor
-    ? containerWidthAvailable
-    : (finalX === "inset-left" ? spaceRight + anchorWidth : spaceRight) -
-      (finalX === "right" ? marginWithAnchor : 0) -
-      marginWithContainer;
+  // Aligned with one of the anchor's own edges (inset-left/inset-right), the
+  // element is only there by preference: wider than the room on that side, the
+  // horizontal clamp above slides it along the container, and the anchor stays
+  // in view all the same. Its width is capped by the container then, never by
+  // that room, which would squeeze a form under a trigger at the end of a line
+  // while the container holds it. Beside the anchor (left/right) the room is
+  // the limit: sliding would cover the anchor.
+  const effectiveSpaceLeft =
+    !hasValidAnchor || finalX === "inset-right"
+      ? containerWidthAvailable
+      : spaceLeft -
+        (finalX === "left" ? marginWithAnchor : 0) -
+        marginWithContainer;
+  const effectiveSpaceRight =
+    !hasValidAnchor || finalX === "inset-left"
+      ? containerWidthAvailable
+      : spaceRight -
+        (finalX === "right" ? marginWithAnchor : 0) -
+        marginWithContainer;
 
   return {
     // Whether a real anchor actually ended up used — false when there's no
@@ -1969,7 +1979,8 @@ export const applyNewPosition = (
   // the property unset lets the consumer's size cap fall back to its viewport
   // default, which overflows any container smaller than the viewport (a
   // dialog/popover confined to a positioned ancestor). It stays a "remaining
-  // space" either way — docked: what is left on that side, centered: the whole
+  // space" either way — docked: what is left on that side, centered (or, on x,
+  // aligned with an anchor edge, see pickPositionRelativeTo): the whole
   // container minus its margins.
   if (positionY === "top" || positionY === "inset-bottom") {
     element.style.setProperty(
