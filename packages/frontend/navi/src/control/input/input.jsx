@@ -23,6 +23,7 @@ import { resolveInputProps } from "./resolve_input_props.js";
  *   actionEvent?: "change" | "mousedown" | "custom",
  *   actionDebounce?: number,
  *   uiAction?: (value: any, event: Event) => void,
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   optimistic?: boolean,
  *   resetOnError?: boolean,
  *   resetOnAbort?: boolean,
@@ -64,6 +65,16 @@ import { resolveInputProps } from "./resolve_input_props.js";
  *   milliseconds, the value must stay still before `action` runs.
  * @param {Function} [uiAction] Told every value the field takes, whoever moved
  *   it; for what moves along with the value and cannot fail.
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [viewTransition]
+ *   On a checkbox or a radio standing alone (a group takes it for its own): a
+ *   press changing it plays as a view transition of the document: what reads its
+ *   `signal`, or what `uiAction` wrote, is seen going from where it was to
+ *   where the new value puts it. navi starts the transition and names
+ *   nothing: name what moves in CSS under `:root[data-navi-control-transition]`,
+ *   worn until the movement is over and valued with the string given here.
+ *   A function is called with the transition as it starts, the state being
+ *   left still on screen. The checked look has changed already; nothing plays
+ *   under reduced motion (docs/view_transitions.md).
  * @param {boolean} [optimistic] The field stays interactive while its action
  *   runs, and wears `data-optimistic`: a newer value calls the running one off
  *   and goes out once it settled, so the latest wins.

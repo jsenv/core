@@ -10090,6 +10090,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   error?: boolean | import("preact").ComponentChildren,
  *   separator?: boolean | import("preact").ComponentChildren | ((gapIndex: number) => import("preact").ComponentChildren),
  *   itemTransition?: boolean,
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   lockSize?: boolean,
  *   horizontal?: boolean,
  *   snap?: "start" | "center" | "end",
@@ -10403,6 +10404,16 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   again, lets go. Without it the list is a radio group — a choice, once
  *   made, moves to another item but never goes away. A `multiple` list toggles
  *   its items already.
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
+ *   For a `selectable` list: a choice made in it plays as a view transition of
+ *   the document. The items drawn selected, what reads the list's `signal`,
+ *   what its `uiAction` wrote, are seen going from where they were to where
+ *   the new value puts them. navi starts the transition and names nothing:
+ *   name what moves in CSS under `:root[data-navi-control-transition]`, worn
+ *   until the movement is over and valued with the string given here. A
+ *   function is called with the transition as it starts, the state being left
+ *   still on screen. Nothing plays under reduced motion
+ *   (docs/view_transitions.md).
  * @param {any[]} [props.placeholder]
  *   The values a `selectable` list that holds nothing means — an alert with no
  *   level chosen means the person's own level, nobody chosen as organizer means

@@ -47,7 +47,10 @@
  * however far the page is (travelRowTo), in `duration` on SlideContainer's curve,
  * the scroll position written at every frame (playTravel), after ending a snap a
  * hand has left running (takeRowFromHand). Whatever else follows, the trait under a
- * tab bar first, follows the row through route_row_follow.js.
+ * tab bar first, follows the row through route_row_follow.js. That travel is the
+ * movement of the page change: the row tells the default route transition to stand
+ * down (registerRowOfPages), and a navigation asking for no movement
+ * (`routeTransition: "none"`) lands the row at once (see page_change.js).
  *
  * One stroke moves one page at most, so the row is the page of the address and its
  * neighbours. The others are stacked under it at rest (writeRowAtRest), and a fling
@@ -76,7 +79,12 @@ import {
   RouteRowContext,
   RouteRowNeighbour,
 } from "./route.jsx";
-import { mayAnimateMovement, notePageChange } from "./page_change.js";
+import {
+  mayAnimateMovement,
+  navigationAskedToCut,
+  notePageChange,
+  registerRowOfPages,
+} from "./page_change.js";
 import { whenPageAtRest } from "./route_action.js";
 import { pageIsAt, pageIsCurrent } from "./route_page.js";
 import { publishRouteRowMove } from "./route_row_follow.js";
@@ -321,9 +329,13 @@ const TRAVEL_FRAME_MAX_MS = 1000 / 30;
  *   - how to go to a page a hand has brought in. The default REPLACES the current
  *   history entry rather than pushing one: a swipe is how one browses a page, not a
  *   place one aimed at, and three swipes back and forth must not bury the way out
- *   of the page under six entries. A tab pressed goes the way its <Link> says —
- *   `<Link replace>` for a row of tabs, so a press and a swipe towards the same
- *   neighbour write the same history.
+ *   of the page under six entries. It asks for no movement (`routeTransition:
+ *   "none"`): the hand was the movement, and a row around the page it changed
+ *   lands without travelling a box for it. A tab pressed goes the way its <Link>
+ *   says — `<Link replace>` for a row of tabs, so a press and a swipe towards the
+ *   same neighbour write the same history. Pushed or replaced, a press from one
+ *   page of the row to another plays the row's travel alone: the default route
+ *   transition stands down for it.
  * @param {(page: {route: object, params: object|undefined}) => import("preact").ComponentChildren} [props.renderNeighbour]
  *   - what stands in the pane of a page next to the one on screen, until the hand
  *   has pulled far enough to bring that page: its background, its skeleton, what the
@@ -777,9 +789,12 @@ export const RouteTravel = ({
       movement.playing = null;
     }
     const from = row.scrollLeft;
-    // Played only when navi may (see mayAnimateMovement): otherwise the row is
-    // where it goes at once, as for a travel of no duration.
-    const durationMs = mayAnimateMovement() ? latestRef.current.durationMs : 0;
+    // Played only when navi may (see mayAnimateMovement), and when the navigation
+    // that moved the address did not ask for no movement (`routeTransition: "none"`,
+    // see navigationAskedToCut): otherwise the row is where it goes at once, as for
+    // a travel of no duration.
+    const durationMs =
+      mayAnimateMovement() && !movement.cut ? latestRef.current.durationMs : 0;
     // One box in `duration` is the pace: what is left of a travel picked up on the
     // way takes what is left of the time. Never slower: two boxes are not made to drag.
     const boxes = Math.abs(pane.offsetLeft - from) / row.clientWidth;
@@ -1074,8 +1089,10 @@ export const RouteTravel = ({
     // The row still rests on the page answered before, and stays set out around it
     // for the movement. Held in the commit that moves the address, before its pane
     // goes out of reach (see RouteRowContainer), so no frame paints it contained.
+    // What the navigation asked is kept with the movement: a travel waiting for a
+    // snap to end plays once that render is long over (takeRowFromHand).
     const movement = beginMovement(
-      { travelling: true },
+      { travelling: true, cut: navigationAskedToCut() },
       panesOf(row)[pages.findIndex((each) => samePage(each, answered))],
     );
     if (movementBefore?.byHand && !movementBefore.rowTaken) {
@@ -1090,6 +1107,24 @@ export const RouteTravel = ({
     // scroll event is a frame away.
     sayRowMoves();
   });
+
+  // A navigation from the page the row rests on to another of its pages is this
+  // row's to show, pushed or not: the default route transition stands down for it
+  // (see isPageChangeAlongRow). Asked before the row has rendered the address, so
+  // the page it rests on is the one it last rendered, and the row reads the page
+  // arriving the way it is about to (currentPageIndex).
+  useLayoutEffect(
+    () =>
+      registerRowOfPages(() => {
+        const { pages, currentIndex } = latestRef.current;
+        if (currentIndex === -1) {
+          return false;
+        }
+        const arrivedIndex = currentPageIndex(pages);
+        return arrivedIndex !== -1 && arrivedIndex !== currentIndex;
+      }),
+    [],
+  );
 
   // Somebody else is about to move the address to another page of a window: its
   // picture has to be taken now, while it still shows the page being left.

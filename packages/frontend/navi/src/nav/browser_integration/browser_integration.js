@@ -204,7 +204,8 @@ export const navIntegratedVia = () => getBrowserIntegration().integration;
  *   entry rather than stacking on it (see `<Link replace>`).
  * @param {object} [options.state] - What the new entry holds (see useNavState).
  * @param {string|object} [options.routeTransition] - What this navigation asks
- *   of a route transition (see `<Link routeTransition>`).
+ *   of a route transition (see `<Link routeTransition>`). `"none"` also lands
+ *   a `<RouteTravel>` row it moves without its travel.
  * @param {Element} [options.element] - The element pressed, when the call
  *   answers a press: the door a route transition of the application's own
  *   opens from (see docs/route_transitions.md, "A movement that opens from

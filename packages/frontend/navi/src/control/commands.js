@@ -270,21 +270,32 @@ const resolveClosestExpandable = (el) => {
 // lands on the picker itself (see expandableRepeatedBy), which is right while
 // its popup is open: a pick closing it. Closed, the picker has nothing left to
 // close, and its command is what the trigger says on the surface it sits on —
-// a confirm picker's runs after its question closed, any picker's after a
-// change made on its closed trigger. That surface is the one meant, as for a
-// send (resolvePopupAround).
+// a picker's command beside its action runs once its popup closed and that
+// action succeeded, or after a change made on its closed trigger. That surface
+// is the one meant, as for a send (resolvePopupAround).
 const resolveExpandableToClose = (source) => {
   const expandable = resolveClosestExpandable(source);
   if (
     !expandable ||
     expandable === source ||
-    expandable.getAttribute("aria-expanded") === "true" ||
-    findControlRoot(source) !== expandable
+    findControlRoot(source) !== expandable ||
+    hostedPopupIsOpen(source, expandable)
   ) {
     return expandable;
   }
   const parent = expandable.parentElement;
   return parent ? resolveClosestExpandable(parent) : null;
+};
+// Asked of the popup the host names (aria-controls) when it says, of the root
+// otherwise: a popup writes its own aria-expanded as it opens and closes, the
+// root repeats it at the next render — and what a close leads to starts before
+// that render (a picker's answer and its command, in onClosed: see
+// picker_custom.jsx).
+const hostedPopupIsOpen = (host, controlRoot) => {
+  const popupId = host.getAttribute("aria-controls");
+  const popup = popupId ? document.getElementById(popupId) : null;
+  const sayer = popup?.hasAttribute("aria-expanded") ? popup : controlRoot;
+  return sayer.getAttribute("aria-expanded") === "true";
 };
 // The popup a decision taken inside it answers (a clear, a send). A section
 // revealed in the page flow (<Expandable>, data-in-flow) is not one: it belongs
@@ -517,14 +528,16 @@ const updateCommand = (source, event, { argument }) => {
           const valueToSet = toggle
             ? toggledValue(getUIStateFromElement(target), commandValue)
             : commandValue;
-          dispatchRequestSetUIState(target, valueToSet, {
-            event,
-            behavior: smooth ? "smooth" : undefined,
-          });
           sendClosedPickerChange(target, {
             event,
             name: "--navi-update",
             requester: source,
+            change: () => {
+              dispatchRequestSetUIState(target, valueToSet, {
+                event,
+                behavior: smooth ? "smooth" : undefined,
+              });
+            },
           });
         },
       });
@@ -550,11 +563,13 @@ const clearCommand = (source, event, { control }) => {
       requester: source,
       prevented: () => clearEvent.preventDefault(),
       allowed: () => {
-        dispatchRequestClearUIState(target, clearEvent);
         sendClosedPickerChange(target, {
           event: clearEvent,
           name: "--navi-clear",
           requester: source,
+          change: () => {
+            dispatchRequestClearUIState(target, clearEvent);
+          },
         });
       },
     });

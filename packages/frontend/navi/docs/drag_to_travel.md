@@ -52,7 +52,11 @@ What stays ours:
 - **A travel asked for** (a tab, a key, a command, a state) is one box long whatever
   the distance: the pages in between are not crossed. It plays in `duration`, 300ms
   `ease` by default, in `SlideContainer` and `RouteTravel` alike, so two rows of tabs
-  in one app move the same way. A finger landing on it finishes it first.
+  in one app move the same way. A finger landing on it finishes it first. In a
+  `RouteTravel` it is the movement of the page change: no default route transition
+  plays over it, and a navigation asking `routeTransition: "none"` lands the row at
+  once (see
+  [route_transitions.md](./route_transitions.md#route-transitions-and-routetravel--one-pair-one-system)).
 - **A press beats a row still moving.** It sets off at once from what is on screen,
   and the row never lands where the hand was sending it. In `SlideContainer`
   `onCurrentChange` hears about the slide pressed and not about that one, and on iOS a

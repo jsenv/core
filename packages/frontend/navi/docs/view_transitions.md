@@ -2,9 +2,11 @@
 
 navi components animate their own changes — `itemTransition` on `List`, a route
 transition, the bar of a `Nav` — and never decide for the whole
-document. An app that starts a transition of its own runs into a handful of
-browser facts no component can absorb for it; they are collected here so that
-they are met once.
+document on their own. A control asked with `viewTransition` starts one around
+a change made on it, and names nothing
+([below](#a-change-made-on-a-control-viewtransition)). An app that starts a
+transition of its own runs into a handful of browser facts no component can
+absorb for it; they are collected here so that they are met once.
 
 Two of them are absorbed by the function navi starts its own with, and an app
 starts its own with it too. `ensureDocumentStartViewTransition()` installs
@@ -29,6 +31,7 @@ startViewTransition(() => setItems(next)).finished.then(done, done);
 - [On Android, a captured element can be blank at either end](#on-android-a-captured-element-can-be-blank-at-either-end)
 - [What makes a transition restyle the whole document](#what-makes-a-transition-restyle-the-whole-document)
 - [A hidden element is not photographed, even in the top layer](#a-hidden-element-is-not-photographed-even-in-the-top-layer)
+- [A change made on a control: `viewTransition`](#a-change-made-on-a-control-viewtransition)
 
 ## A name is unique per document
 
@@ -290,6 +293,73 @@ it; `checkVisibility()` is what tells which of the two states an element is part
 of. navi relies on it to keep the page left by a route transition mounted but out
 of the second picture (see
 [route_transitions.md](./route_transitions.md#the-page-being-left-stays-until-its-movement-is-over)).
+
+## A change made on a control: `viewTransition`
+
+A control writes what a press changes itself — its bound `signal` among it — so
+by the time anything of the application's hears of it, `uiAction` or a reader
+of the signal, the new value has already been asked to render. Preact draws it
+in a microtask, and the browser takes the picture of the state being left at the
+next frame: a transition started from there has the new state in both pictures,
+and nothing moves. So the control starts it, when asked to:
+
+```jsx
+<RadioGroup signal={slotSignal} viewTransition="slot">
+  …
+</RadioGroup>
+```
+
+```css
+:root[data-navi-control-transition="slot"] .chosen_slot {
+  view-transition-name: chosen-slot;
+}
+```
+
+The document's rendering is held from the press until the picture of the state
+being left is taken — the hold a route transition takes (see
+[route_transitions.md](./route_transitions.md#a-signal-bound-into-the-dom-changes-the-picture))
+— and the transition's update draws everything the press asked for: what reads
+the signal, what `uiAction` wrote, what the control draws of its own state (the
+items of a selectable `List`). Only the drawing waits: the signal holds the new
+value from the press on, as the control does. `RadioGroup`, `CheckboxGroup`, a
+selectable `List`, `Select`, and a checkbox or a radio standing alone take it.
+
+- **navi names nothing.** The root wears `data-navi-control-transition` from the
+  press until the movement is over, valued with the string given (empty for
+  `true`), and the application names what moves under it: a name given for
+  this movement alone stays unique, and is never inside a page a route
+  transition moves ([above](#a-name-is-unique-per-document)).
+- **What the browser changes itself is on both sides**, changed before any
+  script hears the press: the checked state of a radio or a checkbox
+  (`:checked`, and `[data-checked]`, which navi writes from it), the option a
+  `<select>` shows. So is a signal bound straight into the DOM, which nothing
+  holds. A mark meant to travel from one option to the next is drawn from the
+  value, in the render, not from `:checked`.
+- **Given a function**, the control calls it with the transition as it starts,
+  still in the press, the state being left still on screen: the moment to
+  measure what leaves, to follow `ready` and `finished` (both ways, see
+  [above](#ready-rejects-when-the-transition-is-skipped-finished-when-the-update-fails)),
+  or to call `skipTransition()` on a change that should not move — a first
+  value, with nothing to move from.
+- **Only a change somebody made.** A value handed down, a reset, a rollback
+  after a refused action, the signal written from elsewhere are drawn at once.
+  A press that changes nothing (a checked radio pressed again) starts nothing.
+- **Under reduced motion**, or in a browser without view transitions, nothing
+  is held and the function is not called: the change is drawn at once.
+- **The root keeps its picture** unless the application takes it out: the page
+  then stands frozen under a picture for the length of the movement, and a
+  press lands nowhere
+  ([above](#an-element-captured-in-a-view-transition-cannot-be-pointed-at)).
+  Taken out (`view-transition-name: none` on the root wearing the attribute),
+  the page keeps answering, but the top layer goes unpainted
+  ([above](#the-top-layer-is-painted-through-the-roots-picture)): a control in
+  a popup keeps the root.
+- **A second change while the first moves** starts a transition of its own,
+  which skips the one playing: its pictures jump to their end, and the new
+  movement leaves from there.
+- **Not a `Picker`**: a choice made in its popup is relayed to it, not made on
+  it, and the popup closing around it may play a movement of its own
+  ([popup_lift.md](./popup_lift.md)) — there is one transition per document.
 
 ## See also
 

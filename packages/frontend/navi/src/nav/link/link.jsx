@@ -615,7 +615,9 @@ const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
  *   `defineRouteTransition` wrote for the pair — `{ direction: "back" }` keeps
  *   the pair's movement and only turns it round, which is what the rare way
  *   round a pair usually needs. Said nowhere else, the relations answer as
- *   they always do.
+ *   they always do. `"none"` is no movement between pages at all: the
+ *   transition cuts, and a `<RouteTravel>` row the press moves lands on its
+ *   page without its travel.
  * @param {boolean} [props.pressableDuringRouteTransition] - Keep answering
  *   presses while a route transition plays. Everything a movement photographs
  *   goes deaf to the pointer for its whole length — a captured element is not

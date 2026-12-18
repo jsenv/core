@@ -53,7 +53,12 @@ import {
   commitUIStateAsAnswer,
   isUIStateHeldPartByPart,
 } from "../held_ui_state.js";
-import { dispatchRequestAction } from "../rules/control_action.js";
+import { resolveNaviCommand } from "../commands.js";
+import {
+  dispatchRequestAction,
+  runWhenActionSucceeded,
+  watchActionCompletion,
+} from "../rules/control_action.js";
 import { createOpenToken } from "../rules/control_callout.js";
 import {
   allowsInteraction,
@@ -767,8 +772,10 @@ const PickerCustom = (props) => {
           // Reset so the next opening re-evaluates screen size
           resetMode();
         },
-        onClosed: () => {
-          startAnswerAction?.();
+        onClosed: (closeEvent) => {
+          if (startAnswerAction) {
+            startAnswer(ref.current, startAnswerAction, closeEvent);
+          }
           if (confirmEventOfClose) {
             closePropsRef.current.onConfirm?.(confirmEventOfClose);
           }
@@ -1892,5 +1899,26 @@ const showNativePicker = (pickerInput, event) => {
     pickerInput.showPicker();
   } catch {
     pickerInput.click();
+  }
+};
+
+// A `command` beside the picker's `action` is what the answer leads to (a menu
+// around the picker closing): it runs once that action succeeded, never on a
+// failure or an abort — a `<Button action command>`'s rule, which a change on
+// the closed trigger follows too (see picker_closed_change.js). Aimed before
+// the run: the answer may take the picker off the page, and a command resolved
+// from a detached input finds nothing to aim at.
+const startAnswer = (pickerEl, start, closeEvent) => {
+  const inputEl = pickerEl ? getPickerInput(pickerEl) : null;
+  const controller = inputEl?.__uiStateController__;
+  const command = controller?.controlHostProps.command;
+  if (!command || !controller.props.action) {
+    start();
+    return;
+  }
+  const runCommand = resolveNaviCommand(inputEl, command, closeEvent);
+  const completion = watchActionCompletion(inputEl, start);
+  if (runCommand) {
+    runWhenActionSucceeded(completion, runCommand);
   }
 };

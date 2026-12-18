@@ -282,11 +282,12 @@ Nothing else in navi is.
 
 ## @jsenv/navi Specifics
 
-### Reports from wematch
+### Reports from 2v2
 
 Most navi feedback ("Retour pour navi", bug reports quoting an `@jsenv/navi`
-version) comes from wematch, the app built on it. Its frontend source is at
-`/Users/dmail/Documents/dev/pommy/wematch/packages/frontend/src` on this machine
+version, older ones signed wematch, its former name) comes from 2v2, the app
+built on it. Its frontend source is at
+`/Users/dmail/Documents/dev/pommy/2v2/packages/frontend/src` on this machine
 (`main.jsx` is the shell: bars, slots, routes, boundaries; `routes.js` the
 routes and route actions). Open the app's actual code there before reasoning
 about a report from its description alone — a report describes what its author
@@ -295,7 +296,7 @@ The fix a report proposes, and the cases it lists, are where the assessment
 starts, not where it ends (see
 [Fixing a bug](#fixing-a-bug-the-cause-not-the-symptom)).
 
-A report that something is slow is measured in wematch before anything is
+A report that something is slow is measured in 2v2 before anything is
 changed, and a fix is proved there: read
 [.agents/skills/performance/SKILL.md](skills/performance/SKILL.md).
 

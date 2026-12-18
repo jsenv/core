@@ -468,9 +468,11 @@ An `action` and a `command` on the same press are one gesture in two halves, and
 the command is the second one: **it waits for the action and runs only if it
 succeeded.** "Leave the group, then go back to the list" therefore never leaves
 anyone on a list they are still in — a failure or an abort drops the command and
-the error stays on the control, where the user is looking. `<Picker
-type="confirm">` follows the same rule with its `action` and `command`, and so
-does `<Form command>`, which follows a submission only once it went through.
+the error stays on the control, where the user is looking. A `<Picker>` given
+both follows the same rule — its command waits for the action its close, or a
+change on its closed trigger, started
+([popup_open.md](./popup_open.md#a-pickers-command-waits-for-its-action)) — and
+so does `<Form command>`, which follows a submission only once it went through.
 
 ### Until the answer, the person stays where they acted
 

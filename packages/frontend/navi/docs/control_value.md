@@ -75,13 +75,18 @@ was left on ([control_object.md](./control_object.md#a-settings-sheet)). A
 picker's own signal follows its popup the same way, gesture by gesture, and so
 does its `uiAction`. What waits for the close is the picker's `action` — and a
 suggestion nobody touched, which becomes the answer when the popup closes on it.
+A `command` beside that `action` waits one step more: it is what the answer
+leads to, and runs once the action has succeeded (see
+[popup_open.md](./popup_open.md#a-pickers-command-waits-for-its-action)).
 
 A change made while the popup is **closed** has no close to wait for, so it is
 sent at once: the clear cross, a `Picker.Chip`'s cross, a paste or a cut on the
-trigger, a [`--navi-update`](#a-button-that-proposes-a-value-is---navi-update)
-aimed at it — each runs the picker's `action` on the spot, and a failure puts
-the value back. That is what lets a picker whose every gesture saves stand alone,
-with no "Save" button around it. Three things send nothing:
+trigger, a file chosen, a
+[`--navi-update`](#a-button-that-proposes-a-value-is---navi-update) aimed at it
+— each runs the picker's `action` on the spot, its `command` follows once that
+action succeeded, and a failure puts the value back. That is what lets a picker
+whose every gesture saves stand alone, with no "Save" button around it. Three
+things send nothing:
 
 - a value written from elsewhere (its signal, a rollback): the picker is told,
   nobody acted;

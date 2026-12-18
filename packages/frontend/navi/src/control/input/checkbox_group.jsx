@@ -44,6 +44,7 @@ const css = /* css */ `
  * @type {import("preact").FunctionComponent<{
  *   maxLength?: number,
  *   maxLengthGuard?: number,
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   [key: string]: any,
  * }>}
  * @param {number} [props.maxLength]
@@ -59,6 +60,16 @@ const css = /* css */ `
  *   not called. The checked ones can always be unchecked, so a value that
  *   arrived too long can always be brought back under the limit. Implies
  *   `maxLength` for validity.
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
+ *   A box checked or unchecked in the group plays as a view transition of the
+ *   document: what reads the group's `signal`, or what its `uiAction` wrote, is
+ *   seen going from where it was to where the new value puts it. navi starts
+ *   the transition and names nothing: name what moves in CSS under
+ *   `:root[data-navi-control-transition]`, worn until the movement is over and
+ *   valued with the string given here. A function is called with the
+ *   transition as it starts, the state being left still on screen. The box's
+ *   own checked look has changed already; nothing plays under reduced motion
+ *   (docs/view_transitions.md).
  */
 export const CheckboxGroup = (props) => {
   const refDefault = useRef(null);

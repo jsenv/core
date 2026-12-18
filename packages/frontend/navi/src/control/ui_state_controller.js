@@ -9,6 +9,7 @@ import { computed, signal } from "@preact/signals";
 import { createContext } from "preact";
 import { useContext, useLayoutEffect, useRef } from "preact/hooks";
 
+import { holdRendering } from "../nav/rendering_hold.js";
 import {
   isDebugNoop,
   useDebugFocus,
@@ -16,7 +17,9 @@ import {
   useDebugPopup,
   useDebugUIState,
 } from "../navi_debug.jsx";
+import { ensureDocumentStartViewTransition } from "../transition/start_view_transition_polyfill.js";
 import { compareTwoJsValues } from "../utils/compare_two_js_values.js";
+import { prefersReducedMotion } from "../utils/css_timing.js";
 import { warnOnce } from "../utils/warn_once.js";
 import { resolveNaviCommand, triggerNaviCommand } from "./commands.js";
 import { findControlRoot } from "./control_dom.js";
@@ -316,8 +319,9 @@ const createLeafControllerScope = (
 
     facadeChild: null,
     // Set for the duration of one interaction by whatever wants the
-    // command to wait for something (a button's own action) — see the
-    // command trigger in onUIAction below.
+    // command to wait for something (a button's own action, a closed
+    // picker's change sent with its action) — see the command trigger in
+    // onUIAction below.
     commandDeferral: null,
     getManagedControls: () => {
       if (controller.facadeChild) {
@@ -464,6 +468,11 @@ const createLeafControllerScope = (
         }
         controller.onUIAction(e);
         return false;
+      }
+      // Where the change somebody made starts: what it draws is photographed
+      // (see photographChange).
+      if (s.props.viewTransition && somebodyActed(e)) {
+        photographChange(s.props.viewTransition);
       }
       // set immediatly (don't wait for preact re-render) so ui is in the right state for:
       // - side effect
@@ -2012,6 +2021,17 @@ const createGroupControllerScope = (
   ) => {
     const { controller } = s;
     const currentUIState = controller.uiState;
+    // Where the change somebody made reaches the group: everything it draws
+    // is photographed (see photographChange). The child that was pressed has
+    // asked for its render already, which the hold catches all the same: it
+    // is read when the render runs.
+    if (
+      s.props.viewTransition &&
+      somebodyActed(e) &&
+      !compareTwoJsValues(newUIState, currentUIState)
+    ) {
+      photographChange(s.props.viewTransition);
+    }
     controller.uiState = newUIState;
     // What the outside was last told, which is not what the group is worth:
     // a child mounting into a group that derived its own value moves that
@@ -3168,6 +3188,73 @@ const nobodyActedOnTheGroup = (e) => {
 };
 const isOutsideValueFollow = (e) => {
   return Boolean(findEvent(e, "outside_value_follow"));
+};
+// Somebody acting, all the way down the chain: an event navi makes for itself
+// is nobody acting even wrapped in another — a group catching up, after its
+// render, with what a child heard from the outside.
+const somebodyActed = (e) => {
+  return !findEvent(e, isInternalEvent);
+};
+
+/**
+ * A change somebody made on a control given `viewTransition`, played as a view
+ * transition of the document.
+ *
+ * The control writes what the press changes itself, its bound signal included,
+ * so whatever the application could start a transition from (`uiAction`, a
+ * reader of the signal) hears of it once the new value is already asked to
+ * render: Preact draws it in a microtask, and the browser takes the picture of
+ * the state being left at the next frame — both pictures would show the new
+ * state. So the control starts the transition, and holds the document's
+ * rendering until that picture is taken (see rendering_hold.js): what the press
+ * made Preact draw — the readers of the signal, what `uiAction` wrote, the
+ * control's own rendered state — is drawn by the update, which gives the hold
+ * back, before the new picture.
+ *
+ * Only the drawing waits. Writing the signal inside the update would hold the
+ * value back with it: for a frame the signal would say the old value while the
+ * control says the new one, and what `uiAction` wrote would still be drawn
+ * before the first picture.
+ *
+ * navi names nothing: the root wears CONTROL_TRANSITION_ATTRIBUTE for the
+ * length of the movement, and the application names what moves under it.
+ */
+const CONTROL_TRANSITION_ATTRIBUTE = "data-navi-control-transition";
+// One transition per document: a newer one skips the one playing, whose end
+// must not take the attribute off the one replacing it.
+let controlTransitionPlaying = null;
+const photographChange = (viewTransition) => {
+  // A browser with no view transitions has no picture of before, and whoever
+  // asked for less motion is answered with the change at once.
+  if (
+    !document.startViewTransition ||
+    document.startViewTransition.isPolyfill ||
+    prefersReducedMotion()
+  ) {
+    return;
+  }
+  const startViewTransition = ensureDocumentStartViewTransition();
+  const giveBackRendering = holdRendering();
+  const transition = startViewTransition(giveBackRendering);
+  controlTransitionPlaying = transition;
+  const root = document.documentElement;
+  const end = () => {
+    if (controlTransitionPlaying !== transition) {
+      return;
+    }
+    controlTransitionPlaying = null;
+    root.removeAttribute(CONTROL_TRANSITION_ATTRIBUTE);
+  };
+  transition.finished.then(end, end);
+  // Before the root is written: a box of the state being left, read there,
+  // costs no restyle in the press.
+  if (typeof viewTransition === "function") {
+    viewTransition(transition);
+  }
+  root.setAttribute(
+    CONTROL_TRANSITION_ATTRIBUTE,
+    typeof viewTransition === "string" ? viewTransition : "",
+  );
 };
 
 /**

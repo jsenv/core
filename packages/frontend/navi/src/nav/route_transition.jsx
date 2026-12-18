@@ -116,6 +116,7 @@ import { documentStateSignal } from "./browser_integration/document_state_signal
 import { documentUrlSignal } from "./browser_integration/document_url_signal.js";
 import { Box } from "../box/box.jsx";
 import {
+  isPageChangeAlongRow,
   isRenderingPageChange,
   mayAnimateMovement,
   notePageChange,
@@ -123,7 +124,7 @@ import {
 import { keepLeavingPages, observeRouteRender } from "./route.jsx";
 import { pageIsCurrent } from "./route_page.js";
 import { routeTransitionPlayingSignal } from "./route_transition_playing.js";
-import { readRouteTransitionRequest } from "./route_transition_request.js";
+import { readAskedRouteTransition } from "./route_transition_request.js";
 import {
   holdRenderingForRouting,
   releaseRoutingRenderingHold,
@@ -1141,7 +1142,9 @@ export const defineRouteTransition = (from, to, transition) => {
  * What plays on a navigation no relation was written for: every navigation
  * that puts another page on screen then plays this transition — not one that
  * keeps the page (a search param written at each keystroke, a layer opening
- * over it), nor a load or a reload — and the written relations keep their own.
+ * over it), nor one between two pages of a <RouteTravel> row mounted, whose
+ * travel is that movement, nor a load or a reload — and the written relations
+ * keep their own.
  *
  * A default has no direction — nothing says which of two arbitrary pages is
  * "before" the other — so give it a movement that does not need one:
@@ -1228,17 +1231,12 @@ const normalizeTransition = (transition) => {
  * A request answers FIELD BY FIELD: what it does not say, the relation — or
  * the default — still answers for. So `{ direction: "back" }` keeps the pair's
  * movement and only turns it round, and `"none"` cuts where something would
- * have played.
+ * have played — and lands a <RouteTravel> row without its travel, which reads
+ * the same request (see page_change.js).
  */
-const readNavigationRequest = ({ routeTransition, element }) => {
-  if (routeTransition !== undefined && routeTransition !== null) {
-    return normalizeRequest(routeTransition);
-  }
-  if (element && element.getAttribute) {
-    const asked = readRouteTransitionRequest(element);
-    return asked === undefined ? null : normalizeRequest(asked);
-  }
-  return null;
+const readNavigationRequest = (details) => {
+  const asked = readAskedRouteTransition(details);
+  return asked === undefined ? null : normalizeRequest(asked);
 };
 
 const normalizeRequest = (transition) => {
@@ -1683,11 +1681,16 @@ observeAfterRouting(() => {
   // A default is about pages: it plays when the navigation puts another page
   // on screen, not on one that keeps it — a search param bound to a signal,
   // written at each keystroke or at each frame of a drag, a push opening a
-  // layer over the page, which moves the layer (see page_change.js). Reading
-  // the history, it plays between two pages a level apart: not on a replace.
+  // layer over the page, which moves the layer (see page_change.js). Nor
+  // between two pages of a row of routes mounted (RouteTravel): the row
+  // travelling is that movement. A relation, or a request, still plays there:
+  // it speaks about this pair or this navigation, a default about none.
+  // Reading the history, it plays between two pages a level apart: not on a
+  // replace.
   const base =
     defaultTransition &&
     isRenderingPageChange() &&
+    !isPageChangeAlongRow() &&
     (!defaultTransition.readsHistory || historyDirection !== null)
       ? defaultTransition
       : null;

@@ -578,7 +578,11 @@ export const useControlProps = (
           // where this arises: its press IS the ui action, the action and the
           // command, in one breath. A field's ui action and its action are two
           // different moments (typing, then change/blur), and its command
-          // belongs to the first — there is nothing to wait for.
+          // belongs to the first — there is nothing to wait for. Except a
+          // picker with an action: that action is its answer, given as its
+          // popup closes or with a change on its closed trigger, and its
+          // command waits for it (see startAnswer in picker_custom.jsx and
+          // picker_closed_change.js).
           let deferredCommand = null;
           if (props.action && props.command) {
             uiStateController.commandDeferral = (runCommand) => {

@@ -84,6 +84,7 @@ const css = /* css */ `
  *   signal?: import("@preact/signals").Signal<string>,
  *   name?: string,
  *   width?: string,
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   [key: string]: any,
  * }>}
  * @param {string} [value] The choice the control is GIVEN — what is already
@@ -93,6 +94,16 @@ const css = /* css */ `
  *   something to send.
  * @param {string} [width] The control's width. Left out, the box takes the
  *   width of its widest option.
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [viewTransition]
+ *   An option chosen plays as a view transition of the document: what reads
+ *   the control's `signal`, or what its `uiAction` wrote, is seen going from
+ *   where it was to where the new value puts it. navi starts the transition
+ *   and names nothing: name what moves in CSS under
+ *   `:root[data-navi-control-transition]`, worn until the movement is over and
+ *   valued with the string given here. A function is called with the
+ *   transition as it starts, the state being left still on screen. The select
+ *   shows the new option already; nothing plays under reduced motion
+ *   (docs/view_transitions.md).
  */
 export const Select = ({ width, multiple, ...props }) => {
   installInputCss();

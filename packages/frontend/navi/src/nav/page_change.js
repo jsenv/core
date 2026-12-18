@@ -32,8 +32,12 @@
  * effect ran.
  */
 
+import { untracked } from "@preact/signals";
+
 import { prefersReducedMotion } from "../utils/css_timing.js";
+import { observeBeforeRouting } from "./browser_integration/before_routing.js";
 import { whenPageRendered } from "./rendering_hold.js";
+import { readAskedRouteTransition } from "./route_transition_request.js";
 
 // Counted: a navigation noted while the render of another is on its way lasts
 // until its own render, not until the first one's.
@@ -73,7 +77,76 @@ export const isRenderingShownByBrowser = () => shownByBrowserRendering > 0;
  * one place this is decided; every movement asks it as it would start, and a
  * movement that may not play lands where it goes at once — what it would have
  * played is still what the navigation decided (a route's crossing is recorded
- * all the same, see route_transition.jsx).
+ * all the same, see route_transition.jsx). One navigation may also ask for no
+ * movement between its pages (navigationAskedToCut below): that is for the two
+ * movements between pages only.
  */
 export const mayAnimateMovement = () =>
   !isRenderingShownByBrowser() && !prefersReducedMotion();
+
+/**
+ * Whether the navigation landing goes between two pages of a row of routes
+ * that is mounted (RouteTravel): the page the row rests on and the page the
+ * address has moved to are both pages of it. The row travels from one to the
+ * other, and that travel is the movement of the page change, so the default
+ * route transition stands down for it (route_transition.jsx), pushed, replaced
+ * or retraced. Played as well, the page moves twice: the whole area one way,
+ * the row inside the picture of the page arriving, often the other way, over a
+ * pane not built yet.
+ *
+ * Each row answers for itself, since its pages and the page it rests on are
+ * its own to read, and the route transition reads this without bringing a row
+ * along. Asked once the address has moved and before the rows have rendered
+ * it: the page a row rests on is the one it last rendered.
+ */
+const rowsOfPages = new Set();
+
+export const registerRowOfPages = (travelsPageChange) => {
+  rowsOfPages.add(travelsPageChange);
+  return () => {
+    rowsOfPages.delete(travelsPageChange);
+  };
+};
+
+// A row reads the routes' signals to know which of its pages is current. Read
+// untracked: the end of a navigation is announced inside whatever started it,
+// an effect writing the address included, and that effect would be subscribed
+// to every route of the row.
+export const isPageChangeAlongRow = () =>
+  untracked(() => {
+    for (const travelsPageChange of rowsOfPages) {
+      if (travelsPageChange()) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+/**
+ * Whether the navigation landing asked to show no movement between its pages:
+ * `routeTransition: "none"`, passed to navTo() or worn by the element pressed
+ * (`<Link routeTransition="none">`). The route transition reads the request
+ * itself, field by field (route_transition.jsx). A row of routes (RouteTravel)
+ * asks here as its page changes, and lands on the page of the address at once
+ * rather than travelling there. One word for both, because they are the two
+ * movements navi plays between pages, and "none" is said about the page change.
+ * A hand landing a row asks for it (RouteTravel's onTravel): a row around the
+ * page the hand changed lands without travelling a box for it.
+ *
+ * A movement inside a page is not one of them: a SlideContainer bound to the
+ * address, a popup opened by it, keep their own. So one navigation can land an
+ * outer row at once and still slide the slides inside the page it lands on.
+ *
+ * About the last navigation announced, which is the one a row's page moves
+ * for: the address moves through a navigation and nothing else, and a row reads
+ * this only when its page changes.
+ */
+let cutAsked = false;
+
+observeBeforeRouting((details) => {
+  const asked = readAskedRouteTransition(details);
+  const type = typeof asked === "string" ? asked : asked ? asked.type : null;
+  cutAsked = type === "none";
+});
+
+export const navigationAskedToCut = () => cutAsked;

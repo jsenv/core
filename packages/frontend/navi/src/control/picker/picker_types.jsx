@@ -10,7 +10,8 @@ import { buttonI18n } from "@jsenv/navi/src/text/navi_i18n.js";
 import { Icon, Text } from "@jsenv/navi/src/text/text.jsx";
 import { Time } from "@jsenv/navi/src/text/time.jsx";
 import { renderSafe } from "@jsenv/navi/src/utils/render_safe.js";
-import { dispatchRequestAction } from "../rules/control_action.js";
+import { dispatchRequestInteraction } from "../rules/control_interaction.js";
+import { sendClosedPickerChange } from "./picker_closed_change.js";
 import { uiStateHoldsNothing } from "../ui_state_controller.js";
 import {
   asPickerOwnUI,
@@ -449,15 +450,22 @@ const PickerFileChooser = ({ accept, multiple, capture }) => {
         }
         const pickerInput = getPickerInput(chooser.closest(".navi_picker"));
         // The choice IS the answer, as a native picker's change is: held,
-        // then sent — the trigger busy while it runs, put back if it fails.
-        dispatchRequestAction(pickerInput, {
+        // then sent — the trigger busy while it runs, put back if it fails —
+        // a change on the closed trigger like a paste or the cross.
+        dispatchRequestInteraction(pickerInput, {
           event: e,
           name: "file chosen",
           allowed: () => {
-            pickerInput.__uiStateController__.setUIState(
-              multiple ? files : files[0],
-              e,
-            );
+            sendClosedPickerChange(pickerInput, {
+              event: e,
+              name: "file chosen",
+              change: () => {
+                pickerInput.__uiStateController__.setUIState(
+                  multiple ? files : files[0],
+                  e,
+                );
+              },
+            });
           },
         });
       }}

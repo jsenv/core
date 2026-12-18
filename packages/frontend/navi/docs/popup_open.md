@@ -445,6 +445,51 @@ already the thing that wears the wait. The button + shared dialog stays the
 answer for
 [the cases where a popup must be shared](#when-a-shared-popup-is-still-the-right-answer).
 
+### A picker's `command` waits for its action
+
+What the answer leads to is the picker's `command`, beside its `action`. A
+setting picked from a menu is the usual case: once it is written, the menu has
+nothing left to offer.
+
+```jsx
+<Popover id="row_menu">
+  <Picker
+    mode="dialog"
+    ui="Mute"
+    action={(duration) => CONVERSATION.mute({ id, duration })}
+    command="--navi-close"
+  >
+    <List selectable command="--navi-send">
+      …
+    </List>
+  </Picker>
+</Popover>
+```
+
+The pick closes the sheet and the action starts on the trigger, busy in the menu
+while it runs — and a busy control holds the popup around it open. Once the
+write went through, the command closes the menu. A refusal, a failure or an
+abort runs no command: the menu stays, the error callout on the trigger, where
+it is read. Closing the menu from inside the action cannot work, the picker
+being busy then, and closing it from `onActionEnd` says by hand what `command`
+says.
+
+It is the rule of a `<Button action command>`
+([below](#closing-when-a-button-also-runs-an-action)), for the same reason: the
+place the person acted in stays until the answer comes. A change on the closed
+trigger — the clear cross, a chip's cross, a paste, a `--navi-update` — is sent
+at once
+([control_value.md](./control_value.md#a-bound-signal-works-in-both-directions)),
+and the command follows that action the same way. What the command aims at is
+read when the answer is given, before the action runs: `--navi-close` from a
+closed picker aims at the surface the picker sits on, and a picker the answer
+takes off the page still closes the menu it was in.
+
+A close that sends nothing — a cancel, a value left as it was — runs no command
+either: there is no answer for it to follow (`canSendWhileUnchanged` makes the
+same pick, said again, an answer). A picker with a `command` and no `action`
+has nothing to wait for: the command goes with the change.
+
 ### A trigger that draws nothing, pressed from elsewhere
 
 An object placed on a map, dragged by its own `move`, owns its press and cannot

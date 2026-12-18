@@ -1404,10 +1404,12 @@ const PickerButton = (props) => {
                 event: e,
                 name: "cut",
                 allowed: () => {
-                  dispatchRequestClearUIState(inputRef.current, e);
                   sendClosedPickerChange(inputRef.current, {
                     event: e,
                     name: "cut",
+                    change: () => {
+                      dispatchRequestClearUIState(inputRef.current, e);
+                    },
                   });
                 },
               });
@@ -1433,12 +1435,14 @@ const PickerButton = (props) => {
                 event: e,
                 name: "paste",
                 allowed: () => {
-                  dispatchRequestSetUIState(inputRef.current, pasteValue, {
-                    event: e,
-                  });
                   sendClosedPickerChange(inputRef.current, {
                     event: e,
                     name: "paste",
+                    change: () => {
+                      dispatchRequestSetUIState(inputRef.current, pasteValue, {
+                        event: e,
+                      });
+                    },
                   });
                 },
               });
@@ -1745,11 +1749,13 @@ const requestPickerListEntry = (pickerEl, pickerInputEl, e, goal) => {
     name: goal,
     prevented: () => e.preventDefault(),
     allowed: () => {
-      dispatchRequestSetUIState(pickerInputEl, uiStateNext, { event: e });
       sendClosedPickerChange(pickerInputEl, {
         event: e,
         name: goal,
         requester,
+        change: () => {
+          dispatchRequestSetUIState(pickerInputEl, uiStateNext, { event: e });
+        },
       });
     },
   });
@@ -2175,6 +2181,7 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   error?: boolean | string,
  *   uiAction?: (value: any, event: Event) => void,
  *   action?: (value: any, { event, signal }: { event: Event, signal: AbortSignal }) => void,
+ *   command?: string,
  *   children?: import("preact").ComponentChildren,
  *   mode?: "popover" | "dialog" | "callout",
  *   openOn?: "press" | "longpress" | "contextmenu" | string | string[],
@@ -2580,6 +2587,16 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   picking it again is how the person asks for it to be put right, and the
  *   action sees the same value and re-asks what there is to re-ask. A press
  *   outside, Escape and the cross still send nothing: nothing was pressed.
+ * @param {string} [command] With an `action`, what that action leads to — the
+ *   menu around the picker closing (`--navi-close`), a page to go to: it runs
+ *   once the action succeeded, the one a close that keeps starts or the one a
+ *   change on the closed trigger sends, and not at all on a refusal, a failure
+ *   or an abort. Aimed when the answer is given, so a picker the answer takes
+ *   off the page still reaches what it named; `--navi-close` aims at the
+ *   surface the picker sits on, its own popup being closed by then. A close
+ *   that sends nothing (a cancel, a value left as it was) runs no command.
+ *   Without an `action` there is nothing to wait for: the command goes with
+ *   each change made on the trigger, as a field's does.
  * @param {(openEvent: CustomEvent) => void} [onOpen] Called when the popup
  *   opens, whatever asked for it (a press, a command, history bringing it
  *   back). You most likely do NOT need this pair: "the user validated" is

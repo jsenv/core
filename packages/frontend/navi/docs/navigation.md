@@ -704,6 +704,14 @@ gestures towards the same neighbour must not write two different histories — a
 row of tabs is the one place a replace moves the scroll
 ([below](#a-row-of-tabs-where-a-replace-is-an-arrival)).
 
+Pushed or replaced, a navigation from the page the row rests on to another of its
+pages plays the row's travel alone: a default route transition stands down for it,
+and a link pushed from inside one of the pages writes its entry without moving the
+page twice. One asking `routeTransition: "none"` lands the row on its page at once,
+and a swipe asks it too: a row around the page the hand changed does not travel
+for it (see
+[route_transitions.md](./route_transitions.md#route-transitions-and-routetravel--one-pair-one-system)).
+
 **A window over something longer** says its pages with `routes`, and its children
 are then one page, rendered once, whatever the address:
 

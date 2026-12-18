@@ -131,8 +131,10 @@ Two recommendations that matter more than the individual choices:
 `defineRouteDefaultTransition("cross-fade")` plays on every navigation that puts
 another page on screen and no relation was written for — not on one that keeps
 the page (a search param written at each keystroke or each frame of a drag, a
-layer opening over the page), nor at a load or a reload. Two situations, two
-answers:
+layer opening over the page), nor on one between two pages of a `RouteTravel`
+row, whose travel is that movement (see
+[below](#route-transitions-and-routetravel--one-pair-one-system)), nor at a load
+or a reload. Two situations, two answers:
 
 - **App-shaped UI** (bars, tabs, pages one goes into): not a directionless one.
   The silence between sibling tabs is part of the grammar, and such a default
@@ -210,7 +212,9 @@ default) still answers for:
 
 - `{ direction: "back" }` keeps the pair's movement and only turns it round;
 - `"zoom"` swaps the movement; the way round and the pace are still the pair's;
-- `"none"` cuts, where the pair — or the default — would have played;
+- `"none"` cuts, where the pair — or the default — would have played, and lands
+  a `RouteTravel` row the navigation moves without its travel (see
+  [below](#route-transitions-and-routetravel--one-pair-one-system));
 - `{ duration: 500 }` re-times what was already going to play.
 
 A pair no relation was written for answers the same way: a link asking for a
@@ -654,8 +658,34 @@ once in the console, naming both routes.
   no order beyond each pair.
 
 A given PAIR of routes takes one of the two: a page one can push sideways has
-promised a translation, which a cross-fade would break. What a hand does on the row
-asks for no movement, and a tab pressed goes the way its `<Link>` says.
+promised a translation, which a cross-fade would break. So a navigation from the
+page a mounted row rests on to another of its pages is the row's, however it was
+asked — a tab, a card pressed inside one of the pages, the back button — and
+pushed as well as replaced: the default transition stands down, and the row
+travels alone. A push still writes its entry, so `replace` decides the history
+only (a row of tabs weighs one entry). Played as well, the page would move twice:
+the whole area one way, the row inside the picture of the page arriving, often
+the other way. Only the default stands down: a relation (the pair either way, or
+the page arriving written from anywhere) and one navigation's `routeTransition`
+still play, over the travel — that pair has then taken both systems.
+
+**Landing a row without its travel.** `routeTransition: "none"` — on a `<Link>`,
+a `<Button route>`, or `navTo(url, { routeTransition: "none" })` — asks the
+navigation for no movement between pages: its transition cuts, and every
+`RouteTravel` row it moves lands on its page at once. What a hand does on a row
+asks for it, so a row around the page the hand changed does not travel a box for
+it. A row inside a page of another row writes it too when the address it moves to
+is also a page of the outer row (the games of one evening, inside a row of games):
+the outer row's page changes in place.
+
+```js
+GAME_ROUTE.navTo({ id: sisterId }, { replace: true, routeTransition: "none" });
+```
+
+What moves inside the page keeps its own movement: a `SlideContainer` bound to
+the address, a popup it opens. `"none"` is about the page change. It is about
+that one navigation too: a back retracing it is a navigation of its own, and a
+row travels for it.
 
 The two DO live together in one app, on different pairs, including a
 `<RouteTravel>` nested inside a `<RouteTransitionArea>` — a row of sections the
@@ -877,3 +907,8 @@ reduce`), as every other movement of navi;
 The navigation is still decided: the entry a push creates remembers what would
 have played, and a back retraces it wherever a movement may play. Nothing is held,
 measured or photographed for a navigation that cuts.
+
+One navigation can also ask for nothing between pages, `routeTransition: "none"`:
+its transition cuts and every `RouteTravel` row it moves lands at once, while a
+`SlideContainer` or a popup keeps its movement (see
+[above](#route-transitions-and-routetravel--one-pair-one-system)).

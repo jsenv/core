@@ -133,6 +133,9 @@ export const CONTROL_PROP_SET = new Set([
   // The wait this control's action creates may be called off by the person
   // waiting: closing the popup it holds gives up on the run (see popup_busy.js).
   "actionAbortable",
+  // A change somebody makes on this control plays as a view transition of the
+  // document (see photographChange in ui_state_controller.js).
+  "viewTransition",
 
   "charGuard",
   "maxLengthGuard",

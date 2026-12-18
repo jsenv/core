@@ -37,6 +37,21 @@ const css = /* css */ `
  * ```
  *
  * See `<CheckboxGroup>` for the same shape holding an array.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
+ *   [key: string]: any,
+ * }>}
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
+ *   A radio checked in the group plays as a view transition of the document:
+ *   what reads the group's `signal`, or what its `uiAction` wrote, is seen
+ *   going from where it was to where the new value puts it. navi starts the
+ *   transition and names nothing: name what moves in CSS under
+ *   `:root[data-navi-control-transition]`, worn until the movement is over and
+ *   valued with the string given here. A function is called with the
+ *   transition as it starts, the state being left still on screen. The
+ *   radio's own checked look has changed already; nothing plays under reduced
+ *   motion (docs/view_transitions.md).
  */
 export const RadioGroup = (props) => {
   const refDefault = useRef(null);
