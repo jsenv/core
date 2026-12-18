@@ -137,6 +137,9 @@
     "babel-plugin-transform-hook-names": {
       "@babel/core": "8.0.1"
     },
+    "rollup-plugin-polyfill-node": {
+      "rollup": "^5.0.0"
+    },
     "eslint": "$eslint"
   },
   "publishConfig": {
