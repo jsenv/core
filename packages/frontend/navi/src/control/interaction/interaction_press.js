@@ -698,6 +698,14 @@ const warnSwipeOnPopupElement = (element) => {
   );
 };
 
+// The stroke whose state an element wears, from the moment it forms until the
+// element is back at rest. One per element, not one per stroke: a stroke
+// released hands the element its way home (a settle, and the state forgotten
+// once there), and a stroke forming on it before that takes it over — what the
+// one before had left to do there is dropped, or its timer would wipe the new
+// stroke's state with the finger still down (two flicks in a row on a bar).
+const strokeByElement = new WeakMap();
+
 const startSwipe = (
   pointerDownEvent,
   {
@@ -710,7 +718,8 @@ const startSwipe = (
     onSwipeStart,
   },
 ) => {
-  let settleTimeout = null;
+  const stroke = { settleTimeout: null };
+  const ownsElement = () => strokeByElement.get(element) === stroke;
   // How each declared side that would be turned down at the release is said,
   // read where the gesture forms: a side refused is a wall from the first
   // pixel, never a row that goes out and is told afterwards it could not.
@@ -726,7 +735,11 @@ const startSwipe = (
     );
   };
   const forget = () => {
-    clearTimeout(settleTimeout);
+    if (!ownsElement()) {
+      return;
+    }
+    clearTimeout(stroke.settleTimeout);
+    strokeByElement.delete(element);
     element.removeAttribute("data-swiping");
     element.removeAttribute("data-swipe-past-threshold");
     element.removeAttribute("data-swipe-settling");
@@ -738,11 +751,14 @@ const startSwipe = (
   // nothing left to move (the pull is clamped to the element's size), and a
   // movement that does not happen reports no end.
   const settleTo = ({ pulled, progress, type }, { thenForget = true } = {}) => {
-    clearTimeout(settleTimeout);
+    if (!ownsElement()) {
+      return;
+    }
+    clearTimeout(stroke.settleTimeout);
     element.setAttribute("data-swipe-settling", "");
     paint({ pulled, progress, type });
     if (thenForget) {
-      settleTimeout = setTimeout(forget, SETTLE_DURATION_MS);
+      stroke.settleTimeout = setTimeout(forget, SETTLE_DURATION_MS);
     }
   };
 
@@ -769,7 +785,11 @@ const startSwipe = (
         return false;
       }
       onSwipeStart();
-      clearTimeout(settleTimeout);
+      const strokeBefore = strokeByElement.get(element);
+      if (strokeBefore) {
+        clearTimeout(strokeBefore.settleTimeout);
+      }
+      strokeByElement.set(element, stroke);
       element.removeAttribute("data-swipe-settling");
       // The gate the answer goes through, and the policy over a side that
       // writes: what they would turn down at the release they turn down now.
@@ -839,6 +859,11 @@ const startSwipe = (
       // where the hand left it): its render, which comes before the answer
       // settles, may have moved the element, and then it does not travel twice.
       const comeBack = () => {
+        // A stroke formed on the element while the answer was awaited: the
+        // element is that stroke's, and so is its way home.
+        if (!ownsElement()) {
+          return;
+        }
         if (!element.isConnected) {
           forget();
           return;

@@ -820,10 +820,12 @@ What that means for a page and for the application around it:
 - **A page come back to is mounted anew.** The address can come back to a page
   while it is still kept: a movement turned round, or a later movement landing
   on a page an earlier one keeps. The page is built again rather than shown
-  back, and its kept copy is taken down first, so the two are never mounted
-  together. Drawing it at once is the page's own business, from the answers
-  its actions still hold (see
-  [actions.md](./actions.md#nothing-to-ask-and-coming-back)).
+  again, and its kept copy is taken down first, so the two are never mounted
+  together. What it held only in its own state starts over; a box or a list
+  with an `id` reopens where it was (see
+  [scroll.md](./scroll.md#a-box-that-comes-back-an-id-too)). Drawing it at
+  once is the page's own business, from the answers its actions still hold
+  (see [actions.md](./actions.md#nothing-to-ask-and-coming-back)).
 - **What it fills outside its own nodes leaves at once.** A `SlotFill` in a page
   kept while leaving steps out of its slot, so a bar each page fills shows the
   page arriving — or nothing, when that page fills none. Its `<Head>` steps out
