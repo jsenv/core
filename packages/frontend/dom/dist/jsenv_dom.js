@@ -5310,6 +5310,59 @@ const canScroll = (element, axis) => {
 };
 
 /**
+ * Where a scroller stands on `axis`, counted from the top (y) or the left (x)
+ * of its range: `{ position, range }`, `position` between 0 and `range`.
+ * scrollTop/scrollLeft count from the scroll origin instead, which is on the
+ * right of a right-to-left box, at the bottom of a `column-reverse` column (a
+ * log resting on its newest item): from there they read 0, then negative. Any
+ * question about the room left one way or the other goes through this reading.
+ */
+const readScrollFromTopLeft = (element, axis) => {
+  const range =
+    axis === "y"
+      ? element.scrollHeight - element.clientHeight
+      : element.scrollWidth - element.clientWidth;
+  const position = axis === "y" ? element.scrollTop : element.scrollLeft;
+  if (isScrollOriginAtTheEnd(getComputedStyle(element), axis)) {
+    return { position: range + position, range };
+  }
+  return { position, range };
+};
+const isScrollOriginAtTheEnd = (
+  { writingMode, direction, display, flexDirection, flexWrap },
+  axis,
+) => {
+  const vertical =
+    writingMode.startsWith("vertical") || writingMode.startsWith("sideways");
+  let atTheEnd;
+  if (!vertical) {
+    atTheEnd = axis === "x" && direction === "rtl";
+  } else if (axis === "x") {
+    // Lines stacked from the right.
+    atTheEnd = writingMode.endsWith("-rl");
+  } else {
+    // sideways-lr runs its text bottom to top.
+    atTheEnd =
+      writingMode === "sideways-lr" ? direction !== "rtl" : direction === "rtl";
+  }
+  // A reversed flex container starts at the other end of that axis: its main
+  // axis for a reversed direction, its cross axis for wrap-reverse.
+  if (display === "flex" || display === "inline-flex") {
+    const inlineAxis = vertical ? "y" : "x";
+    const blockAxis = vertical ? "x" : "y";
+    const mainAxis = flexDirection.startsWith("row") ? inlineAxis : blockAxis;
+    const reversed =
+      axis === mainAxis
+        ? flexDirection.endsWith("-reverse")
+        : flexWrap === "wrap-reverse";
+    if (reversed) {
+      atTheEnd = !atTheEnd;
+    }
+  }
+  return atTheEnd;
+};
+
+/**
  * Whether `element` is a <body> whose overflow belongs to the viewport: when
  * the root leaves its own overflow visible, the body's values are the
  * viewport's (CSS overflow propagation), and body itself neither scrolls nor
@@ -8620,54 +8673,10 @@ const trapScrollGestureInside = (
 };
 
 // Whether `scroller` has room left on `axis` the way `delta` goes, with a
-// pixel of slack against rounded sizes. Its scroll position counts from its
-// scroll origin, which is on the right of a right-to-left box and at the bottom
-// of some vertical writing modes: from there it reads 0, then negative.
+// pixel of slack against rounded sizes.
 const hasRoomToScroll = (scroller, axis, delta) => {
-  const range =
-    axis === "y"
-      ? scroller.scrollHeight - scroller.clientHeight
-      : scroller.scrollWidth - scroller.clientWidth;
-  const position = axis === "y" ? scroller.scrollTop : scroller.scrollLeft;
-  // From the top, or the left.
-  const fromStart = isScrollOriginAtTheEnd(getComputedStyle(scroller), axis)
-    ? range + position
-    : position;
-  return delta < 0 ? fromStart > 1 : fromStart < range - 1;
-};
-const isScrollOriginAtTheEnd = (
-  { writingMode, direction, display, flexDirection, flexWrap },
-  axis,
-) => {
-  const vertical =
-    writingMode.startsWith("vertical") || writingMode.startsWith("sideways");
-  let atTheEnd;
-  if (!vertical) {
-    atTheEnd = axis === "x" && direction === "rtl";
-  } else if (axis === "x") {
-    // Lines stacked from the right.
-    atTheEnd = writingMode.endsWith("-rl");
-  } else {
-    // sideways-lr runs its text bottom to top.
-    atTheEnd =
-      writingMode === "sideways-lr" ? direction !== "rtl" : direction === "rtl";
-  }
-  // A reversed flex container starts at the other end of that axis: its main
-  // axis for a reversed direction (a log resting on its newest item), its
-  // cross axis for wrap-reverse.
-  if (display === "flex" || display === "inline-flex") {
-    const inlineAxis = vertical ? "y" : "x";
-    const blockAxis = vertical ? "x" : "y";
-    const mainAxis = flexDirection.startsWith("row") ? inlineAxis : blockAxis;
-    const reversed =
-      axis === mainAxis
-        ? flexDirection.endsWith("-reverse")
-        : flexWrap === "wrap-reverse";
-    if (reversed) {
-      atTheEnd = !atTheEnd;
-    }
-  }
-  return atTheEnd;
+  const { position, range } = readScrollFromTopLeft(scroller, axis);
+  return delta < 0 ? position > 1 : position < range - 1;
 };
 
 // The way a key scrolls, as a wheel would: [deltaX, deltaY], or null for a key
@@ -9024,32 +9033,14 @@ const allowWheelThrough = (element, connectedElement) => {
 };
 
 const canApplyScrollDelta = (element, delta, axis) => {
-  const {
-    clientWidth,
-    clientHeight,
-    scrollWidth,
-    scrollHeight,
-    scrollLeft,
-    scrollTop,
-  } = element;
-
-  let size = axis === "x" ? clientWidth : clientHeight;
-  let currentScroll = axis === "x" ? scrollLeft : scrollTop;
-  let scrollEnd = axis === "x" ? scrollWidth : scrollHeight;
-
-  if (size === scrollEnd) {
-    // when scrollWidth === clientWidth, there is no scroll to apply
+  const { position, range } = readScrollFromTopLeft(element, axis);
+  if (range <= 0) {
     return false;
   }
-  if (delta < 0 && currentScroll <= 0) {
-    // when scrollLeft is 0, we can't scroll to the left
-    return false;
+  if (delta < 0) {
+    return position > 0;
   }
-  if (delta > 0 && currentScroll + size >= scrollEnd) {
-    // when scrollLeft + size >= scrollWidth, we can't scroll to the right
-    return false;
-  }
-  return true;
+  return position < range;
 };
 
 const applyWheelScrollThrough = (element, wheelEvent) => {
@@ -13179,10 +13170,10 @@ const scrollRoomTowards = (fromElement, stopElement, axis, sign) => {
       const { overflowX, overflowY } = getComputedStyle(element);
       const overflow = axis === "x" ? overflowX : overflowY;
       if (overflow === "auto" || overflow === "scroll") {
-        const position = axis === "x" ? element.scrollLeft : element.scrollTop;
+        const { position, range } = readScrollFromTopLeft(element, axis);
         // Dragging the content one way reveals what is on the other side of
-        // it: to the right means going back up the scroll.
-        const room = sign > 0 ? position : scrollSize - size - position;
+        // it: to the right means bringing in what is on the left.
+        const room = sign > 0 ? position : range - position;
         if (room > 1) {
           return true;
         }
@@ -15118,6 +15109,16 @@ const addPixels = (length, pixels) => {
  *   release. Told, not asked: what comes back is not waited on. Only on the move
  *   path — a copy is what travels for `reorder`/`land`/`toss`, and the original
  *   is not going anywhere to be told about.
+ * @param {(detail: {gestureInfo: object, x: number, y: number, rect: DOMRect, toId: string|null|undefined}) => void} [options.onCarrying]
+ *   The copy is being carried: told on every frame of a `reorder`, `land` or
+ *   `toss` (and of a `leave` that carries a copy), with where the copy is and
+ *   the place a release would take it to — what drawing something that
+ *   follows the copy needs, and what `onMoving` is for the element itself.
+ *   `rect` is the copy's box and `x`/`y` its centre, in the viewport, the point
+ *   places are found at. `toId` is what the answer would get: for `land` the
+ *   place it would come down on, for `reorder` the item it would go before
+ *   (`null` at the end), `undefined` over no place. Told, not asked: what
+ *   comes back is not waited on.
  * @param {(detail: {gestureInfo: object, x: number, y: number}) => Promise|void} [options.onMove]
  *   It was put somewhere. It is left where the hand let go of it while this
  *   runs, and travels back if the promise rejects. Once it resolves the position
@@ -15393,6 +15394,10 @@ const startDragToMoveElement = (
     onLeave,
     onRelease,
     onCarryEnd,
+    // A copy's, and nothing is copied here: taken out so it never reaches the
+    // gesture below, which reads its options as its own.
+    // eslint-disable-next-line no-unused-vars
+    onCarrying,
     outsideOf,
     // A thing that can be let go of outside has to be able to get there. Same
     // reason and same shape as the default of the copy path below.
@@ -15658,6 +15663,7 @@ const startDragToCarryCopy = (
     onLeave,
     onRelease,
     onCarryEnd,
+    onCarrying,
     outsideOf,
     tossDistance,
     tossSpeed,
@@ -15969,6 +15975,29 @@ const startDragToCarryCopy = (
           );
         });
 
+        // After the callback above, which finds the place this frame is over.
+        if (onCarrying) {
+          dragGesture.addDragCallback((gestureInfo) => {
+            const rect = cloneWrapper.getBoundingClientRect();
+            const toId = canLand
+              ? currentReleaseElement
+                ? getItemId(currentReleaseElement)
+                : undefined
+              : currentBeforeElement === undefined
+                ? undefined
+                : currentBeforeElement
+                  ? getItemId(currentBeforeElement)
+                  : null;
+            onCarrying({
+              gestureInfo,
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height / 2,
+              rect,
+              toId,
+            });
+          });
+        }
+
         dragGesture.addReleaseCallback(async (gestureInfo) => {
           clearDropHintDOM();
           dropHintEl?.remove();
@@ -16035,6 +16064,11 @@ const startDragToCarryCopy = (
           // it is captured where it lands rather than where it was let go of.
           const landCopyOn = async (targetElement, answer) => {
             const clone = cloneWrapper.firstElementChild;
+            // The place is the application's, and so is how long it lives: one
+            // drawn only while something is carried may be taken away by the
+            // release, before the answer lands the copy on it. Its box as the hand
+            // let go on it is then the only one there is.
+            const targetRectAtRelease = targetElement.getBoundingClientRect();
             // Bake the current visual position (transform included) into the CSS vars
             // so the copy stays where the user released it when the transform goes.
             setCloneViewportRect(cloneWrapper, cloneWrapper);
@@ -16047,7 +16081,14 @@ const startDragToCarryCopy = (
             const syncCloneWithDropTarget = (
               landingElement = targetElement,
             ) => {
-              setCloneViewportRect(cloneWrapper, landingElement);
+              if (
+                landingElement === targetElement &&
+                !targetElement.isConnected
+              ) {
+                writeCloneViewportRect(cloneWrapper, targetRectAtRelease);
+              } else {
+                setCloneViewportRect(cloneWrapper, landingElement);
+              }
               // Removing this attr drops the CSS scale, so the browser captures the
               // copy at scale 1 as the "new" state.
               clone.removeAttribute("navi-drag-clone");
@@ -16154,7 +16195,9 @@ const startDragToCarryCopy = (
 // fixed-position popover, so that is the space it lives in — and the one the
 // pointer dragging it works in too.
 const setCloneViewportRect = (cloneWrapper, el) => {
-  const rect = el.getBoundingClientRect();
+  writeCloneViewportRect(cloneWrapper, el.getBoundingClientRect());
+};
+const writeCloneViewportRect = (cloneWrapper, rect) => {
   cloneWrapper.style.setProperty("--clone-top", `${rect.top}px`);
   cloneWrapper.style.setProperty("--clone-left", `${rect.left}px`);
   cloneWrapper.style.setProperty("--clone-width", `${rect.width}px`);
@@ -19223,8 +19266,9 @@ const pickPositionRelativeTo = (
   const anchorDocumentRight = anchorRight + scrollLeft;
   const anchorDocumentBottom = anchorBottom + scrollTop;
 
-  // For overlap variants the element starts at the anchor edge (not past it),
-  // so the usable space includes the anchor dimension.
+  // For an overlap variant on y the element starts at the anchor edge (not
+  // past it), so the usable space includes the anchor dimension (on x, see
+  // effectiveSpaceLeft below).
   // marginWithAnchor (gap between anchor and element) and marginWithContainer are subtracted
   // so callers get the net usable space directly.
   const containerWidthAvailable = availableWidth - 2 * marginWithContainer;
@@ -19261,16 +19305,25 @@ const pickPositionRelativeTo = (
     : (finalY === "inset-top" ? spaceBelow + anchorHeight : spaceBelow) -
       (finalY === "bottom" ? marginWithAnchor : 0) -
       marginWithContainer;
-  const effectiveSpaceLeft = !hasValidAnchor
-    ? containerWidthAvailable
-    : (finalX === "inset-right" ? spaceLeft + anchorWidth : spaceLeft) -
-      (finalX === "left" ? marginWithAnchor : 0) -
-      marginWithContainer;
-  const effectiveSpaceRight = !hasValidAnchor
-    ? containerWidthAvailable
-    : (finalX === "inset-left" ? spaceRight + anchorWidth : spaceRight) -
-      (finalX === "right" ? marginWithAnchor : 0) -
-      marginWithContainer;
+  // Aligned with one of the anchor's own edges (inset-left/inset-right), the
+  // element is only there by preference: wider than the room on that side, the
+  // horizontal clamp above slides it along the container, and the anchor stays
+  // in view all the same. Its width is capped by the container then, never by
+  // that room, which would squeeze a form under a trigger at the end of a line
+  // while the container holds it. Beside the anchor (left/right) the room is
+  // the limit: sliding would cover the anchor.
+  const effectiveSpaceLeft =
+    !hasValidAnchor || finalX === "inset-right"
+      ? containerWidthAvailable
+      : spaceLeft -
+        (finalX === "left" ? marginWithAnchor : 0) -
+        marginWithContainer;
+  const effectiveSpaceRight =
+    !hasValidAnchor || finalX === "inset-left"
+      ? containerWidthAvailable
+      : spaceRight -
+        (finalX === "right" ? marginWithAnchor : 0) -
+        marginWithContainer;
 
   return {
     // Whether a real anchor actually ended up used — false when there's no
@@ -19493,7 +19546,8 @@ const applyNewPosition = (
   // the property unset lets the consumer's size cap fall back to its viewport
   // default, which overflows any container smaller than the viewport (a
   // dialog/popover confined to a positioned ancestor). It stays a "remaining
-  // space" either way — docked: what is left on that side, centered: the whole
+  // space" either way — docked: what is left on that side, centered (or, on x,
+  // aligned with an anchor edge, see pickPositionRelativeTo): the whole
   // container minus its margins.
   if (positionY === "top" || positionY === "inset-bottom") {
     element.style.setProperty(
