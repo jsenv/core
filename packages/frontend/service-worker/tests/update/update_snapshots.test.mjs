@@ -114,6 +114,7 @@ const test = async () => {
       await waitForPages([pageA, pageB], "#update_installed");
       await takeSnapshots([pageA, pageB], `${name}_found`);
     };
+    let hotReplaceCount = 0;
     const hotReplace = async (name) => {
       await click(pageA, "#update_now_button");
       await waitForPages([pageA, pageB], "#update_activating");
@@ -123,9 +124,11 @@ const test = async () => {
       await takeSnapshots([pageA, pageB], `${name}_activating`);
       await click(pageA, "#update_resolve_activate");
       await waitForPages([pageA, pageB], "#update_activated");
-      // the image is fetched again once the update controls the pages, and
-      // nothing on the page tells when that fetch is over
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      hotReplaceCount++;
+      await waitForPages(
+        [pageA, pageB],
+        `img[data-hot-replaced="${hotReplaceCount}"]`,
+      );
       await takeSnapshots([pageA, pageB], `${name}_after_hot_replace`);
     };
 
