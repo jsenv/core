@@ -29,9 +29,9 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@jsenv/database": "0.0.32",
+    "@jsenv/database": "0.0.33",
     "@jsenv/server": "17.7.4",
-    "@jsenv/urls": "2.9.22",
+    "@jsenv/urls": "2.9.23",
     "@tanstack/table-core": "9.3.1",
     "jsonwebtoken": "9.0.3",
     "postgres": "4.3.0"

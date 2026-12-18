@@ -14,7 +14,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./src/main.js",
   "exports": {
@@ -28,13 +28,13 @@
   ],
   "dependencies": {
     "@jsenv/assert": "4.5.8",
-    "@jsenv/ast": "6.10.18",
+    "@jsenv/ast": "6.10.19",
     "@jsenv/exception": "1.2.3",
-    "@jsenv/filesystem": "4.15.34",
-    "@jsenv/humanize": "1.8.11",
-    "@jsenv/terminal-recorder": "1.5.84",
+    "@jsenv/filesystem": "4.15.35",
+    "@jsenv/humanize": "1.8.12",
+    "@jsenv/terminal-recorder": "1.5.85",
     "@jsenv/url-meta": "8.5.8",
-    "@jsenv/urls": "2.9.22",
+    "@jsenv/urls": "2.9.23",
     "@jsenv/utils": "2.3.1",
     "ansi-regex": "6.6.0",
     "pixelmatch": "8.0.0",

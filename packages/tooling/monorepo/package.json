@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/monorepo",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "type": "module",
   "description": "Helpers to manage packages in a monorepo",
   "repository": {
@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./src/main.js",
   "exports": {
@@ -23,10 +23,10 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/filesystem": "4.15.34",
-    "@jsenv/humanize": "1.8.11",
-    "@jsenv/package-publish": "1.12.7",
-    "@jsenv/urls": "2.9.22",
+    "@jsenv/filesystem": "4.15.35",
+    "@jsenv/humanize": "1.8.12",
+    "@jsenv/package-publish": "1.12.8",
+    "@jsenv/urls": "2.9.23",
     "semver": "7.8.6"
   },
   "publishConfig": {

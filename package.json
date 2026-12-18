@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/core",
-  "version": "41.5.57",
+  "version": "41.5.58",
   "type": "module",
   "description": "Tool to develop, test and build js projects",
   "repository": {
@@ -24,7 +24,7 @@
   ],
   "packageManager": "npm@11.17.0",
   "engines": {
-    "node": "^22.18.0 || >=24.11.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "main": "./src/main.js",
   "imports": {},
@@ -73,14 +73,14 @@
     "test:snapshot_clear": "npx @jsenv/filesystem clear **/tests/**/side_effects/"
   },
   "dependencies": {
-    "@jsenv/ast": "6.10.18",
-    "@jsenv/js-module-fallback": "1.6.22",
-    "@jsenv/plugin-bundling": "2.10.42",
-    "@jsenv/plugin-minification": "1.8.1",
-    "@jsenv/plugin-supervisor": "1.8.37",
-    "@jsenv/plugin-transpilation": "1.7.23",
+    "@jsenv/ast": "6.10.19",
+    "@jsenv/js-module-fallback": "1.6.23",
+    "@jsenv/plugin-bundling": "2.10.43",
+    "@jsenv/plugin-minification": "1.8.2",
+    "@jsenv/plugin-supervisor": "1.8.38",
+    "@jsenv/plugin-transpilation": "1.7.24",
     "@jsenv/server": "17.7.4",
-    "@jsenv/sourcemap": "1.4.20",
+    "@jsenv/sourcemap": "1.4.21",
     "react-table": "7.8.0"
   },
   "devDependencies": {

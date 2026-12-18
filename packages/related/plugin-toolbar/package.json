@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-toolbar",
-  "version": "1.5.56",
+  "version": "1.5.57",
   "type": "module",
   "repository": {
     "type": "git",
@@ -28,7 +28,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@jsenv/ast": "6.10.18"
+    "@jsenv/ast": "6.10.19"
   },
   "devDependencies": {
     "@jsenv/core": "../../../",

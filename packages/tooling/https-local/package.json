@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0"
+    "node": "^22.22.0 || >=24.11.0"
   },
   "bin": "./src/https_local_cli.mjs",
   "main": "./src/main.js",
@@ -37,9 +37,9 @@
     "test:start-node-server": "node ./scripts/certificate/start_node_server.mjs"
   },
   "dependencies": {
-    "@jsenv/filesystem": "4.15.34",
-    "@jsenv/humanize": "1.8.11",
-    "@jsenv/urls": "2.9.22",
+    "@jsenv/filesystem": "4.15.35",
+    "@jsenv/humanize": "1.8.12",
+    "@jsenv/urls": "2.9.23",
     "@vscode/sudo-prompt": "9.3.2",
     "command-exists": "1.2.10",
     "node-forge": "1.4.5",
