@@ -310,7 +310,9 @@ export const BottomSheet = (props) => {
       sheetEl.removeAttribute("data-moving");
       return;
     }
-    sheetEl.setAttribute("data-moving", "");
+    // Where the glide takes it, said from its first frame: what it uncovers on
+    // the way is built by then (see readGrowthToCome in list.jsx).
+    sheetEl.setAttribute("data-moving", toHeight);
     const glide = sheetEl.animate(
       [{ height: `${fromHeight}px` }, { height: `${toHeight}px` }],
       {

@@ -5801,7 +5801,28 @@ const readWindowScreen = (scrollerEl, axis) => {
       to = browserTo;
     }
   }
-  return { from, to };
+  return { from, to: to + readGrowthToCome(scrollerEl, axis) };
+};
+// How much taller the box that scrolls the list is about to stand: a
+// BottomSheet gliding up says the height it goes to (see glideFrom in
+// bottom_sheet.jsx), for itself and for the body it stretches. Framed on the
+// height it has meanwhile, the window would draw each item once the glide has
+// uncovered its room. Counted past the screen's end, whichever way the sheet
+// grows: the list stands at its start and moves with it.
+const readGrowthToCome = (scrollerEl, axis) => {
+  if (axis.name !== "y") {
+    return 0;
+  }
+  const sheetEl = scrollerEl.hasAttribute("data-body")
+    ? scrollerEl.parentElement
+    : scrollerEl;
+  // Empty under a finger: nobody knows where it takes the sheet.
+  const heightToCome = Number(sheetEl.getAttribute("data-moving"));
+  if (!heightToCome) {
+    return 0;
+  }
+  const growth = heightToCome - sheetEl.getBoundingClientRect().height;
+  return growth > 0 ? growth : 0;
 };
 // What the render window is placed and sized on (see evaluateWindow), along
 // the scroll axis (see VERTICAL_AXIS) and in viewport coordinates: the size of the screen (see

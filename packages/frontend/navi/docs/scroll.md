@@ -133,7 +133,7 @@ it. A list inside it is `scroller="parent"`, like any list in a box that
 scrolls, and the prop does not change with the open state: the sheet is the
 list's scroller either way. Collapsed, its strip is the list's screen, so a run
 keeps one item built rather than a screen of them, and draws the others as the
-sheet grows. Nothing needs slicing the collection while the sheet is collapsed.
+sheet opens. Nothing needs slicing the collection while the sheet is collapsed.
 
 Collapsing sends the list back to its start, since the strip shows the head:
 opened again, the sheet shows the top of the list, whatever it holds by then. A
