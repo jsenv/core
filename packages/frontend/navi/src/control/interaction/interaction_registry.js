@@ -429,7 +429,11 @@ export const useInteractionsEffect = (ref, interactionsRef) => {
         ran = true;
         returnValue = effect(interactionEvent);
       };
-      if (controlHost) {
+      // A control taken out of the document has no gate left to ask, and what
+      // still arrives for it runs on the caller's word: a held finger is
+      // followed after the button it pressed was swapped away (see
+      // interaction_press.js).
+      if (controlHost && controlHost.isConnected) {
         // Through the gate even for a callback of the caller's: a disabled or
         // read-only control must answer a swipe the way it answers a click, and
         // it is the control that knows it is.

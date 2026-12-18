@@ -391,14 +391,6 @@ defineInteractionDetector({
         holdFollowsFinger ? LONGPRESS_FOLLOWS_VALUE : "",
       );
     }
-    // A hold is followed for as long as the element declares it: one taken
-    // out of the document, or no longer declaring the follow, is told nothing
-    // more — what removed it knows. The end of the press itself (the click it
-    // leaves behind, the refusals it holds) still waits for the finger.
-    let followingStopped = false;
-    undo.push(() => {
-      followingStopped = true;
-    });
     if (countsTaps) {
       mark(DOUBLE_CLICK_ATTRIBUTE, "");
     }
@@ -616,11 +608,16 @@ defineInteractionDetector({
             // (a sheet, a backdrop), and the finger's events are then aimed at
             // that. Not thinned to the frame: the browser already sends one
             // pointermove per frame at most.
+            // Followed until the finger leaves, whatever becomes of the
+            // element: the gesture is the finger's, and a hold often swaps
+            // what it was made on (a record button giving way to the recorder
+            // bar under the thumb). So these listeners are the press's, not
+            // the detector's, and outlive its teardown; what they tell goes to
+            // the callbacks declared last (see trigger). Unlike a carry, which
+            // ends with its element (see grabViaPointer in @jsenv/dom): there
+            // is an element to move, here only a finger to report.
             const onPointerMove = (pointerMoveEvent) => {
-              if (
-                pointerMoveEvent.pointerId !== pointerId ||
-                followingStopped
-              ) {
+              if (pointerMoveEvent.pointerId !== pointerId) {
                 return;
               }
               trigger(
@@ -638,7 +635,7 @@ defineInteractionDetector({
               window.removeEventListener("pointercancel", onPointerEnd, true);
               endPress();
               clickSuppressionIsOver();
-              if (hasLongPressEnd && !followingStopped) {
+              if (hasLongPressEnd) {
                 trigger(LONGPRESS_END, pointerEndEvent, {
                   ...pointerAt(pointerEndEvent),
                   // The browser took the touch for a gesture of its own: the

@@ -157,15 +157,14 @@ start when unsure which export solves a problem.
 ### Popups
 
 - `popup_open.md` — a popup owns its open state; `command` + `commandFor`,
-  `triggerNaviCommand` as the last resort, and from a plain `<button>` where
-  dozens of presses only open (what a navi `Button` costs); opening ON
-  something; a press that opens and acts is a `Picker`; a menu row that opens
-  something goes through the picker's `action`, which starts once the menu is
-  closed; Escape cancels; the close cross; its name (`Popup.Title`);
-  `signal`/`navState`/`open`; a popup that loads data; `mount`; a closed
-  `Dialog` costs one element until asked (a row may hold the dialogs of its own
-  actions). Before passing `open`, calling `triggerNaviCommand`, or writing a
-  close button.
+  `triggerNaviCommand` as the last resort; opening ON something; a press that
+  opens and acts is a `Picker`; a menu row that opens something goes through
+  the picker's `action`, which starts once the menu is closed; Escape cancels;
+  the close cross; its name
+  (`Popup.Title`); `signal`/`navState`/`open`; a popup that loads data; `mount`; a closed
+  `Dialog` costs one element until asked (a row may hold the dialogs of its
+  own actions). Before passing `open`, calling `triggerNaviCommand`, or
+  writing a close button.
 - `popup_backdrop.md` — three independent questions: a wall or not, what an
   outside press does, how far the page withdraws; popups that hand over to
   each other in one press (`PopupGroup`: the wall around a box of the page);

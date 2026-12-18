@@ -162,8 +162,16 @@ the finger letting go.
 Declaring either gives the element `touch-action: none` before any finger lands:
 once the hold fired it owns the finger's movement, and a thumb sliding on would
 otherwise be taken for a scroll and the touch cancelled. So the page does not
-scroll from a press on that element. The hold is followed while the element
-declares it: one taken out of the document during the hold is told nothing more.
+scroll from a press on that element.
+
+The hold is followed until the finger leaves, even when the element itself
+leaves the document in the meantime: a record button can give way to the
+recorder bar under the thumb, and the moves and the end still come. They go to
+the callbacks the element declared last, and no longer through a control's gate,
+since no control is left to ask. A callback that touches the element's own
+state has to expect to run after it unmounted. Declare `longpress_move` and
+`longpress_end` from the start rather than once the hold fired: what follows
+the finger is decided when the hold fires.
 
 There is no `dblclick`, on purpose (see
 [Twice, whichever hand it is](#twice-whichever-hand-it-is)). A name nothing knows
