@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.32.68",
+  "version": "0.32.69",
   "type": "module",
   "description": "Library of components including navigation to create frontend applications",
   "repository": {
@@ -35,8 +35,8 @@
   },
   "dependencies": {
     "@jsenv/dom": "0.18.11",
-    "@jsenv/humanize": "1.8.12",
-    "@jsenv/validity": "0.4.7"
+    "@jsenv/humanize": "1.8.13",
+    "@jsenv/validity": "0.4.8"
   },
   "devDependencies": {
     "@jsenv/assert": "4.5.8",

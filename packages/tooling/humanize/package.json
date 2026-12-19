@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/humanize",
-  "version": "1.8.12",
+  "version": "1.8.13",
   "type": "module",
   "description": "Generate messages meant to read by humans",
   "repository": {
@@ -33,7 +33,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@jsenv/validity": "0.4.7",
+    "@jsenv/validity": "0.4.8",
     "ansi-escapes": "7.3.0",
     "strip-ansi": "8.0.0"
   },

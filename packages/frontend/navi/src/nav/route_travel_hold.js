@@ -11,6 +11,8 @@
 
 import { computed, signal } from "@preact/signals";
 
+import { addressesHoldSameStates } from "./route.js";
+
 // One hold per row a hand holds or has just let go of, the latest last. A page
 // can hold several rows — a row of tabs in a page of another row — and each row
 // lets go of its own hold only: one coming to rest, or leaving, must not light
@@ -80,7 +82,10 @@ export const readHeldLinkCurrent = (route, params) => {
   const leadsTo = (page) =>
     Boolean(page) &&
     page.route === route &&
-    route.buildUrl(params) === route.buildUrl(page.params);
+    addressesHoldSameStates(
+      route.buildUrl(params),
+      route.buildUrl(page.params),
+    );
   for (const { settled } of holds) {
     if (leadsTo(settled)) {
       return true;

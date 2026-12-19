@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/urls",
-  "version": "2.9.23",
+  "version": "2.9.24",
   "type": "module",
   "repository": {
     "type": "git",
@@ -23,7 +23,7 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/humanize": "1.8.12"
+    "@jsenv/humanize": "1.8.13"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert",

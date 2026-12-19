@@ -418,7 +418,9 @@ Rebuilding the address by hand instead, the page's params spread into
 at its default. A value given to a link is written in its address whenever the
 state's default is dynamic, since navi cannot tell what that default will be at
 the destination: spread from there, the first free day becomes a day the link
-pins. What the address NAMES is `route.rawParamsSignal`.
+pins. What the address NAMES is `route.rawParamsSignal`. A value given for a
+state that `persists` is written too, its default included: an address silent
+about such a param leaves the state on the value it keeps.
 
 One answer may be kept as several params — a level and its reach,
 `?levels=…&level_exact=…` — and drawn by one control whose value is the object.

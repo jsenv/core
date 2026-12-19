@@ -19,9 +19,9 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/ast": "6.10.20",
-    "@jsenv/filesystem": "4.15.36",
-    "@jsenv/urls": "2.9.23",
+    "@jsenv/ast": "6.10.21",
+    "@jsenv/filesystem": "4.15.37",
+    "@jsenv/urls": "2.9.24",
     "anchor-markdown-header": "0.8.4",
     "marked": "18.4.2"
   },

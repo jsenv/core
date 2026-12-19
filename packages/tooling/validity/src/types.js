@@ -34,7 +34,12 @@ const convertStringToNumber = (value) => {
 
 // When adding a new type, also update route_pattern.js:
 // - buildQueryString: handle encoding the canonical JS value to a URL string
-// - extractSearchParams: handle decoding the URL string back to the canonical JS value
+// - readSearchValue: handle decoding the URL string back to the canonical JS value
+//   (a type whose value is a number goes in NUMBER_TYPE_SET)
+//
+// A representation's parse is given every value the type is applied on, one
+// already canonical included: it answers CANNOT_CONVERT for what it does not
+// read, and never assumes what it is given.
 export const TYPES = {
   "boolean": {
     jsType: "boolean",
@@ -578,6 +583,9 @@ export const TYPES = {
     representations: {
       string: {
         parse: (value) => {
+          if (typeof value !== "string") {
+            return CANNOT_CONVERT;
+          }
           const parsed = parseInt(value, 10);
           if (!isNaN(parsed) && String(parsed) === value.trim()) {
             return parsed;

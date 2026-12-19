@@ -12,6 +12,10 @@ import { warnUnknownOptions } from "../utils/warn_unknown_options.js";
 import { amendSearch } from "./amend_search.js";
 import {
   createRoutePattern,
+  isLeftAloneBySilence,
+  rawUrlPart,
+  readSearchPairs,
+  readSearchValue,
   resolveRouteUrl,
   setupRoutePatterns,
 } from "./route_pattern.js";
@@ -89,7 +93,8 @@ const ROUTE_OPTIONS = new Set([
  *   catches what lies below it for rendering, never for redirecting.
  *
  *   The params found in the url carry over to the ones the target route
- *   declares under the same name; what it cannot place is left behind.
+ *   declares under the same name; what it cannot place is left behind. A search
+ *   param goes along as it is written: this route has nothing to declare for it.
  *
  *   ```js
  *   route("/", { redirectRoute: MY_GAMES_PAGE });
@@ -100,6 +105,8 @@ const ROUTE_OPTIONS = new Set([
  *   What to change about the params carried over: an object, or a function of
  *   the params found in the url returning one. Written params win over inherited
  *   ones, `undefined` drops one, and `null` carries nothing over at all.
+ *   The function receives each search param the target declares as the target
+ *   reads it (an array, a boolean); one neither route declares is text.
  *
  *   ```js
  *   route("/legacy/:id", { redirectRoute: GAME_PAGE, redirectRouteParams: ({ id }) => ({ gameId: id }) });
@@ -812,7 +819,7 @@ const resolveRedirectionOnce = (url) => {
   if (!redirectingRoute) {
     return null;
   }
-  return buildRedirectionUrl(redirectingRoute, redirectingRouteParams);
+  return buildRedirectionUrl(redirectingRoute, redirectingRouteParams, url);
 };
 // The query is edited as written (see amendSearch).
 const dropSearchParamsOnce = (url) => {
@@ -838,19 +845,23 @@ const dropSearchParamsOnce = (url) => {
   }
   return null;
 };
-const buildRedirectionUrl = (route, urlParams) => {
+const buildRedirectionUrl = (route, urlParams, url) => {
   const { redirectRoute, redirectRouteParams } =
     getRoutePrivateProperties(route);
-  const paramsCarriedOver =
-    redirectRouteParams === null
-      ? {}
-      : paramsTargetCanPlace(redirectRoute, urlParams);
+  if (redirectRouteParams === null) {
+    return redirectRoute.buildUrl({});
+  }
+  const { paramsFound, paramsCarriedOver } = readParamsForTarget(
+    redirectRoute,
+    urlParams,
+    url,
+  );
   if (!redirectRouteParams) {
     return redirectRoute.buildUrl(paramsCarriedOver);
   }
   const paramsWritten =
     typeof redirectRouteParams === "function"
-      ? redirectRouteParams(urlParams)
+      ? redirectRouteParams(paramsFound)
       : redirectRouteParams;
   // A param written as undefined is a param dropped: `paramName in params` is
   // what tells a url build "this one is decided", value included (resolveParams)
@@ -858,26 +869,46 @@ const buildRedirectionUrl = (route, urlParams) => {
 };
 
 /**
- * The params of the url being left that the target route can put somewhere:
- * its own path segments and the search params it declares. What it cannot
- * place would otherwise be appended to the url as a query param, and a share
- * link resolving to "/W-ABC234PQ?shareState=1" is not the address anyone meant.
+ * The params of the url being left, as the target route takes them.
+ *
+ * A search param has the type of the route declaring it, and that route is the
+ * target: the redirecting one reads text. So the target's connections read the
+ * url again (`paramsFound`), and what is carried over is the value as written,
+ * which loses nothing on the way — the commas of an array, a value equal to its
+ * default that a persisted state needs to be told.
+ *
+ * Carried over: what the target can put somewhere, its own path segments and
+ * the search params it declares. What it cannot place would otherwise be
+ * appended to the url as a query param, and a share link resolving to
+ * "/W-ABC234PQ?shareState=1" is not the address anyone meant.
  */
-const paramsTargetCanPlace = (redirectRoute, urlParams) => {
+const readParamsForTarget = (redirectRoute, urlParams, url) => {
   const { routePattern } = getRoutePrivateProperties(redirectRoute);
   const { parsedPattern, queryConnectionMap } = routePattern;
+  const paramsFound = { ...urlParams };
   const paramsCarriedOver = {};
-  for (const paramName of Object.keys(urlParams)) {
-    const canPlace =
-      queryConnectionMap.has(paramName) ||
-      parsedPattern.segments.some(
-        (segment) => segment.type === "param" && segment.name === paramName,
-      );
-    if (canPlace) {
-      paramsCarriedOver[paramName] = urlParams[paramName];
+  for (const segment of parsedPattern.segments) {
+    if (segment.type === "param" && segment.name in urlParams) {
+      paramsCarriedOver[segment.name] = urlParams[segment.name];
     }
   }
-  return paramsCarriedOver;
+  const rawValueMap = new Map(readSearchPairs(new URL(url)));
+  for (const [paramName, connection] of queryConnectionMap) {
+    let rawValue = rawValueMap.get(paramName);
+    if (rawValue === undefined) {
+      if (!(paramName in urlParams)) {
+        continue;
+      }
+      // A path segment becoming a search param: its commas separate items there
+      rawValue = encodeURIComponent(urlParams[paramName]).replaceAll(
+        "%2C",
+        ",",
+      );
+    }
+    paramsFound[paramName] = readSearchValue(rawValue, connection);
+    paramsCarriedOver[paramName] = rawUrlPart(rawValue);
+  }
+  return { paramsFound, paramsCarriedOver };
 };
 
 // Where writing a state takes the address, one reader per route binding it
@@ -1016,17 +1047,35 @@ const compareAddresses = (urlA, urlB, { placesOnly }) => {
   }
   return true;
 };
+/**
+ * Whether one param of `route` holds the same value at two of its addresses,
+ * read as addressesHoldSameStates reads them: named at its default or left out,
+ * it is the same. A param the route does not declare is compared as written.
+ */
+export const addressesHoldSameParam = (route, paramName, urlA, urlB) => {
+  const { routePattern } = getRoutePrivateProperties(route);
+  const connection = routePattern.queryConnectionMap.get(paramName);
+  if (connection) {
+    const rawParamsA = routePattern.applyOn(urlA);
+    const rawParamsB = routePattern.applyOn(urlB);
+    if (rawParamsA && rawParamsB) {
+      return compareTwoJsValues(
+        stateValueAtAddress(connection, rawParamsA),
+        stateValueAtAddress(connection, rawParamsB),
+      );
+    }
+  }
+  return (
+    new URL(urlA).searchParams.get(paramName) ===
+    new URL(urlB).searchParams.get(paramName)
+  );
+};
 const stateValueAtAddress = (connection, rawParams) => {
   const value = rawParams[connection.paramName];
   if (value !== undefined) {
     return value;
   }
-  // Left alone by an address silent about it (see sync_routes_with_url).
-  if (
-    connection.persists &&
-    connection.paramType === "query" &&
-    connection.history !== "push"
-  ) {
+  if (isLeftAloneBySilence(connection)) {
     return connection.signal.peek();
   }
   return connection.getDefaultValue();
@@ -1163,12 +1212,7 @@ const statesAt = (route, params) => {
       values.set(signal, value);
       continue;
     }
-    // An address silent about a persisted search param leaves it alone.
-    if (
-      connection.persists &&
-      connection.paramType === "query" &&
-      connection.history !== "push"
-    ) {
+    if (isLeftAloneBySilence(connection)) {
       continue;
     }
     values.set(signal, connection.getDefaultValue());
@@ -1492,13 +1536,7 @@ This prevents cross-test pollution and ensures clean state.`,
               // not an option either: the write that removes the param from
               // the address is the one emptying its storage, and this sync can
               // run before that removal has happened.
-              // A path segment or a pushed param names a place, and an address
-              // without it is the place without it: those follow the address.
-              if (
-                connection.persists &&
-                connection.paramType === "query" &&
-                connection.history !== "push"
-              ) {
+              if (isLeftAloneBySilence(connection)) {
                 continue;
               }
               // No URL parameter - reset signal to its current default value

@@ -110,18 +110,39 @@ const readSignalForUrlBuild = (connection) => {
 };
 
 /**
+ * Whether an address silent about a param leaves its state as it is, rather
+ * than putting it on its default: a persisted search param is a choice kept
+ * from one visit to the next, which an address saying nothing of it does not
+ * undo. A path segment or a pushed param names a place, and an address without
+ * it is the place without it: those follow the address, persisted or not.
+ */
+export const isLeftAloneBySilence = (connection) => {
+  return (
+    Boolean(connection.persists) &&
+    connection.paramType === "query" &&
+    connection.history !== "push"
+  );
+};
+
+/**
  * Whether a url built for `entry` (see buildIntendedState) must write its
- * value: a value equal to its state's default goes without saying. A dynamic
- * default is derived from other states, the very ones a url given params for
- * another address is built to change, so it cannot judge a value given there:
- * what it says now is not what it will say at the destination (a court's first
- * free hour, peeked while another court is shown). Such a value is always
- * written. An amendment of the address one stands at is given what the states
- * hold already, and their defaults are the ones of the destination.
+ * value: a value equal to its state's default goes without saying, as long as
+ * the address left silent says that default at the destination. Two states for
+ * which it does not, whose value given for another address is always written:
+ * - one with a dynamic default, derived from other states, the very ones the
+ *   url is built to change: what it says now is not what it will say there (a
+ *   court's first free hour, peeked while another court is shown).
+ * - one silence leaves alone (isLeftAloneBySilence): it would keep the value it
+ *   holds, not the one given.
+ * An amendment of the address one stands at is given what the states hold
+ * already, and their defaults are the ones of the destination.
  */
 const entryIsWritten = (entry) => {
   const conn = entry.connection;
-  if (entry.givenElsewhere && conn.dynamicDefaultSignal) {
+  if (
+    entry.givenElsewhere &&
+    (conn.dynamicDefaultSignal || isLeftAloneBySilence(conn))
+  ) {
     return true;
   }
   return conn.isCustomValue(entry.value);
@@ -856,7 +877,7 @@ export const createRoutePattern = (
 
   const urlValueEquals = (intendedValue, reproducedValue) => {
     let a = intendedValue;
-    if (a && typeof a === "object" && a[rawUrlPartSymbol]) {
+    if (isRawUrlPart(a)) {
       a = a.value;
     }
     if (a instanceof Date) {
@@ -934,8 +955,13 @@ export const createRoutePattern = (
       if (!extracted) {
         reproducedValue = conn.getDefaultValue();
       }
-      const wantedValue =
-        entry.value === undefined ? conn.getDefaultValue() : entry.value;
+      let wantedValue = entry.value;
+      if (conn.paramType === "query" && isRawUrlPart(wantedValue)) {
+        wantedValue = readSearchValue(wantedValue.value, conn);
+      }
+      if (wantedValue === undefined) {
+        wantedValue = conn.getDefaultValue();
+      }
       if (!urlValueEquals(wantedValue, reproducedValue)) {
         return false;
       }
@@ -1321,6 +1347,9 @@ export const rawUrlPart = (value) => {
     value,
   };
 };
+const isRawUrlPart = (value) => {
+  return Boolean(value && typeof value === "object" && value[rawUrlPartSymbol]);
+};
 
 /**
  * Encode parameter values for URL usage, with special handling for raw URL parts.
@@ -1328,7 +1357,7 @@ export const rawUrlPart = (value) => {
  * inserted as-is into the URL.
  */
 const encodeParamValue = (value, isWildcard = false) => {
-  if (value && value[rawUrlPartSymbol]) {
+  if (isRawUrlPart(value)) {
     return value.value;
   }
 
@@ -1802,13 +1831,30 @@ const buildQueryString = (params) => {
         searchParamPairs.push(`${encodedKey}=${yyyy}-${mm}-${dd}`);
       } else {
         const encodedValue = encodeParamValue(value, false); // Search params encode slashes
-        searchParamPairs.push(`${encodedKey}=${encodedValue}`);
+        searchParamPairs.push(
+          encodedValue === "" ? encodedKey : `${encodedKey}=${encodedValue}`,
+        );
       }
     }
   }
 
   return searchParamPairs.join("&");
 };
+
+// The @jsenv/validity types whose value is a number.
+const NUMBER_TYPE_SET = new Set([
+  "number",
+  "float",
+  "integer",
+  "ratio",
+  "longitude",
+  "latitude",
+  "second",
+  "minute",
+  "hour",
+  "year",
+  "percentage",
+]);
 
 /**
  * Cast an array item read from the URL into the item type declared on the
@@ -1820,7 +1866,7 @@ const buildQueryString = (params) => {
  * unless the signal says otherwise.
  */
 const castStringToItemType = (item, itemType) => {
-  if (itemType === "number" || itemType === "float") {
+  if (NUMBER_TYPE_SET.has(itemType)) {
     const numberValue = Number(item);
     return isNaN(numberValue) ? item : numberValue;
   }
@@ -1831,92 +1877,104 @@ const castStringToItemType = (item, itemType) => {
 };
 
 /**
+ * The search pairs of a url, in order: `[name, rawValue]`, the name decoded and
+ * the value as written ("" for a bare `?flag`).
+ *
+ * Read from the query as written rather than from urlObj.searchParams, which
+ * decodes %2C to a comma: an array value could no longer tell the comma between
+ * two items from the one inside an item (see readSearchValue).
+ */
+export const readSearchPairs = (urlObj) => {
+  if (!urlObj.search) {
+    return [];
+  }
+  return urlObj.search
+    .slice(1) // Remove leading ?
+    .split("&")
+    .map((pair) => {
+      const eqIndex = pair.indexOf("=");
+      if (eqIndex === -1) {
+        return [decodeSearchPart(pair), ""];
+      }
+      return [
+        decodeSearchPart(pair.slice(0, eqIndex)),
+        pair.slice(eqIndex + 1),
+      ];
+    });
+};
+
+/**
+ * What a search value, as written in the url, is worth for the connection
+ * declaring it: cast to the type of its signal, text without a connection.
+ * undefined when it says nothing (a number left empty).
+ *
+ * Design choice: arrays are comma-separated (colors=red,blue,green) instead of
+ * the standard repeated parameters (colors=red&colors=blue&colors=green) because:
+ * 1. More human-readable URLs
+ * 2. Shorter URL length
+ * 3. Easier to copy/paste and manually edit
+ */
+export const readSearchValue = (rawValue, connection) => {
+  const signalType = connection ? connection.type : null;
+  if (signalType === "array") {
+    // Handle array query parameters with proper comma encoding:
+    // ?colors=red,blue,green → ["red", "blue", "green"]
+    // ?colors=red,blue%2Cgreen → ["red", "blue,green"] (comma in value)
+    // ?colors= → []
+    // ?colors → []
+    if (rawValue === "") {
+      return [];
+    }
+    return rawValue
+      .split(",")
+      .map(decodeSearchPart)
+      .filter((item) => item.trim() !== "")
+      .map((item) => castStringToItemType(item, connection.itemType));
+  }
+  const decodedValue = decodeSearchPart(rawValue);
+  if (NUMBER_TYPE_SET.has(signalType)) {
+    // `?n` or `?n=` says no number (Number("") would read 0): the state
+    // keeps its default.
+    if (decodedValue === "") {
+      return undefined;
+    }
+    const numberValue = Number(decodedValue);
+    return isNaN(numberValue) ? decodedValue : numberValue;
+  }
+  if (signalType === "boolean") {
+    // Handle boolean query parameters:
+    // ?walk=true → true
+    // ?walk=1 → true
+    // ?walk → true (parameter present without value)
+    // ?walk=false → false
+    // ?walk=0 → false
+    return (
+      decodedValue === "true" || decodedValue === "1" || decodedValue === ""
+    );
+  }
+  if (signalType === "date") {
+    // Keep as "YYYY-MM-DD" string — canonical date form, no timezone conversion
+    return decodedValue.slice(0, 10);
+  }
+  if (signalType === "datetime") {
+    // Normalize to ISO string — canonical datetime form
+    const d = new Date(decodedValue);
+    return isNaN(d.getTime()) ? decodedValue : d.toISOString();
+  }
+  return decodedValue;
+};
+
+/**
  * Extract search parameters from URL
  */
 const extractSearchParams = (urlObj, queryConnectionMap) => {
   const params = {};
-
-  // Parse the raw query string manually instead of using urlObj.searchParams
-  // This is necessary for array parameters to handle encoded commas correctly.
-  // urlObj.searchParams automatically decodes %2C to , which breaks our comma-based array splitting.
-  //
-  // Design choice: We use comma-separated values (colors=red,blue,green) instead of
-  // the standard repeated parameters (colors=red&colors=blue&colors=green) because:
-  // 1. More human-readable URLs
-  // 2. Shorter URL length
-  // 3. Easier to copy/paste and manually edit
-  if (!urlObj.search) {
-    return params;
-  }
-
-  const rawQuery = urlObj.search.slice(1); // Remove leading ?
-  const pairs = rawQuery.split("&");
-
-  for (const pair of pairs) {
-    const eqIndex = pair.indexOf("=");
-    let key;
-    let rawValue;
-
-    if (eqIndex > -1) {
-      key = decodeSearchPart(pair.slice(0, eqIndex));
-      rawValue = pair.slice(eqIndex + 1); // Keep raw for array processing
-    } else {
-      key = decodeSearchPart(pair);
-      rawValue = "";
-    }
-
-    const connection = queryConnectionMap.get(key);
-    const signalType = connection ? connection.type : null;
-    const itemType = connection ? connection.itemType : null;
-
-    // Cast value based on signal type
-    if (signalType === "array") {
-      // Handle array query parameters with proper comma encoding:
-      // ?colors=red,blue,green → ["red", "blue", "green"]
-      // ?colors=red,blue%2Cgreen → ["red", "blue,green"] (comma in value)
-      // ?colors= → []
-      // ?colors → []
-      if (rawValue === "") {
-        params[key] = [];
-      } else {
-        params[key] = rawValue
-          .split(",")
-          .map(decodeSearchPart)
-          .filter((item) => item.trim() !== "")
-          .map((item) => castStringToItemType(item, itemType));
-      }
-      continue;
-    }
-    const decodedValue = decodeSearchPart(rawValue);
-    if (signalType === "number" || signalType === "float") {
-      // `?n` or `?n=` says no number (Number("") would read 0): the state
-      // keeps its default.
-      if (decodedValue === "") {
-        continue;
-      }
-      const numberValue = Number(decodedValue);
-      params[key] = isNaN(numberValue) ? decodedValue : numberValue;
-    } else if (signalType === "boolean") {
-      // Handle boolean query parameters:
-      // ?walk=true → true
-      // ?walk=1 → true
-      // ?walk → true (parameter present without value)
-      // ?walk=false → false
-      // ?walk=0 → false
-      params[key] =
-        decodedValue === "true" || decodedValue === "1" || decodedValue === "";
-    } else if (signalType === "date") {
-      // Keep as "YYYY-MM-DD" string — canonical date form, no timezone conversion
-      params[key] = decodedValue.slice(0, 10);
-    } else if (signalType === "datetime") {
-      // Normalize to ISO string — canonical datetime form
-      const d = new Date(decodedValue);
-      params[key] = isNaN(d.getTime()) ? decodedValue : d.toISOString();
-    } else {
-      params[key] = decodedValue;
+  for (const [name, rawValue] of readSearchPairs(urlObj)) {
+    const value = readSearchValue(rawValue, queryConnectionMap.get(name));
+    if (value !== undefined) {
+      params[name] = value;
     }
   }
-
   return params;
 };
 // A search key or value naming no text (see decodeUrlPart) is kept as written:

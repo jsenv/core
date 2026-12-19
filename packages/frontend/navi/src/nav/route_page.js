@@ -11,6 +11,8 @@
  * one of them.
  */
 
+import { addressesHoldSameParam } from "./route.js";
+
 // `matchesParams` reads paramsSignal, so a caller reading this during a render
 // is subscribed to the param changes that walk from one tab to the next —
 // matchingSignal alone never moves there, and a row whose tabs are params of
@@ -33,9 +35,10 @@ export const pageIsCurrent = ({ route, params }) => {
 
 // The same question about an address the router does not have yet (a navigation
 // about to be routed, a link pressed): its path, and every param the page names at
-// the value the page gives it. The same path under another search param is another
-// page — a person opened from another list — and a param the page does not name is
-// state on top of it, as it is for matchesParams.
+// the value the page gives it, whether the address names it or leaves it out where
+// that says the same. The same path under another search param is another page — a
+// person opened from another list — and a param the page does not name is state on
+// top of it, as it is for matchesParams; one it gives as undefined must be absent.
 export const pageIsAt = ({ route, params }, url) => {
   const destination = new URL(url, window.location.href);
   const own = new URL(route.buildUrl(params), window.location.href);
@@ -46,7 +49,13 @@ export const pageIsAt = ({ route, params }, url) => {
     return true;
   }
   for (const name of Object.keys(params)) {
-    if (own.searchParams.get(name) !== destination.searchParams.get(name)) {
+    if (params[name] === undefined) {
+      if (destination.searchParams.has(name)) {
+        return false;
+      }
+      continue;
+    }
+    if (!addressesHoldSameParam(route, name, own.href, destination.href)) {
       return false;
     }
   }

@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-as-js-classic",
-  "version": "1.6.80",
+  "version": "1.6.81",
   "type": "module",
   "repository": {
     "type": "git",
@@ -18,9 +18,9 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/js-module-fallback": "1.6.24",
-    "@jsenv/plugin-bundling": "2.10.44",
-    "@jsenv/urls": "2.9.23"
+    "@jsenv/js-module-fallback": "1.6.25",
+    "@jsenv/plugin-bundling": "2.10.45",
+    "@jsenv/urls": "2.9.24"
   },
   "devDependencies": {
     "@jsenv/assert": "../../tooling/assert",
