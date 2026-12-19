@@ -793,12 +793,15 @@ const css = /* css */ `
  *   put it. Excludes `open`; `onOpen`/`onClose` still fire. A signal holding
  *   `true` at mount behaves like `defaultOpen`: the popover was already open,
  *   no entrance plays. A signal holding an id (one popover showing whichever card
- *   the address names) reads as open, and the popover leaves the id alone.
+ *   the address names) reads as open. The popover writes that id itself when
+ *   what opens it carries one (`<Button value={id} command="--navi-open">`),
+ *   unless `onOpen` wrote the signal or the signal holds a boolean.
  * @param {any} [props.value] - What `signal` holds while THIS popover is
  *   open, for several of them sharing one signal that says which is open
  *   (`?seat=<gameId>` over a list of cards): open while `signal.value` is this
  *   value, closed otherwise; opening writes it, closing writes `undefined`
- *   (a state signal's default). Without it the signal holds a boolean.
+ *   (a state signal's default). Without it the signal holds a boolean, or the
+ *   id the popover is open on (see `signal`).
  * @param {import("@preact/signals").Signal<any>[]} [props.ownSignals] - State
  *   that belongs to this popover alone, emptied (written `undefined`) by every
  *   close, whatever closes it (see `Dialog`'s own `ownSignals`).

@@ -527,7 +527,7 @@ export const BottomSheet = (props) => {
   // command from a control inside it resolves to the closest [aria-expanded],
   // which is the head.
   const onRequestOpen = (e) => {
-    openController.open(e);
+    openController.open(e, { value: e.detail?.value });
   };
   const onRequestClose = (e) => {
     const closing = openController.requestClose(e, {

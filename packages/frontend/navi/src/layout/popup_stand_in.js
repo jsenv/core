@@ -33,9 +33,8 @@ import { dispatchCustomEvent } from "@jsenv/dom";
 import { computed } from "@preact/signals";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import { preloadState } from "../nav/route.js";
 import { flushSyncRendering } from "../utils/flush_sync_rendering.js";
-import { readOpened, readOpenValue } from "./open_controller.js";
+import { preloadOpening, readOpened } from "./open_controller.js";
 import {
   requestBuildOnPress,
   warmOnAnchorIntent,
@@ -126,7 +125,7 @@ export const usePopupStandIn = (props) => {
       // taken for one (see requestBuildOnPress) — the click that follows opens
       // it built, or builds it itself when it comes sooner.
       if (signal) {
-        preloadState(signal, readOpenValue(value));
+        preloadOpening(signal, value, e);
       }
       if (pressWarmRef.current) {
         return;

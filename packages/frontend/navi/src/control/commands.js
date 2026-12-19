@@ -1131,6 +1131,9 @@ const openCommand = (source, event, { anchor, value } = {}) => {
  * crossing a list of cards has chosen none of them; on a touch screen the
  * press is the first thing the finger says anyway.
  *
+ * It carries the value the command will: a popup shared by every card learns
+ * from the press which one it opens on.
+ *
  * The target is found the way --navi-open finds it, but silently: nothing
  * runs here, and a source with no target says so at the release.
  */
@@ -1145,7 +1148,10 @@ export const announceOpeningPress = (source, command, pointerdownEvent) => {
   if (!target) {
     return;
   }
-  dispatchCustomEvent(target, "navi_open_press", { event: pointerdownEvent });
+  dispatchCustomEvent(target, "navi_open_press", {
+    event: pointerdownEvent,
+    value: resolveCommandValue(source, pointerdownEvent),
+  });
 };
 // "--navi-close:all" closes every expandable above the source, nearest first —
 // a link leaving from a badge shown over a sheet leaves both. A surface that

@@ -501,6 +501,15 @@ export const createOpenController = (
     // whole point: learning it afterwards means the content mounted on the
     // previous subject first.
     onOpen: null,
+    // Writes the value the opening carries where the caller keeps the open
+    // state, when that says what the popup is open ON (set by
+    // useOpenPropsEffectOnOpenController). Called right after `onOpen`, for
+    // the same reason it runs that early: content reading the caller's signal
+    // is built, and a lift takes its picture, on what the popup opens on.
+    writeOpeningValue: null,
+    // Whether a press opens the popup ON the value it carries, which nothing
+    // knows before that press (set alongside writeOpeningValue).
+    isOpenedOnPressValue: null,
     // What the popup is open ON, as its content reads it (usePopupValue in
     // popup_value.js): written at the opening, right after `onOpen`, and left
     // alone by the close, so the content keeps drawing it while it leaves.
@@ -689,6 +698,7 @@ export const createOpenController = (
           // openEffect, which shows it: what the popup opens ON has to be
           // known before either (see `onOpen` above).
           controller.onOpen?.(requestOpenEvent);
+          controller.writeOpeningValue?.(requestOpenEvent.detail.value);
           controller.popupValueSignal.value = controller.readPopupValue
             ? controller.readPopupValue(requestOpenEvent)
             : requestOpenEvent.detail.value;
@@ -979,10 +989,12 @@ const writeInSignal = (signal, value, { history }) => {
 //
 // A popup without a `value` reads anything the signal holds — save `false`,
 // `null` and `undefined` — as open: a single sheet bound to `?open=<id>` is
-// open on whichever id the address names, and the id is the popup's content
-// to read, not its to write. Opening writes `true` only into a signal that
-// reads closed; closing writes `false` where the signal held `true`, so a
-// boolean signal keeps its boolean, and `undefined` for anything else.
+// open on whichever id the address names. Opened by something carrying that
+// id, it writes it before its content is built (see writeOpeningValue). Past
+// that, opening writes `true` only into a signal that reads closed: one its
+// `onOpen` wrote is left alone. Closing writes `false` where the signal held
+// `true`, so a boolean signal keeps its boolean, and `undefined` for anything
+// else.
 //
 // `discard` empties what belongs to the popup alone (its `ownSignals`): before
 // a keep-close reads the url it lands on, and once a back has landed — the
@@ -1082,11 +1094,60 @@ export const readOpened = (signalValue, popupValue) => {
   }
   return signalValue === popupValue;
 };
-export const readOpenValue = (popupValue) => {
+const readOpenValue = (popupValue) => {
   return popupValue === undefined ? true : popupValue;
 };
 const readClosedValue = (openSignalValue) => {
   return openSignalValue === true ? false : undefined;
+};
+
+// Whether the signal takes the value an opening carries (a --navi-open
+// source's): a popup without a `value` of its own is open ON that one. A
+// boolean signal says open or closed and nothing else: what the opening
+// carries there is about something else (the tab a sheet opens on), for
+// `onOpen` to read.
+const takesOpeningValue = (signal, popupValue, openingValue) => {
+  return (
+    popupValue === undefined &&
+    readOpened(openingValue) &&
+    !holdsBoolean(signal)
+  );
+};
+// Waits for a back in flight, as the write of the open state does (see
+// writeOpenedInSignal), and so lands right before it. An `onOpen` that wrote
+// the signal itself has said what the popup opens on.
+const writeOpeningValueInSignal = (signal, popupValue, openingValue) => {
+  whenBackLanded(() => {
+    if (
+      !readOpened(signal.peek()) &&
+      takesOpeningValue(signal, popupValue, openingValue)
+    ) {
+      signal.value = openingValue;
+    }
+  });
+};
+/**
+ * Asks for what the screen reads off a popup's `signal` once it is open (see
+ * preloadState), at the press that will open it (see announceOpeningPress in
+ * commands.js): what the opening writes there, an `onOpen` writing something
+ * else aside, which cannot run ahead.
+ *
+ * @param {import("@preact/signals").Signal} signal
+ * @param {any} popupValue The popup's own `value`.
+ * @param {CustomEvent} openPressEvent The navi_open_press heard.
+ */
+export const preloadOpening = (signal, popupValue, openPressEvent) => {
+  const pressValue = openPressEvent.detail.value;
+  preloadState(
+    signal,
+    takesOpeningValue(signal, popupValue, pressValue)
+      ? pressValue
+      : readOpenValue(popupValue),
+  );
+};
+// Declared so, or holding the `false` a boolean reads closed with.
+const holdsBoolean = (signal) => {
+  return signal.options?.type === "boolean" || signal.peek() === false;
 };
 
 /**
@@ -1167,6 +1228,14 @@ export const useOpenPropsEffectOnOpenController = (
     }
     return requestOpenEvent.detail.value;
   };
+  openController.writeOpeningValue = signal
+    ? (openingValue) => {
+        writeOpeningValueInSignal(signal, value, openingValue);
+      }
+    : null;
+  openController.isOpenedOnPressValue = (openPressEvent) => {
+    return value === undefined && openPressEvent.detail.value !== undefined;
+  };
   // The signal walked to another id while open (a sheet's "next"): the
   // content follows it. Written closed, it is left alone — that is the close
   // starting, and the content still has its exit to draw.
@@ -1228,10 +1297,9 @@ export const useOpenPropsEffectOnOpenController = (
           }
         }
       : null;
-  // A press that will open this popup has started (see announceOpeningPress
-  // in commands.js). What the opening writes — the popup's value, in its
-  // signal — is known before the release, so what the screen reads off it is
-  // asked for now (see preloadState).
+  // A press that will open this popup has started: what the opening writes in
+  // the signal is known before the release, so what the screen reads off it is
+  // asked for now.
   useEffect(() => {
     if (!signal) {
       return undefined;
@@ -1240,11 +1308,11 @@ export const useOpenPropsEffectOnOpenController = (
     if (!element) {
       return undefined;
     }
-    const onOpenPress = () => {
+    const onOpenPress = (openPressEvent) => {
       if (openController.opened) {
         return;
       }
-      preloadState(signal, readOpenValue(value));
+      preloadOpening(signal, value, openPressEvent);
     };
     element.addEventListener("navi_open_press", onOpenPress);
     return () => {

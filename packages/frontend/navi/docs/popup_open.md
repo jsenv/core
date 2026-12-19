@@ -899,15 +899,29 @@ browser hands the press to the dialog, and the cancel above makes the one step
 back.
 
 The other way round — ONE sheet showing whichever card the address names — is
-the same signal with no `value`: anything but `false`, `null` and `undefined`
-reads as open, opening writes `true` only into a signal that reads closed, and
-closing writes `undefined` (`false` where it held `true`). A card's press writes
-the id — in `onOpen` when the popup is opened ON the card, which runs before the
-popup writes its own open — and the content reads it with `usePopupValue()`,
-not from the signal: the signal reads closed as soon as the close starts, while
-an animated exit, and a lifting close flying back to the card, still draw what
-the content renders. `usePopupValue()` holds the id the popup is open on until
-the next opening, and `liftAnchor` takes a function of it. With the
+the same signal with no `value`, and the card's press carries the id:
+
+```jsx
+<Button value={place.id} command="--navi-open" commandFor="place-sheet" />
+
+<Dialog id="place-sheet" signal={placeSheetSignal}>
+  <PlaceSheetContent />
+</Dialog>
+```
+
+Anything but `false`, `null` and `undefined` reads as open. Opening writes the
+value the press carries, before the content is built — `true` when it carries
+none — and closing writes `undefined` (`false` where it held `true`). An `onOpen`
+that writes the signal itself, for an id the press does not say as is, is left
+alone. A signal holding a boolean (`type: "boolean"`, or `false` while closed)
+only ever says open or closed: the value is then about something else, the tab
+the sheet opens on, for `onOpen` to read.
+
+The content reads the id with `usePopupValue()`, not from the signal: the signal
+reads closed as soon as the close starts, while an animated exit, and a lifting
+close flying back to the card, still draw what the content renders.
+`usePopupValue()` holds the id the popup is open on until the next opening, and
+`liftAnchor` takes a function of it. With the
 route's search-param `stateSignal` as the signal, that is how
 [a row of cards](./popup_lift.md#a-row-of-cards-one-popup-that-walks) survives
 leaving the page: the address names the card, and the sheet reopens on it.
@@ -1287,8 +1301,9 @@ holds. Focus on it still warms, since the keyboard opens it.
 
 A `"while-opened"` popup is warmed only by that press, throws that content away
 when the press ends without opening it — one content at a time — and is never
-warmed on a `Dialog`/`Popover` with an `onOpen`: the one value where the content
-is always built after `onOpen`.
+warmed on a `Dialog`/`Popover` with an `onOpen`, nor by a press carrying the
+value the popup opens on: the one value where the content is always built after
+`onOpen`, on what the popup opens on.
 
 `"while-opened"` is for content whose fresh state is its initial state. An
 untouched field does not need it to show a new `defaultValue`: it follows one

@@ -108,8 +108,10 @@
  * at open time. A "while-opened" popup with an `onOpen` is not warmed by the
  * press: that callback runs before the content is built (see
  * open_controller.js), and a content seeding itself from what it writes must
- * be built after it. For the other values, a press, a hover and a focus build
- * ahead of `onOpen` all the same.
+ * be built after it. Nor is one the press opens ON the value it carries: that
+ * value is what its content seeds itself from, and is written at the same
+ * moment. For the other values, a press, a hover and a focus build ahead of
+ * both all the same.
  */
 
 import { isPressDrivenClick } from "@jsenv/dom";
@@ -255,7 +257,11 @@ export const usePopupContentMount = (
   openController.onOpeningPress =
     mount === "while-opened"
       ? (openPressEvent) => {
-          if (contentMountedRef.current || openController.onOpen) {
+          if (
+            contentMountedRef.current ||
+            openController.onOpen ||
+            openController.isOpenedOnPressValue?.(openPressEvent)
+          ) {
             return;
           }
           const cancelBuild = requestBuildOnPress(openPressEvent, {

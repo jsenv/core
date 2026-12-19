@@ -330,7 +330,8 @@ const useExpandableContext = (partName) => {
  * @param value - What `signal` holds while THIS expandable is open, for
  *   several sharing one signal that says which is open (an accordion): open
  *   while `signal.value` is this value, closed otherwise; opening writes it,
- *   closing writes `undefined`. Without it the signal holds a boolean.
+ *   closing writes `undefined`. Without it the signal holds a boolean, or the
+ *   value of whatever opened it (see Dialog's own `signal`).
  * @param navState - Keeps the open state in the history entry, so a screen
  *   left and come back to finds its sections as they were: `true` uses the
  *   expandable's own `id`, a string names the key, `{ id, type }` chooses
@@ -937,7 +938,7 @@ export const Expandable = (props) => {
         onNaviCommand(e);
       })}
       onnavi_request_open={chainHandlers(rest.onnavi_request_open, (e) => {
-        openController.open(e);
+        openController.open(e, { value: e.detail?.value });
       })}
       // The press announcing that request (see announceOpeningPress in
       // commands.js), heard where the request is.
@@ -1028,7 +1029,7 @@ const ExpandableUI = ({ marker, children, ...rest }) => {
           onNaviCommand(e);
         },
         onnavi_request_open: (e) => {
-          openController.open(e);
+          openController.open(e, { value: e.detail?.value });
         },
         onnavi_open_press: (e) => {
           openController.onOpeningPress?.(e);
