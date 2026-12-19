@@ -116,11 +116,7 @@ import {
   observeBeforeRouting,
   observeTraversalAsked,
 } from "./browser_integration/before_routing.js";
-import {
-  navBack,
-  navForward,
-  navTo,
-} from "./browser_integration/browser_integration.js";
+import { navBack, navTo } from "./browser_integration/browser_integration.js";
 import {
   getNavDepth,
   NAV_DEPTH_STATE_KEY,
@@ -1702,7 +1698,7 @@ observeBeforeRouting((details) => {
   // being left.
   const fromState = documentStateSignal.peek();
   navigationFromDepth = navDepthOf(fromState);
-  // A traversal is asked something only when a push to the entry next door
+  // A traversal is asked something only when a push to the entry ahead
   // was taken as one, and then carries its press (see the integrations). What
   // else it asks is the crossing it retraces — reversed for a back, as it was
   // for a forward.
@@ -2597,7 +2593,7 @@ const cancelHand = (hand) => {
 
 /**
  * Back to the entry the hand's navigation left, the way it left it: a push by
- * going back, a push the integration took as a traversal by the opposite one,
+ * going back, also one the integration took as a traversal to the entry ahead,
  * a replace by replacing back.
  *
  * The pictures stay held until that navigation lands. It is the way back of the
@@ -2618,10 +2614,6 @@ const undoHandNavigation = (hand) => {
   const { url, state, depth } = hand.from;
   if (depth !== undefined && hand.landedDepth === depth + 1) {
     navBack({ fallback: url });
-    return;
-  }
-  if (depth !== undefined && hand.landedDepth === depth - 1) {
-    navForward();
     return;
   }
   navTo(url, {

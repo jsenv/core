@@ -93,15 +93,20 @@ export const setupBrowserIntegrationViaHistory = ({
 
   // The one thing the History API cannot say and the Navigation API can, and
   // this document can for the entries it has seen: what stands NEXT to the
-  // current entry. A link to the page one just came from is
-  // morally a back — pushed, it grows the stack (A, B, A, B…) and lands at the
-  // top; traversed, the stack stays what the reader thinks it is and the page
-  // comes back where they left it. So a push whose destination is the entry
-  // right behind (or right ahead) is turned into a traversal, and the whole
-  // traverse machinery (routing, scroll, movement) answers it as if the
-  // browser's own button had been pressed. The destination is that entry when
-  // it holds the same states, however each address spells them (see
-  // addressesHoldSameStates).
+  // current entry. Behind, it is where a back would land (see
+  // readUrlOfEntryBehind). Ahead, it is an entry a push can be spared: a push
+  // promises that a back returns to the page it was asked on, and the entry
+  // right ahead stands over that page already. So a push whose destination is
+  // that entry is turned into a traversal, and the whole traverse machinery
+  // (routing, scroll, movement) answers it as if the browser's own "next" had
+  // been pressed. The destination is that entry when it holds the same states,
+  // however each address spells them (see addressesHoldSameStates).
+  //
+  // Never towards the entry behind, however much a link to the page one just
+  // came from looks like a back: the page it is pressed on would end up ahead,
+  // and the next back, the phone's or the app's arrow, would skip it (A, B, a
+  // link to A: the back leaves A for whatever is under it). Only the app knows
+  // that a press is a back, and says so (navBack, navBackTo).
   //
   // Only towards entries of THIS document: a traversal to another document is
   // a full page load, which no press on a link asked for — the entries that
@@ -134,16 +139,9 @@ export const setupBrowserIntegrationViaHistory = ({
     }
     return entry.url;
   };
-  const adjacentEntryDelta = (url) => {
-    // Behind first: when the same page stands on both sides (A, B, A and one
-    // is on B), a link to it reads as going back.
-    for (const delta of [-1, 1]) {
-      const urlNextDoor = urlOfEntryNextDoor(delta);
-      if (urlNextDoor && addressesHoldSameStates(urlNextDoor, url)) {
-        return delta;
-      }
-    }
-    return 0;
+  const isPlaceOfEntryAhead = (url) => {
+    const urlAhead = urlOfEntryNextDoor(1);
+    return Boolean(urlAhead) && addressesHoldSameStates(urlAhead, url);
   };
   // Where a back would land (see navBackTo, navBackToState in route.js).
   // Nothing while a back is in flight: the stack read here is the one around
@@ -204,26 +202,20 @@ export const setupBrowserIntegrationViaHistory = ({
       options.navigationType === "push" &&
       options.state === undefined &&
       !options.pressWrites &&
-      !options.fromSignal
+      !options.fromSignal &&
+      isPlaceOfEntryAhead(url)
     ) {
-      const delta = adjacentEntryDelta(url);
-      if (delta !== 0) {
-        // The press is still the press: what it asks of a route transition is
-        // about this crossing, and the traversal is announced with it.
-        elidedPressPending = {
-          element: options.element,
-          routeTransition: options.routeTransition,
-        };
-        publishTraversalAsked(elidedPressPending);
-        // The entry being left carries the address the document is at.
-        flushPendingReplace();
-        if (delta === -1) {
-          window.history.back();
-        } else {
-          window.history.forward();
-        }
-        return undefined;
-      }
+      // The press is still the press: what it asks of a route transition is
+      // about this crossing, and the traversal is announced with it.
+      elidedPressPending = {
+        element: options.element,
+        routeTransition: options.routeTransition,
+      };
+      publishTraversalAsked(elidedPressPending);
+      // The entry being left carries the address the document is at.
+      flushPendingReplace();
+      window.history.forward();
+      return undefined;
     }
     // A push or a replace onto the address already displayed changes the
     // entry's state and nothing the routes read (applyRoutingTask returns
@@ -746,8 +738,8 @@ export const setupBrowserIntegrationViaHistory = ({
   // asked for it (see navBack's `landOn`). Read by the popstate listener,
   // which is the one place the landing is applied.
   let landOnPending = null;
-  // The press a push to the entry next door was made by, when it was taken as
-  // a traversal (see handleRoutingTask): announced with the "popstate" that
+  // The press a push to the entry ahead was made by, when it was taken as a
+  // traversal (see handleRoutingTask): announced with the "popstate" that
   // answers it, which has no press of its own.
   let elidedPressPending = null;
   // The back navBack asked for, from history.back() to the "popstate" that

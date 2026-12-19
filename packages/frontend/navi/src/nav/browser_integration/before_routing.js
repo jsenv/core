@@ -43,7 +43,7 @@ export const [publishBeforeRouting, observeBeforeRouting] =
   createAnnouncement();
 export const [publishAfterRouting, observeAfterRouting] = createAnnouncement();
 // A navigation the browser is asked for and answers later: a push to the entry
-// next door taken as a traversal (see the integrations). Its before and after
+// ahead taken as a traversal (see the integrations). Its before and after
 // are published when the browser answers, a task or more away, and whatever the
 // press writes meanwhile is already the page arriving — so the page as it
 // stands is asked for from the press.

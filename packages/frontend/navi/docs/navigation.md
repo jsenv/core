@@ -885,25 +885,32 @@ Five cases, and they are not a policy to configure but five different facts:
   positions are written whenever the document may end (hidden, frozen or left),
   not only when it is left.
 
-**A `<Link>` or a `navTo()` whose destination is the entry right next to the
-current one becomes a real traversal**: a "back" link to the page one just came
-from behaves as a back — no A, B, A, B… growth, and the scroll comes back — and
-one step forward too. The destination is that entry when every state holds there
-what it holds in the entry, however the two addresses spell it: a param at its
-default is the same named or left out. Only towards entries of this document
-that it has seen — where the browser hides its stack, navi knows the entries the
-document wrote or landed on; one from before a reload it has not, and the link
-stacks — and never when the push carries explicit state. A traversal lands when
-the browser answers, after the call has returned; so a state written with
-`history: "push"` stacks its entry, since what is
-written right after it (a layer, then what is open inside it) belongs on that
-entry. The one writer that knows nothing follows its write is a `SlideContainer`
-travelling on its own, which goes back
-([below](#a-state-whose-values-are-places-history-push)). An arrow that must
-ALWAYS behave as a back is `navBack()`.
+**After a `<Link>` or a `navTo()`, a back returns to the page it was pressed
+on**, the phone's button and the app's arrow alike — also when it leads to the
+page one just came from. A discussion, the game it is about, then a link to the
+discussion: the back arrow gives the game. Such a link stacks like any other,
+and lands like any other, at the top. A press that IS a way back says so:
+`navBack()` gives back the screen the reader came from, `navBackTo(url)` leads
+to one address, by going back when the entry behind is that place and by taking
+the place of the current entry otherwise
+([above](#the-back-arrow-navback)).
 
-Further back, a push is an arrival even when it means a return: a bar entry
-leading back to a thread whose address names the item one was reading
+**One whose destination is the entry right ahead becomes a real traversal**,
+one step forward: the page a back has just left, pressed for again. That entry
+stands over the page on screen already, so the next back is the one a push would
+have given, and the page comes back where it was left. The destination is that
+entry when every state holds there what it holds in the entry, however the two
+addresses spell it: a param at its default is the same named or left out. Only
+towards entries of this document that it has seen — where the browser hides its
+stack, navi knows the entries the document wrote or landed on; one from before a
+reload it has not, and the link stacks — and never when the push carries
+explicit state. A traversal lands when the browser answers, after the call has
+returned; so a state written with `history: "push"` stacks its entry, since what
+is written right after it (a layer, then what is open inside it) belongs on that
+entry.
+
+A push is an arrival even when it means a return: a bar entry leading back to a
+thread whose address names the item one was reading
 (`/games?at=<id>`) is, by its path, a new arrival at the top — the same push from
 a notification would be one. Only the link knows, and it says so:
 `<Link asReturn>`, `navTo(url, { asReturn: true })`. The push still stacks its

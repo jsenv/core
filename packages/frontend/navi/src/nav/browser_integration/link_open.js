@@ -47,7 +47,7 @@ export const NAV_STATE_ENTERED_VALUE = "on";
 /**
  * The state of the page's own entry: what a push would give it, said
  * explicitly. An entry with something of its own is never taken for the one
- * next door (a push is turned into a traversal only when it brings nothing),
+ * ahead (a push is turned into a traversal only when it brings nothing),
  * and the popup's entry is stacked over this one.
  */
 export const readPageStateUnderPopup = (url, { state, urlLeft, stateLeft }) => {

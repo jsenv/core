@@ -22,9 +22,8 @@
  *   jsenv's own full reload) is declined there, explicitly.
  * - The stack is readable. The push-elision that via_history.js does by
  *   peeking at `navigation.entries()`, or at the addresses it recorded where
- *   they cannot be read, is native ground here: a push whose
- *   destination is the entry next door becomes `traverseTo()` before anything
- *   commits.
+ *   they cannot be read, is native ground here: a push whose destination is
+ *   the entry right ahead becomes `traverseTo()` before anything commits.
  * - The browser's loading UI is honest: the intercept handler's promise IS
  *   the navigation, so the spinner spins while routing loads.
  *
@@ -237,16 +236,13 @@ export const setupBrowserIntegrationViaNavigation = ({
     }
     return entry;
   };
-  // The entry next door a push leads to: the one holding the same states,
-  // however each address spells them (see addressesHoldSameStates).
-  const adjacentEntryKey = (url) => {
-    // Behind first: when the same page stands on both sides, a link to it
-    // reads as going back.
-    for (const delta of [-1, 1]) {
-      const entry = entryNextDoor(delta);
-      if (entry && addressesHoldSameStates(entry.url, url)) {
-        return entry.key;
-      }
+  // The entry right ahead, when it is where a push leads: the one holding the
+  // same states, however each address spells them (see
+  // addressesHoldSameStates). Never the entry behind (see via_history.js).
+  const keyOfEntryAheadAt = (url) => {
+    const entry = entryNextDoor(1);
+    if (entry && addressesHoldSameStates(entry.url, url)) {
+      return entry.key;
     }
     return null;
   };
@@ -739,22 +735,22 @@ export const setupBrowserIntegrationViaNavigation = ({
     // push behind a pending replace), which carries it in `info`.
     const pressElement = event.sourceElement || event.info?.element;
 
-    // A push to the entry next door is morally a traversal: taken as one, the
-    // stack stays what the reader thinks it is and the page comes back where
-    // they left it. Decided before anything commits — preventDefault is only
-    // legal here because a same-document push is cancelable. A push with
-    // something of its own for its entry — a state, what the press handed
-    // over (see carryByLinkNavigation) — is a new entry. So is a push a signal
-    // write makes: the writes after it in the same move build on its address
-    // at once, and a traversal would only land after they went to the entry
-    // being left.
+    // A push to the entry right ahead is taken as a traversal: that entry
+    // stands over the page being left already, where a push would put its own,
+    // and the page comes back where the reader left it. Decided before anything
+    // commits — preventDefault is only legal here because a same-document push
+    // is cancelable. A push with something of its own for its entry — a state,
+    // what the press handed over (see carryByLinkNavigation) — is a new entry.
+    // So is a push a signal write makes: the writes after it in the same move
+    // build on its address at once, and a traversal would only land after they
+    // went to the entry being left.
     if (
       navigationType === "push" &&
       event.destination.getState() === undefined &&
       !linkPressWritesMap.has(pressElement) &&
       !event.info?.fromSignal
     ) {
-      const key = adjacentEntryKey(url);
+      const key = keyOfEntryAheadAt(url);
       if (key !== null) {
         event.preventDefault();
         // The press is still the press: what it asks of a route transition is

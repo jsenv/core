@@ -149,14 +149,17 @@ const SEQUENCES = {
     ["back", back],
   ],
   // One place, two spellings: home with its default named (`?view=list`) is
-  // home. A press to the place on display takes the place of its entry, and
-  // one to the entry next door goes there.
+  // home. A press to the place on display takes the place of its entry. One to
+  // the entry behind stacks, so that a back returns to the page it was made on,
+  // and one to the entry ahead goes there.
   "a press to the place on display, spelled another way": [
     ["press home, its default named", click("#link_home_default_named")],
   ],
   "a press to the entry next door, spelled another way": [
     ["press a", click("#link_a")],
     ["press home, its default named", click("#link_home_default_named")],
+    ["back", back],
+    ["press home", click("#link_home")],
   ],
 };
 

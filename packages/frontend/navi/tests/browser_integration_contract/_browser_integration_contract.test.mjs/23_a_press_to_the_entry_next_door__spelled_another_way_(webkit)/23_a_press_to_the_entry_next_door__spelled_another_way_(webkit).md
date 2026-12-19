@@ -34,12 +34,32 @@ return fn({ browser, engine });
       {
         "step": "press home, its default named",
         "path": "/",
-        "search": "",
+        "search": "?view=list",
         "hash": "",
-        "entries": 3,
-        "depth": 0,
+        "entries": 4,
+        "depth": 2,
         "sheet_open": false,
         "announced": "2 before / 2 after"
+      },
+      {
+        "step": "back",
+        "path": "/a",
+        "search": "",
+        "hash": "",
+        "entries": 4,
+        "depth": 1,
+        "sheet_open": false,
+        "announced": "3 before / 3 after"
+      },
+      {
+        "step": "press home",
+        "path": "/",
+        "search": "?view=list",
+        "hash": "",
+        "entries": 4,
+        "depth": 2,
+        "sheet_open": false,
+        "announced": "4 before / 4 after"
       }
     ],
     "errors": []
@@ -70,12 +90,32 @@ return fn({ browser, engine });
       {
         "step": "press home, its default named",
         "path": "/",
-        "search": "",
+        "search": "?view=list",
         "hash": "",
-        "entries": 3,
-        "depth": 0,
+        "entries": 4,
+        "depth": 2,
         "sheet_open": false,
         "announced": "2 before / 2 after"
+      },
+      {
+        "step": "back",
+        "path": "/a",
+        "search": "",
+        "hash": "",
+        "entries": 4,
+        "depth": 1,
+        "sheet_open": false,
+        "announced": "3 before / 3 after"
+      },
+      {
+        "step": "press home",
+        "path": "/",
+        "search": "?view=list",
+        "hash": "",
+        "entries": 4,
+        "depth": 2,
+        "sheet_open": false,
+        "announced": "4 before / 4 after"
       }
     ],
     "errors": []

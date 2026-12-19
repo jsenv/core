@@ -980,7 +980,18 @@ export const RouteTravel = ({
     render();
   };
 
-  // The row may have stopped: on the page of the address, the movement is over; on
+  // Whether a hand bringing the row to this page brings nothing: it is the page of
+  // the address, or, at an address the row has no page for, where a window's page
+  // stands. The hand has then come back to what is on screen.
+  const isPageOnScreen = (index) => {
+    const { pages, currentIndex, restIndex } = latestRef.current;
+    return (
+      pageIsCurrent(pages[index]) ||
+      (currentIndex === -1 && index === restIndex)
+    );
+  };
+
+  // The row may have stopped: on the page on screen, the movement is over; on
   // another, a hand put it there and the address follows.
   const landRow = (event, { handLetGo = false } = {}) => {
     const row = rowRef.current;
@@ -1012,9 +1023,9 @@ export const RouteTravel = ({
       return;
     }
     movement.landed = true;
-    const { pages } = latestRef.current;
-    const page = pages[panes.indexOf(pane)];
-    if (!page || pageIsCurrent(page)) {
+    const index = panes.indexOf(pane);
+    const page = latestRef.current.pages[index];
+    if (!page || isPageOnScreen(index)) {
       if (!askedPageRef.current || samePage(askedPageRef.current, page)) {
         endMovement();
       }
@@ -1023,7 +1034,7 @@ export const RouteTravel = ({
     if (samePage(askedPageRef.current, page)) {
       return;
     }
-    askForPageOfRow(panes.indexOf(pane), movement);
+    askForPageOfRow(index, movement);
   };
 
   // The address and the row, in step. The opening and a row given again around the
@@ -1068,8 +1079,7 @@ export const RouteTravel = ({
     answeredPageRef.current = page;
     if (!page || !pane) {
       // The address left the row while a travel nobody's hand is on was playing (a
-      // link to a page off the row): there is nothing left to travel to, and the
-      // landing would send the address back to the page the row rests on.
+      // link to a page off the row): there is nothing left to travel to.
       const movement = movementRef.current;
       if (!page && movement?.travelling && !movement.byHand) {
         Promise.resolve().then(endMovement);
@@ -1280,7 +1290,7 @@ export const RouteTravel = ({
       if (!page) {
         return;
       }
-      if (!pageIsCurrent(page) && !samePage(askedPageRef.current, page)) {
+      if (!isPageOnScreen(index) && !samePage(askedPageRef.current, page)) {
         askForPageOfRow(index, movement);
       }
       // After the address: a pull coming back to its page must not light the tab the
