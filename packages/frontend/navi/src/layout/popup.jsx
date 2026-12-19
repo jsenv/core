@@ -26,6 +26,7 @@ import { Dialog } from "./dialog.jsx";
 import { Popover } from "./popover.jsx";
 import { PopupModeContext, useResolvedPopupMode } from "./popup_mode.jsx";
 import { PopupClose } from "./popup_close.jsx";
+import { PopupGrip } from "./popup_grip.jsx";
 import { dropPickerPopupProps } from "./popup_shared.js";
 import { PopupTitle } from "./popup_title.jsx";
 
@@ -124,7 +125,8 @@ const css = /* css */ `
  * @param {boolean} [props.closeByDrag] - Forwarded as-is, and left out it is
  *   each one's own default: a `Dialog` resting on the top or bottom edge is
  *   pushed back by its header and grips, a `Popover` is not pushed (see
- *   `Dialog`/`Popover`'s own `closeByDrag`).
+ *   `Dialog`/`Popover`'s own `closeByDrag`). `<Popup.Grip />` is the bar that
+ *   says it can be pushed, drawn in whichever mode it can.
  * @param {"close"|"cancel"} [props.dragEffect="close"] - Forwarded as-is: what
  *   a push out through the edge it rests on means, keep or cancel (see
  *   `Dialog`/`Popover`'s own `dragEffect`).
@@ -310,4 +312,5 @@ export const Popup = (props) => {
 };
 
 Popup.Close = PopupClose;
+Popup.Grip = PopupGrip;
 Popup.Title = PopupTitle;

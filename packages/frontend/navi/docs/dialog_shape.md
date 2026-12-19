@@ -7,6 +7,7 @@ Where a `Dialog` sits and how big it gets. What happens _inside_ it (scrolling,
 - [A dialog is sized by its content, never by a `width`](#a-dialog-is-sized-by-its-content-never-by-a-width)
 - [The ceiling nobody sets](#the-ceiling-nobody-sets)
 - [One dialog, two shapes](#one-dialog-two-shapes)
+  - [What makes a dialog a sheet](#what-makes-a-dialog-a-sheet)
 - [A sheet that stays in the page is not a dialog: `BottomSheet`](#a-sheet-that-stays-in-the-page-is-not-a-dialog-bottomsheet)
 - [Saying the two shapes at once](#saying-the-two-shapes-at-once)
 - [`expand` is not "docked", and `expandX={false}` is not "do not sprawl"](#expand-is-not-docked-and-expandxfalse-is-not-do-not-sprawl)
@@ -126,26 +127,28 @@ touches no edge, and gets no band. Only the device's own inset: the dialog is in
 front of the app's fixed bars, so `--navi-safe-area-inset-*`, which counts them
 too (see [`safe_area.md`](./safe_area.md)), is not what it reads.
 
-A sheet closes by a push through the edge it rests on, under a finger or a
-mouse, held by its `header` and by anything carrying `data-swipe-grip` — never by
-the whole sheet, so a board something is dragged across keeps its own gestures
-(see [`drag_to_travel.md`](./drag_to_travel.md)). Where it rests is what makes it
-a sheet, whoever put it there: docking, or the dialog's own props resting it
-flush on the top or bottom edge of every screen. A gap makes it a floating box
-again, pushed only where docking put it. `closeByDrag={false}` takes the push
-away.
+### What makes a dialog a sheet
+
+Where it rests, whoever put it there: docking, or the dialog's own props resting
+it flush on the top or bottom edge of every screen. A gap makes it a floating box
+again, unless docking put it there.
 
 ```jsx
-// A sheet on every screen, pushed down by its grip under a mouse too.
+// A sheet on every screen, pushed down under a mouse too.
 <Dialog
   dockedOnSmallTouchScreen="bottom"
   positionArea="bottom"
   marginWithContainer={0}
   expandX
 >
-  <Box data-swipe-grip="" />
+  <Dialog.Grip />
 </Dialog>
 ```
+
+A sheet is pushed back out through its edge, held by its `header` and by its
+grips. `<Dialog.Grip />` is the bar that says so, drawn only while the dialog is
+a sheet. What the push means, what holds it and where the bar goes is
+[popup_open.md](./popup_open.md#pushed-out-by-hand)'s.
 
 A dialog that is no sheet can still hold one: the part of it resting on
 an edge, the bench under a card lifted to the top of a dialog filling the
@@ -161,7 +164,7 @@ A `data-swipe-grip` in no such part pushes nothing.
 <Dialog expand animation="lifting" …>
   <Box data-lift>{court}</Box>
   <Box data-swipe-to-close="bottom">
-    <Box data-swipe-grip="" />
+    <Dialog.Grip />
     {bench}
   </Box>
 </Dialog>

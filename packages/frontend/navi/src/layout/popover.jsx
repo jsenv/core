@@ -137,6 +137,7 @@ import {
   warnPopupHasNoElementToOpen,
 } from "./popup_shared.js";
 import { PopupClose } from "./popup_close.jsx";
+import { PopupGrip } from "./popup_grip.jsx";
 import { PopupTitle, PopupTitleContext, usePopupName } from "./popup_title.jsx";
 import { PopupValueContext } from "./popup_value.js";
 import {
@@ -600,8 +601,9 @@ const css = /* css */ `
  *   opening is not pushed either way (warned in dev). It is pushed from its
  *   whole surface, so it suits a popover holding little else: a button inside
  *   keeps its tap, and a press that turns into a push swallows the click it
- *   would have left. The close keeps, as a cross's does, unless `dragEffect`
- *   says otherwise. See docs/interactions.md for a swipe on the popover's own
+ *   would have left. `<Popover.Grip />` draws the bar that says so. The close
+ *   keeps, as a cross's does, unless `dragEffect` says otherwise. See
+ *   docs/interactions.md for a swipe on the popover's own
  *   element, which does not move it.
  * @param {"close"|"cancel"} [props.dragEffect="close"] - What a push out by
  *   `closeByDrag` means: `"close"` keeps, as the cross does; `"cancel"` closes
@@ -2465,6 +2467,7 @@ const resolvePositionAreaAndAnimationKind = ({
 };
 
 Popover.Close = PopupClose;
+Popover.Grip = PopupGrip;
 Popover.Title = PopupTitle;
 
 // The sides a popover pushed away leaves by, or null when it is not pushed.

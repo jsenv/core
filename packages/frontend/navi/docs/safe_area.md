@@ -204,7 +204,8 @@ bar.
 
 A toast one has read is pushed away. `closeByDrag` pushes it back down, behind
 the bar it came out of; a list of sides lets it be thrown sideways as well, and
-it leaves the way it was thrown:
+it leaves the way it was thrown. What it shares with every popup pushed out is in
+[popup_open.md](./popup_open.md#pushed-out-by-hand).
 
 ```jsx
 <Popover

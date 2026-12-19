@@ -14,6 +14,8 @@ What opens a `Dialog` or a `Popover`, and who owns the fact that it is open.
 - [Reacting to open and close](#reacting-to-open-and-close)
 - [Escape cancels, the other gestures keep](#escape-cancels-the-other-gestures-keep)
 - [The close cross](#the-close-cross)
+- [Pushed out by hand](#pushed-out-by-hand)
+  - [The bar that says so: `Dialog.Grip`](#the-bar-that-says-so-dialoggrip)
 - [Its name](#its-name)
 - [When the app holds the open state](#when-the-app-holds-the-open-state)
 - [A popup that loads data](#a-popup-that-loads-data)
@@ -671,13 +673,13 @@ does next.
 The gestures that close a popup do not all mean the same thing, and that is on
 purpose:
 
-| gesture                        | means       | who decides                                                                                                                                                    |
-| ------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Escape                         | cancel      | always on a `Dialog`/`Popover`; a `Picker`'s `escapeEffect="cancel"` (default)                                                                                 |
-| a press outside                | close, keep | `pressOutside="close"`, default of `Dialog` and `Picker` (`Popover`: `"ignore"`)                                                                               |
-| a close cross (`--navi-close`) | close, keep | [the cross](#the-close-cross)                                                                                                                                  |
-| `--navi-cancel` on a button    | cancel      | the button                                                                                                                                                     |
-| pushed out by hand             | close, keep | `dragEffect="close"`, default (`"cancel"` puts back); `closeByDrag`: on by default on a `SidePanel` and on a `Dialog` sheet (by its grips), off on a `Popover` |
+| gesture                           | means       | who decides                                                                      |
+| --------------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| Escape                            | cancel      | always on a `Dialog`/`Popover`; a `Picker`'s `escapeEffect="cancel"` (default)   |
+| a press outside                   | close, keep | `pressOutside="close"`, default of `Dialog` and `Picker` (`Popover`: `"ignore"`) |
+| a close cross (`--navi-close`)    | close, keep | [the cross](#the-close-cross)                                                    |
+| `--navi-cancel` on a button       | cancel      | the button                                                                       |
+| [pushed out](#pushed-out-by-hand) | close, keep | `dragEffect="close"`, default (`"cancel"` puts back)                             |
 
 Escape says "forget it". It is the one gesture that has meant that everywhere,
 for as long as there have been dialogs, and navi keeps it that way. **A popup
@@ -797,6 +799,72 @@ outside — same refusals, same "close, keep": a control inside mid-action refus
 it and says why, and a `Picker` validates what its popup holds and runs its
 action on the way out, an invalid value keeping it open. Hiding or disabling the
 cross to hold a popup open only removes the one way out that is visible.
+
+## Pushed out by hand
+
+A popup resting on an edge leaves through it, under a finger or a mouse: it
+follows the hand and, let go, finishes leaving or comes back.
+
+| popup                                                                                                        | pushed                       | through                                                                   | held by                                               |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- |
+| a `Dialog` that is [a sheet](./dialog_shape.md#what-makes-a-dialog-a-sheet)                                  | unless `closeByDrag={false}` | the top or bottom edge it rests on                                        | its `header`, and anything carrying `data-swipe-grip` |
+| a `SidePanel`                                                                                                | unless `closeByDrag={false}` | its `side`                                                                | its whole surface                                     |
+| a `Popover` placed in its container ([a toast](./safe_area.md#pushed-away-by-hand)), never against an anchor | only with `closeByDrag`      | the edge it rests on, or the sides listed (`["bottom", "left", "right"]`) | its whole surface                                     |
+
+A `Popup` is the one of them it renders. So is a `Picker`'s popup: pushed as a
+dialog sheet, not as a popover.
+
+A sheet is held by its grips alone so that the board, the map or the list in it
+keeps its own gestures. With neither a header nor a grip, it is not pushed at
+all.
+
+The push asks, like [the cross](#the-close-cross), and means the same: "close,
+keep". A popup that refuses to close springs back, and so does one that asks its
+[`closeQuestion`](#asking-before-a-close-that-keeps-closequestion) first.
+`dragEffect="cancel"` makes the push undo, as Escape does, for a sheet whose own
+button is the only way out that keeps.
+
+### The bar that says so: `Dialog.Grip`
+
+Nothing in a sheet tells a mouse it can be pushed. The bar does, and it is
+navi's: `<Dialog.Grip />`, `<Popover.Grip />`, `<Popup.Grip />` (in a `Picker` or
+a `SidePanel`), one component under three names. The caller places it, and
+nothing else:
+
+```jsx
+<Dialog id="filters" dockedOnSmallTouchScreen="bottom">
+  <Box header>
+    <Dialog.Grip />
+    <Box flex="x" alignY="center" padding="s">
+      <Dialog.Title expandX>Filters</Dialog.Title>
+      <Dialog.Close />
+    </Box>
+  </Box>
+  <Box body>…</Box>
+</Dialog>
+```
+
+- **It is drawn only while the popup it sits in can be pushed.** The dialog above,
+  centered on a large screen, has no bar and no room left for one, and neither has
+  a sheet with `closeByDrag={false}`. A bar drawn by the app has to guess that from
+  the screen or from docking, and guesses wrong for a sheet that rests on its edge
+  on every screen.
+- **It is a grip itself**, with nothing to mark: an open hand under a mouse,
+  closed while it pushes. A header, or a body carrying `data-swipe-grip`, is held
+  just as well but keeps the cursor of the text and the buttons it holds: such a
+  sheet still wants the bar.
+- **It goes on the side away from the edge**: first in a bottom sheet, last in a
+  top one. A dialog that scrolls as a whole scrolls the bar away with the rest: in
+  the `header`, it stays. The bar lies flat, so a panel pushed sideways does
+  without one, and is held anywhere.
+- **It is a `Box`.** `color` is the color of the bar (the text color around it,
+  faded, by default), `height` the room it stands in (20px). A sheet held by the
+  bar alone wants a thumb's worth: `height="40px"`.
+- **It is not a way out for everyone.** No keyboard reaches it and no screen
+  reader announces it: a popup that can be pushed keeps its cross, or a button
+  that closes it.
+
+A `BottomSheet` is no popup, and its head draws its own bar.
 
 ## Its name
 

@@ -6,10 +6,10 @@ are two families, and they do not work the same way:
 - **A row of screens** (`SlideContainer`, `RouteTravel`) is a real scroller with
   one snap point per screen. The browser reads the hand. See
   [The browser scrolls the row](#the-browser-scrolls-the-row).
-- **A box pushed aside** (a docked `Dialog`, a `SidePanel` or a `Popover` with
-  `closeByDrag` pushed out to close it, a row swiped with `interactions`, a
-  `BottomSheet` pulled up or down) has nothing to scroll to, so the press is
-  read by one module, `drag_to_travel.js` in @jsenv/dom. See
+- **A box pushed aside** (a `Dialog` sheet, a `SidePanel` or a `Popover`
+  [pushed out to close it](./popup_open.md#pushed-out-by-hand), a row swiped with
+  `interactions`, a `BottomSheet` pulled up or down) has nothing to scroll to, so
+  the press is read by one module, `drag_to_travel.js` in @jsenv/dom. See
   [A box pushed aside: the press](#a-box-pushed-aside-the-press).
 
 What an application has to know is who gets a press that lands inside such a
@@ -123,6 +123,12 @@ movement of such a row warns.
   Stopping a few pixels short of the top reads as a mistake, not a choice.
 - Pulling towards nothing follows the finger at a fraction of its distance and
   comes back: a wall one can lean on, never walk through.
+- **Text in the box needs no `user-select: none`.** What the press began to select
+  is dropped as the travel starts, and the box selects nothing more until it is let
+  go. A press that starts no travel, upwards on a bottom sheet, selects text as it
+  does anywhere, and a field being typed in keeps its caret.
+- Under a mouse the cursor is `grabbing` for as long as the box travels. What
+  declares a cursor of its own keeps it.
 
 How to drive a gesture without a device, and why the obvious way hides the race
 that loses swipes on a phone, is
@@ -164,9 +170,10 @@ box moves:
 
 And one thing narrows it from the other end: a `Dialog` that is a sheet (docked,
 or resting flush on the top or bottom edge) reads the press only on its grip —
-its header, plus anything carrying `data-swipe-grip` — so a board, a map or a
-list it holds keeps its own gestures, and a sheet with neither is not pushed back
-at all. The same holds for the part of a dialog marked
+its header, plus anything carrying `data-swipe-grip`, as the
+[`Dialog.Grip`](./popup_open.md#the-bar-that-says-so-dialoggrip) bar does — so a
+board, a map or a list it holds keeps its own gestures, and a sheet with neither
+is not pushed back at all. The same holds for the part of a dialog marked
 `data-swipe-to-close` (see [dialog_shape.md](./dialog_shape.md)). A `SidePanel`, and a `Popover` with `closeByDrag`,
 are pushed from their whole surface.
 

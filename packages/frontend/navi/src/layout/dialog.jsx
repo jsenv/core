@@ -155,6 +155,7 @@ import {
 } from "./popup_shared.js";
 import { chainHandlers } from "../utils/chain_handlers.js";
 import { PopupClose } from "./popup_close.jsx";
+import { PopupGrip } from "./popup_grip.jsx";
 import { PopupTitle, PopupTitleContext, usePopupName } from "./popup_title.jsx";
 import { PopupValueContext } from "./popup_value.js";
 import {
@@ -910,9 +911,11 @@ const css = /* css */ `
  *   `Box` with the `header` prop) and by anything else carrying
  *   `data-swipe-grip`. The rest of the sheet is left to what it holds, so a
  *   board something is dragged across keeps its own gestures, and a sheet with
- *   neither is not pushed. `false` for a sheet that must only be dismissed
- *   deliberately. A part marked `data-swipe-to-close` (see `dragEffect`) is
- *   pushed whatever this says. See `swipe_to_close.js`.
+ *   neither is not pushed. `<Dialog.Grip />` is the bar that says it can be
+ *   pushed, drawn only while it can. `false` for a sheet that must only be
+ *   dismissed deliberately. A part marked `data-swipe-to-close` (see
+ *   `dragEffect`) is pushed whatever this says. See `swipe_to_close.js` and
+ *   docs/popup_open.md, "Pushed out by hand".
  * @param {"close"|"cancel"} [props.dragEffect="close"] - What pushing a sheet
  *   back through its edge (`closeByDrag`) means once it is out — or a part of
  *   the dialog marked `data-swipe-to-close="bottom"` (any edge), pushed by its
@@ -2746,6 +2749,7 @@ const DIALOG_STYLE_CSS_VARS = {
 };
 
 Dialog.Close = PopupClose;
+Dialog.Grip = PopupGrip;
 Dialog.Title = PopupTitle;
 
 // The props a Box reads its flow from: a caller giving any of them lays the

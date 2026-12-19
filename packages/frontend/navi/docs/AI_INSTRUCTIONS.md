@@ -80,10 +80,11 @@ start when unsure which export solves a problem.
   `document.startViewTransition`, before putting a value on `:root` for a
   movement, and before cutting a shape with a `clip-path`.
 - `drag_to_travel.md` — a hand pushing a screen aside: what a row the browser
-  scrolls answers, what a box pushed aside reads, where a box free to rest
-  anywhere comes to rest, and who owns a press several boxes want (a
-  `BottomSheet`'s rows grow it before they scroll). Before putting anything
-  that reads the pointer inside a box that travels.
+  scrolls answers, what a box pushed aside reads, and what it does to the text
+  and the cursor, where a box free to rest anywhere comes to rest, and who owns a
+  press several boxes want (a `BottomSheet`'s rows grow it before they scroll).
+  Before putting anything that reads the pointer inside a box that travels, and
+  before a `user-select: none` on one.
 
 ### Data
 
@@ -160,11 +161,12 @@ start when unsure which export solves a problem.
   `triggerNaviCommand` as the last resort; opening ON something; a press that
   opens and acts is a `Picker`; a menu row that opens something goes through
   the picker's `action`, which starts once the menu is closed; Escape cancels;
-  the close cross; its name
-  (`Popup.Title`); `signal`/`navState`/`open`; a popup that loads data; `mount`; a closed
-  `Dialog` costs one element until asked (a row may hold the dialogs of its
-  own actions). Before passing `open`, calling `triggerNaviCommand`, or
-  writing a close button.
+  the close cross; pushing a popup out by hand (`closeByDrag`, and `Dialog.Grip`,
+  the bar drawn only while it can be pushed); its name (`Popup.Title`);
+  `signal`/`navState`/`open`; a popup that loads data; `mount`; a closed `Dialog`
+  costs one element until asked (a row may hold the dialogs of its own actions).
+  Before passing `open`, calling `triggerNaviCommand`, or writing a close button
+  or a sheet's grip bar.
 - `popup_backdrop.md` — three independent questions: a wall or not, what an
   outside press does, how far the page withdraws; popups that hand over to
   each other in one press (`PopupGroup`: the wall around a box of the page);
@@ -174,10 +176,10 @@ start when unsure which export solves a problem.
 - `popup_lift.md` — `animation="lifting"`: the pressed card brought to the front.
   Before giving a `Dialog` or a `Picker` `animation="lifting"`.
 - `dialog_shape.md` — bounds rather than a width, the container ceiling, the
-  docked sheet, and the sheet that stays in the page (`BottomSheet`, never a
-  `Dialog`: a strip collapsed, resting where a finger lets it go). Before
-  deriving `smallTouchScreenSignal` in an app, writing CSS to make a dialog
-  fit, or building a list that collapses under a map.
+  docked sheet, what makes a dialog a sheet on any screen, and the sheet that
+  stays in the page (`BottomSheet`, never a `Dialog`: a strip collapsed, resting
+  where a finger lets it go). Before deriving `smallTouchScreenSignal` in an app,
+  writing CSS to make a dialog fit, or building a list that collapses under a map.
 - `autofocus.md` — the ladder that hands out the keyboard, `autoFocus` on a
   surface versus a field, a popup that leaves the keyboard to the field being
   typed in beside it (`autoFocus={false}`, a `Picker`'s `popupAutoFocus`), the

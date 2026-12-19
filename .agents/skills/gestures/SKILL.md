@@ -400,8 +400,9 @@ A gesture already answered must not be answered a second time:
   (`data-drag-travel-gesture`) once the press has become a gesture. Same lateness: a
   last resort behind the rule above;
 - **the selection**: `user-select: none` (`data-drag-travel-walking`) once the press
-  has become a travel — a press on text IS how one selects it — and what its first
-  pixels selected is collapsed then.
+  has become a travel — a press on text IS how one selects it — and what the press
+  selected is dropped then, the bare caret a mouse leaves included: the browser
+  extends it while handling that very move, so emptying the selection is not enough.
 
 The last two are taken back when the gesture ends, so a page that bounces the rest of
 the time goes on bouncing; refusing each `touchmove` says the same for what the

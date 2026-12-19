@@ -37,15 +37,13 @@
  *   not (see axesLeftBy).
  */
 
-import {
-  collapseSelection,
-  createDragGestureController,
-} from "./drag_gesture.js";
+import { createDragGestureController } from "./drag_gesture.js";
 import {
   AXIS_CROSS_DOMINANCE,
   dragAfterIntent,
   dragSourceThatStoodDown,
 } from "./drag_after_intent.js";
+import { isEditableElement } from "../is_editable_element.js";
 import {
   canScroll,
   pageScrolls,
@@ -76,10 +74,14 @@ import.meta.css = /* css */ `
     overscroll-behavior: none;
   }
   :root[data-drag-travel-walking] {
+    /* A mouse shows that what it holds is moving with it. On the document
+       because the pointer is the box's by then, and no longer over what it was
+       pressed on. Inherited: what says a cursor of its own keeps it. */
+    cursor: grabbing;
     /* A press on text is how one selects it, so the selection is left alone
        until the press has become a travel — and refused from then on, or the
-       text the travel crosses turns blue. What its first pixels selected is
-       collapsed at that same moment (see where the attribute is set). */
+       text the travel crosses turns blue. What the press selected is dropped
+       at that same moment (see dropPressSelection). */
     user-select: none;
     -webkit-user-select: none;
   }
@@ -770,9 +772,7 @@ export const startDragToTravel = (
         pulled: 0,
       };
       document.documentElement.setAttribute(WALKING_ATTRIBUTE, axis);
-      // What the first pixels may have started selecting is not a selection:
-      // it is the beginning of this travel.
-      collapseSelection();
+      dropPressSelection();
       // The travel exists: from here the pointer is this box's, and it is
       // followed wherever it goes.
       dragGesture.capturePointer();
@@ -815,9 +815,9 @@ export const startDragToTravel = (
     // gesture that starts on its own is never STARTED — the moment that
     // installs the click it must swallow and the touch it must refuse would
     // never come.
-    // Nothing is being carried: the page keeps its focus, its scrolling and its
-    // cursor while a screen slides under the finger. That is the whole
-    // difference with a drag that moves an object.
+    // Nothing is being carried: the page keeps its focus and its scrolling, and
+    // nothing is laid over it, while a screen slides under the finger. That is
+    // the whole difference with a drag that moves an object.
     documentInteractions: "manual",
     // And a press on text is a selection until it has become a travel, which
     // is where the selection is refused (see where WALKING_ATTRIBUTE is set).
@@ -933,6 +933,26 @@ export const startDragToTravel = (
       dragGesture?.release();
     },
   };
+};
+
+// What the press started selecting is not a selection: it is the beginning of
+// the travel. The caret a mouse press leaves where it landed is part of it, a
+// selection with nothing in it yet: the browser extends it while it handles the
+// very move that starts the travel, after this ran and whatever user-select says
+// by then, so it has to have nothing left to extend from.
+//
+// The caret of a field being typed in is not the press's: a finger leaves it
+// where it is, and so does a mouse press that keeps the focus there. Without it
+// the field keeps the focus and what is typed next lands elsewhere in the text.
+const dropPressSelection = () => {
+  const selection = window.getSelection();
+  if (!selection) {
+    return;
+  }
+  if (selection.isCollapsed && isEditableElement(document.activeElement)) {
+    return;
+  }
+  selection.removeAllRanges();
 };
 
 // The nearest word wins: what is excluded INSIDE the box takes the press away

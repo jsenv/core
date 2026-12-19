@@ -363,10 +363,11 @@ finger: the popup stays put, and goes at the release if the answer closes it.
 navi warns about it in dev.
 
 Pushing a popup away is not a swipe to answer, it is a way of closing it:
-`closeByDrag` on a `Popover` (on by default on a `SidePanel`; a docked `Dialog`
-sheet is pushed by its header). The popup follows the finger without its
-placement being touched, is hidden behind the edge it leaves by, and closes once
-it is out — a close that keeps, like the cross's. A toast is the usual case, see
+`closeByDrag`, on by default on a `SidePanel` and on a `Dialog` sheet, off on a
+`Popover` (see [popup_open.md](./popup_open.md#pushed-out-by-hand), which has the
+bar that tells a hand so). The popup follows the finger without its placement
+being touched, is hidden behind the edge it leaves by, and closes once it is
+out — a close that keeps, like the cross's. A toast is the usual case, see
 [safe_area.md](./safe_area.md#pushed-away-by-hand).
 
 A swipe on something the popup holds, a row of a menu, is that element's, and it

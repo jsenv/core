@@ -1189,7 +1189,7 @@ const isSelectable = (element) => {
   return userSelect !== "none";
 };
 
-export const collapseSelection = () => {
+const collapseSelection = () => {
   const selection = window.getSelection();
   if (selection && !selection.isCollapsed) {
     selection.removeAllRanges();
