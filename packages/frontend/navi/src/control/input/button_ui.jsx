@@ -223,6 +223,13 @@ const css = /* css */ `
       width: round(1em, 1px);
       height: round(1em, 1px);
     }
+    /* An image laid straight in the button takes its corners, for a button whose
+       face is a picture. Layered: css cannot tell that image from one drawn
+       beside a label (a text next to it is no sibling a selector sees), so a
+       class giving the image corners of its own, an avatar's round, wins. */
+    .navi_button_content > img {
+      border-radius: inherit;
+    }
     /* cta: call-to-action — a filled button whose border matches its fill.
        Like the variants above it moves the DEFAULTS, so a backgroundColor /
        borderColor / color prop still wins; and its per-state formulas are
@@ -418,10 +425,6 @@ const css = /* css */ `
         inset: calc(-1 * var(--x-button-outer-width));
         border-radius: inherit;
         pointer-events: none;
-      }
-
-      & > img {
-        border-radius: inherit;
       }
     }
     /* background and backgroundColor both given: the shorthand's layers over
