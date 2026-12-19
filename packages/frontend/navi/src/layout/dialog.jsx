@@ -611,10 +611,12 @@ const css = /* css */ `
        letting the browser scroll the sheet under the same gesture would show
        two movements answering one drag. The same parts swipe_to_close.js takes
        hold of, said again here because CSS is the only place it can be said
-       before the finger lands: in the dialog docked, or in the part of it that
-       rests on an edge. */
-    &[data-swipe-to-close] [data-header],
-    &[data-swipe-to-close] [data-swipe-grip],
+       before the finger lands: in the dialog that is a sheet, or in the part
+       of it that rests on an edge. The edge is named because a SidePanel shown
+       as a dialog wears the attribute without one: it is pushed from its whole
+       surface, and side_panel.jsx says what a touch may do there. */
+    &:is([data-swipe-to-close="top"], [data-swipe-to-close="bottom"])
+      :is([data-header], [data-swipe-grip]),
     & [data-swipe-to-close]:not([navi-control]) [data-header],
     & [data-swipe-to-close]:not([navi-control]) [data-swipe-grip] {
       touch-action: none;
@@ -834,14 +836,10 @@ const css = /* css */ `
  *   filling the height touches both edges, so docking could only take away the
  *   shape the caller asked for. Re-resolves live as the pointer type or the
  *   window size changes. A sheet is also pushed back through the edge it rests
- *   on to close it (down for a bottom sheet, up for a top one), held by its
- *   header (a `Box` with the `header` prop) and by anything else carrying
- *   `data-swipe-grip`. The rest of the sheet is left to what it holds, so a
- *   board something is dragged across keeps its own gestures. See
- *   `swipe_to_close.js`. In dev, a `"bottom"` sheet found holding a field that
- *   raises the keyboard is warned about at open, on any screen — the mistake
- *   itself only shows on a phone — unless `keyboardInBottomSheet` says it is
- *   deliberate.
+ *   on to close it (see `closeByDrag`). In dev, a `"bottom"` sheet found
+ *   holding a field that raises the keyboard is warned about at open, on any
+ *   screen — the mistake itself only shows on a phone — unless
+ *   `keyboardInBottomSheet` says it is deliberate.
  * @param {"accepted"} [props.keyboardInBottomSheet] - Says that a sheet docked
  *   to the bottom edge holds a field on purpose, and silences the dev warning
  *   about it; nothing else reads it. What is accepted: the keyboard pushes the
@@ -903,10 +901,22 @@ const css = /* css */ `
  *   "Outside" is the dialog's own border box; a see-through dialog whose box is
  *   bigger than what it paints marks the difference with
  *   `data-navi-popup-outside` (see docs/popup_backdrop.md).
+ * @param {boolean} [props.closeByDrag=true] - Pushing a sheet back through the
+ *   edge it rests on closes it (down for a bottom sheet, up for a top one),
+ *   under a finger or a mouse. A sheet is a dialog docked by
+ *   `dockedOnSmallTouchScreen`, or one its own props rest flush on the top or
+ *   bottom edge of its container, on any screen: `positionArea="bottom"` with
+ *   `marginWithContainer={0}`, without `expandY`. It is held by its header (a
+ *   `Box` with the `header` prop) and by anything else carrying
+ *   `data-swipe-grip`. The rest of the sheet is left to what it holds, so a
+ *   board something is dragged across keeps its own gestures, and a sheet with
+ *   neither is not pushed. `false` for a sheet that must only be dismissed
+ *   deliberately. A part marked `data-swipe-to-close` (see `dragEffect`) is
+ *   pushed whatever this says. See `swipe_to_close.js`.
  * @param {"close"|"cancel"} [props.dragEffect="close"] - What pushing a sheet
- *   docked by `dockedOnSmallTouchScreen` back through its edge means once it
- *   is out — or a part of the dialog marked `data-swipe-to-close="bottom"`
- *   (any edge), pushed by its grips through that edge of the dialog:
+ *   back through its edge (`closeByDrag`) means once it is out — or a part of
+ *   the dialog marked `data-swipe-to-close="bottom"` (any edge), pushed by its
+ *   grips through that edge of the dialog:
  *   `"close"` keeps, as the cross does; `"cancel"` closes it as a cancel, as
  *   Escape does — for a sheet whose only way out that keeps is a
  *   button of its own. A cancel is never asked about by `closeQuestion`.
@@ -1388,6 +1398,15 @@ const DOCKED = {
 // closed by its own controls, by the backdrop and by Escape.
 const SHEET_SWIPE_GRIP = "[data-header],[data-swipe-grip]";
 const SWIPE_SHEET_SELECTOR = "[data-swipe-to-close]";
+// The top or bottom edge of its container a dialog rests on, by the y of its
+// positionArea. Nothing is anchored here: inset(bottom) and bottom are the same
+// place.
+const RESTING_EDGE_BY_Y = {
+  "top": "top",
+  "inset-top": "top",
+  "bottom": "bottom",
+  "inset-bottom": "bottom",
+};
 const POPUP_ELEMENT_SELECTOR = `[navi-control="dialog"], [navi-control="popover"]`;
 
 const useDialogProps = (props) => {
@@ -1421,7 +1440,9 @@ const useDialogProps = (props) => {
     // either way; otherwise there's no native inert-ing, so the real backdrop
     // below is what makes "capture"/"ignore" behave the same way here too.
     pressOutside = "close",
-    // What a docked sheet pushed back through its edge means: keep, or cancel.
+    // Whether a sheet is pushed back through its edge to close it, and what
+    // that push means: keep, or cancel.
+    closeByDrag = true,
     dragEffect = "close",
     // Whether there is a wall between the dialog and the page at all, asked
     // before what a press on it does (pressOutside) and
@@ -1619,19 +1640,18 @@ const useDialogProps = (props) => {
     y: "center",
     x: "center",
   };
+  const isFlush = isZeroSpacingSize(marginWithContainer);
+  const restingEdge = RESTING_EDGE_BY_Y[parsedPositionArea.y] ?? null;
   // Pushing the sheet back through the edge it rests on closes it — the way
-  // it came in, and the way the thumb on that edge already pushes. Only a sheet
-  // actually resting on an edge: anywhere else the gesture would send the
-  // dialog somewhere it never came from. Said on the dialog, which IS the
-  // sheet; a dialog that does not dock may hold one, and says it on that part
-  // (see onSwipePointerDown).
-  const swipeToCloseSide =
-    isDocked &&
-    (parsedPositionArea.y === "top" || parsedPositionArea.y === "bottom")
-      ? parsedPositionArea.y
-      : null;
+  // it came in. Where the dialog rests is what makes it a sheet, never the
+  // screen or the pointer: docking put it there, or the caller did, flush on
+  // any screen. Anywhere else the gesture would send the dialog somewhere it
+  // never came from. Said on the dialog, which IS the sheet; a dialog that is
+  // not one may hold one, and says it on that part (see onSwipePointerDown).
+  const isSheet = isDocked || (isFlush && !expandY);
+  const swipeToCloseSide = closeByDrag && isSheet ? restingEdge : null;
   // The press is read where it lands: the sheet is the closest node saying
-  // `data-swipe-to-close` — the dialog docked, or a part of a dialog filling
+  // `data-swipe-to-close` — the dialog itself, or a part of a dialog filling
   // the screen that rests on its edge (the bench under a lifted card). A
   // popup inside this one says it for itself, and pushes itself.
   const onSwipePointerDown = (pointerDownEvent) => {
@@ -1658,10 +1678,10 @@ const useDialogProps = (props) => {
   // the container's corner when both of its edges are — which only happens
   // with no margin, hence the gate.
   const flushEdges = { top: false, right: false, bottom: false, left: false };
-  if (isZeroSpacingSize(marginWithContainer)) {
-    const { y, x } = parsedPositionArea;
-    flushEdges.top = expandY || y === "top" || y === "inset-top";
-    flushEdges.bottom = expandY || y === "bottom" || y === "inset-bottom";
+  if (isFlush) {
+    const { x } = parsedPositionArea;
+    flushEdges.top = expandY || restingEdge === "top";
+    flushEdges.bottom = expandY || restingEdge === "bottom";
     flushEdges.left = expandX || x === "left" || x === "inset-left";
     flushEdges.right = expandX || x === "right" || x === "inset-right";
   }
@@ -2529,16 +2549,19 @@ const useDialogProps = (props) => {
     "data-flush-right": flushEdges.right ? "" : undefined,
     "data-flush-bottom": flushEdges.bottom ? "" : undefined,
     "data-flush-left": flushEdges.left ? "" : undefined,
-    "data-swipe-to-close": swipeToCloseSide ?? undefined,
-    // The axis the sheet travels on when it is pushed back, said to the shared
-    // gesture layer: it is what a box travelling inside the sheet reads to know
-    // this axis is already walked (see @jsenv/dom's drag_to_travel).
-    "data-drag-travel": swipeToCloseSide
-      ? SWIPE_AXIS_BY_SIDE[swipeToCloseSide]
-      : undefined,
-    "data-travel-by-drag": swipeToCloseSide
-      ? SWIPE_AXIS_BY_SIDE[swipeToCloseSide]
-      : undefined,
+    // Written only when this dialog is the one pushing: a SidePanel shown as a
+    // dialog pushes itself and says so with these same attributes, in `rest`.
+    ...(swipeToCloseSide
+      ? {
+          "data-swipe-to-close": swipeToCloseSide,
+          // The axis the sheet travels on when it is pushed back, said to the
+          // shared gesture layer: it is what a box travelling inside the sheet
+          // reads to know this axis is already walked (see @jsenv/dom's
+          // drag_to_travel).
+          "data-drag-travel": SWIPE_AXIS_BY_SIDE[swipeToCloseSide],
+          "data-travel-by-drag": SWIPE_AXIS_BY_SIDE[swipeToCloseSide],
+        }
+      : null),
     "onPointerDown": chainHandlers(rest.onPointerDown, onSwipePointerDown),
     // Where the outside begins when it is not the border box — see
     // handlePressOnOutsideRegion. The document-level listener in openEffect

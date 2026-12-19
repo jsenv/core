@@ -121,6 +121,10 @@ const css = /* css */ `
  *   below. `"capture"` is a wall that absorbs the press without closing, in
  *   either mode. `"ignore"` is not the same in both: a `Dialog` keeps its
  *   wall, a `Popover` lays none and the press reaches the page.
+ * @param {boolean} [props.closeByDrag] - Forwarded as-is, and left out it is
+ *   each one's own default: a `Dialog` resting on the top or bottom edge is
+ *   pushed back by its header and grips, a `Popover` is not pushed (see
+ *   `Dialog`/`Popover`'s own `closeByDrag`).
  * @param {"close"|"cancel"} [props.dragEffect="close"] - Forwarded as-is: what
  *   a push out through the edge it rests on means, keep or cancel (see
  *   `Dialog`/`Popover`'s own `dragEffect`).

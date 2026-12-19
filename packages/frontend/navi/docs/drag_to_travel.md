@@ -162,10 +162,11 @@ box moves:
 5. **A surface in the top layer in between** — see
    [A surface in the top layer](#a-surface-in-the-top-layer).
 
-And one thing narrows it from the other end: a docked `Dialog` reads the press
-only on its grip — its header, plus anything carrying `data-swipe-grip` — so a
-board, a map or a list it holds keeps its own gestures, and a sheet with neither
-is not pushed back at all. The same holds for the part of a dialog marked
+And one thing narrows it from the other end: a `Dialog` that is a sheet (docked,
+or resting flush on the top or bottom edge) reads the press only on its grip —
+its header, plus anything carrying `data-swipe-grip` — so a board, a map or a
+list it holds keeps its own gestures, and a sheet with neither is not pushed back
+at all. The same holds for the part of a dialog marked
 `data-swipe-to-close` (see [dialog_shape.md](./dialog_shape.md)). A `SidePanel`, and a `Popover` with `closeByDrag`,
 are pushed from their whole surface.
 

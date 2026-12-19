@@ -347,6 +347,10 @@ export const SidePanel = ({
       // A side panel is flush against the edge it slides in from — none of
       // Dialog's own default gap with the container.
       marginWithContainer={0}
+      // The panel is pushed from its whole surface, by the handler below: the
+      // popup it is shown as must not arm a push of its own over it (a Dialog
+      // flush on the top or bottom edge would).
+      closeByDrag={false}
       animation={animation === true ? `slide-from-${side}` : animation}
       pressOutside={closeByPressOutside ? "close" : "ignore"}
       focusCapture={closeByPressOutside}

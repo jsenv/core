@@ -126,18 +126,35 @@ touches no edge, and gets no band. Only the device's own inset: the dialog is in
 front of the app's fixed bars, so `--navi-safe-area-inset-*`, which counts them
 too (see [`safe_area.md`](./safe_area.md)), is not what it reads.
 
-A docked sheet closes by a swipe through the edge it rests on, held by its
-`header` and by anything carrying `data-swipe-grip` — never by the whole sheet,
-so a board something is dragged across keeps its own gestures (see
-[`drag_to_travel.md`](./drag_to_travel.md)).
+A sheet closes by a push through the edge it rests on, under a finger or a
+mouse, held by its `header` and by anything carrying `data-swipe-grip` — never by
+the whole sheet, so a board something is dragged across keeps its own gestures
+(see [`drag_to_travel.md`](./drag_to_travel.md)). Where it rests is what makes it
+a sheet, whoever put it there: docking, or the dialog's own props resting it
+flush on the top or bottom edge of every screen. A gap makes it a floating box
+again, pushed only where docking put it. `closeByDrag={false}` takes the push
+away.
 
-A dialog that does not dock can still hold a sheet: the part of it resting on
+```jsx
+// A sheet on every screen, pushed down by its grip under a mouse too.
+<Dialog
+  dockedOnSmallTouchScreen="bottom"
+  positionArea="bottom"
+  marginWithContainer={0}
+  expandX
+>
+  <Box data-swipe-grip="" />
+</Dialog>
+```
+
+A dialog that is no sheet can still hold one: the part of it resting on
 an edge, the bench under a card lifted to the top of a dialog filling the
 screen. That part says so, `data-swipe-to-close="bottom"` (or the edge it rests
 on), and is pushed the same way, by its grips, and the dialog closes as by
-`dragEffect`. The docked sheet wears the same attribute itself. The part leaves
-through the dialog's own edge, and stays out of sight while the dialog closes:
-a lift's closing brings the card home without the sheet coming back up first.
+`dragEffect`. A dialog that is a sheet wears the same attribute itself. The part
+leaves through the dialog's own edge, and stays out of sight while the dialog
+closes: a lift's closing brings the card home without the sheet coming back up
+first.
 A `data-swipe-grip` in no such part pushes nothing.
 
 ```jsx

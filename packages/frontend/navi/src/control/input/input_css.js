@@ -18,6 +18,7 @@ const inputCss = /* css */ `
       --color: currentColor;
       --color-dimmed: color-mix(in srgb, currentColor 60%, transparent);
       --placeholder-color: var(--navi-placeholder-color);
+      --placeholder-font-weight: var(--navi-placeholder-font-weight);
       --placeholder-font-style: var(--navi-placeholder-font-style);
       --placeholder-font-size: var(--navi-placeholder-font-size);
       /* Hover */
@@ -116,6 +117,7 @@ const inputCss = /* css */ `
     --x-background-color: var(--background-color);
     --x-color: var(--color);
     --x-placeholder-color: var(--placeholder-color);
+    --x-placeholder-font-weight: var(--placeholder-font-weight);
     --x-placeholder-font-style: var(--placeholder-font-style);
     --x-placeholder-font-size: var(--placeholder-font-size);
     --x-padding-top: var(
@@ -201,15 +203,21 @@ const inputCss = /* css */ `
       padding-left: var(--x-padding-left);
       flex-grow: 1;
       color: inherit;
-      font-size: inherit;
       /* A form control does not inherit the font on its own — the browser has
-         one of its own for it, monospace for a <textarea> — so the box's face
-         is handed down by hand. Its line comes from the page's token for the
-         same reason: what is typed must sit on the same line as what displays
-         it afterwards, emoji included. */
-      font-family: inherit;
+         one of its own for it, monospace for a <textarea>, at its own weight —
+         nor the spacing of its letters and words, so all of it is handed down
+         by hand: what is typed is written as the box says, weight and slant
+         included. The shorthand, because it is what the browser's own rule
+         resets. text-transform stays the browser's: a field shows the letters
+         it holds, and those are what it sends. */
+      font: inherit;
       text-align: inherit;
+      /* After the font, which sets it too. The page's token: what is typed
+         must sit on the same line as what displays it afterwards, emoji
+         included. */
       line-height: var(--navi-control-line-height);
+      word-spacing: inherit;
+      letter-spacing: inherit;
       background: none;
       border: none;
       border-radius: inherit;
@@ -218,6 +226,7 @@ const inputCss = /* css */ `
       &::placeholder {
         color: var(--x-placeholder-color);
         font-style: var(--x-placeholder-font-style);
+        font-weight: var(--x-placeholder-font-weight, inherit);
         font-size: var(--x-placeholder-font-size);
       }
       /* Webkit is putting a slight blue bckground on autofilled input */

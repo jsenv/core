@@ -693,7 +693,7 @@ const warnOnceAboutHoldTakenByInner = (element, innerElement) => {
 
 const warnSwipeOnPopupElement = (element) => {
   console.warn(
-    `interactions: a swipe declared on a popup's own element does not move it — its translate is where the popup is placed. A popup pushed away closes with closeByDrag (Popover, SidePanel; a docked Dialog sheet does it on its own); a swipe on something it holds is declared on that element.`,
+    `interactions: a swipe declared on a popup's own element does not move it — its translate is where the popup is placed. A popup pushed away closes with closeByDrag (Popover, SidePanel; a Dialog sheet does it on its own); a swipe on something it holds is declared on that element.`,
     element,
   );
 };

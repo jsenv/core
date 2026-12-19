@@ -266,7 +266,6 @@ const css = /* css */ `
     width: 100%;
     height: 100%;
     padding: 0;
-    font-weight: inherit;
     font-size: 12px;
     outline: none;
     --button-color: var(--x-step-list-muted);

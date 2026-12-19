@@ -323,12 +323,15 @@ const css = /* css */ `
 
            :root {
              --navi-placeholder-color: #8a94a6;
+             --navi-placeholder-font-weight: normal;
              --navi-placeholder-font-style: italic;
              --navi-placeholder-font-size: 0.9em;
            }
 
-         The size is in em of the control's own text. */
+         The weight is the control's own until one is given; the size is in
+         em of the control's own text. */
       --navi-placeholder-color: var(--navi-color-discrete);
+      --navi-placeholder-font-weight: initial;
       --navi-placeholder-font-style: normal;
       --navi-placeholder-font-size: 1em;
     }

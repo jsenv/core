@@ -109,6 +109,7 @@ const css = /* css */ `
       --picker-background-color: white;
       --picker-color: currentColor;
       --picker-placeholder-color: var(--navi-placeholder-color);
+      --picker-placeholder-font-weight: var(--navi-placeholder-font-weight);
       --picker-placeholder-font-style: var(--navi-placeholder-font-style);
       --picker-placeholder-font-size: var(--navi-placeholder-font-size);
       --picker-color-dimmed: color-mix(in srgb, currentColor 60%, transparent);
@@ -608,6 +609,7 @@ const css = /* css */ `
       &[navi-placeholder] {
         color: var(--picker-placeholder-color);
         font-style: var(--picker-placeholder-font-style);
+        font-weight: var(--picker-placeholder-font-weight, inherit);
         font-size: var(--picker-placeholder-font-size);
       }
 
@@ -2745,12 +2747,12 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   default is what gives a popup with no confirm button its way out that
  *   keeps — see the same section.
  * @param {"close"|"cancel"} [dragEffect="close"] What pushing the sheet back
- *   through the edge it is docked to (`dockedOnSmallTouchScreen`) does: close
- *   and keep ("close"), or close and put back the value at open ("cancel"),
- *   as Escape does. With `pressOutside="cancel"` and a cross saying
- *   `--navi-cancel`, it makes a sheet whose own button is the only way out
- *   that keeps: everything else is putting the value back, and the action
- *   runs for nothing else.
+ *   through the edge it rests on does (a dialog docked by
+ *   `dockedOnSmallTouchScreen`, or placed flush on that edge): close and keep
+ *   ("close"), or close and put back the value at open ("cancel"), as Escape
+ *   does. With `pressOutside="cancel"` and a cross saying `--navi-cancel`, it
+ *   makes a sheet whose own button is the only way out that keeps: everything
+ *   else is putting the value back, and the action runs for nothing else.
  * @param {boolean} [backdrop=true] Whether anything is laid between the popup
  *   and the page at all. `false` lets a press outside both close the popup and
  *   reach whatever it landed on, in one gesture — for a picker opened over a

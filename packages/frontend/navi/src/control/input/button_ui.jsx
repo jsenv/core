@@ -104,17 +104,25 @@ const css = /* css */ `
       --button-color-disabled: var(--button-color-readonly);
 
       /* Here to be easy to override */
-      /* Layered, this one and the three below: display so box.jsx's unlayered
-         [navi-box-flow] can put the button inline-flex, the font and the line
-         so an app's own button typography wins without having to go through
-         the --button-* variables. */
+      /* Layered, this one and the typography below: display so box.jsx's
+         unlayered [navi-box-flow] can put the button inline-flex, the font,
+         its spacing and the line so an app's own button typography wins
+         without having to go through the --button-* variables. */
       display: inline-block;
+      /* The browser gives a <button> a font of its own, weight, slant and
+         spacing included, where an <a> drawn as a button takes the page's:
+         handed down by hand, so a label is written as its container says.
+         First, because the shorthand sets the size, the face and the line
+         too, and those three are the control's. */
+      font: inherit;
       font-size: var(--button-font-size);
       font-family: var(--button-font-family);
       /* A form control comes with a line of its own from the browser, and that
          line is "normal": a label holding an emoji would then be taller than
          the same label without one. The page's line, like the page's font. */
       line-height: var(--navi-control-line-height);
+      word-spacing: inherit;
+      letter-spacing: inherit;
       /* What a touch may do on a button that says nothing else: a tap, at
          once (no double-tap zoom to wait for). Layered, because it is not
          paint: an interaction declared on the button (a swipe, a hold that

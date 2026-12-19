@@ -236,10 +236,11 @@ export const SplitButton = (props) => {
   // Everything the popup answers to travels to the Picker; an aria-* describes
   // the button a screen reader meets, which is the main half; how the words are
   // written and how far they sit from the edge belong to the halves, since a
-  // <button> inherits neither from the box around it; everything else is the
-  // split button's own box (margins, width, data-*). Sorted by name rather
-  // than named one by one so a Picker popup prop is forwarded by adding it to
-  // that list, not by threading it through here.
+  // Button has a size, a face, a line and a padding of its own, whatever the
+  // box around it says; everything else is the split button's own box (margins,
+  // width, data-*). Sorted by name rather than named one by one so a Picker
+  // popup prop is forwarded by adding it to that list, not by threading it
+  // through here.
   const [
     popupProps,
     buttonAriaProps,
