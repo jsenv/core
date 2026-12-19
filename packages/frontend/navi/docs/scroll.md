@@ -449,9 +449,10 @@ makes that possible is `searchText` on the `List` — without it the list sees n
 children and nothing else.
 
 - **While the search is on**, the list scrolls back to its first item every time
-  the best matches change (as many top items as the window draws, by id and
-  `matchInfo.matchScore`), so a letter that promotes nobody new leaves the list
-  where the user put it.
+  the best matches change: the items standing first, as many as the window draws,
+  by id and `matchInfo.matchScore`. They are read at their place in the list,
+  whatever the window draws, so scrolling changes none of them, and a letter that
+  promotes nobody new leaves the list where the user put it.
 - **When the search is emptied**, the list returns to the offset it was at when
   the search started, render window included.
 

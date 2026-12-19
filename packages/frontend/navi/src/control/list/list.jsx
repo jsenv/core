@@ -2876,17 +2876,6 @@ const useListScrollSync = ({
     );
   };
 
-  const searchTextRef = useRef();
-  let searchTextBecomesActive = false;
-  if (searchTextRef.current === undefined) {
-    searchTextRef.current = searchText;
-  } else {
-    const searchTextPrevious = searchTextRef.current;
-    searchTextRef.current = searchText;
-    if (!searchTextPrevious && searchText) {
-      searchTextBecomesActive = true;
-    }
-  }
   // Scroll to the selected item only the FIRST time the list is presented on screen,
   // so the user can see what's selected on initial open. On subsequent re-displays
   // (e.g. reopening a popover containing the list), we intentionally keep the previous
@@ -2953,8 +2942,10 @@ const useListScrollSync = ({
     },
     [],
   );
-  // Watch scores of the top items, as many as the window draws.
-  // When scores change during an active search, scroll to top to reveal the most relevant items.
+  // Watch the best matches of an active search, and scroll to the top when they change.
+  // They are the list's first items, as many as the window draws, read at their places
+  // and not among the items drawn: the window slides and resizes as the user scrolls,
+  // and a scroll changes no match.
   // When search becomes empty, put the list back at the offset (and the render
   // window) it was at when the search started — see docs/scroll.md.
 
@@ -2962,7 +2953,8 @@ const useListScrollSync = ({
   // Lorsqu'on selectionne quelque chose pendant une recherche, alors ensuite meme si on clear
   // on veut pas revenir a la position scroll précédente car on veut garde l'item qu'on a selectionné visible
   // (pour l'instant pas grave car on travaille pour le mode select qui fermera le dialog au select)
-  const topMatchScoresKeyRef = useRef("");
+  // The first items as the last commit found them, null while nothing is searched.
+  const bestMatchesRef = useRef(null);
   const restoreScrollRafRef = useRef(null);
   // The frame reads the list's ref, which an unmount empties.
   useLayoutEffect(() => {
@@ -2980,7 +2972,7 @@ const useListScrollSync = ({
     searchSeenRef.current = true;
     if (!searchText) {
       // no search -> try to restore scroll position
-      topMatchScoresKeyRef.current = "";
+      bestMatchesRef.current = null;
       const savedScroll = savedScrollRef.current;
       if (!savedScroll) {
         // nothing to restore
@@ -3047,19 +3039,29 @@ const useListScrollSync = ({
       });
       return undefined;
     }
-    const visibleItems = listItems.visibleItemsSignal.peek();
     const { start, end } = renderWindowRef.current;
-    const topItems = visibleItems.slice(0, end - start);
-    const topMatchScoresKey = topItems
-      .map((i) => `${i.id}:${i.matchInfo?.matchScore ?? ""}`)
-      .join(",");
-    const currentTopMatchScore = topMatchScoresKeyRef.current;
-    if (topMatchScoresKey === currentTopMatchScore) {
-      // no changes in top matches -> no need to scroll
+    const bestMatches = listItems.readFirstItems(end - start);
+    const bestMatchesBefore = bestMatchesRef.current;
+    const changed =
+      bestMatchesBefore === null ||
+      firstItemsChanged(
+        bestMatchesBefore,
+        bestMatches,
+        listItems.totalSignal.peek(),
+      );
+    if (bestMatchesBefore) {
+      // An item on its way says nothing of who stood there: the name is kept
+      // for the one that lands to be compared to.
+      for (const match of bestMatches) {
+        if (match.name === undefined) {
+          match.name = bestMatchesBefore[match.index]?.name;
+        }
+      }
+    }
+    bestMatchesRef.current = bestMatches;
+    if (!changed) {
       return undefined;
     }
-    // n items are now more important to see, scrollTop to show them
-    topMatchScoresKeyRef.current = topMatchScoresKey;
     if (mounting && holdStands()) {
       // A list coming back searched, held where the reader was among these
       // matches (a place kept for its address): they are the matches it left,
@@ -3067,7 +3069,7 @@ const useListScrollSync = ({
       // list, which the hold gives way to (see scrollToItem).
       return undefined;
     }
-    if (searchTextBecomesActive) {
+    if (bestMatchesBefore === null && !mounting) {
       // search just started -> save the currently scrolled item id to restore later
       const currentScroll = currentScrollRef.current;
       savedScrollRef.current = currentScroll;
@@ -3080,10 +3082,17 @@ const useListScrollSync = ({
       }
     }
     // -> scroll to the top
-    scrollToItem(visibleItems[0], {
-      event: new CustomEvent("navi_list_top_match_change"),
-      reason: "top match changed",
-    });
+    const bestMatch = bestMatches.find(({ drawn }) => !drawn || drawn.visible);
+    if (bestMatch) {
+      const { index, name, drawn } = bestMatch;
+      scrollToItem(
+        { id: drawn ? drawn.id : name, itemId: name, index },
+        {
+          event: new CustomEvent("navi_list_top_match_change"),
+          reason: "top match changed",
+        },
+      );
+    }
     return undefined;
   });
 
@@ -4730,6 +4739,46 @@ const useListScrollSync = ({
     captureAnchor,
     onListLeave,
   };
+};
+// Whether the list's first items are others than they were (see readFirstItems
+// in list_items.js): another item at a place, none where there was one, or the
+// search making something else of the same item. Judged on what both readings
+// know. A place only one of them reaches, an item on its way, what an item not
+// drawn would say of itself: none of these is a change, or scrolling would make
+// one.
+const firstItemsChanged = (before, now, total) => {
+  let someNamedBefore = false;
+  for (const { index, name, drawn } of before) {
+    if (name === undefined) {
+      continue;
+    }
+    someNamedBefore = true;
+    if (index >= total) {
+      return true;
+    }
+    if (index >= now.length) {
+      return false;
+    }
+    const itemNow = now[index];
+    if (itemNow.name === undefined) {
+      continue;
+    }
+    if (itemNow.name !== name) {
+      return true;
+    }
+    const drawnNow = itemNow.drawn;
+    if (
+      drawn &&
+      drawnNow &&
+      (drawnNow.id !== drawn.id ||
+        drawnNow.visible !== drawn.visible ||
+        drawnNow.score !== drawn.score)
+    ) {
+      return true;
+    }
+  }
+  // The first matches to come, after none.
+  return !someNamedBefore && now.some(({ name }) => name !== undefined);
 };
 // The axis a list scrolls along, read from where its flow starts: downward, or
 // along the inline direction — rightward, or leftward under `direction: rtl`,

@@ -529,6 +529,62 @@ export const createListItems = () => {
       }
       return undefined;
     },
+    // What stands at the list's first places, drawn or not, down to the one
+    // that makes `count` items that may show. Each says its name (undefined
+    // for an item a run stands for without holding it yet) and, when it is
+    // drawn, what it is there. Only a drawn item can say that it does not
+    // show: one that is not drawn counts as showing.
+    readFirstItems: (count) => {
+      if (placesStale) {
+        refreshPlaces();
+      }
+      const entryByPlace = new Map();
+      for (const [entryId, entry] of entryById) {
+        if (!entry.item) {
+          continue;
+        }
+        let place = entry.place;
+        if (entry.ownerId === entryId) {
+          // A declared item handed back unchanged renders after the walk that
+          // moved it: its place is the owner's before it is the entry's.
+          const owner = ownerById.get(entryId);
+          place = owner ? owner.placeSignal.peek() : undefined;
+        }
+        if (place !== undefined) {
+          entryByPlace.set(place, entry);
+        }
+      }
+      const firstItems = [];
+      const total = totalSignal.peek();
+      let showingCount = 0;
+      let index = 0;
+      while (index < total && showingCount < count) {
+        const entry = entryByPlace.get(index);
+        let name = entry ? entry.data.itemId : undefined;
+        for (const locator of locatorByOwner.values()) {
+          if (locator.stands(index)) {
+            name = locator.idAt(index);
+            break;
+          }
+        }
+        if (name !== undefined) {
+          name = String(name);
+        }
+        let drawn = null;
+        // An item leaving stays registered until the commit is over, at a
+        // place where the run already names another.
+        if (entry && String(entry.data.itemId) === name) {
+          const { id, matchInfo } = entry.data;
+          drawn = { id, visible: entry.visible, score: matchInfo?.matchScore };
+        }
+        if (!drawn || drawn.visible) {
+          showingCount++;
+        }
+        firstItems.push({ index, name, drawn });
+        index++;
+      }
+      return firstItems;
+    },
     // Whether a run stands for the item at that index without drawing it:
     // outside the window it draws, or inside it with its page still on its
     // way. Such an item is not missing — bringing it into view draws it.
