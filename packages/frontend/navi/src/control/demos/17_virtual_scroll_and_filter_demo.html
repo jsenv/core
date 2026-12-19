@@ -386,7 +386,11 @@
                 searchText={searchText}
                 separator
               >
-                <List.Items items={orderedItems} renderItem={renderItem} />
+                <List.Items
+                  items={orderedItems}
+                  itemId={(name) => name}
+                  renderItem={renderItem}
+                />
               </List>
             </NaviDebug>
 

@@ -7571,14 +7571,14 @@ const LIST_ITEM_STYLE_CSS_VARS = {
  * }>}
  * @param {string} [props.id]
  *   The element's id, and the item's name in the list — unless a
- *   `<List.Items>` run draws it: a run names its items itself (their `id`, or
- *   the key its source names them by), whatever DOM id they wear. The name is
- *   what the list's own commands take as their value — `--navi-select` and
- *   `--navi-unselect` (an item drawn: the control it carries exists only while
- *   it is), `--navi-scroll` (any item, drawn or not) — and what the keyboard's
- *   current item is kept by. Compared as text: `42` and `"42"` name the same
- *   item. A command aimed at an element (`commandFor`) names its DOM id.
- *   Auto-generated if omitted.
+ *   `<List.Items>` run draws it: a run names its items itself (their `id`,
+ *   what its `itemId` answers, or the key its source names them by), whatever
+ *   DOM id they wear. The name is what the list's own commands take as their
+ *   value — `--navi-select` and `--navi-unselect` (an item drawn: the control
+ *   it carries exists only while it is), `--navi-scroll` (any item, drawn or
+ *   not) — and what the keyboard's current item is kept by. Compared as text:
+ *   `42` and `"42"` name the same item. A command aimed at an element
+ *   (`commandFor`) names its DOM id. Auto-generated if omitted.
  * @param {boolean} [props.selectable]
  *   The item participates in selection (radio or checkbox depending on whether
  *   the parent List has `multiple`). Requires `value` and typically a
@@ -7775,6 +7775,7 @@ const VISIBILITY_HIDDEN_STYLE = { visibility: "hidden" };
  *   renderItem: (item: any, index: number, state: {refreshing: boolean, refreshError: any}) => import("preact").ComponentChildren,
  *   findText?: (item: any, index: number) => string,
  *   items?: any[],
+ *   itemId?: (item: any) => string | number,
  *   itemsAction?: (range: {start: number, end: number, limit: number, before?: string, after?: string, around?: string, count?: number, signal: AbortSignal}) => any,
  *   debounce?: number,
  *   count?: number,
@@ -7821,9 +7822,21 @@ const VISIBILITY_HIDDEN_STYLE = { visibility: "hidden" };
  *   is to remove items (`searchNoMatchMode="remove"`) is applied to the array
  *   itself — `useSearchText(…, { noMatch: "remove" })` — not to the items it
  *   draws.
+ *   Every item carries an `id`, or `itemId` says what stands for it.
+ * @param {(item: any) => string | number} [props.itemId]
+ *   The id of an item whose data does not hold it under `id`:
+ *   `(route) => route.properties.route_id`, or `(name) => name` for a
+ *   collection of distinct strings. Unique in the list: it is what the list
+ *   calls the item by, drawn or not, and so what tells another item at the
+ *   same place from the same one. Read from the item alone, never made from
+ *   its place. Dev warns about an item with no id; the `id` given to the
+ *   `<List.Item>` of `renderItem` names the element only. No part to play with
+ *   a resource's range reader, whose `idKey` says it already.
  * @param {(range: object) => any} [props.itemsAction]
  *   Where the items come from when the collection is read a slice at a time:
- *   a resource's range reader (`RESOURCE.GET_RANGE.bindParams(...)`).
+ *   a resource's range reader (`RESOURCE.GET_RANGE.bindParams(...)`). Its
+ *   items are called by the resource's `idKey`; those a plain function answers
+ *   carry an `id`, or `itemId` says what stands for it, as in `items`.
  * @param {number} [props.count]
  *   How many items the collection holds, when the app knows it before the
  *   first answer: a total shown elsewhere, a profile saying how many there are.
@@ -7972,6 +7985,7 @@ export const ListItems = ({ itemsAction, debounce, ...props }) => {
 };
 const ListItemsRun = ({
   items,
+  itemId,
   itemsAction,
   settling,
   count,
@@ -7982,6 +7996,7 @@ const ListItemsRun = ({
 }) => {
   const store = useItemStore({
     items,
+    itemId,
     count,
     itemsAction,
     settling,
@@ -8049,7 +8064,7 @@ const LOADING_ITEMS_PROPS = {};
 const createStoreHoldingNothing = (itemCount) => {
   return {
     itemCount,
-    idKey: "id",
+    idOfItem: () => undefined,
     failure: null,
     refreshing: false,
     refreshError: null,
@@ -8061,6 +8076,24 @@ const createStoreHoldingNothing = (itemCount) => {
     owesNamedItem: () => false,
     useRequestMissing: () => {},
   };
+};
+
+let runItemIdWarned = false;
+// Said once: every item of a run lacks it together, at every render. An object
+// is not named by its reference: a run given copies, or pages read again, would
+// call the same item by another name each time, and mount it anew.
+const warnItemWithoutId = (item, index) => {
+  if (runItemIdWarned) {
+    return;
+  }
+  runItemIdWarned = true;
+  const itemDescription =
+    item !== null && typeof item === "object"
+      ? `it has ${Object.keys(item).join(", ")}`
+      : `it is ${JSON.stringify(item)}`;
+  console.warn(
+    `<List.Items>: the item at index ${index} has no id (${itemDescription}). Every item of a run needs one: an "id" on the item, or itemId={(item) => item.slug} to say what stands for it. Without it the list calls the item by its place, so it cannot tell another item standing there from the same one. The new item takes over the state and the measured size of the one before, and a search can change the best matches without the list going back to them. The id given to <List.Item> in renderItem names the element, not the item.`,
+  );
 };
 
 // How many items share one element of the text a filler carries for find in
@@ -8183,15 +8216,19 @@ const useRunItems = (
   store.forget(rankOf(windowFrom), rankOf(windowTo));
   listItems.declareWindow(ownerId, windowFrom, windowTo);
 
-  // The item answers to its own id when the item carries one — that is what
-  // addresses it from outside (--navi-select, --navi-scroll, startAt) — and
-  // otherwise to one made from the run and its place, unique within the list,
-  // which is all an id has to be. Its own id is under the key its source
-  // names its rows by (a resource's `idKey`).
-  const idOf = (item, index) =>
-    item && item[store.idKey] !== undefined
-      ? item[store.idKey]
-      : `${ownerId}_${index}`;
+  // What an item is called in the list: its own id, which it must have (see
+  // warnItemWithoutId). The place an item without one is called by keeps names
+  // unique and the list drawn, but names whatever stands there.
+  const idOf = (item, index) => {
+    const id = store.idOfItem(item);
+    if (id !== undefined) {
+      return id;
+    }
+    if (import.meta.dev) {
+      warnItemWithoutId(item, index);
+    }
+    return `${ownerId}_${index}`;
+  };
   // Where an item named from outside actually sits. Only the run can answer:
   // items it holds but does not draw are nowhere else — a list only knows the
   // items it has drawn (they register themselves, see ListItemUI).
@@ -9011,6 +9048,7 @@ const rangeIsSame = (a, b) => {
 // arrive in order.
 const useItemStore = ({
   items,
+  itemId,
   count,
   itemsAction,
   settling,
@@ -9058,6 +9096,11 @@ const useItemStore = ({
       warnedRef.current = true;
       console.warn(
         `<List.Items itemsAction> received a plain function, not a range reader: this list starts from zero on every mount (no composition kept), hears nothing when a write moves the collection (no invalidation), and keeps everything it loads (no memory budget). Another function is not another collection either: the run keeps the items it holds, so give <List.Items> a key that follows what the function reads. Pass RESOURCE.GET_RANGE.bindParams(...) itself; a collection held in memory goes through items={users}. To be told what the run is doing, use onRequestStateChange rather than wrapping it.`,
+      );
+    } else if (!inMemory && itemId && itemsAction && itemsAction.idKey) {
+      warnedRef.current = true;
+      console.warn(
+        `<List.Items> received itemId with a range reader: its items are called by the "${itemsAction.idKey}" of the resource, itemId is never called.`,
       );
     }
   }
@@ -9119,12 +9162,21 @@ const useItemStore = ({
   const pages = pagesRef.current;
   const [, setPageVersion] = useState(0);
   // What tells two items apart: the key the source names its rows by (a
-  // resource's `idKey`), `id` for a collection given whole.
-  const idKey =
-    !inMemory && typeof itemsAction === "function" && itemsAction.idKey
+  // resource's `idKey`), which is also what it is asked around and says gone.
+  // Any other collection is the caller's: what `itemId` answers, else `id`.
+  const sourceIdKey =
+    !inMemory && typeof itemsAction === "function"
       ? itemsAction.idKey
-      : "id";
-  const idOfItem = (item) => (item ? item[idKey] : undefined);
+      : undefined;
+  const idOfItem = (item) => {
+    if (item === undefined || item === null) {
+      return undefined;
+    }
+    if (sourceIdKey) {
+      return item[sourceIdKey];
+    }
+    return itemId ? itemId(item) : item.id;
+  };
   // A list on screen is part of what the page reads: the composition it reads
   // is kept with the page for the next document (see keepPageOnScreen).
   useLayoutEffect(() => {
@@ -9566,7 +9618,7 @@ const useItemStore = ({
 
   const store = {
     itemCount,
-    idKey,
+    idOfItem,
     failure,
     refreshing: refreshingShown,
     refreshError,

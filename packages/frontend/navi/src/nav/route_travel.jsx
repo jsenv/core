@@ -399,8 +399,7 @@ export const RouteTravel = ({
   if (currentIndex !== -1) {
     liveIndexRef.current = currentIndex;
   } else if (liveIndexRef.current >= pages.length) {
-    // Past the row's end the page stands in a column of its own, off screen: a
-    // still row does not scroll, and nothing scrolls a row to an address it lacks.
+    // That column is gone: the last one there is, the only one of a still row.
     liveIndexRef.current = pages.length === 0 ? 0 : pages.length - 1;
   }
   const liveIndex = liveIndexRef.current;
@@ -409,6 +408,10 @@ export const RouteTravel = ({
     pages,
     currentIndex,
     liveIndex,
+    // The page the row stands on at rest. A window's page stays on screen at an
+    // address the row has no page for; a row of <Route> children then shows none
+    // of its pages (-1).
+    restIndex: windowed ? liveIndex : currentIndex,
     onTravel,
     travelByDrag,
     durationMs: durationToMs(duration),
@@ -875,13 +878,10 @@ export const RouteTravel = ({
   // reach from the page of the address: past its neighbours, stacked under it, so
   // the row ends there. The row starts at the first neighbour, since a scroll range
   // starts at 0 and what lies before could not be scrolled to. Never while the row
-  // moves: what the hand pushes would move under it. An address the row has no page
-  // for counts from where a window's page stands; a row of <Route> children then
-  // shows none of its pages, and every pane is on it.
+  // moves: what the hand pushes would move under it. With no page to rest on, every
+  // pane is on the row.
   const writeRowAtRest = (row) => {
-    const { currentIndex, liveIndex } = latestRef.current;
-    const restIndex =
-      currentIndex !== -1 ? currentIndex : windowed ? liveIndex : -1;
+    const { restIndex } = latestRef.current;
     const first = restIndex > 0 ? restIndex - 1 : 0;
     const isOffRow = (index) =>
       restIndex !== -1 && (index < first || index > restIndex + 1);
@@ -892,13 +892,22 @@ export const RouteTravel = ({
       writeColumn(pane, columnAtRest(index));
     });
     if (windowed) {
-      writeColumn(liveRef.current, columnAtRest(liveIndex));
+      writeColumn(liveRef.current, columnAtRest(restIndex));
+    }
+  };
+  // The row set out at rest, and standing on the page it rests on, in one go: that
+  // page stands at the same place on screen either way. Left standing elsewhere, the
+  // row is snapped by the browser, which reads as a hand moving it, and the landing
+  // sends the address to the page snapped to.
+  const setRowAtRest = (row) => {
+    writeRowAtRest(row);
+    const pane = panesOf(row)[latestRef.current.restIndex];
+    if (pane && !restsOn(row, pane, ROW_READING)) {
+      row.scrollTo({ left: pane.offsetLeft, behavior: "instant" });
     }
   };
 
-  // Every page back in the column the row at rest gives it, and the row on the page
-  // of the address, in one go: that page stands at the same place on screen either
-  // way.
+  // Every page back in the column the row at rest gives it.
   const putRowBack = (movement) => {
     const row = rowRef.current;
     if (movement.placed) {
@@ -907,11 +916,7 @@ export const RouteTravel = ({
       }
       movement.placed = null;
     }
-    writeRowAtRest(row);
-    const pane = panesOf(row)[latestRef.current.currentIndex];
-    if (pane && !restsOn(row, pane, ROW_READING)) {
-      row.scrollTo({ left: pane.offsetLeft, behavior: "instant" });
-    }
+    setRowAtRest(row);
   };
 
   // A tab pressed over a row a hand has left moving, which the browser plays on and
@@ -1045,14 +1050,18 @@ export const RouteTravel = ({
     const page = currentIndex === -1 ? null : pages[currentIndex];
     const pane = panesOf(row)[currentIndex];
     const answered = answeredPageRef.current;
+    if (windowed && !page && !movementNow) {
+      // The page of a window stays on screen where the row has none for it, whatever
+      // pages the row is given there: none, or fewer than the column it stood in.
+      answeredPageRef.current = null;
+      setRowAtRest(row);
+      return;
+    }
     if (samePage(answered, page)) {
       // At rest: a window given again around the page on screen sets its panes out
       // anew.
-      if (pane && !movementRef.current) {
-        writeRowAtRest(row);
-        if (!restsOn(row, pane, ROW_READING)) {
-          row.scrollTo({ left: pane.offsetLeft, behavior: "instant" });
-        }
+      if (pane && !movementNow) {
+        setRowAtRest(row);
       }
       return;
     }
@@ -1076,16 +1085,17 @@ export const RouteTravel = ({
       }
       return;
     }
-    if (!answered || restsOn(row, pane, ROW_READING)) {
-      if (!movementRef.current) {
-        writeRowAtRest(row);
-      }
-      if (!restsOn(row, pane, ROW_READING)) {
+    // Nothing to travel from: the row opens, or is given with the address, around
+    // other pages than the one it rested on.
+    const answeredIndex = pages.findIndex((each) => samePage(each, answered));
+    if (answeredIndex === -1 || restsOn(row, pane, ROW_READING)) {
+      if (!movementNow) {
+        setRowAtRest(row);
+      } else if (!restsOn(row, pane, ROW_READING)) {
         row.scrollTo({ left: pane.offsetLeft, behavior: "instant" });
       }
       return;
     }
-    const movementBefore = movementRef.current;
     // The row still rests on the page answered before, and stays set out around it
     // for the movement. Held in the commit that moves the address, before its pane
     // goes out of reach (see RouteRowContainer), so no frame paints it contained.
@@ -1093,9 +1103,9 @@ export const RouteTravel = ({
     // snap to end plays once that render is long over (takeRowFromHand).
     const movement = beginMovement(
       { travelling: true, cut: navigationAskedToCut() },
-      panesOf(row)[pages.findIndex((each) => samePage(each, answered))],
+      panesOf(row)[answeredIndex],
     );
-    if (movementBefore?.byHand && !movementBefore.rowTaken) {
+    if (movementNow?.byHand && !movementNow.rowTaken) {
       sayRowMoves();
       takeRowFromHand(movement);
       return;
@@ -1153,7 +1163,8 @@ export const RouteTravel = ({
   useLayoutEffect(() => {
     const row = rowRef.current;
     const onScroll = ({ finger, lifted }) => {
-      const { pages, currentIndex, travelByDrag } = latestRef.current;
+      const { pages, currentIndex, restIndex, travelByDrag } =
+        latestRef.current;
       const panes = panesOf(row);
       if (panes.length < 2 || isRowTaken(row)) {
         return;
@@ -1167,11 +1178,12 @@ export const RouteTravel = ({
       ) {
         letRowGo(moving);
       }
-      const pane = panes[currentIndex];
-      if (!moving && pane && restsOn(row, pane, ROW_READING)) {
+      const restPane = panes[restIndex];
+      if (!moving && restPane && restsOn(row, restPane, ROW_READING)) {
         // Written by this box, at rest: nobody is moving anything.
         return;
       }
+      const pane = panes[currentIndex];
       const movement = moving || beginMovement({ byHand: true }, pane);
       sayRowMoves();
       if (movement.travelling || !travelByDrag || !pane) {

@@ -456,9 +456,11 @@ children and nothing else.
 - **When the search is emptied**, the list returns to the offset it was at when
   the search started, render window included.
 
-Both rest on each item knowing where it stands, which for items declared one by
-one is the order they are written in. Two things are needed for that, and the
-list warns in dev when the second is missing:
+Both rest on each item knowing what it is called and where it stands. The items
+of a `<List.Items>` are called by the id their data carries, which is
+[required](#doing-it-well). Items declared one by one stand in the order they are
+written in. Two things are needed for that, and the list warns in dev when the
+second is missing:
 
 - **a stable `key` on every item**, which is what says an item moved rather
   than an item changed;
@@ -917,9 +919,26 @@ whatever `loading` says afterwards.
 - **Skeletons at the size of their item**, and `itemSize` when the items above
   the screen come in sizes the data tells apart before it arrives (see
   [What the list knows, and what it guesses](#what-the-list-knows-and-what-it-guesses)).
-- **A stable `id` on every item.** The run keys its items on `item.id` — it is
-  what addresses an item from outside (`--navi-select`, `scrolled={{ id }}`),
-  and what tells an item that moved from an item that changed.
+- **An id for every item of a run: required.** It is read on the data
+  (`item.id`, what `itemId` answers, or the resource's `idKey` for a
+  `GET_RANGE`), because the list has to name items it has not drawn. The `id` on
+  the `<List.Item>` that `renderItem` returns names the element, and does not
+  stand in for it. The name addresses an item from outside (`--navi-select`,
+  `scrolled={{ id }}`) and tells an item that moved from an item that changed.
+  An item without one is called by its place, and once the collection changes,
+  whatever stands there passes for the item before it: it takes over its state
+  and its measured size, and a search that replaces the best matches goes unseen
+  by a user scrolled far down. Dev warns about it. Data that names its items
+  otherwise says how:
+
+  ```jsx
+  <List.Items
+    items={routes}
+    itemId={(route) => route.properties.route_id}
+    renderItem={renderRoute}
+  />
+  ```
+
 - **A stable `renderItem`.** While an item stays in the window, the run hands
   preact the vnode it drew for it last time, so the window sliding does not
   walk it again — only for the same function as last time: `renderItem`
