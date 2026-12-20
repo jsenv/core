@@ -1004,15 +1004,16 @@ const warnAboutTransformsOutsideTransform = (element) => {
  * @param {function} [options.onReorder]
  *   `onReorder(fromId, toId, syncCloneWithDropTarget, { ownToId })` — see its
  *   own note below.
- * @param {() => boolean} [options.isReorderAnswerOut]
- *   Whether the caller still waits on an earlier answer of this same carry, its
- *   copy taken back in hand meanwhile. Let go of where the element stands, the
- *   copy is then reported too: that answer may be about to move the element.
+ * @param {() => boolean} [options.isAnswerOut]
+ *   Whether the caller still waits on an earlier `onReorder` or `onLand` of this
+ *   same carry, its copy taken back in hand meanwhile. Let go of where the element
+ *   stands, the copy is then reported too: that answer may be about to move the
+ *   element.
  * @param {(detail: {gestureInfo: object}) => Promise|void} [options.onToss]
  *   It was thrown away. The copy leaves the screen while this runs and comes back
  *   if the promise rejects, because the thing still exists and the screen has to
  *   say so.
- * @param {(detail: {fromId: string, toId: string, x: number, y: number, width: number, height: number, syncCloneWithDropTarget: Function}) => Promise|void} [options.onLand]
+ * @param {(detail: {fromId: string, toId: string, x: number, y: number, width: number, height: number, syncCloneWithDropTarget: Function}, options: {onOwnPlace: boolean, findPlaceAgain: Function}) => Promise|void} [options.onLand]
  *   It came down on the element `toId` names, never null: nothing under the
  *   copy is a cancelled release. `x`/`y`/`width`/`height` say WHERE on it, which
  *   is the whole answer when the place is a surface — a plan, a map — with no
@@ -1020,6 +1021,10 @@ const warnAboutTransformsOutsideTransform = (element) => {
  *   settles, exactly like `onReorder`. `syncCloneWithDropTarget` takes an element
  *   when the place is not the shape of what stands on it: the copy then takes
  *   THAT box instead of the target's.
+ *   `onOwnPlace`: that element is the one carried, a place itself, let go of where
+ *   it stands — reported only under `isAnswerOut`. `findPlaceAgain()` is for a
+ *   caller that answers later: the part of the detail that says the place, as it
+ *   is by then, or null when nothing is there but the element.
  * @param {number} [options.tossDistance=110] How far a throw goes, in px.
  * @param {number} [options.tossSpeed=0.45] And how fast, in px/ms. BOTH are asked
  *   for: one without the other is moving the thing while hesitating, and nothing is
@@ -1059,7 +1064,7 @@ const warnAboutTransformsOutsideTransform = (element) => {
  *   `document.startViewTransition` callback, next to the DOM mutation, so the copy
  *   is captured at its landing position.
  * - `ownToId`: the `toId` of the place the element stands at. Let go of there,
- *   nothing changes: the two are the same only under `isReorderAnswerOut`.
+ *   nothing changes: the two are the same only under `isAnswerOut`.
  * The gesture holds its copy until what `onReorder` returns settles, so returning
  * the transition is what makes the landing continuous.
  */
@@ -1515,7 +1520,7 @@ const startDragToCarryCopy = (
     itemFlow,
     getItemId,
     onReorder,
-    isReorderAnswerOut,
+    isAnswerOut,
     onLand,
     onToss,
     onLeave,
@@ -1709,20 +1714,7 @@ const startDragToCarryCopy = (
           clearDropHintDOM();
         };
 
-        dragGesture.addDragCallback((gestureInfo) => {
-          if (!dropHintEl) {
-            return;
-          }
-          // Brought to the hand, the copy starts over whatever the finger is on,
-          // and a place found there is one it was never taken to — the release
-          // frame included, which is how a hold let go of without moving would
-          // land. Around where it was brought is its own place, as the element's
-          // box is for a carry that starts there: nothing is under it yet.
-          if (hasNotLeftHand(gestureInfo)) {
-            clearDropHint();
-            gestureInfo.dropTargetInfo = null;
-            return;
-          }
+        const findItems = () => {
           const allItems = [];
           const items = [];
           for (const el of containerElement.querySelectorAll(itemSelector)) {
@@ -1747,20 +1739,48 @@ const startDragToCarryCopy = (
               items.push(el);
             }
           }
+          return { allItems, items };
+        };
+        // The place of a board the copy is over. A piece that is a place too
+        // stands on its own, or the copy would be given to the neighbour it
+        // touches — after the others: a surface under it is what it is over.
+        const findPlaceOnBoard = (gestureInfo) => {
+          const { allItems, items } = findItems();
+          const places =
+            allItems.length === items.length
+              ? items
+              : [...items, draggedElement];
+          return getDropTargetInfo(gestureInfo, places);
+        };
 
-          const flow = canLand ? undefined : flowSaid || readItemFlow(allItems);
-          const dropTargetInfo = canLand
-            ? getDropTargetInfo(gestureInfo, items)
-            : findPlaceInList(gestureInfo, items, flow);
-          gestureInfo.dropTargetInfo = dropTargetInfo || null;
-          if (!dropTargetInfo) {
+        dragGesture.addDragCallback((gestureInfo) => {
+          if (!dropHintEl) {
+            return;
+          }
+          // Brought to the hand, the copy starts over whatever the finger is on,
+          // and a place found there is one it was never taken to — the release
+          // frame included, which is how a hold let go of without moving would
+          // land. Around where it was brought is its own place, as the element's
+          // box is for a carry that starts there: nothing is under it yet.
+          if (hasNotLeftHand(gestureInfo)) {
             clearDropHint();
+            gestureInfo.dropTargetInfo = null;
             return;
           }
           if (canLand) {
+            const placeInfo = findPlaceOnBoard(gestureInfo);
+            gestureInfo.dropTargetInfo = placeInfo || null;
             // The whole element is the target, so which of its edges the copy came
             // in by says nothing: there is no gap to be on one side of.
-            const dropElement = dropTargetInfo.element;
+            const dropElement = placeInfo ? placeInfo.element : null;
+            if (
+              !dropElement ||
+              // Where it stands already, and nothing is about to move it.
+              (dropElement === draggedElement && !isAnswerOut?.())
+            ) {
+              clearDropHint();
+              return;
+            }
             if (dropElement === currentReleaseElement) {
               return;
             }
@@ -1785,6 +1805,14 @@ const startDragToCarryCopy = (
             );
             return;
           }
+          const { allItems, items } = findItems();
+          const flow = flowSaid || readItemFlow(allItems);
+          const dropTargetInfo = findPlaceInList(gestureInfo, items, flow);
+          gestureInfo.dropTargetInfo = dropTargetInfo || null;
+          if (!dropTargetInfo) {
+            clearDropHint();
+            return;
+          }
           // Convert {element, side} to a beforeElement using the items array
           // (not nextElementSibling, which breaks if non-item elements exist between items).
           //   side "start" → insert before the hovered element
@@ -1798,7 +1826,7 @@ const startDragToCarryCopy = (
           // this carry is still out, and about to move it.
           const elementIndex = allItems.indexOf(draggedElement);
           ownBeforeElement = allItems[elementIndex + 1] ?? null;
-          if (beforeElement === ownBeforeElement && !isReorderAnswerOut?.()) {
+          if (beforeElement === ownBeforeElement && !isAnswerOut?.()) {
             clearDropHint();
             return;
           }
@@ -1948,6 +1976,7 @@ const startDragToCarryCopy = (
           // it is captured where it lands rather than where it was let go of.
           const landCopyOn = async (targetElement, answer) => {
             const clone = cloneWrapper.firstElementChild;
+            let landingPlace = targetElement;
             // The place is the application's, and so is how long it lives: one
             // drawn only while something is carried may be taken away by the
             // release, before the answer lands the copy on it. Its box as the hand
@@ -1962,9 +1991,7 @@ const startDragToCarryCopy = (
             // has to keep its own size and land where the item will be. Said with
             // an element, because the caller has one — the piece already standing
             // there, the empty slot waiting.
-            const syncCloneWithDropTarget = (
-              landingElement = targetElement,
-            ) => {
+            const syncCloneWithDropTarget = (landingElement = landingPlace) => {
               if (copyLetGoOf.isCaught()) {
                 // In a hand again: it is drawn where that hand has it.
                 return;
@@ -1982,7 +2009,9 @@ const startDragToCarryCopy = (
               clone.removeAttribute("navi-drag-clone");
             };
             try {
-              await answer(syncCloneWithDropTarget);
+              await answer(syncCloneWithDropTarget, (otherPlace) => {
+                landingPlace = otherPlace;
+              });
             } catch (error) {
               // Coming down on a place can be a QUESTION, and the answer may be
               // no. Refused, the thing is still where it was and the screen has
@@ -2022,14 +2051,52 @@ const startDragToCarryCopy = (
             // Read before the copy is put down: landing bakes its position and
             // drops the transform, and where it came down is where the hand let
             // go of it.
-            const landedAt = getRectInside(cloneWrapper, currentReleaseElement);
-            await landCopyOn(currentReleaseElement, (syncCloneWithDropTarget) =>
-              onLand({
-                fromId: getItemId(draggedElement),
-                toId: getItemId(currentReleaseElement),
-                ...landedAt,
-                syncCloneWithDropTarget,
-              }),
+            const releasePlace = currentReleaseElement;
+            const releasePlaceDetail = {
+              toId: getItemId(releasePlace),
+              ...getRectInside(cloneWrapper, releasePlace),
+            };
+            await landCopyOn(
+              releasePlace,
+              (syncCloneWithDropTarget, landOnOtherPlace) => {
+                // An answer that came in between may have moved a place that is a
+                // piece itself: what the copy was let go of on is then the one
+                // standing there. A zone is not moved by an answer, and stays the
+                // one that was chosen wherever it is drawn.
+                const findPlaceAgain = () => {
+                  const onOwnPlace = releasePlace === draggedElement;
+                  if (
+                    !onOwnPlace &&
+                    !releasePlace.hasAttribute("data-drag-source")
+                  ) {
+                    return releasePlaceDetail;
+                  }
+                  const placeInfo = findPlaceOnBoard({ element: cloneWrapper });
+                  if (!placeInfo) {
+                    return onOwnPlace ? null : releasePlaceDetail;
+                  }
+                  const placeElement = placeInfo.element;
+                  if (placeElement === draggedElement) {
+                    return null;
+                  }
+                  landOnOtherPlace(placeElement);
+                  return {
+                    toId: getItemId(placeElement),
+                    ...getRectInside(cloneWrapper, placeElement),
+                  };
+                };
+                return onLand(
+                  {
+                    fromId: getItemId(draggedElement),
+                    ...releasePlaceDetail,
+                    syncCloneWithDropTarget,
+                  },
+                  {
+                    onOwnPlace: releasePlace === draggedElement,
+                    findPlaceAgain,
+                  },
+                );
+              },
             );
           } else if (dropMeans === "reorder") {
             await landCopyOn(currentReleaseElement, (syncCloneWithDropTarget) =>

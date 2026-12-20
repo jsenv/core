@@ -85,6 +85,7 @@
  * this.
  */
 
+import { givePageBack } from "../transition/photographed_apart.js";
 import { readBackdropColor } from "./theme_color.js";
 
 // The browser's top layer: painted above everything the document paints, so
@@ -303,6 +304,7 @@ let leavingRects = new Map();
  * transition starts.
  */
 export const nameTransitionFurniture = (owner, areaElement) => {
+  givePageBack();
   if (owner !== furnitureOwner) {
     furnitureOwner = owner;
     namedElements = new Set();

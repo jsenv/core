@@ -19,7 +19,8 @@ import { createPictureKeeper } from "./kept_in_view.js";
  *   for something that is not an error at all — two updates close together is
  *   normal in a list that is being edited, and a phone locks its screen.
  * - It keeps the pictures of a `<List itemTransition>` inside what the page shows
- *   of the list (see kept_in_view.js).
+ *   of the list (see kept_in_view.js), and under what navi stands over it (see
+ *   photographed_apart.js).
  *
  * navi calls it wherever it plays a view transition — a route transition, a
  * popup lifted out of its anchor, a list's items, a dragged item put back
@@ -95,10 +96,9 @@ const startViewTransition = (updateCallback) => {
     release();
   }
   const pictureKeeper = createPictureKeeper();
-  const viewTransition = document.startViewTransition(() => {
-    pictureKeeper.readLeft();
-    return updateCallback();
-  });
+  const viewTransition = document.startViewTransition(() =>
+    pictureKeeper.update(updateCallback),
+  );
   viewTransition.ready.then(pictureKeeper.clip, () => {});
   viewTransition.finished.then(pictureKeeper.release, pictureKeeper.release);
   viewTransition.updateCallbackDone.catch((e) => {

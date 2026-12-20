@@ -12,10 +12,10 @@
 
 // The fixed bars (fixed_bar.jsx), painted over the page: a box in the page
 // shows between them only, unless it is in a bar.
-const FIXED_BAR_SELECTOR = ".navi_fixed_bar";
+export const FIXED_BAR_SELECTOR = ".navi_fixed_bar";
 // What is shown in the top layer: above the page and its bars, and clipped by
 // nothing around it.
-const TOP_LAYER_SELECTOR = ":modal, :popover-open";
+export const TOP_LAYER_SELECTOR = ":modal, :popover-open";
 
 const measureViewport = () => {
   return {

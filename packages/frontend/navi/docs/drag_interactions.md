@@ -349,7 +349,8 @@ and the interaction does not happen at all.
 Declaring `land` says an element can be CARRIED, which on a board is a different
 thing from being somewhere one can be put — a zone receives without ever being
 carried, a piece is carried without ever receiving, and both at once is a third
-case (dropped on a piece, the two swap, so it says `data-droppable` as well). A
+case (dropped on a piece, the two swap, so it says `data-droppable` as well). Let
+go of on its own spot, such a piece comes down on nothing: no answer runs. A
 list has no such distinction, which is why `reorder` needs no marker.
 
 Places are looked for among the carried element's **siblings**, which is what a
@@ -574,7 +575,9 @@ Held for the whole answer, the copy hangs in the air for the length of the
 request, and a second drop among the same places waits on the first: its copy
 stays where it was let go of, and it is answered once the first one is. A copy
 taken back in hand meanwhile is answered for its last place alone, the one it came
-from included: a row put back there is reordered back. Where the
+from included: a row put back there is reordered back. On a board whose pieces
+are the places, the first answer may move the piece a waiting copy is on: the
+`toId` it is answered with is the piece that stands there by then. Where the
 screen IS the state —
 a player already stands on the seat they were put on — the answer is declared
 optimistic:

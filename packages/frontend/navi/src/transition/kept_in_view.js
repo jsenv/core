@@ -14,8 +14,12 @@
  * name lifts that box out of the page for the movement, over whatever the page
  * paints over it, and the box is not navi's to name. A bar clips nothing, and
  * no nesting brings a picture back under it.
+ *
+ * A room is a rectangle, and what stands over the element does not always stop
+ * at one: a bar's shadow, a toast (see photographed_apart.js).
  */
 
+import { photographPageApart } from "./photographed_apart.js";
 import { animateViewTransitionGroupClip } from "./view_transition_clip.js";
 import { measureRoomBetweenBars, measureVisibleRoom } from "./visible_room.js";
 
@@ -33,17 +37,25 @@ export const keepPictureInView = (element, name) => {
   };
 };
 
-// What a transition does with them: `readLeft` in the state being left, once its
-// pictures are taken, `clip` once the pictures of both states are up, `release`
-// when the transition is over.
+// What a transition does with them. Created right before it starts, which is
+// when the names are settled; then `update` is its callback: the state being
+// left is read once its pictures are taken, the change made, and the names
+// settled for the state arriving. `clip` once the pictures of both states are
+// up, `release` when the transition is over.
 export const createPictureKeeper = () => {
+  const apart = photographPageApart(nameByElementMap);
   let placesLeft = null;
   let clips = [];
   return {
-    readLeft: () => {
+    update: (updateCallback) => {
       placesLeft = readPlaces();
+      if (!apart) {
+        return updateCallback();
+      }
+      return apart.settleAfter(updateCallback());
     },
     clip: () => {
+      apart?.hold();
       const placesArrived = readPlaces();
       const names = new Set([...placesLeft.keys(), ...placesArrived.keys()]);
       for (const name of names) {
@@ -57,6 +69,7 @@ export const createPictureKeeper = () => {
       }
     },
     release: () => {
+      apart?.release();
       for (const clip of clips) {
         clip.cancel();
       }

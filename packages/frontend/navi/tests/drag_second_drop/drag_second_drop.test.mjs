@@ -22,6 +22,11 @@
  *   on the place it was refused,
  * - a row that goes away while its copy waits asks nothing.
  *
+ * On a board whose pieces swap, a place is named by the piece standing on it, and
+ * the answer that is out may move that one: a drop that waited is asked against
+ * the piece that is under its copy by then. A piece is on its own spot as long as
+ * its middle is: it is not given to the neighbour it touches.
+ *
  * The writes are settled by hand (see client/main.jsx), so nothing here races a
  * delay. A press during a view transition is the browser's, which covers the
  * page with its pictures: each drop waits for the previous one to be drawn.
@@ -141,6 +146,47 @@ const dropTwice = async (page, { drawnAtOnce, firstOutcome = "accept" }) => {
   return { first_out, both_dropped, both_settled: await read(page) };
 };
 
+const putBack = (browser, query, firstOutcome) =>
+  withRows(browser, query, async (page) => {
+    const topPlace = await readRowCenter(page, "A");
+    await dragRow(page, "C", TOP);
+    await whenAsked(page, 1);
+    if (!query.includes("late")) {
+      await whenDrawn(page, 1);
+    }
+    await waitFrames(page, 20);
+    await carry(page, topPlace, BOTTOM);
+    await page.mouse.up();
+    const put_back = await readOnceDropped(page);
+    await settleAnswer(page, 0, firstOutcome);
+    if (firstOutcome === "refuse") {
+      await whenCopiesGone(page);
+      return { put_back, refused: await readOnceDropped(page) };
+    }
+    await whenAsked(page, 2);
+    if (!query.includes("late")) {
+      await whenDrawn(page, 2);
+    }
+    const asked_back = await readOnceDropped(page);
+    await settleAnswer(page, 1, "accept");
+    await whenCopiesGone(page);
+    return { put_back, asked_back, settled: await read(page) };
+  });
+
+const putBackInEveryWay = async (browser, query) => {
+  const [lateAccepted, lateRefused, atOnceAccepted, atOnceRefused] =
+    await Promise.all([
+      putBack(browser, `${query}late`, "accept"),
+      putBack(browser, `${query}late`, "refuse"),
+      putBack(browser, query, "accept"),
+      putBack(browser, query, "refuse"),
+    ]);
+  return {
+    drawn_once_in: { accepted: lateAccepted, refused: lateRefused },
+    drawn_at_once: { accepted: atOnceAccepted, refused: atOnceRefused },
+  };
+};
+
 try {
   await snapshotTests(import.meta.url, ({ test }) => {
     testInEngines(
@@ -251,44 +297,54 @@ try {
     testInEngines(
       test,
       "a row put back where it was while its answer is out",
+      async ({ browser }) => putBackInEveryWay(browser, ""),
+    );
+
+    testInEngines(
+      test,
+      "a piece put back where it was while its answer is out",
+      async ({ browser }) => putBackInEveryWay(browser, "land&"),
+    );
+
+    testInEngines(
+      test,
+      "a piece dropped on a spot whose piece is about to change",
       async ({ browser }) => {
-        const putBack = (query, firstOutcome) =>
-          withRows(browser, query, async (page) => {
-            const topPlace = await readRowCenter(page, "A");
-            await dragRow(page, "C", TOP);
-            await whenAsked(page, 1);
-            if (query !== "late") {
-              await whenDrawn(page, 1);
-            }
-            await waitFrames(page, 20);
-            await carry(page, topPlace, BOTTOM);
-            await page.mouse.up();
-            const put_back = await readOnceDropped(page);
-            await settleAnswer(page, 0, firstOutcome);
-            if (firstOutcome === "refuse") {
-              await whenCopiesGone(page);
-              return { put_back, refused: await readOnceDropped(page) };
-            }
-            await whenAsked(page, 2);
-            if (query !== "late") {
-              await whenDrawn(page, 2);
-            }
-            const asked_back = await readOnceDropped(page);
-            await settleAnswer(page, 1, "accept");
-            await whenCopiesGone(page);
-            return { put_back, asked_back, settled: await read(page) };
-          });
-        return {
-          drawn_once_in: {
-            accepted: await putBack("late", "accept"),
-            refused: await putBack("late", "refuse"),
-          },
-          drawn_at_once: {
-            accepted: await putBack("", "accept"),
-            refused: await putBack("", "refuse"),
-          },
-        };
+        const [drawn_once_in, drawn_once_in_refused, drawn_at_once_refused] =
+          await Promise.all([
+            withRows(browser, "land&late", (page) =>
+              dropTwice(page, { drawnAtOnce: false }),
+            ),
+            withRows(browser, "land&late", (page) =>
+              dropTwice(page, { drawnAtOnce: false, firstOutcome: "refuse" }),
+            ),
+            withRows(browser, "land", (page) =>
+              dropTwice(page, { drawnAtOnce: true, firstOutcome: "refuse" }),
+            ),
+          ]);
+        return { drawn_once_in, drawn_once_in_refused, drawn_at_once_refused };
       },
+    );
+
+    testInEngines(
+      test,
+      "a piece let go of on its own spot, touching the next one",
+      async ({ browser }) =>
+        withRows(browser, "land", async (page) => {
+          const { x, y } = await readRowCenter(page, "B");
+          const letGoOfB = async (offset) => {
+            await carry(page, { x, y }, y + 40);
+            await page.mouse.move(x, y + offset, { steps: 5 });
+            await waitFrames(page, 2);
+            await page.mouse.up();
+            return readOnceDropped(page);
+          };
+          return {
+            twelve_px_below_its_spot: await letGoOfB(12),
+            twelve_px_above_its_spot: await letGoOfB(-12),
+            past_the_middle: await letGoOfB(50),
+          };
+        }),
     );
 
     testInEngines(
@@ -321,19 +377,26 @@ try {
     testInEngines(
       test,
       "a copy let go of again where it was sent hears the refusal",
-      async ({ browser }) =>
-        withRows(browser, "", async (page) => {
-          const topPlace = await readRowCenter(page, "A");
-          await dragRow(page, "C", TOP);
-          await whenDrawn(page, 1);
-          await carry(page, topPlace, TOP);
-          await page.mouse.up();
-          const let_go_again = await readOnceDropped(page);
-          await settleAnswer(page, 0, "refuse");
-          await whenCopiesGone(page);
-          await whenRefusalSaid(page);
-          return { let_go_again, refused: await read(page) };
-        }),
+      async ({ browser }) => {
+        const letGoAgain = (query) =>
+          withRows(browser, query, async (page) => {
+            const topPlace = await readRowCenter(page, "A");
+            await dragRow(page, "C", TOP);
+            await whenDrawn(page, 1);
+            await carry(page, topPlace, TOP);
+            await page.mouse.up();
+            const let_go_again = await readOnceDropped(page);
+            await settleAnswer(page, 0, "refuse");
+            await whenCopiesGone(page);
+            await whenRefusalSaid(page);
+            return { let_go_again, refused: await read(page) };
+          });
+        const [reorder, land] = await Promise.all([
+          letGoAgain(""),
+          letGoAgain("land"),
+        ]);
+        return { reorder, land };
+      },
     );
 
     testInEngines(

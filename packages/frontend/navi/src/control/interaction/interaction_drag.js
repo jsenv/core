@@ -699,12 +699,24 @@ defineInteractionDetector({
       // A `reorder` or a `land` declared optimistic (see the top of this file):
       // the carry holds its copy for the drawing only, and the answer's
       // promise — the write — is followed on its own.
-      // `ownToId` is the `toId` of the place a reordered element stands at.
-      const answer = (type, detail, { ownToId } = {}) => {
-        if (!isOptimistic(type, detail)) {
+      // `onOwnPlace`: let go of where the element stands, which is told only while
+      // an answer is out. `ownToId` is the `toId` of that place for a reorder; for
+      // a land, `findPlaceAgain` reads the place under the copy once its turn has
+      // come (see onLand in @jsenv/dom).
+      const answer = (
+        type,
+        detail,
+        { onOwnPlace, ownToId, findPlaceAgain },
+      ) => {
+        if (onOwnPlace || !isOptimistic(type, detail)) {
           const { toId } = detail;
           const answerBefore = answerOut;
-          if (answerBefore && answerBefore.toId === toId && toId === ownToId) {
+          if (
+            type === REORDER &&
+            onOwnPlace &&
+            answerBefore &&
+            answerBefore.toId === toId
+          ) {
             // Let go of where that answer sent it, and where it is drawn already:
             // nothing more to ask, only to hear how it ends.
             detail.syncCloneWithDropTarget(element);
@@ -712,14 +724,29 @@ defineInteractionDetector({
           }
           const thisAnswer = {};
           waitingAnswer = thisAnswer;
-          return answerInTurn(dropContainer || element.parentElement, () => {
+          const runAnswer = ({ hasWaited }) => {
             if (waitingAnswer !== thisAnswer || !element.isConnected) {
               // The copy was taken back in hand, or the element went away,
               // before its turn came.
               return null;
             }
             waitingAnswer = null;
+            let detailNow = detail;
+            if (type === LAND && (hasWaited || onOwnPlace)) {
+              const placeNow = findPlaceAgain();
+              if (!placeNow) {
+                // It stands there.
+                return null;
+              }
+              if (onOwnPlace && answerBefore && answerBefore.refused) {
+                // It was drawn there by that answer alone: let go of there again,
+                // it is what was refused.
+                return Promise.reject(answerBefore.error);
+              }
+              detailNow = { ...detail, ...placeNow };
+            }
             if (
+              type === REORDER &&
               answerBefore &&
               answerBefore.refused &&
               answerBefore.toId !== toId &&
@@ -729,12 +756,16 @@ defineInteractionDetector({
               // there.
               return null;
             }
-            const pending = trigger(type, causeEvent, detail);
+            const pending = trigger(type, causeEvent, detailNow);
             if (pending) {
               followAnswerOut(pending, { toId, ownToId });
             }
             return pending;
-          });
+          };
+          return answerInTurn(
+            dropContainer || element.parentElement,
+            runAnswer,
+          );
         }
         const transitionBefore = peekLastViewTransition();
         const pending = trigger(type, causeEvent, detail);
@@ -787,11 +818,18 @@ defineInteractionDetector({
         });
       };
       const followAnswerOut = (pending, { toId, ownToId }) => {
-        const thisAnswerOut = { pending, toId, ownToId, refused: false };
+        const thisAnswerOut = {
+          pending,
+          toId,
+          ownToId,
+          refused: false,
+          error: undefined,
+        };
         answerOut = thisAnswerOut;
         pending
-          .catch(() => {
+          .catch((error) => {
             thisAnswerOut.refused = true;
+            thisAnswerOut.error = error;
           })
           .then(() => afterFrames(2))
           .then(() => {
@@ -886,10 +924,11 @@ defineInteractionDetector({
           answer(
             REORDER,
             { fromId, toId, syncCloneWithDropTarget },
-            { ownToId },
+            { onOwnPlace: toId === ownToId, ownToId },
           ),
-        isReorderAnswerOut: () => answerOut !== null,
-        onLand: (detail) => answer(LAND, detail),
+        isAnswerOut: () => answerOut !== null,
+        onLand: (detail, { onOwnPlace, findPlaceAgain }) =>
+          answer(LAND, detail, { onOwnPlace, findPlaceAgain }),
         // Over: what an answer refused with is said now that the thing stands
         // where it was, and the moment is told — or, for an optimistic answer
         // still writing, once the write is in.
@@ -1057,7 +1096,9 @@ defineInteractionDetector({
 const lastAnswerMap = new WeakMap(); // WeakMap<containerElement, Promise>
 const answerInTurn = (containerElement, runAnswer) => {
   const previousAnswer = lastAnswerMap.get(containerElement);
-  const pending = previousAnswer ? previousAnswer.then(runAnswer) : runAnswer();
+  const pending = previousAnswer
+    ? previousAnswer.then(() => runAnswer({ hasWaited: true }))
+    : runAnswer({ hasWaited: false });
   if (!pending) {
     return pending;
   }

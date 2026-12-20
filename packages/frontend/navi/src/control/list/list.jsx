@@ -1235,10 +1235,11 @@ const css = /* css */ `
      lifted out of that picture into a group of its own, which stays where it
      was captured while the page slides away under it. So the names are dropped
      for the length of such a movement and the list crosses the screen with the
-     page, as a block. */
+     page, as a block. Nor under an open modal, over which the pictures would be
+     drawn (see transition/photographed_apart.js). */
   @supports (view-transition-group: contain) {
     :root:not([data-navi-route-transition])
-      .navi_list_container[data-item-transition] {
+      .navi_list_container[data-item-transition]:not([data-navi-under-modal]) {
       /* The list needs a name to be a group at all, one no other element in the
          document carries. Written by the list rather than made up by the
          browser (match-element): its group is found by it. */
@@ -1267,6 +1268,24 @@ const css = /* css */ `
           view-transition-name: match-element;
         }
       }
+    }
+  }
+
+  /* What navi stands over the list, marked for the length of a transition (see
+     transition/photographed_apart.js). No specificity: a name the application
+     gives the element is the one it wears. */
+  @supports (view-transition-group: contain) {
+    :where([data-navi-photographed-apart]) {
+      view-transition-name: attr(
+        data-navi-photographed-apart type(<custom-ident>)
+      );
+    }
+    /* Its picture stands for it, and the page arriving would show it a second
+       time under that. A filter, which no popup animates and which leaves the
+       focus where it is. Until the pictures are dropped and not until the mark
+       is, a frame later. */
+    :root:active-view-transition [data-navi-picture-held] {
+      filter: opacity(0) !important;
     }
   }
 
