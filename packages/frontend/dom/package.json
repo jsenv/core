@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/dom",
-  "version": "0.18.12",
+  "version": "0.18.13",
   "type": "module",
   "description": "DOM utilities for writing frontend code",
   "repository": {

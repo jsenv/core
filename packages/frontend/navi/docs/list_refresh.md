@@ -268,13 +268,13 @@ updated item — not client-side refreshing.
 
 ## Decision table
 
-| What changed                | Re-read the list?                                    |
-| --------------------------- | ---------------------------------------------------- |
-| a field of one item         | no — the write's response is enough                  |
-| membership of the list      | yes (`POST`) — the backend decides who belongs       |
-| the ORDER of the list       | yes — the store stores, it does not sort (see below) |
-| nothing came back (`204`)   | no — the callback returns `{ id, ...props }` itself  |
-| a place in a paginated list | yes — a `GET_RANGE` reads places, and places shift   |
+| What changed                | Re-read the list?                                   |
+| --------------------------- | --------------------------------------------------- |
+| a field of one item         | no — the write's response is enough                 |
+| membership of the list      | yes (`POST`) — the backend decides who belongs      |
+| the ORDER of the list       | yes, unless the rows carry their rank (see below)   |
+| nothing came back (`204`)   | no — the callback returns `{ id, ...props }` itself |
+| a place in a paginated list | yes — a `GET_RANGE` reads places, and places shift  |
 
 ## The store stores, it does not sort
 
@@ -285,13 +285,39 @@ order updates every item, and sets the order **of the `PUT_MANY` action** — th
 
 That is the design (a store is not an index), but it has a sharp edge: a
 drag-and-drop that "works" on screen — because local state holds the order —
-comes back in the old order on the next visit. After a reorder, re-read the list
-explicitly:
+comes back in the old order on the next visit. Which way out depends on what the
+rows know:
+
+**Each row carries its rank** (`position`): the screen sorts what it reads, and
+the answer of the reorder, every row with its new rank, is all there is to know.
+Nothing is read again:
 
 ```js
-await REORDER_ACTION({ … });
-GET_MANY_ACTION.rerun();
+const SAVED_SEARCH = resource("saved_search", {
+  rerunOn: { GET_MANY: ["POST", "PUT"] },
+  GET_MANY,
+  PUT,
+  writes: {
+    order: {
+      verb: "PUT_MANY",
+      callback: ({ ids }) => post("/me/searches/order", { ids }),
+      rerunOn: { GET_MANY: false },
+    },
+  },
+});
+
+const ordered = searches.toSorted((a, b) => a.position - b.position);
 ```
+
+`rerunOn: { GET_MANY: false }` is needed here: a plural write counts as its
+singular, so a list reread after a `PUT` is reread after a `PUT_MANY` too, unless
+the write says otherwise.
+
+**Only the server knows the order**: the list is read again, and the write says
+it with `rerunOn: { GET_MANY: true }`.
+
+Drawn by a drag, the order is on screen before the answer: see
+[drag_interactions.md](./drag_interactions.md#answered-at-once-optimistic).
 
 ## See also
 

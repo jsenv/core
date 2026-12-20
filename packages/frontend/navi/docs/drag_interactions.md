@@ -571,7 +571,9 @@ without taking anything — no pointer, no click, nothing prevented.
 A `reorder` or a `land` usually answers in two halves: it draws the new state —
 inside a view transition, the copy coming down on its place — then writes it.
 Held for the whole answer, the copy hangs in the air for the length of the
-request, and a second drop waits on the first. Where the screen IS the state —
+request, and a second drop among the same places waits on the first: its copy
+stays where it was let go of, and it is answered once the first one is. Where the
+screen IS the state —
 a player already stands on the seat they were put on — the answer is declared
 optimistic:
 
@@ -611,6 +613,12 @@ has put its own state back, as above. A write refused before the drawing is over
 sends the copy home like any refused carry. Nothing waits on a write still out:
 the next drop is answered on its own, so an answer that replays its moves over
 the state it was given keeps two drops in a row in order.
+
+Two writes can then be out together, and the older one must not undo the newer
+drop: its answer put in the store draws the order of before until the newer one
+lands, and a refusal putting back the state it started from does the same for
+good. Store what the write answers, and put back what it refused, only when no
+newer one left since.
 
 One outcome may answer two kinds of drop: a player put on another seat stands
 there at once, the same player dropped on « Free the seat » is asked first, and

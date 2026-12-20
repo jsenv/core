@@ -641,6 +641,9 @@ const SAVED_SEARCH = resource("saved_search", {
 });
 ```
 
+Items carrying their rank need no reread, and then the write has to say so
+([list_refresh.md](./list_refresh.md#the-store-stores-it-does-not-sort)).
+
 A scoped relation takes `writes` as well. A sub-collection with several
 writes — seat a player, move one, take one out — is a `.scopedMany()` naming
 each of them, never `op`s dispatched inside the owner's `PATCH`. There a plural

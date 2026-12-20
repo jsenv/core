@@ -140,7 +140,9 @@
  * rejecting brings the copy back over the original, because the thing still
  * exists and the screen has to say so. That holds for every outcome that carries
  * a copy — `land` and `reorder` as much as `toss` and `leave` — so a place can be
- * asked about rather than taken: refuse, and the board is as it was.
+ * asked about rather than taken: refuse, and the board is as it was. Another
+ * `reorder` or `land` let go of meanwhile among the same places is answered after
+ * it, its copy waiting where it came down (see answerInTurn).
  *
  * WHY IT WAS REFUSED is said on the element once it is back where it was, in an
  * error callout — what the person needs to know about a seat that was taken in
@@ -688,12 +690,24 @@ defineInteractionDetector({
       // The write of the last optimistic answer of this carry, which goes on
       // once the carry is over: `settle` and a refusal wait for it.
       let optimisticWrite = null;
+      // The answer of this carry still waiting its turn (see answerInTurn).
+      let waitingAnswer = null;
       // A `reorder` or a `land` declared optimistic (see the top of this file):
       // the carry holds its copy for the drawing only, and the answer's
       // promise — the write — is followed on its own.
       const answer = (type, detail) => {
         if (!isOptimistic(type, detail)) {
-          return trigger(type, causeEvent, detail);
+          const thisAnswer = {};
+          waitingAnswer = thisAnswer;
+          return answerInTurn(dropContainer || element.parentElement, () => {
+            if (waitingAnswer !== thisAnswer || !element.isConnected) {
+              // The copy was taken back in hand, or the element went away,
+              // before its turn came.
+              return null;
+            }
+            waitingAnswer = null;
+            return trigger(type, causeEvent, detail);
+          });
         }
         const transitionBefore = peekLastViewTransition();
         const pending = trigger(type, causeEvent, detail);
@@ -791,15 +805,16 @@ defineInteractionDetector({
         // two ways in: a finger holds still, a mouse travels a few pixels, and it
         // is the same instant — the object is now held. Nothing is done with what
         // comes back: this says something happened, it does not ask for work.
-        onDragStart: tellsWhenGrabbed
-          ? (gestureInfo, { copy } = {}) => {
-              trigger(GRAB, causeEvent, {
-                pointerType: pressEvent.pointerType,
-                gestureInfo,
-                copy,
-              });
-            }
-          : undefined,
+        onDragStart: (gestureInfo, { copy } = {}) => {
+          waitingAnswer = null;
+          if (tellsWhenGrabbed) {
+            trigger(GRAB, causeEvent, {
+              pointerType: pressEvent.pointerType,
+              gestureInfo,
+              copy,
+            });
+          }
+        },
         // The other moment: the hold ends, whatever it ended up meaning — a
         // landing, a throw, nothing at all, the gesture taken away mid-air. Told
         // before the outcome below is answered, and nothing is done with what
@@ -991,6 +1006,29 @@ defineInteractionDetector({
     };
   },
 });
+
+// A `reorder` or a `land` whose copy is held for the whole answer waits for the
+// ones let go of before it among the same places. Until an answer is in, the
+// application may not have drawn it: the next one would start from the state of
+// before. And what it drew is hidden under a copy that stays where it came down:
+// drawn again, the row would leave a hole at its new place.
+const lastAnswerMap = new WeakMap(); // WeakMap<containerElement, Promise>
+const answerInTurn = (containerElement, runAnswer) => {
+  const previousAnswer = lastAnswerMap.get(containerElement);
+  const pending = previousAnswer ? previousAnswer.then(runAnswer) : runAnswer();
+  if (!pending) {
+    return pending;
+  }
+  // Two frames past the answer: what it wrote is rendered, and its copy gone.
+  const answered = pending.then(NOOP, NOOP).then(() => afterFrames(2));
+  lastAnswerMap.set(containerElement, answered);
+  answered.then(() => {
+    if (lastAnswerMap.get(containerElement) === answered) {
+      lastAnswerMap.delete(containerElement);
+    }
+  });
+  return pending;
+};
 
 const DRAG_CLONE_SELECTOR = "[navi-drag-clone-wrapper]";
 // A place is looked for INSIDE the container and nowhere else, so the surface a

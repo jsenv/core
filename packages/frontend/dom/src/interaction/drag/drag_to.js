@@ -1637,6 +1637,11 @@ const startDragToCarryCopy = (
             : {
                 element: draggedElement,
                 elementToMove: cloneWrapper,
+                // Caught, it is wherever it had got to, and how far it can be
+                // taken counts from there.
+                grabOffset: cloneWrapperCaught
+                  ? measureOffset(draggedElement, cloneWrapperCaught)
+                  : undefined,
               },
         );
         // getDropTargetInfo uses gestureInfo.elementImpacted to compute the dragged rect.
@@ -1711,12 +1716,13 @@ const startDragToCarryCopy = (
           const allItems = [];
           const items = [];
           for (const el of containerElement.querySelectorAll(itemSelector)) {
-            // The copy in hand is a clone of an item, attributes included, and it
-            // lives in this same parent: it matches the selector without being
-            // an item. Excluded here rather than by stripping attributes off the
-            // clone, because a custom itemSelector (a class, a tag) would still
-            // match it.
-            if (cloneWrapper.contains(el)) {
+            // A copy is a clone of an item, attributes included, and it lives in
+            // this same parent: it matches the selector without being an item.
+            // The one in hand, and those of earlier carries still waiting on
+            // their answer. Excluded here rather than by stripping attributes
+            // off the clone, because a custom itemSelector (a class, a tag)
+            // would still match it.
+            if (el.closest("[navi-drag-clone-wrapper]")) {
               continue;
             }
             // An item inside another item belongs to a list nested in it — the
@@ -2405,6 +2411,9 @@ const whenAnimationDone = (animation) => {
   );
 };
 
+// The copies let go of and still on screen, in the order they were let go of:
+// each one is above those before it in the top layer.
+const copyLetGoOfArray = [];
 /**
  * The copy is let go of, and it is still there: flying home, coming down on a
  * place, waiting on an answer. It is still the object for all that time — a hand
@@ -2443,16 +2452,23 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   // From a press on the copy to its end, or to the carry it became, which refuses
   // its own moves from then on.
   let pressOnCopy = false;
+  const letGoOf = { cloneWrapper };
+  copyLetGoOfArray.push(letGoOf);
   const onPointerDown = (pointerDownEvent) => {
-    const { left, right, top, bottom } = cloneWrapper.getBoundingClientRect();
-    const { clientX, clientY } = pointerDownEvent;
-    if (
-      clientX < left ||
-      clientX > right ||
-      clientY < top ||
-      clientY > bottom
-    ) {
+    if (!isPressWithin(pointerDownEvent, cloneWrapper)) {
       // Somewhere else on the page: this press is not about the copy.
+      return;
+    }
+    const copiesAbove = copyLetGoOfArray.slice(
+      copyLetGoOfArray.indexOf(letGoOf) + 1,
+    );
+    if (
+      copiesAbove.some((above) =>
+        isPressWithin(pointerDownEvent, above.cloneWrapper),
+      )
+    ) {
+      // Two copies can stand on one place, each waiting on its answer: the hand
+      // takes the one it sees.
       return;
     }
     let pressIsOverResolve;
@@ -2518,6 +2534,7 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
         await awaited;
       }
       cloneWrapper.removeAttribute("data-catchable");
+      copyLetGoOfArray.splice(copyLetGoOfArray.indexOf(letGoOf), 1);
       document.removeEventListener("pointerdown", onPointerDown, true);
       root.removeEventListener("touchmove", refusePanOfCopyPress, {
         capture: true,
@@ -2525,6 +2542,14 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
       return caught;
     },
   };
+};
+
+const isPressWithin = (pointerEvent, element) => {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  const { clientX, clientY } = pointerEvent;
+  return (
+    clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
+  );
 };
 
 // What a copy is given when it is picked up: the point it lifts FROM, and the
@@ -2549,6 +2574,12 @@ const measureReach = (element, pointer) => {
     x: pointer.clientX - (rect.left + rect.width / 2),
     y: pointer.clientY - (rect.top + rect.height / 2),
   };
+};
+
+const measureOffset = (element, otherElement) => {
+  const rect = element.getBoundingClientRect();
+  const otherRect = otherElement.getBoundingClientRect();
+  return { x: otherRect.left - rect.left, y: otherRect.top - rect.top };
 };
 
 let dragCloneCount = 0;
