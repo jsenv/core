@@ -1289,6 +1289,57 @@ const css = /* css */ `
     }
   }
 
+  /* The browser's own cross-fade, with both ends of each fade written. The
+     browser leaves one end to the base style, and Chrome then restarts the fades
+     on the compositor at each main frame: on a busy page (Android) the two can
+     land a frame apart, and what does not move — a bar, a card staying where it
+     is — is see-through for that frame, the more often the more pictures there
+     are. The page's own picture too, hence every name.
+
+     The blend is an animation, as it is in the browser's: what replaces the
+     fades replaces it with them, and two pictures drawn whole are not added up.
+     A picture with no other to add up to fades alone, over the page. */
+  @supports (view-transition-group: contain) {
+    @layer navi {
+      ::view-transition-old(*) {
+        animation-name: navi-picture-fade-out, navi-picture-add-up;
+      }
+      ::view-transition-new(*) {
+        animation-name: navi-picture-fade-in, navi-picture-add-up;
+      }
+      ::view-transition-old(*):only-child {
+        animation-name: navi-picture-fade-out;
+      }
+      ::view-transition-new(*):only-child {
+        animation-name: navi-picture-fade-in;
+      }
+    }
+  }
+  @keyframes navi-picture-fade-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes navi-picture-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes navi-picture-add-up {
+    from {
+      mix-blend-mode: plus-lighter;
+    }
+    to {
+      mix-blend-mode: plus-lighter;
+    }
+  }
+
   /* The list's edge, during the transition. */
   ::view-transition-group-children(.navi_list_transition) {
     overflow: clip;
