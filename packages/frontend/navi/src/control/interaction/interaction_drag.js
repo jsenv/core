@@ -123,7 +123,7 @@
  *   interactions={{
  *     reorder: (event) => {
  *       const { fromId, toId, syncCloneWithDropTarget } = event.detail;
- *       return document.startViewTransition(() => {
+ *       return startViewTransition(() => {
  *         syncCloneWithDropTarget();
  *         setOrder(moveBefore(order, fromId, toId));
  *       }).finished;

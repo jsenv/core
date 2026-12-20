@@ -39,12 +39,7 @@ export const animateViewTransitionClip = ({
   cornersFrom,
   cornersTo,
 }) => {
-  const groupAnimation = document
-    .getAnimations()
-    .find(
-      (animation) =>
-        animation.effect?.pseudoElement === `::view-transition-group(${name})`,
-    );
+  const groupAnimation = findGroupAnimation(name);
   if (!groupAnimation) {
     return null;
   }
@@ -54,11 +49,7 @@ export const animateViewTransitionClip = ({
   // keyframes on the group's clock follow the box exactly, the room sliding
   // from one end's to the other's. A negative inset, the box clear of that
   // edge, clips nothing.
-  // The easing is the one on the group's keyframes: a CSS animation carries it
-  // there, and the animation's own timing reads linear.
-  const { duration } = groupAnimation.effect.getTiming();
-  const [firstKeyframe] = groupAnimation.effect.getKeyframes();
-  const easing = firstKeyframe?.easing || "ease";
+  const { duration, easing } = readGroupPace(groupAnimation);
   const from = { clipPath: insetToRoom(roomFrom, boxFrom), easing };
   const to = { clipPath: insetToRoom(roomTo, boxTo) };
   if (cornersFrom !== undefined && cornersTo !== undefined) {
@@ -70,6 +61,57 @@ export const animateViewTransitionClip = ({
     fill: "both",
     pseudoElement: `::view-transition-image-pair(${name})`,
   });
+};
+
+/**
+ * The same clip on a whole group, what is nested in it included, for an element
+ * that holds the moving ones rather than moving itself (see kept_in_view.js).
+ *
+ * An element only one of the two states has stands still: the browser animates
+ * no group for it, and the one end it has is its clip for the whole movement.
+ *
+ * @param {object} options
+ * @param {string} options.name
+ * @param {{box: DOMRect, room: object}|undefined} options.from Where the element
+ *   stands in the state being left, and what shows of it there.
+ * @param {{box: DOMRect, room: object}|undefined} options.to The same, in the
+ *   state arriving.
+ * @returns {Animation} To be cancelled with the transition: it would go on
+ *   applying its last value to the next picture wearing this name.
+ */
+export const animateViewTransitionGroupClip = ({ name, from, to }) => {
+  const start = from || to;
+  const end = to || from;
+  const groupAnimation = findGroupAnimation(name);
+  const { duration, easing } = groupAnimation
+    ? readGroupPace(groupAnimation)
+    : { duration: 0, easing: "linear" };
+  return document.documentElement.animate(
+    [
+      { clipPath: insetToRoom(start.room, start.box), easing },
+      { clipPath: insetToRoom(end.room, end.box) },
+    ],
+    {
+      duration,
+      fill: "both",
+      pseudoElement: `::view-transition-group(${name})`,
+    },
+  );
+};
+
+const findGroupAnimation = (name) =>
+  document
+    .getAnimations()
+    .find(
+      (animation) =>
+        animation.effect?.pseudoElement === `::view-transition-group(${name})`,
+    );
+// The easing is the one on the group's keyframes: a CSS animation carries it
+// there, and the animation's own timing reads linear.
+const readGroupPace = (groupAnimation) => {
+  const { duration } = groupAnimation.effect.getTiming();
+  const [firstKeyframe] = groupAnimation.effect.getKeyframes();
+  return { duration, easing: firstKeyframe?.easing || "ease" };
 };
 
 const insetToRoom = (room, box) =>

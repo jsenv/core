@@ -393,6 +393,12 @@ group to read. It returns the `Animation`, or `null` when the group has none
 (the transition was skipped, or nothing wears that name). A popup lifting from
 its anchor clips its picture this way.
 
+A `List` with `itemTransition` needs none of it: started with the function
+`ensureDocumentStartViewTransition()` returns, a transition keeps the list's
+pictures inside what the page shows of the list — the boxes clipping it, the
+fixed bars. Nesting alone does not: a nested group is cut at the box it is
+nested in, whatever hides part of that box.
+
 ## See also
 
 - [route_transitions.md](./route_transitions.md) — pages moving against each

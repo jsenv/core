@@ -1,9 +1,11 @@
+import { createPictureKeeper } from "./kept_in_view.js";
+
 /**
  * View transitions, made safe to call.
  *
  * Calling this installs `document.startViewTransition` when the browser has
  * none — so code that runs after it can take the API for granted — and returns
- * the function to actually call, which does two things the raw API leaves to
+ * the function to actually call, which does three things the raw API leaves to
  * every caller:
  *
  * - It runs the update no matter what. A transition is about the animation,
@@ -16,6 +18,8 @@
  *   error overlay in dev, an `unhandledrejection` in an app's error reporting)
  *   for something that is not an error at all — two updates close together is
  *   normal in a list that is being edited, and a phone locks its screen.
+ * - It keeps the pictures of a `<List itemTransition>` inside what the page shows
+ *   of the list (see kept_in_view.js).
  *
  * navi calls it wherever it plays a view transition — a route transition, a
  * popup lifted out of its anchor, a list's items, a dragged item put back
@@ -90,7 +94,13 @@ const startViewTransition = (updateCallback) => {
     releaseHeldViewTransition = null;
     release();
   }
-  const viewTransition = document.startViewTransition(updateCallback);
+  const pictureKeeper = createPictureKeeper();
+  const viewTransition = document.startViewTransition(() => {
+    pictureKeeper.readLeft();
+    return updateCallback();
+  });
+  viewTransition.ready.then(pictureKeeper.clip, () => {});
+  viewTransition.finished.then(pictureKeeper.release, pictureKeeper.release);
   viewTransition.updateCallbackDone.catch((e) => {
     throw e;
   });

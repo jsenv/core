@@ -63,6 +63,7 @@ import { ReadOnlyContext, ReadOnlyMessageContext } from "../control_context.js";
 import { dispatchRequestInteraction } from "../rules/control_interaction.js";
 import { Separator } from "../../layout/separator.jsx";
 import { useDebugScroll } from "../../navi_debug.jsx";
+import { keepPictureInView } from "../../transition/kept_in_view.js";
 import { buttonI18n, listI18n } from "../../text/navi_i18n.js";
 import { Text } from "../../text/text.jsx";
 import { LeaveWatcher } from "../../utils/leave_watcher.jsx";
@@ -1217,7 +1218,9 @@ const css = /* css */ `
   /* <List itemTransition>: the items are named — a change the application wraps
      in a view transition is then seen item by item — and the pictures of the items
      are drawn INSIDE the picture of the list, which is what lets the list's edge
-     cut them.
+     cut them. What hides part of the list itself in the page — the box it
+     scrolls in, a fixed bar — is given back to that picture by the transition
+     (see keepPictureInView).
 
      Whether any of it happens is decided HERE and not in JS: items that are named
      without being contained animate across the page (the pictures live in the
@@ -1236,9 +1239,10 @@ const css = /* css */ `
   @supports (view-transition-group: contain) {
     :root:not([data-navi-route-transition])
       .navi_list_container[data-item-transition] {
-      /* The list needs a name to be a group at all; which name does not matter,
-         only that no other element in the document carries it. */
-      view-transition-name: match-element;
+      /* The list needs a name to be a group at all, one no other element in the
+         document carries. Written by the list rather than made up by the
+         browser (match-element): its group is found by it. */
+      view-transition-name: attr(data-item-transition type(<custom-ident>));
       view-transition-class: navi_list_transition;
       view-transition-group: contain;
 
@@ -1250,6 +1254,18 @@ const css = /* css */ `
           data-view-transition-name type(<custom-ident>)
         );
         view-transition-class: navi_list_item;
+      }
+
+      /* A part stuck over the items (useStuckStickyParts) stays over them: left
+         in the list's picture, it is under every item's. Only while it is stuck:
+         at rest nothing passes under it, and it is the list's own. This list's
+         parts alone: one of a list nested in an item is that item's picture. */
+      > .navi_list_scroll_container > .navi_list {
+        > .navi_list_item_header[navi-stuck],
+        > .navi_list_item_footer[navi-stuck],
+        > .navi_list_item_group > .navi_list_item_group_label[navi-stuck] {
+          view-transition-name: match-element;
+        }
       }
     }
   }
@@ -1431,6 +1447,16 @@ const ListUI = (props) => {
           unit: "item",
         }
       : initialBudgetProp;
+
+  // Of this very list and not of its `id`, which two lists mounted at once can
+  // share (a popup over the page): a name worn twice skips the transition.
+  const transitionName = `navi_list_transition_${useGeneratedId()}`;
+  useLayoutEffect(() => {
+    if (!itemTransition) {
+      return undefined;
+    }
+    return keepPictureInView(ref.current, transitionName);
+  }, [Boolean(itemTransition), transitionName]);
 
   // lockSize: capture the container's dimensions on first render so filtering
   // cannot collapse the layout. Measurement happens on the initial (unfiltered)
@@ -1717,7 +1743,7 @@ const ListUI = (props) => {
       {...rest}
       ref={ref}
       baseClassName="navi_list_container"
-      data-item-transition={itemTransition ? "" : undefined}
+      data-item-transition={itemTransition ? transitionName : undefined}
       popover={popover}
       data-horizontal={horizontal ? "" : undefined}
       data-snap={snap}
@@ -10397,7 +10423,12 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   place, an arriving item appearing where it lands — instead of the list
  *   cross-fading as a block. The items are drawn inside the list's own picture,
  *   so one coming from outside the visible part of the list is cut at the list's
- *   edge like any other overflow. Requires nested view transition groups
+ *   edge like any other overflow. What hides part of the list in the page (the
+ *   box it scrolls in, a `FixedBar`) hides it there too: that takes the function
+ *   above, a bare `document.startViewTransition()` draws the list whole. An
+ *   element of the application's standing over the list (a floating button) is
+ *   covered by the items, unless it has a `view-transition-name` of its own.
+ *   Requires nested view transition groups
  *   (Chrome/Edge 140+): elsewhere the items are left unnamed and the change
  *   simply happens — but the browser still names the document root, so the page
  *   cross-fades as a whole unless the application says otherwise, which is its
