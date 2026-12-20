@@ -7,6 +7,7 @@
 - [PATCH updates a resource](3_patch_updates_a_resource/3_patch_updates_a_resource.md)
 - [DELETE removes a resource](4_delete_removes_a_resource/4_delete_removes_a_resource.md)
 - [reads of a relation are told apart from reads kept by value](5_reads_of_a_relation_are_told_apart_from_reads_kept_by_value/5_reads_of_a_relation_are_told_apart_from_reads_kept_by_value.md)
+- [a plural callback answering something else than its list is refused](6_a_plural_callback_answering_something_else_than_its_list_is_refused/6_a_plural_callback_answering_something_else_than_its_list_is_refused.md)
 
 ---
 

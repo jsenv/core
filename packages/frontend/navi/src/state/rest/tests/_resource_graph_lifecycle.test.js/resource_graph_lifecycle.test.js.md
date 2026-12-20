@@ -8,6 +8,7 @@
 - [GET for different id is not affected by DELETE](4_get_for_different_id_is_not_affected_by_delete/4_get_for_different_id_is_not_affected_by_delete.md)
 - [POST with params only reruns GET_MANY with same params](5_post_with_params_only_reruns_get_many_with_same_params/5_post_with_params_only_reruns_get_many_with_same_params.md)
 - [POST without params reruns all GET_MANY](6_post_without_params_reruns_all_get_many/6_post_without_params_reruns_all_get_many.md)
+- [a write named with a plural verb reruns and is heard under its name](7_a_write_named_with_a_plural_verb_reruns_and_is_heard_under_its_name/7_a_write_named_with_a_plural_verb_reruns_and_is_heard_under_its_name.md)
 
 ---
 

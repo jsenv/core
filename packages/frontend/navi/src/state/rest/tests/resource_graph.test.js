@@ -101,4 +101,45 @@ await snapshotTests(import.meta.url, ({ test }) => {
       "createAction": readOf(COUNT),
     };
   });
+
+  test("a plural callback answering something else than its list is refused", async () => {
+    let answer;
+    const callback = async () => answer;
+    const USER = resource("user", {
+      PUT_MANY: callback,
+      DELETE_MANY: callback,
+      writes: {
+        seenAll: { verb: "PATCH_MANY", callback },
+      },
+    });
+    USER.store.upsert([{ id: 1 }, { id: 2 }]);
+    const captureRefusal = async (action, wrongAnswer) => {
+      answer = wrongAnswer;
+      try {
+        await action();
+        return "accepted";
+      } catch (e) {
+        // The second line is where the resource is declared, in this file.
+        return e.message.split("\n")[0];
+      }
+    };
+
+    const refusals = {
+      "nothing": await captureRefusal(USER.seenAll, undefined),
+      "the list inside an object": await captureRefusal(USER.seenAll, {
+        users: [{ id: 1 }],
+      }),
+      "[ownerId, items]": await captureRefusal(USER.seenAll, [12, [{ id: 1 }]]),
+      "a wrong entry after a right one": await captureRefusal(USER.PUT_MANY, [
+        { id: 1, name: "Alice" },
+        null,
+      ]),
+      "DELETE_MANY, a single id": await captureRefusal(USER.DELETE_MANY, 1),
+      "DELETE_MANY, a wrong entry after a right one": await captureRefusal(
+        USER.DELETE_MANY,
+        [1, undefined],
+      ),
+    };
+    return { refusals, storeAfterRefusals: USER.store.arraySignal.peek() };
+  });
 });

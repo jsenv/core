@@ -151,4 +151,63 @@ await snapshotTests(import.meta.url, ({ test }) => {
 
     return { callLogAfterInitialLoad, callLogAfterPost: [...callLog] };
   });
+
+  // --- Writes named in `writes` --------------------------------------------
+
+  test("a write named with a plural verb reruns and is heard under its name", async () => {
+    const callLog = [];
+    let ids = ["a", "b", "c"];
+    const saveOrder = async (params) => {
+      ids = params.ids;
+      return ids.map((id, position) => ({ id, position }));
+    };
+    const SEARCH = resource("search", {
+      rerunOn: { GET_MANY: false },
+      GET_MANY: async () => {
+        callLog.push("SEARCH.GET_MANY");
+        return ids.map((id, position) => ({ id, position }));
+      },
+      PUT_MANY: saveOrder,
+      writes: {
+        order: {
+          verb: "PUT_MANY",
+          callback: saveOrder,
+          rerunOn: { GET_MANY: true },
+        },
+      },
+    });
+    const HEARS_ORDER = resource("hears_order", {
+      dependencies: [{ resource: SEARCH, on: ["order"] }],
+      GET_MANY: async () => {
+        callLog.push("HEARS_ORDER.GET_MANY");
+        return [];
+      },
+    });
+    const HEARS_PUT_MANY = resource("hears_put_many", {
+      dependencies: [{ resource: SEARCH, on: ["PUT_MANY"] }],
+      GET_MANY: async () => {
+        callLog.push("HEARS_PUT_MANY.GET_MANY");
+        return [];
+      },
+    });
+    await SEARCH.GET_MANY.run();
+    await HEARS_ORDER.GET_MANY.run();
+    await HEARS_PUT_MANY.GET_MANY.run();
+
+    const captureWrite = async (write, params) => {
+      callLog.length = 0;
+      const data = await write(params);
+      await waitForRerun();
+      return {
+        name: write.name,
+        data,
+        reran: [...callLog],
+        list: SEARCH.GET_MANY.dataSignal.peek(),
+      };
+    };
+    return {
+      order: await captureWrite(SEARCH.order, { ids: ["c", "a", "b"] }),
+      PUT_MANY: await captureWrite(SEARCH.PUT_MANY, { ids: ["b", "c", "a"] }),
+    };
+  });
 });
