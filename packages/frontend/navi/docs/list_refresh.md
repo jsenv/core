@@ -301,6 +301,7 @@ const SAVED_SEARCH = resource("saved_search", {
     order: {
       verb: "PUT_MANY",
       callback: ({ ids }) => post("/me/searches/order", { ids }),
+      optimistic: ({ ids }) => ids.map((id, position) => ({ id, position })),
       rerunOn: { GET_MANY: false },
     },
   },
@@ -316,8 +317,11 @@ the write says otherwise.
 **Only the server knows the order**: the list is read again, and the write says
 it with `rerunOn: { GET_MANY: true }`.
 
-Drawn by a drag, the order is on screen before the answer: see
-[drag_interactions.md](./drag_interactions.md#answered-at-once-optimistic).
+`optimistic` puts the new ranks on screen before the answer, and the old ones back
+if it is refused
+([resource.md](./resource.md#shown-before-the-answer-optimistic)). Dragged into
+order, the list declares the gesture that way too
+([drag_interactions.md](./drag_interactions.md#answered-at-once-optimistic)).
 
 ## See also
 

@@ -37,6 +37,12 @@ import {
   parseCarries,
   setUpCarryingProperties,
 } from "./carried_rows.js";
+import {
+  createOptimisticFields,
+  pickOptimisticProps,
+  settlingWrite,
+  showBeforeAnswer,
+} from "./optimistic_write.js";
 import { createResourcePersistence } from "./resource_persist.js";
 import { createRangeReader } from "./resource_range_reader.js";
 
@@ -221,7 +227,7 @@ const SCOPED_MANY_OPTIONS = new Set([
  *   on each other): it is called before the first request of any resource
  *   leaves, and again before the next one while a resource it names is not
  *   initialized yet (a `run()` at the top level, above that declaration)
- * @param {Record<string, { verb: "POST" | "POST_MANY" | "PUT" | "PUT_MANY" | "PATCH" | "PATCH_MANY" | "DELETE" | "DELETE_MANY", callback: Function, rerunOn?: { GET?: boolean, GET_MANY?: boolean, GET_RANGE?: boolean } }>} [restCallbacks.writes] -
+ * @param {Record<string, { verb: "POST" | "POST_MANY" | "PUT" | "PUT_MANY" | "PATCH" | "PATCH_MANY" | "DELETE" | "DELETE_MANY", callback: Function, optimistic?: (params: object) => any, rerunOn?: { GET?: boolean, GET_MANY?: boolean, GET_RANGE?: boolean } }>} [restCallbacks.writes] -
  *   the writes on an item that are not its sub-objects — cancel, archive, mark
  *   as seen — one action each, exposed under its name (`ORDER.cancel`) beside
  *   the verbs. Each answers as its `verb` does (a `PATCH` returns the item and
@@ -230,7 +236,11 @@ const SCOPED_MANY_OPTIONS = new Set([
  *   policy as that verb, and is a write of its own for a dependent:
  *   `{ resource: ORDER, on: ["cancel"] }`. Its `rerunOn` says which reads of
  *   this resource it reruns (`{ GET_RANGE: true }`); a read it leaves out
- *   follows `rerunOn` for its verb. A verb's name in any case (`post`,
+ *   follows `rerunOn` for its verb. Its `optimistic` (verbs `PUT`, `PATCH` and
+ *   their plurals) returns from the params what the callback will answer, or the
+ *   fields of it that change: the items held show it as soon as the write is
+ *   called, and go back if it is refused (docs/resource.md, "Shown before the
+ *   answer: `optimistic`"). A verb's name in any case (`post`,
  *   `get_many`…), or one the resource already exposes (`withParams`, `store`…),
  *   throws. A `.scopedOne()` or
  *   `.scopedMany()` takes `writes` too, `.scopedOne()` without the plural verbs.
@@ -291,6 +301,7 @@ const SCOPED_MANY_OPTIONS = new Set([
  *   writes: {
  *     cancel: { verb: "PATCH", callback: ({ id }) => post(`/orders/${id}/cancel`) },
  *     archive: { verb: "PATCH", callback: archiveOrder, rerunOn: { GET_RANGE: true } },
+ *     star: { verb: "PATCH", callback: starOrder, optimistic: ({ id, starred }) => ({ id, starred }) },
  *   },
  * });
  * <Button action={ORDER.cancel.bindParams({ id })}>Cancel</Button>
@@ -483,6 +494,7 @@ export const resource = (name, restCallbacks = {}) => {
     store,
     addItemSetup,
     createRestAction: createRestActionForRoot,
+    showOptimistic: createOptimisticShowForRoot(store),
     rerunOn: resolveRerunOn(rerunOn),
     dependencies,
     writes,
@@ -499,6 +511,9 @@ const createResource = (
     store,
     addItemSetup,
     createRestAction,
+    // Applies what a write named in `writes` declares as `optimistic`, in the
+    // shape its answers have: what createRestAction is to those answers.
+    showOptimistic,
     // The params of a withParams() scope, bound onto every action it exposes:
     // undefined for a resource as declared.
     params,
@@ -666,6 +681,7 @@ const createResource = (
       // its relation (a scoped child to the per-owner stores), never as root
       // items of `store`.
       createRestAction,
+      showOptimistic,
       params: resolvedParams,
       rerunOn: resolveRerunOn(withParamsRerunOn, rerunOn),
       dependencies: withParamsDeps ?? dependencies,
@@ -1420,19 +1436,22 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
     // applied to each child object as it is created.
     const childSetupCallbackSet = new Set();
     const childAddItemSetup = (callback) => childSetupCallbackSet.add(callback);
-    const applyPropsMap = new Map(); // ownerId → applyProps(props | null)
+    const scopedChildMap = new Map(); // ownerId → { applyProps, showOptimistic }
     addItemSetup((ownerItem, answer) => {
       const ownerId = ownerItem[idKey];
       // The child held: `undefined` until something answers for this owner,
       // `null` once an answer says it holds none — a screen tells « not read
       // yet » from « nothing » as it does with an action's data.
       const childSignal = signal(undefined);
+      // What the writes still out show on it (see showOptimistic below).
+      let optimisticFields = null;
       // Returns whether the child changed — what the store asks a relation
       // (see assign in array_signal_store.js). `answer`: the props come from
       // an answer, and a value equal in depth to the one held is no change
       // (see upsertAnswer). `whole`: the props are the whole child (see
-      // toWholeScopedChild), merged into it otherwise.
-      const applyProps = (props, { answer, whole }) => {
+      // toWholeScopedChild), merged into it otherwise. `shown`: they are what
+      // the writes out show, or give back.
+      const applyProps = (props, { answer, whole, shown }) => {
         if (props === undefined) {
           return false;
         }
@@ -1446,6 +1465,9 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
           // as a row created again after a delete does.
           if (childItem) {
             leaveItem(childItem);
+          }
+          if (optimisticFields) {
+            optimisticFields.forget();
           }
           childSignal.value = null;
           return true;
@@ -1466,9 +1488,10 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
           Object.getPrototypeOf(childItem),
           Object.getOwnPropertyDescriptors(childItem),
         );
-        const propsToApply = whole
-          ? toWholeScopedChild(childItem, props)
-          : props;
+        let propsToApply = whole ? toWholeScopedChild(childItem, props) : props;
+        if (optimisticFields && !shown) {
+          propsToApply = optimisticFields.receive(propsToApply, answer);
+        }
         let changed = false;
         // Reactive setters (from chained .one() etc.) fire, and say whether
         // their relation changed.
@@ -1504,11 +1527,29 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       // sets, merged as a write of a row is.
       const applyOwnerProps = (props, answer) =>
         applyProps(props, { answer, whole: answer });
+      // On a child held only: the fields a write changes do not make one.
+      const showOptimistic = (props, write) => {
+        const childItem = childSignal.peek();
+        if (!childItem) {
+          return;
+        }
+        if (!optimisticFields) {
+          optimisticFields = createOptimisticFields((propsToShow) => {
+            applyProps(propsToShow, { answer: true, shown: true });
+          });
+        }
+        optimisticFields.show(
+          write,
+          pickOptimisticProps(props, childItem, { idKey: childIdKey, write }),
+          childItem,
+        );
+      };
+      const scopedChild = { applyProps, showOptimistic };
       if (!ownerName) {
         // Declared on a scoped child, an owner id is only unique inside its
         // own owner and no callback addresses it (see
         // refuseCallbacksNamingScopedItem): nothing is looked up by it.
-        applyPropsMap.set(ownerId, applyProps);
+        scopedChildMap.set(ownerId, scopedChild);
       }
 
       applyOwnerProps(ownerItem[propertyName], answer);
@@ -1521,8 +1562,8 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       // The child lives inside its owner: it leaves with it, and a write for
       // that owner id finds no child to update, as for an owner not loaded.
       return () => {
-        if (applyPropsMap.get(ownerId) === applyProps) {
-          applyPropsMap.delete(ownerId);
+        if (scopedChildMap.get(ownerId) === scopedChild) {
+          scopedChildMap.delete(ownerId);
         }
         const childItem = childSignal.peek();
         if (childItem) {
@@ -1543,7 +1584,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
           : { verb, isMany: false },
         // Another params' answer is another owner's.
         inheritData: verb !== "GET",
-        resultToValue: (result) => {
+        resultToValue: settlingWrite((result) => {
           if (!Array.isArray(result) || result.length !== 2) {
             throw new TypeError(
               `${childActionName} callback must return [ownerId, props], received ${result}`,
@@ -1562,12 +1603,12 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
           // brings its child.
           // Merged: a write may answer only the part it wrote, and the child
           // keeps the rest.
-          const applyProps = applyPropsMap.get(ownerId);
-          if (applyProps) {
-            applyProps(props, { answer: true });
+          const scopedChild = scopedChildMap.get(ownerId);
+          if (scopedChild) {
+            scopedChild.applyProps(props, { answer: true });
           }
           return [ownerId, props];
-        },
+        }),
         // The owner's child, read where it lives — the owner's row, which
         // every later write of this relation updates — as every other
         // relation's data is the store's item. The answer's props stand in
@@ -1588,6 +1629,28 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       return action;
     };
 
+    const showOptimisticForScopedOne = (expected, write) => {
+      if (
+        !Array.isArray(expected) ||
+        expected.length !== 2 ||
+        !isItemProps(expected[1])
+      ) {
+        throwInvalidOptimistic(write, "[ownerId, props]", expected);
+      }
+      const [rawOwnerId, props] = expected;
+      const ownerId = resolveOwnerId(
+        rawOwnerId,
+        store,
+        idKey,
+        uniqueKeys,
+        write.name,
+      );
+      const scopedChild = scopedChildMap.get(ownerId);
+      if (scopedChild) {
+        scopedChild.showOptimistic(props, write);
+      }
+    };
+
     return createResource(childName, {
       idKey: childIdKey,
       restCallbacks: {
@@ -1600,6 +1663,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       store,
       addItemSetup: childAddItemSetup,
       createRestAction: createRestActionForScopedOne,
+      showOptimistic: showOptimisticForScopedOne,
       params,
       rerunOn: resolveRerunOn(scopedOneRerunOn, rerunOn),
       dependencies: scopedOneDependencies ?? dependencies,
@@ -1648,6 +1712,9 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
    * the whole owner returns `[ownerId, items]` and replaces the collection without
    * rerunning anything:
    * `writes: { add: { verb: "POST_MANY", callback: async (body) => [ownerId, items] } }`.
+   * The `optimistic` of one returns `[ownerId, props]`, or for a plural verb
+   * `[ownerId, items]` where an id stands for the child held: a reorder is
+   * `optimistic: ({ id, ids }) => [id, ids]`.
    *
    * Returns the child relationship resource, itself chainable:
    * `TABLE_COLUMNS.one("dataType", DATA_TYPE)` adds a reactive `.dataType` property on each column,
@@ -1808,6 +1875,10 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         // once an answer says it holds none, as scopedOne tells « not read
         // yet » from « nothing ».
         idArraySignal: signal(undefined),
+        // What the writes still out show as the collection, under `ids` (see
+        // showOptimisticForScopedMany). A child dropped meanwhile may still be
+        // named there: its store no longer has it, and nothing is drawn for it.
+        optimisticFields: null,
         // The owner row it belongs to, once one has taken it (see
         // addItemSetup): undefined for children read by a key before their
         // owner arrived.
@@ -1873,7 +1944,11 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         childStore,
         childIdKey,
         idArraySignal,
-        { wholeChildren: true },
+        {
+          wholeChildren: true,
+          receiveIdArray: (idArray, answer) =>
+            receiveCollection(scope, idArray, answer),
+        },
       );
       // `undefined` says nothing, as for scopedOne: a row that does not carry
       // the property (a list row, a POST that does not embed it) leaves the
@@ -1929,6 +2004,67 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         releaseScope(scope);
       };
     });
+    // The collection to hold when `idArray` arrives: the one a write still out
+    // shows, if any.
+    const receiveCollection = (scope, idArray, answer) => {
+      if (!scope.optimisticFields) {
+        return idArray;
+      }
+      return scope.optimisticFields.receive({ ids: idArray }, answer).ids;
+    };
+    const showOptimisticForScopedMany = (expected, write, { isMany }) => {
+      if (
+        !Array.isArray(expected) ||
+        expected.length !== 2 ||
+        !(isMany ? Array.isArray(expected[1]) : isItemProps(expected[1]))
+      ) {
+        throwInvalidOptimistic(
+          write,
+          isMany ? "[ownerId, items or ids]" : "[ownerId, props]",
+          expected,
+        );
+      }
+      const [rawOwnerId, propsOrCollection] = expected;
+      const ownerId = resolveOwnerId(
+        rawOwnerId,
+        store,
+        idKey,
+        uniqueKeys,
+        write.name,
+      );
+      const scope = scopeMap.get(ownerId);
+      if (!scope) {
+        return;
+      }
+      const { childStore, idArraySignal } = scope;
+      if (!isMany) {
+        childStore.showOptimistic(propsOrCollection, write);
+        return;
+      }
+      const idArray = [];
+      for (const entry of propsOrCollection) {
+        const childItem = isItemProps(entry)
+          ? childStore.showOptimistic(entry, write)
+          : childStore.select(entry);
+        if (childItem) {
+          idArray.push(childItem[childIdKey]);
+        }
+      }
+      const idArrayHeld = idArraySignal.peek();
+      if (idArrayHeld === undefined) {
+        return;
+      }
+      if (!scope.optimisticFields) {
+        scope.optimisticFields = createOptimisticFields(({ ids }) => {
+          idArraySignal.value = ids;
+        });
+      }
+      scope.optimisticFields.show(
+        write,
+        { ids: idArray },
+        { ids: idArrayHeld },
+      );
+    };
     const createRestActionForScopedMany = (
       verb,
       callback,
@@ -1948,7 +2084,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         // for the next one beats a skeleton, and a screen where the previous
         // owner's list would be false says so on its binding.
         inheritData: isMany || verb !== "GET",
-        resultToValue: (result) => {
+        resultToValue: settlingWrite((result) => {
           if (!Array.isArray(result) || result.length < 2) {
             throwInvalidResult(
               childActionName,
@@ -2022,7 +2158,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
               ),
             );
             const idArray = itemArray.map((childItem) => childItem[childIdKey]);
-            idArraySignal.value = idArray;
+            idArraySignal.value = receiveCollection(scope, idArray, true);
             return [ownerId, idArray];
           }
 
@@ -2032,7 +2168,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
               ? childStore.upsertAnswer(...rest)
               : childStore.upsertAnswer(rest[0]);
           return [ownerId, childItem[childIdKey]];
-        },
+        }),
         valueToData: (value) => {
           if (!value) {
             return undefined;
@@ -2082,6 +2218,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       store,
       addItemSetup: childAddItemSetup,
       createRestAction: createRestActionForScopedMany,
+      showOptimistic: showOptimisticForScopedMany,
       params,
       rerunOn: resolveRerunOn(scopedManyRerunOn, rerunOn),
       dependencies: scopedManyDependencies ?? dependencies,
@@ -2156,13 +2293,26 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
         membersExposed,
         namedWriteVerbs,
       );
-      const { verb: writeVerb, callback, rerunOn: writeRerunOn } = write;
+      const {
+        verb: writeVerb,
+        callback,
+        rerunOn: writeRerunOn,
+        optimistic,
+      } = write;
       const isMany = writeVerb.endsWith("_MANY");
       const verb = isMany ? writeVerb.replace("_MANY", "") : writeVerb;
+      const writeCallback = optimistic
+        ? showBeforeAnswer(callback, {
+            name: `${name}.${writeName}`,
+            optimistic,
+            show: (expected, optimisticWrite) =>
+              showOptimistic(expected, optimisticWrite, { isMany }),
+          })
+        : callback;
       let writeAction = createRestAction(
         verb,
         readLazyDependenciesFirst(
-          applyNetworkPolicy(callback, { verb, isMany }),
+          applyNetworkPolicy(writeCallback, { verb, isMany }),
         ),
         {
           isMany,
@@ -2238,7 +2388,7 @@ const createRestActionFactoryForRoot = (
       meta: writeName
         ? { verb, isMany: false, writeName, writeRerunOn }
         : { verb, isMany: false },
-      resultToValue: (result, action) => {
+      resultToValue: settlingWrite((result, action) => {
         if (verb === "DELETE") {
           if (!isProps(result) && !primitiveCanBeId(result)) {
             throwInvalidResult(
@@ -2272,7 +2422,7 @@ const createRestActionFactoryForRoot = (
           return itemId;
         }
         return applyResultToValue(result);
-      },
+      }),
       valueToData: (itemId) => store.select(itemId),
       // While the request is out, the row the store already holds for these
       // params is drawn, or the row the page kept from the previous document
@@ -2337,7 +2487,7 @@ const createRestActionFactoryForRoot = (
         ? { verb, isMany: true, writeName, writeRerunOn }
         : { verb, isMany: true },
       name: actionName,
-      resultToValue: (result, action) => {
+      resultToValue: settlingWrite((result, action) => {
         if (!Array.isArray(result)) {
           throwInvalidResult(action.name, expected, result);
         }
@@ -2352,7 +2502,7 @@ const createRestActionFactoryForRoot = (
           );
         }
         return applyResultToValue(result);
-      },
+      }),
       // Before the first answer there is no id array; the data is then
       // undefined so a screen can tell "not asked yet" from "answered: none".
       valueToData: (idArray) =>
@@ -2387,6 +2537,31 @@ const createRestActionFactoryForRoot = (
   };
 
   return createActionForRoot;
+};
+
+const createOptimisticShowForRoot = (store) => {
+  return (expected, write, { isMany }) => {
+    if (!isMany) {
+      if (!isItemProps(expected)) {
+        throwInvalidOptimistic(write, "an object", expected);
+      }
+      store.showOptimistic(expected, write);
+      return;
+    }
+    if (!Array.isArray(expected) || !expected.every(isItemProps)) {
+      throwInvalidOptimistic(write, "an array of objects", expected);
+    }
+    for (const props of expected) {
+      store.showOptimistic(props, write);
+    }
+  };
+};
+// A rename is refused with the rest: the row would move to an id the server
+// has yet to accept.
+const throwInvalidOptimistic = (write, expected, received) => {
+  throw new TypeError(
+    `${write.name}: optimistic must return ${expected} — what its callback will answer, without renaming the item — or nothing, received ${describeResult(received)}.`,
+  );
 };
 
 // Under a network policy a write callback is never called (see
@@ -2508,6 +2683,10 @@ const VERB_KEYS = [
   "DELETE",
   "DELETE_MANY",
 ];
+// What can be shown before its answer is a change of what is held: a creation
+// has no id to be found under yet, and a row removed leaves every list holding
+// it, where a refusal could not put it back.
+const OPTIMISTIC_WRITE_VERBS = ["PUT", "PUT_MANY", "PATCH", "PATCH_MANY"];
 const WRITE_RERUN_READS = ["GET", "GET_MANY", "GET_RANGE"];
 const assertWriteCanBeNamed = (
   name,
@@ -2530,7 +2709,7 @@ const assertWriteCanBeNamed = (
   if (!write || typeof write !== "object") {
     throw new Error(`${where}: expects { verb, callback }, received ${write}`);
   }
-  const { verb, callback, rerunOn } = write;
+  const { verb, callback, rerunOn, optimistic } = write;
   if (!namedWriteVerbs.includes(verb)) {
     throw new Error(
       `${where}: "verb" says how its answer is applied, one of ${namedWriteVerbs.join(", ")} — received ${verb}`,
@@ -2538,6 +2717,18 @@ const assertWriteCanBeNamed = (
   }
   if (typeof callback !== "function") {
     throw new Error(`${where}: "callback" must be a function`);
+  }
+  if (optimistic !== undefined) {
+    if (typeof optimistic !== "function") {
+      throw new Error(
+        `${where}: "optimistic" must be a function, called with the params and returning what "callback" will answer — received ${optimistic}`,
+      );
+    }
+    if (!OPTIMISTIC_WRITE_VERBS.includes(verb)) {
+      throw new Error(
+        `${where}: "optimistic" shows a change on the items held, and takes a verb that changes them: ${OPTIMISTIC_WRITE_VERBS.join(", ")} — received ${verb}`,
+      );
+    }
   }
   if (rerunOn === undefined) {
     return;
@@ -2682,24 +2873,32 @@ ${relationLabel} source location: ${declarationSite}`,
 // a relation (see assign in array_signal_store.js). `answer`: the children come
 // from an answer, and are written as one (see upsertAnswer).
 // `wholeChildren` (.scopedMany()): each child received is the whole child, see
-// toWholeScopedChild.
+// toWholeScopedChild. `receiveIdArray` (.scopedMany()): the ids to hold when
+// those arrive, see receiveCollection.
 const createChildIdArrayUpdater = (
   childStore,
   childIdKey,
   idArraySignal,
-  { wholeChildren = false } = {},
+  { wholeChildren = false, receiveIdArray = (idArray) => idArray } = {},
 ) => {
+  const writeIdArray = (idArrayReceived, answer, currentIdArray) => {
+    const idArray = receiveIdArray(idArrayReceived, answer);
+    if (
+      currentIdArray !== undefined &&
+      currentIdArray.length === idArray.length &&
+      currentIdArray.every((id, index) => id === idArray[index])
+    ) {
+      return false;
+    }
+    idArraySignal.value = idArray;
+    return true;
+  };
   return (valueArray, answer) => {
     const currentIdArray = idArraySignal.peek();
     if (!Array.isArray(valueArray)) {
-      if (currentIdArray === undefined || currentIdArray.length > 0) {
-        idArraySignal.value = [];
-        return true;
-      }
-      return false;
+      return writeIdArray([], answer, currentIdArray);
     }
     const idArray = [];
-    let modified = currentIdArray === undefined;
     for (const value of valueArray) {
       let childItemProps;
       if (isProps(value)) {
@@ -2714,17 +2913,9 @@ const createChildIdArrayUpdater = (
       const childItem = answer
         ? childStore.upsertAnswer(childItemProps)
         : childStore.upsert(childItemProps);
-      const childItemId = childItem[childIdKey];
-      if (!modified && currentIdArray[idArray.length] !== childItemId) {
-        modified = true;
-      }
-      idArray.push(childItemId);
+      idArray.push(childItem[childIdKey]);
     }
-    if (modified || currentIdArray.length !== idArray.length) {
-      idArraySignal.value = idArray;
-      return true;
-    }
-    return false;
+    return writeIdArray(idArray, answer, currentIdArray);
   };
 };
 

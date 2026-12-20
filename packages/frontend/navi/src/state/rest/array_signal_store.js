@@ -1,6 +1,10 @@
 import { batch, computed, signal } from "@preact/signals";
 
 import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
+import {
+  createOptimisticFields,
+  pickOptimisticProps,
+} from "./optimistic_write.js";
 
 export const primitiveCanBeId = (value) => {
   const type = typeof value;
@@ -130,6 +134,8 @@ export const arraySignalStore = (
       pinned,
       taken: holdCountById.has(item[idKey]),
       watched: false,
+      // What the writes still out show on it (see showOptimistic).
+      optimisticFields: null,
     };
     entry.itemSignal = createItemSignal(entry, item);
     return entry;
@@ -387,10 +393,13 @@ ${[idKey, ...uniqueKeys].join(", ")}`,
   // One write, however many stores its relations reach: an effect reading the
   // rows (a render, the page kept for the next document) runs once the whole
   // write is in, rather than once per child written, half of it still to come.
-  const upsertWith = (args, answer) => batch(() => upsertWithNow(args, answer));
-  const upsertWithNow = (args, answer) => {
+  // `shown`: what the writes out show on a row, or give back to it (see
+  // optimistic_write.js), compared as an answer is.
+  const upsertWith = (args, answer, shown) =>
+    batch(() => upsertWithNow(args, answer, shown));
+  const upsertWithNow = (args, answer, shown) => {
     const valueChanged = answer ? valueChangedByAnswer : valueChangedByWrite;
-    const pins = !letsGoOfRows || rangeAnswerDepth === 0;
+    const pins = !shown && (!letsGoOfRows || rangeAnswerDepth === 0);
     const mutationsMap = new Map(); // Map<itemId, propertyMutations>
     const triggerPropertyMutations = () => {
       if (propertiesObserverSet.size) {
@@ -520,7 +529,12 @@ ${[idKey, ...uniqueKeys].join(", ")}`,
       if (leavingSoon.delete(id)) {
         leavingNext.add(id);
       }
-      const item = assign(entry.item, props);
+      const item = assign(
+        entry.item,
+        shown || !entry.optimisticFields
+          ? props
+          : entry.optimisticFields.receive(props, answer),
+      );
       if (item !== entry.item) {
         replaceItem(entry, item);
       }
@@ -617,6 +631,47 @@ ${[idKey, ...uniqueKeys].join(", ")}`,
    * (docs/resource.md).
    */
   const upsertAnswer = (...args) => upsertWith(args, true);
+  // Shows `props` on the row they name until `write` settles (see
+  // optimistic_write.js). Returns that row, `undefined` when the store holds
+  // none: the fields a write changes do not make a row.
+  const showOptimistic = (props, write) => {
+    const entry = findEntryNamedBy(props);
+    if (!entry) {
+      return undefined;
+    }
+    if (!entry.optimisticFields) {
+      entry.optimisticFields = createOptimisticFields((propsToShow) => {
+        const id = entry.item[idKey];
+        // The row may have left while the write was out.
+        if (entryById.get(id) === entry) {
+          upsertWith([id, propsToShow], true, true);
+        }
+      });
+    }
+    entry.optimisticFields.show(
+      write,
+      pickOptimisticProps(props, entry.item, { idKey, write }),
+      entry.item,
+    );
+    return entry.item;
+  };
+  const findEntryNamedBy = (props) => {
+    if (Object.hasOwn(props, idKey)) {
+      return entryById.get(resolveId(props[idKey]));
+    }
+    const uniqueKey = uniqueKeys.find((key) => Object.hasOwn(props, key));
+    if (!uniqueKey) {
+      throw new Error(
+        `${name || "store"}: an item is named by "${[idKey, ...uniqueKeys].join(`", "`)}", received ${Object.keys(props).join(", ")}`,
+      );
+    }
+    for (const entry of entryById.values()) {
+      if (entry.item[uniqueKey] === props[uniqueKey]) {
+        return entry;
+      }
+    }
+    return undefined;
+  };
   // Batched like upsertWith: a removal observer may drop rows of another
   // store (a `.one()` declared with `onDelete: "cascade"`), and an effect
   // reading both runs once, never between the child leaving and its parents.
@@ -724,6 +779,7 @@ ${[idKey, ...uniqueKeys].join(", ")}`,
     selectAll,
     upsert,
     upsertAnswer,
+    showOptimistic,
     drop,
     hold,
     release,

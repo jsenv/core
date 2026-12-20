@@ -617,8 +617,30 @@ the state it was given keeps two drops in a row in order.
 Two writes can then be out together, and the older one must not undo the newer
 drop: its answer put in the store draws the order of before until the newer one
 lands, and a refusal putting back the state it started from does the same for
-good. Store what the write answers, and put back what it refused, only when no
-newer one left since.
+good. A write named on a resource keeps track of it, declared `optimistic` too
+([resource.md](./resource.md#shown-before-the-answer-optimistic)): calling it
+draws the new state, and a refusal puts back only what no newer write has moved
+since. Nothing is left to undo by hand:
+
+```jsx
+reorder: {
+  optimistic: true,
+  answer: async (event) => {
+    const ids = idsAfterDrop(event.detail);
+    let saving;
+    const viewTransition = startViewTransition(() => {
+      event.detail.syncCloneWithDropTarget();
+      saving = SAVED_SEARCH.order({ ids });
+    });
+    // the write leaves in the transition, once the first picture is taken
+    await viewTransition.updateCallbackDone;
+    await Promise.all([viewTransition.finished, saving]);
+  },
+},
+```
+
+An answer writing its state by hand stores what the write answers, and puts back
+what it refused, only when no newer one left since.
 
 One outcome may answer two kinds of drop: a player put on another seat stands
 there at once, the same player dropped on « Free the seat » is asked first, and

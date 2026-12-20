@@ -40,6 +40,7 @@ Actions are read in components through the action system (`useAsyncData`,
 - [Searching the same collection](#searching-the-same-collection)
 - [Relations: pick one of the four methods](#relations-pick-one-of-the-four-methods)
   - [Several writes on one item: `writes`](#several-writes-on-one-item-writes)
+    - [Shown before the answer: `optimistic`](#shown-before-the-answer-optimistic)
 - [Callback return contracts](#callback-return-contracts)
 - [When the backend answers a sub-route with the whole parent](#when-the-backend-answers-a-sub-route-with-the-whole-parent)
 - [Relations and autorerun](#relations-and-autorerun)
@@ -674,6 +675,70 @@ const ALERT = resource("alert", {
 Each answers in the relation's shape for its verb — `[ownerId, items]` for a
 plural one, which replaces the collection and reruns nothing on the owner
 ([Relations and autorerun](#relations-and-autorerun)).
+
+#### Shown before the answer: `optimistic`
+
+A star pressed, a list reordered: the app knows what the write will answer, and
+waiting for it is a wait for nothing. The write says it, from its params, and the
+items held show it as soon as the write is called:
+
+```js
+const SAVED_SEARCH = resource("saved_search", {
+  GET_MANY,
+  writes: {
+    star: {
+      verb: "PATCH",
+      callback: starSearch,
+      optimistic: ({ id, starred }) => ({ id, starred }),
+    },
+    order: {
+      verb: "PUT_MANY",
+      callback: ({ ids }) => post("/me/searches/order", { ids }),
+      optimistic: ({ ids }) => ids.map((id, position) => ({ id, position })),
+      rerunOn: { GET_MANY: false },
+    },
+  },
+});
+const PLACE_PHOTOS = PLACE.scopedMany("photos", {
+  writes: {
+    // the collection of the owner, where an id stands for the child held
+    order: {
+      verb: "PUT_MANY",
+      callback: orderPhotos,
+      optimistic: ({ id, ids }) => [id, ids],
+    },
+  },
+});
+```
+
+`optimistic` returns what the callback will answer, in the shape of its verb, or
+only the fields the write changes; nothing (`undefined`) when there is nothing to
+show for these params. The store is written before the call returns, so inside a
+view transition the new picture has it. Then:
+
+- **the answer** replaces what was shown, and confirms the fields it does not
+  carry;
+- **a refusal** — the callback rejecting, its answer invalid, the run aborted —
+  gives the fields back, and the error goes where the write's errors go;
+- **two writes out at once** may answer in any order. Each field shows the
+  newest write that touched it: an older answer does not bring back the order of
+  before, and an older refusal takes nothing from a newer write;
+- **a read answering meanwhile**, which may have left before the write, is kept
+  behind what is shown, for a refusal to give back;
+- **the app writing the field itself** meanwhile (`store.upsert`) is shown over
+  it, until the answer: a refusal gives back nothing there.
+
+Held by a [network policy](./network_policy.md), the write shows nothing.
+
+It shows a change on what is held, so it takes the verbs `PUT`, `PATCH`,
+`PUT_MANY` and `PATCH_MANY`; declared on another, it throws. An item the store
+does not hold is not created from the fields of a write. Its id, and the
+properties holding rows of another resource (a relation, `carries`), wait for the
+answer.
+
+On a list dragged into order, the gesture is declared `optimistic` too, or the
+next drop waits for this one to be written
+([drag_interactions.md](./drag_interactions.md#answered-at-once-optimistic)).
 
 ## Callback return contracts
 
