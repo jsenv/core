@@ -1,4 +1,4 @@
-"jsenv:allocate 120s";
+"jsenv:allocate 180s";
 
 /*
  * A second thing dropped while the answer of the first is still out.
@@ -16,6 +16,10 @@
  * - an `optimistic` one is asked at once, the first write still out,
  * - a waiting copy can be taken back in hand: it is the one on top that is
  *   taken, from where it stands, and only its last drop is asked,
+ * - so can the copy of an answer that is out. Put back where it was, it is asked
+ *   to go back there, for that answer may move it yet — unless it is refused. The
+ *   refusal leaves the copy in the hand, and is said when it was let go of again
+ *   on the place it was refused,
  * - a row that goes away while its copy waits asks nothing.
  *
  * The writes are settled by hand (see client/main.jsx), so nothing here races a
@@ -93,6 +97,9 @@ const whenCopiesGone = async (page) => {
   });
   await waitFrames(page, 3);
 };
+
+const whenRefusalSaid = (page) =>
+  page.waitForFunction(() => window.isRefusalSaid(), null, { timeout: 10000 });
 
 const settleAnswer = (page, index, outcome) =>
   page.evaluate(([i, o]) => window.settleAnswer(i, o), [index, outcome]);
@@ -238,6 +245,94 @@ try {
           await settleAnswer(page, 1, "accept");
           await whenCopiesGone(page);
           return { dropped_at, taken_back_to, both_settled: await read(page) };
+        }),
+    );
+
+    testInEngines(
+      test,
+      "a row put back where it was while its answer is out",
+      async ({ browser }) => {
+        const putBack = (query, firstOutcome) =>
+          withRows(browser, query, async (page) => {
+            const topPlace = await readRowCenter(page, "A");
+            await dragRow(page, "C", TOP);
+            await whenAsked(page, 1);
+            if (query !== "late") {
+              await whenDrawn(page, 1);
+            }
+            await waitFrames(page, 20);
+            await carry(page, topPlace, BOTTOM);
+            await page.mouse.up();
+            const put_back = await readOnceDropped(page);
+            await settleAnswer(page, 0, firstOutcome);
+            if (firstOutcome === "refuse") {
+              await whenCopiesGone(page);
+              return { put_back, refused: await readOnceDropped(page) };
+            }
+            await whenAsked(page, 2);
+            if (query !== "late") {
+              await whenDrawn(page, 2);
+            }
+            const asked_back = await readOnceDropped(page);
+            await settleAnswer(page, 1, "accept");
+            await whenCopiesGone(page);
+            return { put_back, asked_back, settled: await read(page) };
+          });
+        return {
+          drawn_once_in: {
+            accepted: await putBack("late", "accept"),
+            refused: await putBack("late", "refuse"),
+          },
+          drawn_at_once: {
+            accepted: await putBack("", "accept"),
+            refused: await putBack("", "refuse"),
+          },
+        };
+      },
+    );
+
+    testInEngines(
+      test,
+      "an answer refused while its copy is back in the hand",
+      async ({ browser }) =>
+        withRows(browser, "", async (page) => {
+          const topPlace = await readRowCenter(page, "A");
+          const readCopy = () =>
+            page.evaluate(() => window.readTopmostCopyRect()); // eslint-disable-line no-undef
+          await dragRow(page, "C", TOP);
+          await whenDrawn(page, 1);
+          await carry(page, topPlace, 60);
+          const in_hand = await readCopy();
+          await settleAnswer(page, 0, "refuse");
+          await waitFrames(page, 40);
+          const in_hand_once_refused = await readCopy();
+          await page.mouse.up();
+          await whenAsked(page, 2);
+          await settleAnswer(page, 1, "accept");
+          await whenCopiesGone(page);
+          return {
+            in_hand,
+            in_hand_once_refused,
+            both_settled: await read(page),
+          };
+        }),
+    );
+
+    testInEngines(
+      test,
+      "a copy let go of again where it was sent hears the refusal",
+      async ({ browser }) =>
+        withRows(browser, "", async (page) => {
+          const topPlace = await readRowCenter(page, "A");
+          await dragRow(page, "C", TOP);
+          await whenDrawn(page, 1);
+          await carry(page, topPlace, TOP);
+          await page.mouse.up();
+          const let_go_again = await readOnceDropped(page);
+          await settleAnswer(page, 0, "refuse");
+          await whenCopiesGone(page);
+          await whenRefusalSaid(page);
+          return { let_go_again, refused: await read(page) };
         }),
     );
 

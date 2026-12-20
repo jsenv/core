@@ -572,7 +572,9 @@ A `reorder` or a `land` usually answers in two halves: it draws the new state �
 inside a view transition, the copy coming down on its place — then writes it.
 Held for the whole answer, the copy hangs in the air for the length of the
 request, and a second drop among the same places waits on the first: its copy
-stays where it was let go of, and it is answered once the first one is. Where the
+stays where it was let go of, and it is answered once the first one is. A copy
+taken back in hand meanwhile is answered for its last place alone, the one it came
+from included: a row put back there is reordered back. Where the
 screen IS the state —
 a player already stands on the seat they were put on — the answer is declared
 optimistic:

@@ -692,11 +692,24 @@ defineInteractionDetector({
       let optimisticWrite = null;
       // The answer of this carry still waiting its turn (see answerInTurn).
       let waitingAnswer = null;
+      // The one that had its turn and is not in yet. The application may draw it
+      // only then: until it has, where the element stands says nothing of where it
+      // is going.
+      let answerOut = null;
       // A `reorder` or a `land` declared optimistic (see the top of this file):
       // the carry holds its copy for the drawing only, and the answer's
       // promise — the write — is followed on its own.
-      const answer = (type, detail) => {
+      // `ownToId` is the `toId` of the place a reordered element stands at.
+      const answer = (type, detail, { ownToId } = {}) => {
         if (!isOptimistic(type, detail)) {
+          const { toId } = detail;
+          const answerBefore = answerOut;
+          if (answerBefore && answerBefore.toId === toId && toId === ownToId) {
+            // Let go of where that answer sent it, and where it is drawn already:
+            // nothing more to ask, only to hear how it ends.
+            detail.syncCloneWithDropTarget(element);
+            return answerBefore.pending;
+          }
           const thisAnswer = {};
           waitingAnswer = thisAnswer;
           return answerInTurn(dropContainer || element.parentElement, () => {
@@ -706,7 +719,21 @@ defineInteractionDetector({
               return null;
             }
             waitingAnswer = null;
-            return trigger(type, causeEvent, detail);
+            if (
+              answerBefore &&
+              answerBefore.refused &&
+              answerBefore.toId !== toId &&
+              answerBefore.ownToId === toId
+            ) {
+              // Put back where that answer took it from, and refused it stands
+              // there.
+              return null;
+            }
+            const pending = trigger(type, causeEvent, detail);
+            if (pending) {
+              followAnswerOut(pending, { toId, ownToId });
+            }
+            return pending;
           });
         }
         const transitionBefore = peekLastViewTransition();
@@ -758,6 +785,20 @@ defineInteractionDetector({
           drawn.then(resolve);
           pending.catch(reject);
         });
+      };
+      const followAnswerOut = (pending, { toId, ownToId }) => {
+        const thisAnswerOut = { pending, toId, ownToId, refused: false };
+        answerOut = thisAnswerOut;
+        pending
+          .catch(() => {
+            thisAnswerOut.refused = true;
+          })
+          .then(() => afterFrames(2))
+          .then(() => {
+            if (answerOut === thisAnswerOut) {
+              answerOut = null;
+            }
+          });
       };
       // What this element says a release can mean. The gesture then runs only what
       // those need — no copy for a move, no drop hint for something that can only
@@ -841,12 +882,13 @@ defineInteractionDetector({
         // Handed straight back in every case: what `trigger` returns is a
         // promise while the answer is still going, which is what the gesture waits
         // on before it lets go of what it carries.
-        onReorder: (fromId, toId, syncCloneWithDropTarget) =>
-          answer(REORDER, {
-            fromId,
-            toId,
-            syncCloneWithDropTarget,
-          }),
+        onReorder: (fromId, toId, syncCloneWithDropTarget, { ownToId }) =>
+          answer(
+            REORDER,
+            { fromId, toId, syncCloneWithDropTarget },
+            { ownToId },
+          ),
+        isReorderAnswerOut: () => answerOut !== null,
         onLand: (detail) => answer(LAND, detail),
         // Over: what an answer refused with is said now that the thing stands
         // where it was, and the moment is told — or, for an optimistic answer

@@ -164,6 +164,7 @@ window.readRowCenter = (id) => {
   const { left, top, width, height } = rowEl.getBoundingClientRect();
   return { x: left + width / 2, y: top + height / 2 };
 };
+window.isRefusalSaid = () => document.body.textContent.includes("refused");
 window.readTopmostCopyRect = () => {
   const copyEl = Array.from(
     document.querySelectorAll("[navi-drag-clone-wrapper]"),

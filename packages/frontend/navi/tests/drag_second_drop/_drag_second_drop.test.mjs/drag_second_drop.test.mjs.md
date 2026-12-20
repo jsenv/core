@@ -15,8 +15,14 @@
 - [two copies wait on one place, the one on top is taken back (webkit)](11_two_copies_wait_on_one_place__the_one_on_top_is_taken_back_(webkit)/11_two_copies_wait_on_one_place__the_one_on_top_is_taken_back_(webkit).md)
 - [a copy taken back goes from one end of the rows to the other (chromium)](12_a_copy_taken_back_goes_from_one_end_of_the_rows_to_the_other_(chromium)/12_a_copy_taken_back_goes_from_one_end_of_the_rows_to_the_other_(chromium).md)
 - [a copy taken back goes from one end of the rows to the other (webkit)](13_a_copy_taken_back_goes_from_one_end_of_the_rows_to_the_other_(webkit)/13_a_copy_taken_back_goes_from_one_end_of_the_rows_to_the_other_(webkit).md)
-- [a row gone while its copy waits asks nothing (chromium)](14_a_row_gone_while_its_copy_waits_asks_nothing_(chromium)/14_a_row_gone_while_its_copy_waits_asks_nothing_(chromium).md)
-- [a row gone while its copy waits asks nothing (webkit)](15_a_row_gone_while_its_copy_waits_asks_nothing_(webkit)/15_a_row_gone_while_its_copy_waits_asks_nothing_(webkit).md)
+- [a row put back where it was while its answer is out (chromium)](14_a_row_put_back_where_it_was_while_its_answer_is_out_(chromium)/14_a_row_put_back_where_it_was_while_its_answer_is_out_(chromium).md)
+- [a row put back where it was while its answer is out (webkit)](15_a_row_put_back_where_it_was_while_its_answer_is_out_(webkit)/15_a_row_put_back_where_it_was_while_its_answer_is_out_(webkit).md)
+- [an answer refused while its copy is back in the hand (chromium)](16_an_answer_refused_while_its_copy_is_back_in_the_hand_(chromium)/16_an_answer_refused_while_its_copy_is_back_in_the_hand_(chromium).md)
+- [an answer refused while its copy is back in the hand (webkit)](17_an_answer_refused_while_its_copy_is_back_in_the_hand_(webkit)/17_an_answer_refused_while_its_copy_is_back_in_the_hand_(webkit).md)
+- [a copy let go of again where it was sent hears the refusal (chromium)](18_a_copy_let_go_of_again_where_it_was_sent_hears_the_refusal_(chromium)/18_a_copy_let_go_of_again_where_it_was_sent_hears_the_refusal_(chromium).md)
+- [a copy let go of again where it was sent hears the refusal (webkit)](19_a_copy_let_go_of_again_where_it_was_sent_hears_the_refusal_(webkit)/19_a_copy_let_go_of_again_where_it_was_sent_hears_the_refusal_(webkit).md)
+- [a row gone while its copy waits asks nothing (chromium)](20_a_row_gone_while_its_copy_waits_asks_nothing_(chromium)/20_a_row_gone_while_its_copy_waits_asks_nothing_(chromium).md)
+- [a row gone while its copy waits asks nothing (webkit)](21_a_row_gone_while_its_copy_waits_asks_nothing_(webkit)/21_a_row_gone_while_its_copy_waits_asks_nothing_(webkit).md)
 
 ---
 

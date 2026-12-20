@@ -1002,7 +1002,12 @@ const warnAboutTransformsOutsideTransform = (element) => {
  *   than a DOM index, because the two do not match: a list draws fewer rows than
  *   it has, a search reorders them, and the structure may have holes.
  * @param {function} [options.onReorder]
- *   `onReorder(fromId, toId, syncCloneWithDropTarget)` — see its own note below.
+ *   `onReorder(fromId, toId, syncCloneWithDropTarget, { ownToId })` — see its
+ *   own note below.
+ * @param {() => boolean} [options.isReorderAnswerOut]
+ *   Whether the caller still waits on an earlier answer of this same carry, its
+ *   copy taken back in hand meanwhile. Let go of where the element stands, the
+ *   copy is then reported too: that answer may be about to move the element.
  * @param {(detail: {gestureInfo: object}) => Promise|void} [options.onToss]
  *   It was thrown away. The copy leaves the screen while this runs and comes back
  *   if the promise rejects, because the thing still exists and the screen has to
@@ -1053,6 +1058,8 @@ const warnAboutTransformsOutsideTransform = (element) => {
  * - `syncCloneWithDropTarget`: call it synchronously inside a
  *   `document.startViewTransition` callback, next to the DOM mutation, so the copy
  *   is captured at its landing position.
+ * - `ownToId`: the `toId` of the place the element stands at. Let go of there,
+ *   nothing changes: the two are the same only under `isReorderAnswerOut`.
  * The gesture holds its copy until what `onReorder` returns settles, so returning
  * the transition is what makes the landing continuous.
  */
@@ -1508,6 +1515,7 @@ const startDragToCarryCopy = (
     itemFlow,
     getItemId,
     onReorder,
+    isReorderAnswerOut,
     onLand,
     onToss,
     onLeave,
@@ -1678,6 +1686,8 @@ const startDragToCarryCopy = (
         // currentReleaseElement: the actual hovered drop target — used to snap the clone on release
         let currentBeforeElement;
         let currentReleaseElement;
+        // the item the grabbed one stands before (null = last), as the list is drawn
+        let ownBeforeElement;
 
         const clearDropHintDOM = () => {
           if (!dropHintEl) {
@@ -1784,11 +1794,11 @@ const startDragToCarryCopy = (
             dropTargetInfo.side === "start"
               ? dropTargetInfo.element
               : (items[hoveredIndex + 1] ?? null);
-          // Detect no-op: result would leave the grabbed element in the same position.
+          // Left where it stands, nothing changes — unless an earlier answer of
+          // this carry is still out, and about to move it.
           const elementIndex = allItems.indexOf(draggedElement);
-          const elementNextItem = allItems[elementIndex + 1] ?? null;
-          const isNoop = beforeElement === elementNextItem;
-          if (isNoop) {
+          ownBeforeElement = allItems[elementIndex + 1] ?? null;
+          if (beforeElement === ownBeforeElement && !isReorderAnswerOut?.()) {
             clearDropHint();
             return;
           }
@@ -1925,6 +1935,14 @@ const startDragToCarryCopy = (
           // What the answer said no with, once the copy is home: told with the
           // end of the carry, where the original stands again.
           let refusal = null;
+          const takeCopyHome = async () => {
+            if (copyLetGoOf.isCaught()) {
+              // Taken back in hand before the refusal came: it goes where that
+              // hand takes it.
+              return;
+            }
+            await settleCloneBack(cloneWrapper, draggedElement);
+          };
           // The copy stops where the hand left it, and the answer is given a way to
           // take it the rest of the way — synchronously, inside a view transition, so
           // it is captured where it lands rather than where it was let go of.
@@ -1947,6 +1965,10 @@ const startDragToCarryCopy = (
             const syncCloneWithDropTarget = (
               landingElement = targetElement,
             ) => {
+              if (copyLetGoOf.isCaught()) {
+                // In a hand again: it is drawn where that hand has it.
+                return;
+              }
               if (
                 landingElement === targetElement &&
                 !targetElement.isConnected
@@ -1967,7 +1989,7 @@ const startDragToCarryCopy = (
               // to say so: the copy takes the same journey home a refused throw
               // takes — from wherever it got to, which is where it visibly is.
               refusal = { error };
-              await settleCloneBack(cloneWrapper, draggedElement);
+              await takeCopyHome();
             }
           };
 
@@ -1986,7 +2008,7 @@ const startDragToCarryCopy = (
               // over the original, and taking it away then reveals the row in
               // place.
               refusal = { error: tossed.error };
-              await settleCloneBack(cloneWrapper, draggedElement);
+              await takeCopyHome();
             }
           } else if (dropMeans === "leave") {
             setCloneViewportRect(cloneWrapper, cloneWrapper);
@@ -1994,7 +2016,7 @@ const startDragToCarryCopy = (
             const left = await letCloneGo(cloneWrapper, gestureInfo, onLeave);
             if (!left.gone) {
               refusal = { error: left.error };
-              await settleCloneBack(cloneWrapper, draggedElement);
+              await takeCopyHome();
             }
           } else if (dropMeans === "land") {
             // Read before the copy is put down: landing bakes its position and
@@ -2015,6 +2037,11 @@ const startDragToCarryCopy = (
                 getItemId(draggedElement),
                 currentBeforeElement ? getItemId(currentBeforeElement) : null,
                 syncCloneWithDropTarget,
+                {
+                  ownToId: ownBeforeElement
+                    ? getItemId(ownBeforeElement)
+                    : null,
+                },
               ),
             );
           }
@@ -2443,8 +2470,9 @@ const copyLetGoOfArray = [];
  * caught either way. Same reason, same shape as the box of travelling pages
  * (see route_travel.jsx in navi).
  *
- * @returns {{settled: function}} `settled()` resolves to whether the copy was
- * taken back in hand — and then it belongs to the new gesture, not to this one.
+ * @returns {{isCaught: function, settled: function}} `isCaught()` says whether the
+ * copy was taken back in hand — and then it belongs to the new gesture, not to this
+ * one. `settled()` resolves to the same, once no hand is on it.
  */
 const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   let caught = false;
@@ -2525,6 +2553,7 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   });
 
   return {
+    isCaught: () => caught,
     settled: async () => {
       // A hand that lets go and presses again while the copy is still there is
       // one more press to wait out, not a press that was already over.
@@ -2533,7 +2562,9 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
         awaited = pressIsOver;
         await awaited;
       }
-      cloneWrapper.removeAttribute("data-catchable");
+      if (!caught) {
+        cloneWrapper.removeAttribute("data-catchable");
+      }
       copyLetGoOfArray.splice(copyLetGoOfArray.indexOf(letGoOf), 1);
       document.removeEventListener("pointerdown", onPointerDown, true);
       root.removeEventListener("touchmove", refusePanOfCopyPress, {
