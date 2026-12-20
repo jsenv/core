@@ -221,18 +221,19 @@ const SCOPED_MANY_OPTIONS = new Set([
  *   on each other): it is called before the first request of any resource
  *   leaves, and again before the next one while a resource it names is not
  *   initialized yet (a `run()` at the top level, above that declaration)
- * @param {Record<string, { verb: "POST" | "PUT" | "PATCH" | "DELETE", callback: Function, rerunOn?: { GET?: boolean, GET_MANY?: boolean, GET_RANGE?: boolean } }>} [restCallbacks.writes] -
+ * @param {Record<string, { verb: "POST" | "POST_MANY" | "PUT" | "PUT_MANY" | "PATCH" | "PATCH_MANY" | "DELETE" | "DELETE_MANY", callback: Function, rerunOn?: { GET?: boolean, GET_MANY?: boolean, GET_RANGE?: boolean } }>} [restCallbacks.writes] -
  *   the writes on an item that are not its sub-objects — cancel, archive, mark
  *   as seen — one action each, exposed under its name (`ORDER.cancel`) beside
  *   the verbs. Each answers as its `verb` does (a `PATCH` returns the item and
- *   it is upserted, a `DELETE` its id and it is dropped), is held by the network
+ *   it is upserted, a `DELETE` its id and it is dropped, a `PUT_MANY` an array of
+ *   items — a reorder, a bulk archive), is held by the network
  *   policy as that verb, and is a write of its own for a dependent:
  *   `{ resource: ORDER, on: ["cancel"] }`. Its `rerunOn` says which reads of
  *   this resource it reruns (`{ GET_RANGE: true }`); a read it leaves out
  *   follows `rerunOn` for its verb. A verb's name in any case (`post`,
  *   `get_many`…), or one the resource already exposes (`withParams`, `store`…),
  *   throws. A `.scopedOne()` or
- *   `.scopedMany()` takes `writes` too, `.scopedMany()` with the plural verbs.
+ *   `.scopedMany()` takes `writes` too, `.scopedOne()` without the plural verbs.
  * @param {{ GET?: { ms?: number, max?: number }, GET_MANY?: { ms?: number, max?: number } }} [restCallbacks.keep] -
  *   how long an answer of a read is trusted, coming back to the same params
  *   within `ms` asking nothing. Left out, the answer is kept warm until the
@@ -1603,6 +1604,7 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       rerunOn: resolveRerunOn(scopedOneRerunOn, rerunOn),
       dependencies: scopedOneDependencies ?? dependencies,
       writes: scopedOneWrites,
+      namedWriteVerbs: NAMED_WRITE_VERBS_OF_SCOPED_ONE,
       ownerName: name,
     });
   };
@@ -2084,7 +2086,6 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
       rerunOn: resolveRerunOn(scopedManyRerunOn, rerunOn),
       dependencies: scopedManyDependencies ?? dependencies,
       writes: scopedManyWrites,
-      namedWriteVerbs: NAMED_WRITE_VERBS_OF_SCOPED_MANY,
       ownerName: name,
       // Declared on a scoped child, the scopes are kept per item and never
       // registered by id (see addItemSetup above): there is no owner key to
@@ -2206,6 +2207,8 @@ const createRestActionFactoryForRoot = (
     }
     return createActionAffectingManyItems(verb, restCallback, {
       onActionComplete,
+      writeName,
+      writeRerunOn,
     });
   };
   const createActionAffectingOneItem = (
@@ -2304,7 +2307,7 @@ const createRestActionFactoryForRoot = (
   const createActionAffectingManyItems = (
     verb,
     callback,
-    { onActionComplete },
+    { onActionComplete, writeName, writeRerunOn },
   ) => {
     const applyResultToValue =
       verb === "DELETE"
@@ -2313,11 +2316,43 @@ const createRestActionFactoryForRoot = (
             const itemArray = store.upsertAnswer(dataArray);
             return itemArray.map((item) => item[idKey]);
           };
+    const actionName = writeName
+      ? `${name}.${writeName}`
+      : `${name}.${verb}_MANY`;
+    const throwInvalidResult = createInvalidResultThrower(
+      actionName,
+      declarationSite,
+    );
+    const expected =
+      verb === "DELETE"
+        ? `an array of ids (that will be used to drop "${name}" resources)`
+        : `an array of objects (that will be used to upsert "${name}" resources)`;
+    const isExpectedEntry =
+      verb === "DELETE"
+        ? (entry) => isItemProps(entry) || primitiveCanBeId(entry)
+        : isItemProps;
 
     const action = createAction(callback, {
-      meta: { verb, isMany: true },
-      name: `${name}.${verb}_MANY`,
-      resultToValue: applyResultToValue,
+      meta: writeName
+        ? { verb, isMany: true, writeName, writeRerunOn }
+        : { verb, isMany: true },
+      name: actionName,
+      resultToValue: (result, action) => {
+        if (!Array.isArray(result)) {
+          throwInvalidResult(action.name, expected, result);
+        }
+        // Every entry is checked before the store is written: it would
+        // otherwise hold the ones that come before the wrong one.
+        const wrongIndex = result.findIndex((entry) => !isExpectedEntry(entry));
+        if (wrongIndex !== -1) {
+          throwInvalidResult(
+            action.name,
+            expected,
+            `${describeResult(result)} (wrong at index ${wrongIndex})`,
+          );
+        }
+        return applyResultToValue(result);
+      },
       // Before the first answer there is no id array; the data is then
       // undefined so a screen can tell "not asked yet" from "answered: none".
       valueToData: (idArray) =>
@@ -2450,11 +2485,11 @@ const readLazyDependenciesFirst = (restCallback) => {
 // A write named in `writes` sits on the facade beside the verbs: a name a verb
 // takes, or one the facade already holds, would hide what is there. What it
 // declares is checked here too, since nothing would ever say a write that
-// cannot run or a rerun that cannot fire is wrong. A scopedMany child also
-// takes the plural verbs: its answer `[ownerId, items]` is the collection.
-const NAMED_WRITE_VERBS = ["POST", "PUT", "PATCH", "DELETE"];
-const NAMED_WRITE_VERBS_OF_SCOPED_MANY = [
-  ...NAMED_WRITE_VERBS,
+// cannot run or a rerun that cannot fire is wrong. A scopedOne child takes the
+// singular verbs only: its owner holds one item, a plural answer has no meaning.
+const NAMED_WRITE_VERBS_OF_SCOPED_ONE = ["POST", "PUT", "PATCH", "DELETE"];
+const NAMED_WRITE_VERBS = [
+  ...NAMED_WRITE_VERBS_OF_SCOPED_ONE,
   "POST_MANY",
   "PUT_MANY",
   "PATCH_MANY",

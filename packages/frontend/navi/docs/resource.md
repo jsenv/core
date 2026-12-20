@@ -621,11 +621,31 @@ for its verb. A dependent names it like a callback —
 `{ resource: ORDER, on: ["cancel"] }` reruns after a cancel, not after an
 archive — and a resource listed bare counts it with every other write.
 
+A route answering several rows (a reorder, a bulk archive, "mark all as seen")
+is named with a plural verb, and answers as that verb does: an array of items
+for `POST_MANY`, `PUT_MANY` and `PATCH_MANY`, of ids for `DELETE_MANY`. In
+`rerunOn` a plural verb counts as its singular: a `PUT_MANY` reruns what `PUT`
+does.
+
+```js
+const SAVED_SEARCH = resource("saved_search", {
+  GET_MANY,
+  writes: {
+    order: {
+      verb: "PUT_MANY",
+      callback: ({ ids }) => post("/me/searches/order", { ids }),
+      // the items are updated, the list keeps the order it was read in
+      rerunOn: { GET_MANY: true },
+    },
+  },
+});
+```
+
 A scoped relation takes `writes` as well. A sub-collection with several
 writes — seat a player, move one, take one out — is a `.scopedMany()` naming
-each of them, never `op`s dispatched inside the owner's `PATCH`. A
-`.scopedMany()` write may also take a plural verb, for a route answering the
-whole owner:
+each of them, never `op`s dispatched inside the owner's `PATCH`. There a plural
+verb is for a route answering the whole owner (a `.scopedOne()` takes the
+singular verbs only):
 
 ```js
 const GAME_SEATS = GAME.scopedMany("participants", {
