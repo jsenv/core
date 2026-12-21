@@ -20,8 +20,8 @@
  * short at the neighbours of the screen a stroke sets off from, which holds a stroke
  * going one way to one screen; one that turned back has that screen in the middle of
  * what is left to cross, with only `scroll-snap-stop: always` to stop it there. Chrome
- * reads it from where the row stands about 50ms after the lift, and a row that crosses
- * the screen before that runs on to the one after. So such a lift is told
+ * reads it from where the row stands some 50 to 95ms after the lift, and a row that
+ * crosses the screen before that runs on to the one after. So such a lift is told
  * (`isOnItsWayBackTo`), and the row is taken from its momentum and brought back
  * (`durationOfWayBack`).
  */

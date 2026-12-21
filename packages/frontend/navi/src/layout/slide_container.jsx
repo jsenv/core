@@ -42,7 +42,7 @@
  * One stroke moves one slide at most, so the row is the slide on screen and its
  * neighbours. The others are taken off it at rest (writeRowAtRest), and a fling
  * stops at its end whatever its speed. `scroll-snap-stop: always` cannot do it:
- * Chrome counts it from where the row stands about 50ms after the lift, and a
+ * Chrome counts it from where the row stands 50 to 95ms after the lift, and a
  * fast fling is past the slide by then. Far slides losing only their snap points
  * cannot either: the fling runs past the neighbour and comes back. Taken off at
  * the touch rather than at rest, they are still on the row when the fling

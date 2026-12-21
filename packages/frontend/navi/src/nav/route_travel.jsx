@@ -621,9 +621,9 @@ export const RouteTravel = ({
       return;
     }
     movement.travelling = true;
+    giveUpWayBack(movement);
     if (isRowTaken(rowRef.current)) {
       // Given back, it travels to the address (takeRowFromHand, bringRowBack).
-      movement.broughtBack = false;
       return;
     }
     travelRowTo(currentIndex, movement);
@@ -998,6 +998,9 @@ export const RouteTravel = ({
         requestAnimationFrame(step);
         return;
       }
+      // Come back, it has landed as a hand lands it, with the address perhaps still to
+      // follow: a finger touching it meanwhile does not send it to the address.
+      movement.travelling = !broughtBack;
       // A scroller again, standing here before anything snaps it.
       row.setAttribute("data-route-row-travelling", "");
       releaseTakenRow(row);
@@ -1015,6 +1018,15 @@ export const RouteTravel = ({
       });
     };
     requestAnimationFrame(step);
+  };
+
+  // A row on its way back, asked to go where the address is: readers are told so from
+  // here, not that the reader is still on the page it was coming back to.
+  const giveUpWayBack = (movement) => {
+    if (movement.broughtBack) {
+      movement.broughtBack = false;
+      releaseHeldPage(rowRef.current);
+    }
   };
 
   // The row has stopped, on the page of the address: everything held for the
@@ -1192,9 +1204,8 @@ export const RouteTravel = ({
       takeRowFromHand(movement);
       return;
     }
-    if (isRowTaken(row)) {
-      movement.broughtBack = false;
-    } else {
+    giveUpWayBack(movement);
+    if (!isRowTaken(row)) {
       travelRowTo(currentIndex, movement);
     }
     // In this very commit: the tab pressed already wears its bar, and the first
@@ -1363,12 +1374,16 @@ export const RouteTravel = ({
       const setOffIndex = pages.findIndex((each) =>
         samePage(each, movement.setOffPage),
       );
-      const sentBack =
-        setOffIndex !== -1 && isOnItsWayBackTo(panes[setOffIndex], lift);
+      if (setOffIndex !== -1 && isOnItsWayBackTo(panes[setOffIndex], lift)) {
+        // The address may have run ahead of the hand: it comes back once the row has
+        // landed (landRow). Asked for here, the page it renders would keep the browser
+        // from hearing that the row is taken, and the fling would run on for as long.
+        // Readers are told nothing: the page held is the one the row goes back to.
+        bringRowBack(setOffIndex, movement, lift);
+        return;
+      }
       const { base, toward } = readRowFrame(row, panes);
-      const index = sentBack
-        ? setOffIndex
-        : panes.indexOf(lift.forward && toward ? toward : base);
+      const index = panes.indexOf(lift.forward && toward ? toward : base);
       const page = pages[index];
       if (!page) {
         return;
@@ -1380,9 +1395,6 @@ export const RouteTravel = ({
       // address ran ahead to, even for a render. Only what readers are told: the
       // panes keep their layout until the row rests.
       releaseHeldPage(row);
-      if (sentBack) {
-        bringRowBack(setOffIndex, movement, lift);
-      }
     };
     const stopWatching = watchRowScroll(row, {
       onScroll,
@@ -1416,13 +1428,18 @@ export const RouteTravel = ({
     // the way a tab says which page it is through its address.
     const onPress = (clickEvent) => {
       const movement = movementRef.current;
-      if (!movement?.byHand || movement.rowTaken) {
+      if (!movement?.byHand) {
         return;
       }
       const link = clickEvent.target.closest?.("a[href]");
       const { pages, currentIndex } = latestRef.current;
       const page = pages[currentIndex];
       if (!link || !page || !pageIsAt(page, link.href)) {
+        return;
+      }
+      if (movement.rowTaken) {
+        // On its way back to another page: given back, it travels to this one.
+        giveUpWayBack(movement);
         return;
       }
       movement.travelling = true;

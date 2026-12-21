@@ -69,7 +69,7 @@ the nearest page, a travel like any other, so every movement ends on a page.
 
 **One stroke, one screen.** `scroll-snap-stop` does not keep a stroke to one
 screen. A finger carries the row past it, and so does a fast fling: Chrome counts it
-from where the row stands about 50ms after the lift
+from where the row stands some 50 to 95ms after the lift
 ([mobile_touch.md](../../../packages/frontend/navi/docs/mobile_touch.md#a-snap-stop-is-read-late)).
 So the row is the screen at rest and its neighbours: a `SlideContainer`'s current
 slide, a `RouteTravel`'s page of the address. The others are taken off it at rest
@@ -107,7 +107,10 @@ meet a wall there. A trackpad has no lift, and stays the browser's.
 A row taken in full speed shows any frame it stands still. So nothing waits: the travel
 runs on the clock of the frame the row was read in (`startTime` on the track's
 animation, a first step already a frame in for a row of routes), and a row of routes
-plays while it is held, by the offsets that hold it.
+plays while it is held, by the offsets that hold it. Nor is anything rendered in the
+task that takes the row: the browser flings on until that task is over, past the screen
+and back in one frame on a phone. An address that ran ahead of the hand comes back once
+the row has landed.
 
 **What follows the hand, in a row of routes.** It is painted between the two pages
 the row stands between, never clamped to one box off the current one (it froze,

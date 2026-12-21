@@ -328,10 +328,11 @@ mid-snap, so it takes real input, events posted through the OS (`CGEvent` on mac
 ## A snap stop is read late
 
 `scroll-snap-stop: always` says a fling may not pass a snap point. Chrome honours
-it, counted from where the row stands about 50ms after the lift: until then the
+it, counted from where the row stands some time after the lift: until then the
 fling runs its natural course, and a snap point crossed in that time stops nothing.
-Measured on a bare row of `flex` boxes 374px wide, no framework (Chrome 159 and
-161, touches through CDP):
+About 50ms on a desktop, up to 95ms on an Android phone (Chrome 159), so nothing can
+be timed on it. Measured on a desktop, on a bare row of `flex` boxes 374px wide, no
+framework (Chrome 159 and 161, touches through CDP):
 
 | Where the row stands 50ms after the lift | `always`               | `normal`                 |
 | ---------------------------------------- | ---------------------- | ------------------------ |

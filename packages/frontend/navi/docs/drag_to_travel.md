@@ -46,9 +46,10 @@ web does, and these are its rules, not ours:
 - **A stroke that turns back ends on the screen it left.** Pulled towards one
   neighbour, then thrown back before that screen is home again, the row stops
   there, however hard the throw. A finger that has carried the row past it before
-  lifting goes on to the other neighbour. On iOS, a swipe made while the row comes
-  back (300ms at most) is ignored, and the next one works. A trackpad has no lift
-  to read, and is left to the browser.
+  lifting goes on to the other neighbour. A `RouteTravel`'s address that had gone
+  ahead with the hand comes back once the row rests. On iOS, a swipe made while
+  the row comes back (300ms at most) is ignored, and the next one works. A
+  trackpad has no lift to read, and is left to the browser.
 - **A stroke stays on what it started on.** A vertical scroll cannot change
   screen, whatever it leans towards on the way. The price is the mirror case: a
   stroke that opens on a sideways crumb is the row's, and the vertical scroll it
