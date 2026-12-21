@@ -42,11 +42,16 @@
  * One stroke moves one slide at most, so the row is the slide on screen and its
  * neighbours. The others are taken off it at rest (writeRowAtRest), and a fling
  * stops at its end whatever its speed. `scroll-snap-stop: always` cannot do it:
- * Chrome snaps where a fling's natural course ends and runs through it. Far
- * slides losing only their snap points cannot either: the fling runs past the
- * neighbour and comes back. Taken off at the touch rather than at rest, they
- * are still on the row when the fling starts. A second stroke landing while the
- * first still snaps moves one slide from where the first goes (reachFromHeading).
+ * Chrome counts it from where the row stands about 50ms after the lift, and a
+ * fast fling is past the slide by then. Far slides losing only their snap points
+ * cannot either: the fling runs past the neighbour and comes back. Taken off at
+ * the touch rather than at rest, they are still on the row when the fling
+ * starts. A second stroke landing while the first still snaps moves one slide
+ * from where the first goes (reachFromHeading).
+ *
+ * A stroke that turns back has the slide it set off from in the middle of the
+ * row, with nothing but that stop to hold it there. So it is not left to its
+ * momentum: the row is brought back to that slide (headNativeRow).
  *
  * So there are two movements and they do not share a mechanism. A hand scrolls.
  * A travel asked for (a tab, a key, a command, a state) plays over the track in
@@ -118,10 +123,13 @@ import { holdPageForRowTravel } from "../nav/row_travel_playing.js";
 import { useDebugFocus } from "../navi_debug.jsx";
 import { Button } from "../control/input/button.jsx";
 import {
+  durationOfWayBack,
+  isOnItsWayBackTo,
   pageAtRest,
   readRowStretch,
   restsOn,
   watchRowScroll,
+  WAY_BACK_MAX_MS,
 } from "./native_row_scroll.js";
 import {
   ChevronDownSvg,
@@ -303,9 +311,9 @@ const css = /* css */ `
            is where the corners are. */
         outline: none;
         scroll-snap-align: start;
-        /* One stroke does not skip a slide it can stop on, where an engine honours
-           it on a fling, which Chrome does not: the row ends at the neighbours of
-           the slide on screen for that (data-off-row). */
+        /* One stroke does not skip a slide it can stop on. Not enough on a fling,
+           which Chrome lets past a slide before it looks for one to stop on: the row
+           ends at the neighbours of the slide on screen for that (data-off-row). */
         scroll-snap-stop: always;
         /* The travel's progress stops at the slides (see the property above):
            inherited into one, it would restyle every element of the slide at each
@@ -1083,6 +1091,9 @@ export const SlideContainer = ({
   // a render says the row has to come back to it (see goToArea).
   const rowBackAskedRef = useRef(false);
   const [, askRowBack] = useState(0);
+  // What the finger left of a row it sent back (see headNativeRow), for the render
+  // that brings it home: the travel then goes at the pace of the hand.
+  const sentBackRef = useRef(null);
   // Where the box rests on the row, and what the row starts from: a slide that
   // holds on to the user ends the row on that side, and a scroll range starts at
   // its first reachable slide (see writeRowAtRest).
@@ -1722,9 +1733,13 @@ export const SlideContainer = ({
       writeHeading(null);
     }
     const realPlaceOf = (area) => placeOf.get(area) || { x: 0, y: 0 };
+    const sentBack = sentBackRef.current;
+    sentBackRef.current = null;
     // Played only when navi may (see mayAnimateMovement): otherwise the
-    // slides land where they go, as for a travel of no duration.
-    const durationMs = mayAnimateMovement() ? durationToMs(duration) : 0;
+    // slides land where they go, as for a travel of no duration. A row the hand
+    // sent back is no travel asked for: `duration` says nothing of it.
+    const durationAsked = sentBack ? WAY_BACK_MAX_MS : durationToMs(duration);
+    const durationMs = mayAnimateMovement() ? durationAsked : 0;
     // A change of slide the page changing carries is no travel: the page is
     // the movement, and the slides land where the address puts them (see
     // page_change.js). A travel still playing is cut on the spot, and the
@@ -1950,6 +1965,7 @@ export const SlideContainer = ({
       durationMs > 0 &&
       offsetBefore !== undefined &&
       offsetBefore !== offset;
+    let arrived = null;
     if (travels) {
       // The time it takes is the distance it has left to cover: a travel picked
       // up a fifth of the way through goes back in a fifth of the time, so what
@@ -1960,6 +1976,9 @@ export const SlideContainer = ({
       const travelRatio = overRow
         ? ratioOfOneBox(track, offsetBefore, offset)
         : ratioOfOneTravel(track, offsetBefore, offset, offsetTargetBefore);
+      const travelMs = sentBack
+        ? durationOfWayBack(travelRatio, sentBack.speed)
+        : durationMs * travelRatio;
       // Already moving, so there is no ease-in to play: it would stall the track
       // for an instant right where the eye is following it.
       const easing = travelInFlight || overRow ? "ease-out" : "ease";
@@ -1971,7 +1990,7 @@ export const SlideContainer = ({
         // Backwards: the first frame's clock can read a fraction of a millisecond
         // before the start time Chrome gives the animation, which would show the
         // travel already over.
-        { duration: durationMs * travelRatio, easing, fill: "backwards" },
+        { duration: travelMs, easing, fill: "backwards" },
       );
       // The trait travels with the slides, from a whole box away.
       const stepProgress = travelStep ? travelStep.x || travelStep.y : 0;
@@ -1980,10 +1999,20 @@ export const SlideContainer = ({
       // LEFT: it is the second one in the frame until the travel is over.
       animateTravelProgress(
         progressFrom,
-        durationMs * travelRatio,
+        travelMs,
         easing,
         overRow ? overRow.leaningArea : drawnArea,
       );
+      if (sentBack) {
+        // On the clock of the frame the row was read in: started when it is first
+        // drawn, it would hold a row moving this fast still for a frame.
+        for (const animation of [
+          trackAnimationRef.current,
+          ...progressAnimationsRef.current,
+        ]) {
+          animation.startTime = document.timeline.currentTime;
+        }
+      }
       // Presses still waiting behind this one: it is already late, so it is
       // sent home at once rather than played out at the pace of someone who
       // has stopped pressing. Someone pressing → four times is asking to be
@@ -1994,9 +2023,22 @@ export const SlideContainer = ({
       // Arrived: the map is the truth again (see settleTravel). Attached before
       // the window's own roll back just below, so the stage is struck first and
       // whatever that one renders is drawn from the map.
-      trackAnimationRef.current.finished.then(settleTravel, () => {
-        // cancelled by the next travel — that one carries the stage on
-      });
+      const trackAnimation = trackAnimationRef.current;
+      // A row taken a few pixels from where it goes is there before what the
+      // browser plays on it is over, which would go on once it is given back.
+      arrived = rowTaken
+        ? Promise.all([trackAnimation.finished, new Promise(afterSnapEnded)])
+        : trackAnimation.finished;
+      arrived.then(
+        () => {
+          if (trackAnimationRef.current === trackAnimation) {
+            settleTravel();
+          }
+        },
+        () => {
+          // cancelled by the next travel — that one carries the stage on
+        },
+      );
     } else if (stage && trackAnimationRef.current?.playState !== "running") {
       // Staged with nothing left to play: a travel that was drawn and then had
       // its animation taken away (a duration set to 0, a re-render landing
@@ -2020,7 +2062,7 @@ export const SlideContainer = ({
     if (rollBack) {
       rollBackRef.current = null;
       if (travels) {
-        trackAnimationRef.current.finished.then(rollBack, () => {
+        arrived.then(rollBack, () => {
           // cancelled by the next travel — that one answers for it
         });
       } else {
@@ -2666,7 +2708,9 @@ export const SlideContainer = ({
 
   // A finger has lifted and the row moves: on past the slide it stands after, or
   // back to it. Already standing on one, it has arrived, whichever way it came.
-  const headNativeRow = (movedForward) => {
+  // Sent back to the slide the stroke set off from, it goes there and no further,
+  // which its momentum is not left to decide (see native_row_scroll.js).
+  const headNativeRow = (lift) => {
     if (
       !handMovingRef.current ||
       trackAnimationRef.current?.playState === "running"
@@ -2680,12 +2724,22 @@ export const SlideContainer = ({
     if (!currentElement) {
       return;
     }
+    // Where the last stroke was headed when this one landed on its snap.
+    const setOffArea = readSlideOnScreen(containerRef.current);
+    const setOffElement = slideElements.find(
+      (slideElement) => readArea(slideElement) === setOffArea,
+    );
+    if (isOnItsWayBackTo(setOffElement, lift)) {
+      sentBackRef.current = { speed: lift.speed };
+      goToArea(setOffArea, { event: new Event("scrollend") });
+      return;
+    }
     const { base, toward, fraction, forward } = readRowStretch(
       containerRef.current,
       slideElements,
       currentElement,
     );
-    const goesOn = fraction > 0 && movedForward === forward;
+    const goesOn = fraction > 0 && lift.forward === forward;
     writeHeading(goesOn && toward ? toward : base);
     announceState();
   };
@@ -2755,8 +2809,7 @@ export const SlideContainer = ({
   useLayoutEffect(() => {
     return watchRowScroll(containerRef.current, {
       onScroll: (move) => nativeRowHandlersRef.current.paintNativeRow(move),
-      onLeftToSnap: (forward) =>
-        nativeRowHandlersRef.current.headNativeRow(forward),
+      onLeftToSnap: (lift) => nativeRowHandlersRef.current.headNativeRow(lift),
       onLand: (event) => nativeRowHandlersRef.current.landNativeRow(event),
       onFingerTakes: () => nativeRowHandlersRef.current.reachFromHeading(),
     });

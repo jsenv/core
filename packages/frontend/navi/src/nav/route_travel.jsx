@@ -54,9 +54,10 @@
  *
  * One stroke moves one page at most, so the row is the page of the address and its
  * neighbours. The others are stacked under it at rest (writeRowAtRest), and a fling
- * stops at the row's end whatever its speed: Chrome runs a fling through
+ * stops at the row's end whatever its speed: Chrome lets a fast one through
  * `scroll-snap-stop: always` (see SlideContainer). A second stroke landing while the
- * first still snaps moves one page from where the first goes (reachOnFromHeading).
+ * first still snaps moves one page from where the first goes (reachOnFromHeading). A
+ * stroke that turns back ends on the page it set off from (bringRowBack).
  *
  * Net: tests/route_travel (presses inside a glide, the row at rest: the live
  * page's column, nothing of the movement left). Nothing exercises a hand on
@@ -95,6 +96,8 @@ import {
 } from "./route_travel_hold.js";
 import { holdPageForRowTravel } from "./row_travel_playing.js";
 import {
+  durationOfWayBack,
+  isOnItsWayBackTo,
   pageAtRest,
   readRowStretch,
   restsOn,
@@ -185,7 +188,8 @@ const css = /* css */ `
     &[data-route-row-travelling] {
       scroll-snap-type: none;
     }
-    /* A tab pressed over a row a hand has left moving (see takeRowFromHand): no
+    /* A tab pressed over a row a hand has left moving (see takeRowFromHand), or a
+       row the hand sent back to the page it set off from (see bringRowBack): no
        scroller until its snap is over (snap_left_running.js), and the picture held
        where the scroll position had it. Offsets, for the same reason as the pin
        below: a transform would capture what a page holds in position: fixed. */
@@ -213,9 +217,9 @@ const css = /* css */ `
       flex-direction: column;
       grid-row: 1;
       scroll-snap-align: start;
-      /* One stroke does not skip a page it can stop on, where an engine honours
-         it on a fling, which Chrome does not: the row ends at the neighbours of
-         the page at rest for that (data-off-row). */
+      /* One stroke does not skip a page it can stop on. Not enough on a fling,
+         which Chrome lets past a page before it looks for one to stop on: the row
+         ends at the neighbours of the page at rest for that (data-off-row). */
       scroll-snap-stop: always;
     }
     /* Out of one stroke's reach: past the neighbours of the page at rest. Stacked
@@ -304,6 +308,13 @@ const WRITE_ROUNDING = 1;
 // a list fills its budget), and the travel takes longer rather than jump by it. Not a
 // frame of a 60Hz screen: that would play every travel in slow motion at 30fps.
 const TRAVEL_FRAME_MAX_MS = 1000 / 30;
+const playedSince = (lastFrame, now) => {
+  const gap = now - lastFrame;
+  if (gap > TRAVEL_FRAME_MAX_MS) {
+    return TRAVEL_FRAME_MAX_MS;
+  }
+  return gap > 0 ? gap : 0;
+};
 
 /**
  * @type {import("preact").FunctionComponent<{
@@ -610,6 +621,11 @@ export const RouteTravel = ({
       return;
     }
     movement.travelling = true;
+    if (isRowTaken(rowRef.current)) {
+      // Given back, it travels to the address (takeRowFromHand, bringRowBack).
+      movement.broughtBack = false;
+      return;
+    }
     travelRowTo(currentIndex, movement);
   };
 
@@ -827,12 +843,7 @@ export const RouteTravel = ({
     };
     const step = (now) => {
       if (playing.lastFrame !== null) {
-        const gap = now - playing.lastFrame;
-        if (gap > TRAVEL_FRAME_MAX_MS) {
-          played += TRAVEL_FRAME_MAX_MS;
-        } else if (gap > 0) {
-          played += gap;
-        }
+        played += playedSince(playing.lastFrame, now);
       }
       playing.lastFrame = now;
       const elapsed = played / travelMs;
@@ -943,6 +954,67 @@ export const RouteTravel = ({
         }
       });
     });
+  };
+
+  // A row the finger sent back to the page its stroke set off from: it goes there
+  // and no further, which its momentum is not left to decide (see
+  // native_row_scroll.js). Taken as a tab pressed takes it, but moving fast: it plays
+  // while it is held, the offsets holding the panes written at every frame, rather
+  // than stand still until it is given back.
+  const bringRowBack = (index, movement, { speed, frameMs }) => {
+    const row = rowRef.current;
+    const from = row.scrollLeft;
+    const to = panesOf(row)[index].offsetLeft;
+    const wayBackMs = mayAnimateMovement()
+      ? durationOfWayBack(Math.abs(to - from) / row.clientWidth, speed)
+      : 0;
+    movement.travelling = true;
+    movement.rowTaken = true;
+    movement.broughtBack = true;
+    holdRowAt(row, from);
+    let snapOver = false;
+    afterSnapEnded(() => {
+      snapOver = true;
+    });
+    let played = 0;
+    // A frame ahead: what is written in one is drawn in the next, and a row moving this
+    // fast would be seen standing still for it.
+    let lastFrame = document.timeline.currentTime - frameMs;
+    const step = (now) => {
+      if (movementRef.current !== movement) {
+        return;
+      }
+      played += playedSince(lastFrame, now);
+      lastFrame = now;
+      const arrived = played >= wayBackMs;
+      const position = arrived
+        ? to
+        : from + (to - from) * easedProgress(played / wayBackMs, CSS_EASE_OUT);
+      moveTakenRow(row, position);
+      sayRowMoves();
+      // The address has gone elsewhere meanwhile: the row sets off from here.
+      const { broughtBack } = movement;
+      if (!snapOver || (broughtBack && !arrived)) {
+        requestAnimationFrame(step);
+        return;
+      }
+      // A scroller again, standing here before anything snaps it.
+      row.setAttribute("data-route-row-travelling", "");
+      releaseTakenRow(row);
+      row.scrollLeft = position;
+      afterGivenBack(() => {
+        if (movementRef.current !== movement) {
+          return;
+        }
+        if (!movement.broughtBack) {
+          travelRowTo(latestRef.current.currentIndex, movement);
+          return;
+        }
+        letRowGo(movement);
+        landRow();
+      });
+    };
+    requestAnimationFrame(step);
   };
 
   // The row has stopped, on the page of the address: everything held for the
@@ -1120,7 +1192,9 @@ export const RouteTravel = ({
       takeRowFromHand(movement);
       return;
     }
-    if (!isRowTaken(row)) {
+    if (isRowTaken(row)) {
+      movement.broughtBack = false;
+    } else {
       travelRowTo(currentIndex, movement);
     }
     // In this very commit: the tab pressed already wears its bar, and the first
@@ -1194,7 +1268,9 @@ export const RouteTravel = ({
         return;
       }
       const pane = panes[currentIndex];
-      const movement = moving || beginMovement({ byHand: true }, pane);
+      const movement =
+        moving ||
+        beginMovement({ byHand: true, setOffPage: pages[restIndex] }, pane);
       sayRowMoves();
       if (movement.travelling || !travelByDrag || !pane) {
         return;
@@ -1277,15 +1353,22 @@ export const RouteTravel = ({
     // The address, the tabs and what reads the held page all move here, the way they
     // do for a tab pressed. If the row ends up elsewhere after all, onLand corrects
     // the address when it rests.
-    const onLeftToSnap = (forward) => {
+    const onLeftToSnap = (lift) => {
       const movement = movementRef.current;
       const { pages, travelByDrag } = latestRef.current;
       if (!movement || movement.travelling || !travelByDrag) {
         return;
       }
       const panes = panesOf(row);
+      const setOffIndex = pages.findIndex((each) =>
+        samePage(each, movement.setOffPage),
+      );
+      const sentBack =
+        setOffIndex !== -1 && isOnItsWayBackTo(panes[setOffIndex], lift);
       const { base, toward } = readRowFrame(row, panes);
-      const index = panes.indexOf(forward && toward ? toward : base);
+      const index = sentBack
+        ? setOffIndex
+        : panes.indexOf(lift.forward && toward ? toward : base);
       const page = pages[index];
       if (!page) {
         return;
@@ -1297,6 +1380,9 @@ export const RouteTravel = ({
       // address ran ahead to, even for a render. Only what readers are told: the
       // panes keep their layout until the row rests.
       releaseHeldPage(row);
+      if (sentBack) {
+        bringRowBack(setOffIndex, movement, lift);
+      }
     };
     const stopWatching = watchRowScroll(row, {
       onScroll,
@@ -1321,6 +1407,8 @@ export const RouteTravel = ({
       if (!movement || movement.travelling || isRowTaken(row)) {
         return;
       }
+      const { pages, currentIndex } = latestRef.current;
+      movement.setOffPage = askedPageRef.current || pages[currentIndex];
       reachOnFromHeading(movement);
     };
     // A press for the page the address is already on changes nothing the router can
@@ -1585,8 +1673,8 @@ const standWithPane = (element, pane, movement) => {
   element.style.setProperty(TRAVEL_COLUMN, column);
 };
 
-// A tab pressed over a row a hand has left moving holds it still (takeRowFromHand):
-// what the row says meanwhile is not a hand moving it.
+// A row taken from the hand (takeRowFromHand, bringRowBack): what it says meanwhile is
+// not a hand moving it.
 const isRowTaken = (row) => isTakenFromSnap(row);
 
 // What the CSS offsets while the row is taken. A picture left meanwhile is a clone
@@ -1599,6 +1687,19 @@ const holdRowAt = (row, position) => {
   }
   takeScrollerFromSnap(row);
 };
+const moveTakenRow = (row, position) => {
+  for (const element of row.querySelectorAll(STANDING_IN_ROW)) {
+    // Stacked under the page at rest and hidden: a long window has many.
+    if (!element.hasAttribute("data-off-row")) {
+      element.style.setProperty("--navi-route-row-stand", `${-position}px`);
+    }
+  }
+};
+// Where the row stands, whatever holds it there.
+const positionOf = (row, paneOnRow) =>
+  isRowTaken(row)
+    ? -parseFloat(paneOnRow.style.getPropertyValue("--navi-route-row-stand"))
+    : row.scrollLeft;
 const releaseTakenRow = (row) => {
   giveScrollerBack(row);
   for (const element of row.querySelectorAll(STANDING_IN_ROW)) {
@@ -1630,10 +1731,10 @@ const readRowFrame = (row, panes) => {
 const panesNear = (row, panes) => {
   const onRow = panes.filter((pane) => !pane.hasAttribute("data-off-row"));
   const width = row.clientWidth;
-  if (!width) {
+  if (!width || onRow.length === 0) {
     return onRow;
   }
-  const column = Math.floor(row.scrollLeft / width) + 1;
+  const column = Math.floor(positionOf(row, onRow[0]) / width) + 1;
   const near = [];
   for (const pane of onRow) {
     const paneColumn = columnOf(pane);

@@ -39,8 +39,16 @@ web does, and these are its rules, not ours:
   browser can tell a notch from a trackpad: the page cannot.
 - **One stroke moves a row by one screen at most**, however hard the swipe. Its
   row is the screen at rest and its neighbours, so a fling stops at the next
-  screen. A second swipe made while the first is still snapping ends on that same
-  screen. `scroll-snap-stop` alone does not do this: Chrome ignores it on a fling.
+  screen. A second swipe made while the first is still snapping goes one screen
+  further. `scroll-snap-stop` alone does not do this: Chrome lets a fast fling
+  past it (see
+  [mobile_touch.md](./mobile_touch.md#a-snap-stop-is-read-late)).
+- **A stroke that turns back ends on the screen it left.** Pulled towards one
+  neighbour, then thrown back before that screen is home again, the row stops
+  there, however hard the throw. A finger that has carried the row past it before
+  lifting goes on to the other neighbour. On iOS, a swipe made while the row comes
+  back (300ms at most) is ignored, and the next one works. A trackpad has no lift
+  to read, and is left to the browser.
 - **A stroke stays on what it started on.** A vertical scroll cannot change
   screen, whatever it leans towards on the way. The price is the mirror case: a
   stroke that opens on a sideways crumb is the row's, and the vertical scroll it

@@ -68,8 +68,9 @@ lifted and the row went still: an iOS snap can stop a few pixels short) sends it
 the nearest page, a travel like any other, so every movement ends on a page.
 
 **One stroke, one screen.** `scroll-snap-stop` does not keep a stroke to one
-screen. A finger carries the row past it, and Chrome ignores it on a fling too: it
-snaps where the fling's natural course ends (Chrome 158, touch flings through CDP).
+screen. A finger carries the row past it, and so does a fast fling: Chrome counts it
+from where the row stands about 50ms after the lift
+([mobile_touch.md](../../../packages/frontend/navi/docs/mobile_touch.md#a-snap-stop-is-read-late)).
 So the row is the screen at rest and its neighbours: a `SlideContainer`'s current
 slide, a `RouteTravel`'s page of the address. The others are taken off it at rest
 (`data-off-row`, stacked under the screen at rest and hidden), and a fling stops at
@@ -88,6 +89,25 @@ axis, brings nothing, and the snap ends where it was going. A row of routes
 starts at the first neighbour (a scroll range starts at 0), so a landing gives every
 pane another column and writes the scroll position in the same go; a travel asked
 for to a page off the row brings its pane back next to the frame for the trip.
+
+**A stroke that turns back ends on the screen it set off from.** That screen stands in
+the middle of what the row still has to cross, so no end of the row holds it there: with
+any momentum the fling is past it before Chrome looks for a stop, and lands on the
+opposite neighbour. This lift is therefore ours: the row is taken from its fling
+(`takeScrollerFromSnap`) and brought back at the speed the hand left it, slowing all the
+way. Whether the stroke turned back is read off the finger, its lift against its
+landing: the position the page knows the row to have is a frame or two behind. The
+screen it set off from is the one the row was heading for when the finger took it, so a
+second stroke straight on, made during a snap, is no turning back. Decided for every
+such lift, slow ones included, rather than for those that would cross: which ones do
+depends on Chrome's timing. Taking the far neighbour off the row once the finger has
+turned does not do it: the finger can still carry the row past the screen, and would
+meet a wall there. A trackpad has no lift, and stays the browser's.
+
+A row taken in full speed shows any frame it stands still. So nothing waits: the travel
+runs on the clock of the frame the row was read in (`startTime` on the track's
+animation, a first step already a frame in for a row of routes), and a row of routes
+plays while it is held, by the offsets that hold it.
 
 **What follows the hand, in a row of routes.** It is painted between the two pages
 the row stands between, never clamped to one box off the current one (it froze,
@@ -127,8 +147,8 @@ pane pinned with `top` reads another `offsetTop` than the page on screen, so eve
 reading of a row of routes is one line (`sideways`), the landing's included.
 
 **A press over a row still moving wins, at once.** A press is not a hand, and it is
-answered at full strength (the animations skill), so this is the one movement of the
-browser's that navi takes over. The position the row stands at becomes the track's
+answered at full strength (the animations skill), so this is a movement of the
+browser's that navi takes over, as it does a stroke that turns back. The position the row stands at becomes the track's
 first keyframe and what is in the frame stays on stage, so nothing moves on the press.
 The box is `overflow: clip` for the length of that travel (`takeScrollerFromSnap` in
 navi's `utils/snap_left_running.js`, shared with RouteTravel and List):
@@ -136,8 +156,8 @@ it has no scroller left to play the snap on, which is what ends it
 ([mobile_touch.md](../../../packages/frontend/navi/docs/mobile_touch.md#a-snap-keeps-running-after-the-finger)).
 The price is on iOS: a swipe during that travel is ignored, because the box has no
 scroll view when the finger lands. The row still ends on the slide pressed, and the
-next swipe works. That is why only this travel clips and an ordinary one keeps its
-scroller. Two things were built and must not come back:
+next swipe works. That is why only a row taken from a hand clips and an ordinary
+travel keeps its scroller. Two things were built and must not come back:
 
 - **A `display` swap for one forced layout.** It stops a Chrome snap, but needs an
   engine test: WebKit then ignores the next write to the position and loses what a

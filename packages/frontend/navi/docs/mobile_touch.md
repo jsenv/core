@@ -24,6 +24,7 @@ changes, measure again before trusting a number here.
 - [A finger is captured to what it touched, inside shadow trees too](#a-finger-is-captured-to-what-it-touched-inside-shadow-trees-too)
 - [A finger never makes a wheel event](#a-finger-never-makes-a-wheel-event)
 - [A snap keeps running after the finger](#a-snap-keeps-running-after-the-finger)
+- [A snap stop is read late](#a-snap-stop-is-read-late)
 - [Verifying without a device](#verifying-without-a-device)
 
 ## The browser decides about 8px in, and does not wait
@@ -323,6 +324,28 @@ later.
 
 Firefox is not in this table: Playwright's synthetic wheel never leaves its row
 mid-snap, so it takes real input, events posted through the OS (`CGEvent` on macOS).
+
+## A snap stop is read late
+
+`scroll-snap-stop: always` says a fling may not pass a snap point. Chrome honours
+it, counted from where the row stands about 50ms after the lift: until then the
+fling runs its natural course, and a snap point crossed in that time stops nothing.
+Measured on a bare row of `flex` boxes 374px wide, no framework (Chrome 159 and
+161, touches through CDP):
+
+| Where the row stands 50ms after the lift | `always`               | `normal`                 |
+| ---------------------------------------- | ---------------------- | ------------------------ |
+| 0.48 of the way to the next snap point   | stops on it            | runs on to the one after |
+| 0.35 past it                             | stops on the one after | runs up to 3 further     |
+
+So the stop holds a slow stroke and lets a fast one through, and what it lets
+through depends on the distance left at the lift as much as on the speed: a finger
+that pulls a screen in, turns back and lifts 60px short of where it started crosses
+that place at 0.8 px/ms, a gentle flick. What has to hold for every stroke cannot
+rest on it: the row has to end there (`data-off-row`), or be taken from its fling.
+Not measured in Safari.
+
+Reference: `isOnItsWayBackTo` in `src/layout/native_row_scroll.js`.
 
 ## Verifying without a device
 

@@ -15,6 +15,15 @@
  * growing into place measures as it will stand.
  *
  * Each scroller must be the offsetParent of its pages.
+ *
+ * A stroke that turns back is where the browser cannot be left to it. A row is cut
+ * short at the neighbours of the screen a stroke sets off from, which holds a stroke
+ * going one way to one screen; one that turned back has that screen in the middle of
+ * what is left to cross, with only `scroll-snap-stop: always` to stop it there. Chrome
+ * reads it from where the row stands about 50ms after the lift, and a row that crosses
+ * the screen before that runs on to the one after. So such a lift is told
+ * (`isOnItsWayBackTo`), and the row is taken from its momentum and brought back
+ * (`durationOfWayBack`).
  */
 
 import { scrollRoomTowards } from "@jsenv/dom";
@@ -92,6 +101,41 @@ export const readRowStretch = (scroller, pages, page, { sideways } = {}) => {
 };
 
 /**
+ * Whether a lift sends the row back to `page`, the one its stroke set off from: the
+ * finger pulled the row away from it, turned round, and let go before it was back.
+ * One that carried the row past `page` again goes on to the page after.
+ *
+ * @param {Element} page
+ * @param {object} lift - what `onLeftToSnap` is told.
+ * @returns {boolean}
+ */
+export const isOnItsWayBackTo = (page, { forward, turnedBack, axis, from }) => {
+  if (!turnedBack) {
+    return false;
+  }
+  const place = axis === "x" ? page.offsetLeft : page.offsetTop;
+  return forward ? from < place : from > place;
+};
+
+// The longest a row takes to come back: a hand that lifts almost at rest.
+export const WAY_BACK_MAX_MS = 300;
+// How much faster than its mean speed an ease-out sets off (CSS_EASE_OUT).
+const EASE_OUT_START = 1 / 0.58;
+/**
+ * How long a row sent back takes to stop, played on an ease-out: it goes on at the
+ * speed the hand left it, slowing all the way.
+ *
+ * @param {number} boxes - what is left to cover.
+ * @param {number} speed - in boxes per ms. Not known (0): one box in WAY_BACK_MAX_MS.
+ * @returns {number} ms
+ */
+export const durationOfWayBack = (boxes, speed) => {
+  const duration =
+    speed > 0 ? (boxes * EASE_OUT_START) / speed : boxes * WAY_BACK_MAX_MS;
+  return duration > WAY_BACK_MAX_MS ? WAY_BACK_MAX_MS : duration;
+};
+
+/**
  * @param {Element} scroller
  * @param {object} options
  * @param {(move: {finger: boolean, lifted: boolean}) => void} options.onScroll - the
@@ -105,10 +149,13 @@ export const readRowStretch = (scroller, pages, page, { sideways } = {}) => {
  *   to do the second time. `handLetGo`: the hand is done with the row — the browser
  *   says the scroll ended, or a finger lifted and the row went still. Otherwise a
  *   hand may only be pausing (a trackpad's fingers resting, which nothing tells).
- * @param {(forward: boolean) => void} [options.onLeftToSnap] - a finger has lifted
- *   and the row moves: snapping plays out what the browser has decided and does not
- *   turn round, so this is where it is going. Heard once per lift, after `onScroll`.
- *   A trackpad has no lift, and never says this.
+ * @param {(lift: {forward: boolean, turnedBack: boolean, axis: "x"|"y", from: number, speed: number, frameMs: number}) => void} [options.onLeftToSnap] -
+ *   a finger has lifted and the row moves: snapping plays out what the browser has
+ *   decided and does not turn round, so `forward` is where it is going. `turnedBack`:
+ *   the finger lifted on the side it had pulled the row to, and the row goes the other
+ *   way. `from`: where the row stood on that axis at the lift. `speed`: in boxes per
+ *   ms, over the last frame, `frameMs` long. Heard once per lift, after `onScroll`. A
+ *   trackpad has no lift, and never says this.
  * @param {() => void} [options.onFingerTakes] - a finger scrolls the row from here:
  *   the browser has taken its touch for a pan (pointercancel), along an axis the row
  *   scrolls on, and nothing inside the row has room that way. What the row was
@@ -128,6 +175,10 @@ export const watchRowScroll = (
   // Where the touch landed and where it last was, for the way it pans.
   let touchStart = null;
   let touchAt = null;
+  let panTold = false;
+  // Where the row stood at the last two frames that moved it, for its speed.
+  let stood = null;
+  let stoodBefore = null;
   const landOnSilence = () => {
     liftedAt = null;
     // A finger holding the row still: nothing has stopped.
@@ -145,6 +196,12 @@ export const watchRowScroll = (
     stoppedTimeout = setTimeout(landOnSilence, STOPPED_SILENCE);
   };
   const onScrollEvent = () => {
+    stoodBefore = stood;
+    stood = {
+      left: scroller.scrollLeft,
+      top: scroller.scrollTop,
+      at: document.timeline.currentTime,
+    };
     onScroll({
       finger: touchedSinceStop,
       lifted: touchedSinceStop && !touching,
@@ -153,19 +210,48 @@ export const watchRowScroll = (
     if (!liftedAt) {
       return;
     }
-    // A map moves along one axis at a time, so the two add up to the one it moves on.
-    const moved =
-      scroller.scrollLeft - liftedAt.left + (scroller.scrollTop - liftedAt.top);
+    const lift = liftedAt;
+    const movedX = scroller.scrollLeft - lift.left;
+    const movedY = scroller.scrollTop - lift.top;
+    // A map moves along one axis at a time.
+    const axis = Math.abs(movedX) >= Math.abs(movedY) ? "x" : "y";
+    const moved = axis === "x" ? movedX : movedY;
     if (Math.abs(moved) < AT_REST_DISTANCE) {
       return;
     }
     liftedAt = null;
-    onLeftToSnap?.(moved > 0);
+    const pulled = axis === "x" ? lift.pulledX : lift.pulledY;
+    onLeftToSnap?.({
+      forward: moved > 0,
+      // Read off the finger: the position the row is known to have at a lift is a
+      // frame or two behind the finger's.
+      turnedBack: pulled * moved < 0,
+      axis,
+      from: axis === "x" ? lift.left : lift.top,
+      ...readPace(axis),
+    });
+  };
+  const readPace = (axis) => {
+    const frameMs = stoodBefore ? stood.at - stoodBefore.at : 0;
+    const box = axis === "x" ? scroller.clientWidth : scroller.clientHeight;
+    if (!frameMs || !box) {
+      return { speed: 0, frameMs: 0 };
+    }
+    const side = axis === "x" ? "left" : "top";
+    const boxes = Math.abs(stood[side] - stoodBefore[side]) / box;
+    return { speed: boxes / frameMs, frameMs };
   };
   const onTouchEnd = (touchEvent) => {
     touching = touchEvent.touches.length > 0;
     if (!touching) {
-      liftedAt = { left: scroller.scrollLeft, top: scroller.scrollTop };
+      const [touch] = touchEvent.changedTouches;
+      liftedAt = {
+        left: scroller.scrollLeft,
+        top: scroller.scrollTop,
+        // How far the finger lifts from where it landed, as the row scrolls: against it.
+        pulledX: touchStart.x - touch.clientX,
+        pulledY: touchStart.y - touch.clientY,
+      };
       armSilence();
     }
   };
@@ -174,8 +260,9 @@ export const watchRowScroll = (
     touchedSinceStop = true;
     liftedAt = null;
     clearTimeout(stoppedTimeout);
+    panTold = false;
     const [touch] = touchEvent.touches;
-    touchStart = touchAt = touch && { x: touch.clientX, y: touch.clientY };
+    touchStart = touchAt = { x: touch.clientX, y: touch.clientY };
     // Listened for on what the finger landed on, where the end of a touch is always
     // told: a page changing under the finger may have taken it out of the document by
     // then, and nothing comes up to the row from there.
@@ -198,12 +285,12 @@ export const watchRowScroll = (
   };
   // Told after the move that set the pan off, which says its way.
   const onPointerCancel = (pointerEvent) => {
-    if (pointerEvent.pointerType !== "touch" || !touchStart) {
+    if (pointerEvent.pointerType !== "touch" || !touchStart || panTold) {
       return;
     }
+    panTold = true;
     const dx = touchAt.x - touchStart.x;
     const dy = touchAt.y - touchStart.y;
-    touchStart = null;
     const axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
     const { overflowX, overflowY } = getComputedStyle(scroller);
     const overflow = axis === "x" ? overflowX : overflowY;
