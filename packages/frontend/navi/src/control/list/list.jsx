@@ -61,6 +61,7 @@ import { openCallout } from "../rules/callout/callout.js";
 import { findControlHost, isControlRoot } from "../control_dom.js";
 import { ReadOnlyContext, ReadOnlyMessageContext } from "../control_context.js";
 import { dispatchRequestInteraction } from "../rules/control_interaction.js";
+import { getSheetOfBody } from "../../layout/bottom_sheet_body.js";
 import { Separator } from "../../layout/separator.jsx";
 import { useDebugScroll } from "../../navi_debug.jsx";
 import { keepPictureInView } from "../../transition/kept_in_view.js";
@@ -1484,6 +1485,12 @@ const ListUI = (props) => {
     return recallScrollerPosition(listId);
   });
   const defaultScrolled = scrolledRemembered || defaultScrolledProp;
+  // Where a `scrollResetKey` sends the list: read off the prop, since what is
+  // remembered is a place in what the list no longer shows.
+  const scrollResetPlace =
+    defaultScrolledProp === "scroller-start"
+      ? "scroller-start"
+      : "back_to_start";
   const scrollBoxPaddingProps = {};
   for (const name of LIST_PADDING_PROP_SET) {
     if (name in rest) {
@@ -1611,6 +1618,7 @@ const ListUI = (props) => {
     defaultScrolled,
     onScrolledChange,
     scrollResetKey,
+    scrollResetPlace,
     rememberScroll,
     listId,
     scroller,
@@ -2077,6 +2085,7 @@ const useListScrollSync = ({
   defaultScrolled,
   onScrolledChange,
   scrollResetKey,
+  scrollResetPlace,
   rememberScroll,
   listId,
   scroller,
@@ -2102,9 +2111,9 @@ const useListScrollSync = ({
   // mounted, its page kept under a search param that went and came back —
   // holds it where it was there, and so does an `id` that changes (another list
   // drawn by the same component, see listIdRef). A `scrollResetKey` that
-  // changes sends it back to its start ("back_to_start", see
-  // placeBackAtStart), unless that place says where it goes, or a `scrolled`
-  // changing in the same render does.
+  // changes sends it to `scrollResetPlace`, its start ("back_to_start", see
+  // placeBackAtStart) or its scroller's, unless that place says where it goes,
+  // or a `scrolled` changing in the same render does.
   const startPlaceRef = useRef(null);
   // An item the list was asked to bring into view and has not drawn yet (see
   // scrollToItem): scrolled to as it mounts, unless the list was held
@@ -2124,7 +2133,7 @@ const useListScrollSync = ({
   // item the list was going to bring into view is not where it goes now.
   const armPlace = (wanted, { smooth = false } = {}) => {
     const place = startPlaceRef.current;
-    place.wanted = wanted;
+    place.wanted = resolvePlaceToHold(wanted);
     place.userTookOver = false;
     place.way = null;
     place.arrived = false;
@@ -2163,7 +2172,7 @@ const useListScrollSync = ({
   if (startPlaceRef.current === null) {
     startPlaceRef.current = {
       userTookOver: false,
-      wanted: scrolled ?? defaultScrolled,
+      wanted: resolvePlaceToHold(scrolled ?? defaultScrolled),
       scrolled,
       defaultScrolled,
       scrollResetKey,
@@ -2229,7 +2238,7 @@ const useListScrollSync = ({
       // are places in what it no longer shows.
       savedScrollRef.current = null;
       if (!heldAtKeptPlace) {
-        armPlace("back_to_start");
+        armPlace(scrollResetPlace);
         if (rememberScroll) {
           forgetScrollerPosition(listId);
         }
@@ -2597,7 +2606,7 @@ const useListScrollSync = ({
     // items the list will draw are the items it will ask for. A named item is
     // framed where it stood when it was written down, which is where holdWindow
     // aims before anyone can say where it is.
-    const openAt = scrolled ?? defaultScrolled;
+    const openAt = scrolledWanted;
     const openIndex =
       typeof openAt === "number"
         ? openAt
@@ -3246,7 +3255,7 @@ const useListScrollSync = ({
     }
     if (scrolledWanted === "scroller-start") {
       // A position, not an item: nothing to measure, nothing to wait for.
-      sendHeldScroll(0);
+      sendHeldScroll(readScrollerStart(getScroller(), ref.current));
       return;
     }
     if (
@@ -3625,7 +3634,7 @@ const useListScrollSync = ({
       return max;
     }
     if (wanted === "scroller-start") {
-      return 0;
+      return readScrollerStart(scrollerEl, ref.current);
     }
     const held = locateHeldPlace(wanted);
     const total = listItems.totalSignal.peek();
@@ -3731,7 +3740,9 @@ const useListScrollSync = ({
     if (!heldSomewhere || startPlaceRef.current.userTookOver) {
       return undefined;
     }
-    const releaseScrollerHold = holdScroller(getScroller(), routePage);
+    const releaseScrollerHold = holdScroller(getScroller(), routePage, () => {
+      placeIfHeldRef.current();
+    });
     releaseScrollerHoldRef.current = releaseScrollerHold;
     return () => {
       releaseScrollerHoldRef.current = null;
@@ -3929,14 +3940,32 @@ const useListScrollSync = ({
   // known, a resize included — and a reading taken after a resize is the very
   // position the resize moved the list to.
   const positionRef = useRef(null);
-  const captureListAnchor = (countVisible) =>
-    captureScrollAnchor({
-      scrollerEl: getScroller(),
-      listEl: getListEl(),
+  // `atStart`: the box that scrolls the list is at its start. The first item is
+  // on top there because it is the first, not because the list was read to it
+  // (see resolvePlaceToHold).
+  const captureListAnchor = (countVisible) => {
+    const scrollerEl = getScroller();
+    const listEl = getListEl();
+    const axis = getAxis();
+    const position = captureScrollAnchor({
+      scrollerEl,
+      listEl,
       items: listItems.visibleItemsSignal.peek(),
-      axis: getAxis(),
+      axis,
       countVisible,
     });
+    if (position) {
+      position.atStart = isAtScrollerStart();
+    }
+    return position;
+  };
+  const isAtScrollerStart = () => {
+    const scrollerEl = getScroller();
+    const scrolledFromStart =
+      getAxis().readScroll(scrollerEl) -
+      readScrollerStart(scrollerEl, ref.current);
+    return scrolledFromStart < 1;
+  };
   // Said from where the item lands on its own, and with `visibleCount` and
   // `visibleCountBefore`: the items on screen from that one on and before it,
   // which is what a list given this position back draws first (see ListUI).
@@ -3949,6 +3978,7 @@ const useListScrollSync = ({
         position.offset - getItemScrollInset(getScroller(), itemEl, getAxis()),
       visibleCount: position.visibleCount,
       visibleCountBefore: position.visibleCountBefore,
+      atStart: position.atStart,
     };
   };
   // Kept for a return, a position outlives the mount, and an id made up at
@@ -3961,6 +3991,16 @@ const useListScrollSync = ({
         ? { ...scrolledNow, id: undefined }
         : scrolledNow,
     );
+  };
+  // No item on screen says where the list is: the box that scrolls it shows what
+  // stands before or after it. Its start is a place all the same; anywhere else
+  // is left to the box's own offset, which the place kept before would override.
+  const keepPlaceWithoutItem = () => {
+    if (isAtScrollerStart()) {
+      rememberScrollerPosition(listIdRef.current, { atStart: true });
+      return;
+    }
+    forgetScrollerPosition(listIdRef.current);
   };
   // A position read at a scroll event is read before the window has drawn what
   // the scroll brought on screen: the items around the top one can still be
@@ -3989,6 +4029,10 @@ const useListScrollSync = ({
         // The place the scroll left has nothing to read it from yet: the
         // previous one is a place it left.
         positionRef.current = null;
+        announcedRef.current = null;
+        if (remember && getListEl().getClientRects().length > 0) {
+          keepPlaceWithoutItem();
+        }
       }
       return;
     }
@@ -4023,9 +4067,10 @@ const useListScrollSync = ({
   // opened would otherwise come back with nothing kept — opening again as a
   // fresh arrival does, all of its window drawn in the first commit instead of
   // the items that were on screen. Kept, and told to nobody while nobody
-  // scrolled; once a position was said, it is said again (see reportPosition).
+  // scrolled; once a position was said, or is owed, it is said again (see
+  // reportPosition).
   const rememberPosition = () => {
-    if (announcedRef.current) {
+    if (announcedRef.current || reportOwedRef.current) {
       reportPosition({ ifChanged: true });
       return;
     }
@@ -4615,12 +4660,14 @@ const useListScrollSync = ({
       const axis = getAxis();
       const viewportRect = getScrollerViewportRect(scrollerEl);
       const listRect = listEl.getBoundingClientRect();
-      const scrollNow = axis.readScroll(scrollerEl);
+      const scrolledFromStart =
+        axis.readScroll(scrollerEl) - readScrollerStart(scrollerEl, listEl);
       const listOffsetNow = axis.start(listRect) - axis.start(viewportRect);
       return {
         index: 0,
         above:
-          scrollNow * readScrollerScale(scrollerEl, horizontal) + listOffsetNow,
+          scrolledFromStart * readScrollerScale(scrollerEl, horizontal) +
+          listOffsetNow,
       };
     }
     const held = locateHeldPlace(wanted);
@@ -5491,6 +5538,22 @@ const getScrollerEl = (listContainerEl, scroller, horizontal) => {
 // Taken for the list's scroller, the scroll a list makes when first shown
 // travels the row, and a hand snapping onto a page goes one page further.
 const PAGE_ROW_SELECTOR = "[data-route-travel-row], [data-slide-container]";
+// Where the box that scrolls the list is at its start: 0, except for a page a
+// RouteTravel over the document is bringing in. The document is still at the
+// offset of the page on screen, and that page is pinned as far down as it takes
+// to stand where it lands (see pinPanes in route_travel.jsx): written 0, the
+// document would move both in the middle of the travel.
+const readScrollerStart = (scrollerEl, listEl) => {
+  if (scrollerEl !== document.scrollingElement) {
+    return 0;
+  }
+  const pageEl = listEl.closest("[data-route-row-pane], [data-route-row-live]");
+  if (!pageEl) {
+    return 0;
+  }
+  // "auto" at rest.
+  return parseFloat(getComputedStyle(pageEl).top) || 0;
+};
 // The scroll box the list is inside of, measured: the nearest ancestor whose
 // content actually overflows it.
 const getOuterScrollerEl = (listContainerEl, axis) => {
@@ -5537,13 +5600,15 @@ const getOuterScrollerEl = (listContainerEl, axis) => {
 // it still is the box the list stands in — what it shows is the list's screen,
 // and where it is put is where the list is. Passed over for what scrolls around
 // it, the page would be the screen of a list it does not show, and scrolled to
-// the place that list is held at. A closed <dialog> or popover is not one: it is
-// not on screen at all.
+// the place that list is held at. A body scrolling in the sheet's place is one
+// too, closed with the sheet (see bottom_sheet_body.js). A closed <dialog> or
+// popover is not one: it is not on screen at all.
 const isClosedScroller = (scrollerEl, axis) => {
+  const openableEl = getSheetOfBody(scrollerEl) || scrollerEl;
   if (
-    scrollerEl.getAttribute("aria-expanded") !== "false" ||
-    scrollerEl.tagName === "DIALOG" ||
-    scrollerEl.hasAttribute("popover")
+    openableEl.getAttribute("aria-expanded") !== "false" ||
+    openableEl.tagName === "DIALOG" ||
+    openableEl.hasAttribute("popover")
   ) {
     return false;
   }
@@ -5715,6 +5780,16 @@ const resolveScrollRequest = (to) => {
   }
   return undefined;
 };
+// What the list holds for a place it is given. A position read with the scroller
+// at its start is that start, whichever item stood first there: held on that
+// item, a list whose items change (another order, items landing above) would
+// follow it, and one whose head grows would scroll the head out of view.
+const resolvePlaceToHold = (place) => {
+  if (place && typeof place === "object" && place.atStart) {
+    return "scroller-start";
+  }
+  return place;
+};
 const findItemElement = (listEl, id) => {
   return listEl.querySelector(`[navi-list-item-real="${CSS.escape(id)}"]`);
 };
@@ -5808,7 +5883,7 @@ const readVisibleCountBefore = ({ offset, visibleCountBefore }) => {
 // Two positions handed out say the same thing (see reportPosition): the same
 // item, as far below the top within a pixel, as many items on screen.
 const isSamePosition = (a, b) => {
-  if (a.id !== b.id || a.index !== b.index) {
+  if (a.id !== b.id || a.index !== b.index || a.atStart !== b.atStart) {
     return false;
   }
   if (
@@ -5958,9 +6033,7 @@ const readGrowthToCome = (scrollerEl, axis) => {
   if (axis.name !== "y") {
     return 0;
   }
-  const sheetEl = scrollerEl.hasAttribute("data-body")
-    ? scrollerEl.parentElement
-    : scrollerEl;
+  const sheetEl = getSheetOfBody(scrollerEl) || scrollerEl;
   // Empty under a finger: nobody knows where it takes the sheet.
   const heightToCome = Number(sheetEl.getAttribute("data-moving"));
   if (!heightToCome) {
@@ -10530,7 +10603,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   are skeletons, the others hold their room. `0` says the list is already
  *   known to be empty: the empty `fallback` shows right away rather than an
  *   empty frame.
- * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.defaultScrolled="start"]
+ * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number, atStart?: boolean}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.defaultScrolled="start"]
  *   Where the list opens, after which the user owns the scroll — unless it is
  *   being come back to (see `scrollResetOnNavigation`). `"end"` is a
  *   thread read backwards — the last items are the ones to show, and the ones
@@ -10547,7 +10620,9 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   room has to be restated as a number by whoever asks. The `index`,
  *   `visibleCount` and `visibleCountBefore` it also hands out say where to aim
  *   before the item is found, and how many items to draw before the first paint
- *   (see `renderBudget`).
+ *   (see `renderBudget`). With `atStart`, handed out while the box that scrolls
+ *   the list is at its start, it is the place `"scroller-start"` is, whatever
+ *   items stand there by then.
  *   Without an `id`, `{index, offset, align}` is the number form placed the
  *   same way: whatever item stands at that index, never asked for by name.
  *   `align: "center"` puts the item in the middle of the view instead (`"end"`:
@@ -10556,7 +10631,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   A value that changes before anyone has moved the list is followed (a place
  *   read from a count that answered again): it is compared by value, so it can
  *   be computed at every render.
- * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.scrolled]
+ * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number, atStart?: boolean}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.scrolled]
  *   The same, but held: the list goes back there every time this changes, even
  *   after the user has scrolled — the caller owns where the list is (see
  *   `defaultScrolled` for the uncontrolled form, and `open`/`defaultOpen`
@@ -10583,7 +10658,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   asked for again after the user moved away from it. `--navi-scroll:smooth`
  *   glides there — instantly for someone who asked for less motion — and
  *   every other placement follows the scroller's `scroll-behavior`.
- * @param {(scrolled: {id: string, index: number, offset: number, visibleCount: number, visibleCountBefore: number}) => void} [props.onScrolledChange]
+ * @param {(scrolled: {id: string, index: number, offset: number, visibleCount: number, visibleCountBefore: number, atStart: boolean}) => void} [props.onScrolledChange]
  *   Where the list is, as the user scrolls: the item at the top of the view and
  *   how far below the place an item lands on its own (see `defaultScrolled`) it
  *   starts, how many items are on screen from that one on (`visibleCount`) and
@@ -10705,7 +10780,9 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   at every render) the list goes back to its start before the paint, in
  *   whichever box `scroller` names, and is held there until the user reaches
  *   for it. A list whose start is in view in a box that also shows what stands
- *   above it does not move. A `scrolled` changing in the same render wins. The
+ *   above it does not move, unless it opens at the start of that box
+ *   (`defaultScrolled="scroller-start"`): it goes back there, what stands above
+ *   it with it. A `scrolled` changing in the same render wins. The
  *   position remembered under the `id` for the address shown is dropped; see
  *   docs/scroll.md.
  * @param {boolean} [props.selectable]

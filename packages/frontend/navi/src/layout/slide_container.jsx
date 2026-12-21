@@ -297,9 +297,13 @@ const css = /* css */ `
         /* All in the one cell, so the box is as big as its largest slide and
            the others stretch to it (grid stretches by default) rather than
            floating in a corner of it. No display of its own here: a slide is a
-           Box and keeps whatever it was given. */
-        min-width: 0;
-        min-height: 0;
+           Box and keeps whatever it was given.
+           Never thinner than a pixel: a box with no area adds nothing to what
+           the row can scroll, so a container squeezed flat (a sheet collapsed on
+           the head above it) would lose its range, and the browser would put the
+           row at its start, on another slide. */
+        min-width: 1px;
+        min-height: 1px;
         grid-area: 1 / 1;
         /* Square, deliberately: two rounded slides passing each other leave a
            pinched gap between their curves where the page shows through. The

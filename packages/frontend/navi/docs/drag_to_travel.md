@@ -196,7 +196,9 @@ ways, whatever scrolls. Elsewhere:
   scrolls away with the rows leaves them the only hold on the sheet: rows that
   could only shrink it would let it grow again only once scrolled back to the
   head.
-- **A box scrolling inside the rows** keeps rule 2 both ways.
+- **A box scrolling inside the rows** keeps rule 2 both ways. A body, which
+  scrolls all of them in the sheet's place, is not one: its rows grow the sheet
+  first (see [scroll.md](./scroll.md#a-bottomsheet-and-the-list-in-it)).
 
 This is decided once per stroke, like everything here. A stroke that grows the
 sheet to the top leans on it there, and the next one scrolls. A wheel never

@@ -27,7 +27,8 @@
  * Anywhere else it depends on the way. Rows pulled down scroll first, and
  * shrink the sheet once at their top. Rows pushed up grow a sheet below its
  * full height, wherever they are scrolled to, and scroll a sheet at full
- * height; a box scrolling inside the rows scrolls first either way. Decided
+ * height; a box scrolling inside the rows scrolls first either way, unless it
+ * is the one that scrolls them all (bottom_sheet_body.js). Decided
  * once for the whole stroke: a stroke growing the sheet leans on the top once
  * there, it does not start scrolling the rows, which would hand the gesture
  * over halfway (see the gestures skill). The head scrolls away with the rows
@@ -48,6 +49,17 @@
  * reads both from its aria-expanded and its overflow (see isClosedScroller in
  * list.jsx): collapsed, the list draws what the strip shows of it and starts
  * again from its top.
+ *
+ * Where a body scrolls in its place, all of this is said of that body: the rows
+ * that grow the sheet first, the scroll held at its start and sent back there,
+ * the list. Several can be there, one per slide: the one under the finger
+ * answers the press, and collapsing sends them all back.
+ *
+ * So can several heads, one per slide. The strip is as tall as the tallest, as
+ * a SlideContainer is as big as its largest slide: it does not resize as one
+ * goes from one to the next. Whatever is one head's alone, the focus it is given
+ * back and the corners it flattens, is the head's on screen: a row of slides
+ * keeps the others inert.
  */
 
 import {
@@ -74,6 +86,10 @@ import { chainHandlers } from "../utils/chain_handlers.js";
 import { flushSyncRendering } from "../utils/flush_sync_rendering.js";
 import { moveFocusTo } from "../utils/focus/focus_transfer.js";
 import { LeaveWatcher } from "../utils/leave_watcher.jsx";
+import {
+  closestBottomSheetBody,
+  getBottomSheetBodies,
+} from "./bottom_sheet_body.js";
 import { useOpenControllerByProps } from "./open_controller.js";
 
 const css = /* css */ `
@@ -100,30 +116,75 @@ const css = /* css */ `
       var(--bottom-sheet-border-radius) 0 0;
     box-shadow: var(--bottom-sheet-box-shadow);
 
+    /* A body scrolls in its place: the sheet only caps the height, and hands
+       it down to what lies between the two (a SlideContainer, which shrinks
+       into a column). */
+    &:has(.navi_bottom_sheet_body) {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
     /* Collapsed, the strip shows the head and nothing scrolls inside it: a
        wheel over it would otherwise scroll the rows through the strip. What
        lies below the head is out of reach until the sheet opens, keyboard and
        screen reader included — except while a finger brings it up. */
-    &[data-collapsed] {
+    &[data-collapsed],
+    &[data-collapsed] .navi_bottom_sheet_body[data-body],
+    &[data-collapsed][data-scrollable] > [data-body] {
       overflow: hidden;
     }
-    &[data-collapsed]:not([data-moving]) > :not(.navi_bottom_sheet_head) {
-      visibility: hidden;
+    /* What the head stands in stays visible, not only the head: a hidden box
+       scrolls under no finger, and a head in a slide is swiped with it. */
+    &[data-collapsed]:not([data-moving]) {
+      > :not(.navi_bottom_sheet_head, :has(.navi_bottom_sheet_head)),
+      .navi_bottom_sheet_body
+        > :not(.navi_bottom_sheet_head, :has(.navi_bottom_sheet_head)),
+      &[data-scrollable]
+        > [data-body]
+        > :not(.navi_bottom_sheet_head, :has(.navi_bottom_sheet_head)) {
+        visibility: hidden;
+      }
     }
+  }
+
+  /* As tall as what it holds, and as the room its sheet leaves it at most,
+     where it scrolls. */
+  .navi_bottom_sheet_body {
+    min-height: 0;
+    max-height: 100%;
+    flex: 0 1 auto;
   }
 
   /* The rounded top is the head's: once a head that scrolls has gone, the
      rows reach the sheet's edge, and corners kept there clip them and show
-     what lies under the sheet. Flattened as the head leaves, over its own
-     height, its shadow squaring off with it. In @supports: run on time rather
-     than on the scroll, the same animation would fill its end at once and
-     the corners would be gone from the start. A header head stays, and so
-     do its corners. */
-  @supports (animation-timeline: scroll()) {
-    .navi_bottom_sheet:not(:has(> .navi_bottom_sheet_head[data-header])) {
-      animation: navi_bottom_sheet_flatten linear both;
-      animation-timeline: scroll(self block);
-      animation-range: 0px var(--x-bottom-sheet-collapsed-height, 0px);
+     what lies under the sheet. Flattened as the head leaves what scrolls it,
+     the sheet or a body, over its own height, the sheet's shadow squaring off
+     with it. A header head stays, and so do its corners: it names no timeline,
+     and an animation waiting for one does nothing. In @supports: run on time
+     rather than on the scroll, the same animation would fill its end at once
+     and the corners would be gone from the start. */
+  @supports (timeline-scope: none) {
+    .navi_bottom_sheet {
+      timeline-scope: --navi-bottom-sheet-head;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      /* Not the animation shorthand: the css minifier (lightningcss) would fold
+         the timeline into it, where browsers refuse it, and the built rule
+         would animate nothing. */
+      animation-name: navi_bottom_sheet_flatten;
+      animation-timeline: --navi-bottom-sheet-head;
+      animation-range: exit-crossing 0% exit-crossing 100%;
+    }
+    .navi_bottom_sheet_head:not([data-header]) {
+      view-timeline-name: --navi-bottom-sheet-head;
+      view-timeline-axis: block;
+      /* From the very edge: left to itself, it counts the scroll-padding. */
+      view-timeline-inset: 0px;
+    }
+    /* Named by two heads, the timeline would stand still. */
+    .navi_bottom_sheet [inert] .navi_bottom_sheet_head {
+      view-timeline-name: none;
     }
   }
   @keyframes navi_bottom_sheet_flatten {
@@ -133,6 +194,12 @@ const css = /* css */ `
     }
   }
 
+  /* Along y alone. Sideways is for a row a finger pushes, whether the head is
+     swiped with its slide or the sheet with its page. */
+  :is([data-slide-container], [data-route-travel-row])[data-travel-by-drag*="x"]
+    .navi_bottom_sheet_head {
+    touch-action: pan-x;
+  }
   .navi_bottom_sheet_head {
     flex-shrink: 0;
     border-top-left-radius: inherit;
@@ -189,7 +256,9 @@ const BottomSheetContext = createContext(null);
  * Its content scrolls inside it, the head included unless it is a `header`
  * (sticky); a `header` + `body` pair scrolls only the body, as in any
  * scrolling `Box`. Pushed up by a finger, the rows first grow the sheet to the
- * full height of its container, and scroll from there.
+ * full height of its container, and scroll from there. Rows that scroll in a
+ * box of their own deeper in the sheet, one per slide, do it in a
+ * `BottomSheet.Body`.
  *
  * @example
  * <BottomSheet id="slots_sheet" signal={listOpenSignal} openHeight="50%">
@@ -246,7 +315,8 @@ export const BottomSheet = (props) => {
 
   const defaultRef = useRef();
   const sheetRef = ref || defaultRef;
-  const headRef = useRef();
+  // Every head there, one per slide (see the top of the file).
+  const headElSet = useRef(new Set()).current;
   const unmountedRef = useRef(false);
   // The glide under way, if any: what a new movement starts from, and cancels.
   const glideRef = useRef(null);
@@ -288,8 +358,50 @@ export const BottomSheet = (props) => {
 
   const heightOnScreen = () => sheetRef.current.getBoundingClientRect().height;
   const collapsedHeight = () => {
-    const headEl = headRef.current;
-    return headEl ? headEl.offsetHeight : 0;
+    let tallest = 0;
+    for (const headEl of headElSet) {
+      const headHeight = headEl.offsetHeight;
+      if (headHeight > tallest) {
+        tallest = headHeight;
+      }
+    }
+    return tallest;
+  };
+  // The collapsed height is the head's, so the strip shows exactly the head and
+  // no number has to be kept in step with it. Written on the sheet rather than
+  // rendered: it follows the head's own layout, which no render knows about.
+  const addHead = (headEl) => {
+    const sheetEl = sheetRef.current;
+    const write = () => {
+      if (headElSet.size === 0) {
+        sheetEl.style.removeProperty("--x-bottom-sheet-collapsed-height");
+        return;
+      }
+      sheetEl.style.setProperty(
+        "--x-bottom-sheet-collapsed-height",
+        `${collapsedHeight()}px`,
+      );
+    };
+    headElSet.add(headEl);
+    write();
+    const resizeObserver = new ResizeObserver(write);
+    // Its border box, the one the height is read from: padding is in it.
+    resizeObserver.observe(headEl, { box: "border-box" });
+    return () => {
+      resizeObserver.disconnect();
+      headElSet.delete(headEl);
+      write();
+    };
+  };
+  const getHeadOnScreen = () => {
+    const sheetEl = sheetRef.current;
+    for (const headEl of headElSet) {
+      const inertEl = headEl.closest("[inert]");
+      if (!inertEl || !sheetEl.contains(inertEl)) {
+        return headEl;
+      }
+    }
+    return null;
   };
   const containerHeight = () =>
     getPositionedParent(sheetRef.current).clientHeight;
@@ -366,7 +478,7 @@ export const BottomSheet = (props) => {
         return;
       }
       const sheetEl = sheetRef.current;
-      const headEl = headRef.current;
+      const headEl = getHeadOnScreen();
       const silentClose = Boolean(closeEvent.detail.silent);
       const fromHeight = heightOnScreen();
       // What lies below the head is about to be out of reach: a focus in there
@@ -397,6 +509,9 @@ export const BottomSheet = (props) => {
       // The strip shows the head, wherever the content was scrolled to: the
       // head scrolls with the rows unless it is a sticky header.
       sheetEl.scrollTop = 0;
+      for (const bodyEl of getBottomSheetBodies(sheetEl)) {
+        bodyEl.scrollTop = 0;
+      }
       if (silentClose) {
         glideRef.current?.cancel();
         glideRef.current = null;
@@ -483,19 +598,15 @@ export const BottomSheet = (props) => {
       axes: "y",
       onStart: ({ sign, target }) => {
         // A finger going up on a sheet below its full height grows it before
-        // the sheet's own scroll moves: the walk then stops at the sheet (it
-        // stops below the element it is given), and only a box scrolling
-        // inside the rows is asked. Otherwise the sheet is asked too.
+        // the sheet's own scroll moves, its body's when a body scrolls in its
+        // place: the walk then stops there (it stops below the element it is
+        // given), and only a box scrolling inside the rows is asked. Otherwise
+        // that scroll is asked too.
         const growing = sign < 0 && heightOnScreen() < containerHeight() - 0.5;
-        if (
-          !onGrip &&
-          scrollRoomTowards(
-            target,
-            growing ? sheetEl : sheetEl.parentElement,
-            "y",
-            sign,
-          )
-        ) {
+        const stopEl = growing
+          ? closestBottomSheetBody(target, sheetEl) || sheetEl
+          : sheetEl.parentElement;
+        if (!onGrip && scrollRoomTowards(target, stopEl, "y", sign)) {
           return false;
         }
         startHeight = heightOnScreen();
@@ -542,8 +653,7 @@ export const BottomSheet = (props) => {
 
   const sheetContextValue = {
     opened,
-    sheetRef,
-    headRef,
+    addHead,
     toggle,
     onRequestOpen,
     onRequestClose,
@@ -618,7 +728,9 @@ export const BottomSheet = (props) => {
  * it (role button, Space/Enter). Scrolls away with the content, unless given
  * `header` (then it stays at the top). A grip bar is drawn at its top;
  * `grip={false}` leaves it out. A Box, so it takes every Box prop. Controls
- * inside it keep their own press.
+ * inside it keep their own press. A sheet can hold several, one per slide in
+ * the slide's `BottomSheet.Body`: collapsed, it is as tall as the tallest, and
+ * a finger going sideways on one swipes the slides.
  *
  * @type {import("preact").FunctionComponent<{
  *   grip?: boolean,
@@ -626,28 +738,12 @@ export const BottomSheet = (props) => {
  * }>}
  */
 const BottomSheetHead = ({ grip = true, ...rest }) => {
-  const { opened, sheetRef, headRef, toggle, onRequestOpen, onRequestClose } =
+  const { opened, addHead, toggle, onRequestOpen, onRequestClose } =
     useContext(BottomSheetContext);
+  const headRef = useRef();
 
-  // The collapsed height is the head's, so the strip shows exactly the head and
-  // no number has to be kept in step with it. Written on the sheet rather than
-  // rendered: it follows the head's own layout, which no render knows about.
   useLayoutEffect(() => {
-    const sheetEl = sheetRef.current;
-    const headEl = headRef.current;
-    const write = () => {
-      sheetEl.style.setProperty(
-        "--x-bottom-sheet-collapsed-height",
-        `${headEl.offsetHeight}px`,
-      );
-    };
-    write();
-    const resizeObserver = new ResizeObserver(write);
-    resizeObserver.observe(headEl);
-    return () => {
-      resizeObserver.disconnect();
-      sheetEl.style.removeProperty("--x-bottom-sheet-collapsed-height");
-    };
+    return addHead(headRef.current);
   }, []);
 
   return (
@@ -697,3 +793,51 @@ const BottomSheetHead = ({ grip = true, ...rest }) => {
   );
 };
 BottomSheet.Head = BottomSheetHead;
+
+/**
+ * The box that scrolls in the sheet's place, for rows that do not scroll in the
+ * sheet itself: one per slide of a `SlideContainer`, each day of a list keeping
+ * its own scroll. Everything the sheet does with its scroll is then done with
+ * this one: pushed up, its rows grow the sheet first; collapsing sends it back
+ * to its start; a `List scroller="parent"` in it follows the sheet's opening;
+ * and a `BottomSheet.Head` in it scrolls away with the rows, the sheet's
+ * corners flattening as it goes. Several can be in the sheet at once, and the
+ * sheet itself then scrolls nothing. Any other box scrolling in the sheet is a
+ * part of the rows, and scrolls before the sheet moves. A Box, so it takes
+ * every Box prop.
+ *
+ * @example
+ * <BottomSheet>
+ *   <BottomSheet.Head>7 slots</BottomSheet.Head>
+ *   <SlideContainer expandY signal={daySignal}>
+ *     {days.map((day) => (
+ *       <Slide key={day} area={day}>
+ *         <BottomSheet.Body>
+ *           <List scroller="parent">…</List>
+ *         </BottomSheet.Body>
+ *       </Slide>
+ *     ))}
+ *   </SlideContainer>
+ * </BottomSheet>
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   children?: import("preact").ComponentChildren,
+ * }>}
+ */
+const BottomSheetBody = (props) => {
+  return (
+    <Box
+      baseClassName="navi_bottom_sheet_body"
+      body
+      overflow="auto"
+      // Along y alone: a finger going sideways is for what holds it, a row of
+      // slides.
+      overflowX="hidden"
+      // As on the sheet: where its rows are scrolled is the `id` of the list in
+      // it.
+      scrollResetOnNavigation
+      {...props}
+    />
+  );
+};
+BottomSheet.Body = BottomSheetBody;

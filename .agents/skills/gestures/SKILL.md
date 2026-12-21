@@ -507,8 +507,9 @@ laid it out, from where it is drawn. `BottomSheet` (navi `layout/bottom_sheet.js
 `height` both ways on a course and rests at `rest`. Its head is a grip; elsewhere
 the scroller-room check runs, except for the sheet's own scroll when the finger
 goes up on a sheet below its full height (`scrollRoomTowards` stopped at the
-sheet): the rows grow it first, decided for the whole stroke, and a stroke that
-reaches the top leans there.
+sheet, or at the body that scrolls in its place, `bottom_sheet_body.js`): the
+rows grow it first, decided for the whole stroke, and a stroke that reaches the
+top leans there.
 
 ## Verifying a gesture
 

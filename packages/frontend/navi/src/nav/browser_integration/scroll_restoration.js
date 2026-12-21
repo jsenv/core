@@ -394,25 +394,31 @@ const putBack = (restoration) => {
 // is on whatever page is shown. Not a url: which page an address shows is the
 // routes' to say, and one page can be shown under several (its params moving
 // under it).
+//
+// `place` puts the list where it holds itself, asked for when the scroller is
+// due there and nothing of the list says so (see restoreScrollPosition).
 const scrollerHolds = new Set();
-export const holdScroller = (scroller, routePage) => {
-  const hold = { scroller, routePage };
+export const holdScroller = (scroller, routePage, place) => {
+  const hold = { scroller, routePage, place };
   scrollerHolds.add(hold);
   return () => {
     scrollerHolds.delete(hold);
   };
 };
-export const isScrollerHeld = (element) => {
-  for (const { scroller, routePage } of scrollerHolds) {
+const readHoldsOn = (element) => {
+  const holds = [];
+  for (const hold of scrollerHolds) {
+    const { scroller, routePage } = hold;
     if (scroller !== element) {
       continue;
     }
     if (routePage === null || routePage.isShown()) {
-      return true;
+      holds.push(hold);
     }
   }
-  return false;
+  return holds;
 };
+export const isScrollerHeld = (element) => readHoldsOn(element).length > 0;
 export const isDocumentHeld = () => {
   return isScrollerHeld(document.scrollingElement);
 };
@@ -709,9 +715,15 @@ const restoreScrollPosition = (url) => {
   if (!position) {
     return false;
   }
-  if (isDocumentHeld()) {
+  const holds = readHoldsOn(document.scrollingElement);
+  if (holds.length > 0) {
     // There is a place to go back to, and the list holding the document on
-    // that page is putting it back (see holdScroller).
+    // that page puts it there (see holdScroller). Asked to: it placed itself
+    // while the row was bringing its page in, pinned where it lands, and the
+    // row coming to rest unpins the page without a commit of the list.
+    for (const { place } of holds) {
+      place();
+    }
     return true;
   }
   scrollTo(position);

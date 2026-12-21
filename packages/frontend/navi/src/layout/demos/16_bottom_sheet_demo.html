@@ -117,6 +117,8 @@
         Route,
         route,
         setupRoutes,
+        Slide,
+        SlideContainer,
         stateSignal,
       } from "@jsenv/navi";
       import { DemoAddress } from "../../internal/demo_address.jsx";
@@ -326,16 +328,18 @@
               </Stage>
             </Column>
             <Column
-              caption={<code>{"<BottomSheet.Head header> + <Box body>"}</code>}
+              caption={
+                <code>{"<BottomSheet.Head header> + <BottomSheet.Body>"}</code>
+              }
             >
               <Stage>
                 <BottomSheet defaultOpen openHeight="75%">
                   <BottomSheet.Head header alignX="center" paddingBottom="s">
                     <Count />
                   </BottomSheet.Head>
-                  <Box body>
+                  <BottomSheet.Body>
                     <Clubs />
-                  </Box>
+                  </BottomSheet.Body>
                 </BottomSheet>
               </Stage>
             </Column>
@@ -401,6 +405,76 @@
                     <Count clubs={FEW_CLUBS} />
                   </BottomSheet.Head>
                   <Clubs clubs={FEW_CLUBS} />
+                </BottomSheet>
+              </Stage>
+            </Column>
+          </div>
+        </div>
+      );
+
+      const DAYS = ["Lundi", "Mardi", "Mercredi"];
+      const BodyDemo = () => (
+        <div className="demo-section">
+          <h2 id="corps">
+            <a href="#corps">
+              <code>BottomSheet.Body</code>
+            </a>
+          </h2>
+          <div className="demo-row">
+            <Column caption="Un par slide">
+              <Stage data-testid="body_slides_stage">
+                <BottomSheet defaultOpen>
+                  <BottomSheet.Head alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <SlideContainer expandY>
+                    {DAYS.map((day) => (
+                      <Slide key={day} area={day}>
+                        <BottomSheet.Body>
+                          <Box paddingX="m" paddingTop="s">
+                            <strong>{day}</strong>
+                          </Box>
+                          <Clubs />
+                        </BottomSheet.Body>
+                      </Slide>
+                    ))}
+                  </SlideContainer>
+                </BottomSheet>
+              </Stage>
+            </Column>
+            <Column caption="Une tête par slide">
+              <Stage data-testid="body_heads_stage">
+                <BottomSheet defaultOpen>
+                  <SlideContainer expandY>
+                    {DAYS.map((day) => (
+                      <Slide key={day} area={day}>
+                        <BottomSheet.Body>
+                          <BottomSheet.Head alignX="center" paddingBottom="s">
+                            <strong>{day}</strong>
+                          </BottomSheet.Head>
+                          <Clubs />
+                        </BottomSheet.Body>
+                      </Slide>
+                    ))}
+                  </SlideContainer>
+                </BottomSheet>
+              </Stage>
+            </Column>
+            <Column
+              caption={
+                <>
+                  À côté, un simple <code>overflow="auto"</code>
+                </>
+              }
+            >
+              <Stage data-testid="body_none_stage">
+                <BottomSheet defaultOpen>
+                  <BottomSheet.Head alignX="center" paddingBottom="s">
+                    <Count />
+                  </BottomSheet.Head>
+                  <Box overflow="auto" maxHeight="120px">
+                    <Clubs />
+                  </Box>
                 </BottomSheet>
               </Stage>
             </Column>
@@ -537,6 +611,7 @@
           <HeadDemo />
           <GripDemo />
           <RowsDemo />
+          <BodyDemo />
           <AddressDemo />
           <CommandsDemo />
         </Box>

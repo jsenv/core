@@ -135,6 +135,13 @@ list's scroller either way. Collapsed, its strip is the list's screen, so a run
 keeps one item built rather than a screen of them, and draws the others as the
 sheet opens. Nothing needs slicing the collection while the sheet is collapsed.
 
+When the rows scroll in a box of their own, one per slide of a `SlideContainer`,
+that box is a `BottomSheet.Body` rather than an `overflow="auto"` on the slide:
+it scrolls in the sheet's place, and what is said here of the sheet's scroll is
+true of it. A plain scrolling box is a part of the rows to the sheet: pushed up,
+it scrolls and the sheet never grows, and collapsing leaves it where it was.
+A `<Box body>` right in the sheet is a body too.
+
 Collapsing sends the list back to its start, since the strip shows the head:
 opened again, the sheet shows the top of the list, whatever it holds by then. A
 list its caller holds somewhere (`scrolled`) is placed there each time the sheet
@@ -176,7 +183,10 @@ left and come back to, or the page reloaded, the way the page does (its `id`
 must name one list of the app, see [below](#a-list-that-comes-back-one-id-one-list)):
 where it opens is the address's, not the mount's, so a list that stayed mounted
 — its page kept under a search param that went and came back — goes back
-where it was under the address returned to as well.
+where it was under the address returned to as well. A list left at the start of
+the box that scrolls it comes back to that start and not to its first item:
+whatever its items are by then, it shows the first ones, and what stands above
+the list with them.
 **`scrollResetOnNavigation`** opts out. A push to its screen is an arrival and
 forgets it — so is a document loaded fresh at its address, typed or reached from
 outside the app, where only a reload or a back/forward load finds it again —
@@ -372,7 +382,12 @@ the address it was left at is returned to, comes back where it was there.
 
 - **Its start is what is brought back, never sent forward.** A list further down a
   box or a page that also shows what stands above it does not move when its start
-  is in view: the picker above it stays on screen.
+  is in view: the picker above it stays on screen. Brought back, it stops at its
+  own first item, and what stands above it in that box stays out of view.
+- **`defaultScrolled="scroller-start"` sends it to the start of that box
+  instead**, with what stands above it: a list under a `BottomSheet.Head`, whose
+  head comes back with the first items. The list opens there, and a reset goes
+  back there.
 - **The position kept under its `id`** is dropped for the address shown, so a
   return finds the list at its start. A key that is also a search param changes
   the address: the address left keeps its position, and a return to it — back
