@@ -1,5 +1,6 @@
 import { InputCheckbox } from "./input_checkbox.jsx";
 import {
+  InputClearSlot,
   InputIconSlot,
   InputLeftSlot,
   InputRightSlot,
@@ -114,7 +115,7 @@ import { resolveInputProps } from "./resolve_input_props.js";
  *   draws its own magnifier beside, where a second one two centimetres away
  *   would be one too many; anything else is drawn instead. A `search` field
  *   swaps that slot for the clear cross as soon as it holds a value, whatever
- *   this says.
+ *   this says. For an icon on the left, beside the cross, see `Input.UI`.
  * @param {boolean} [clearable] Gives any other type the same slot: the icon
  *   while empty (none, unless `icon` says otherwise), the clear cross once
  *   filled.
@@ -164,15 +165,36 @@ export const Input = (props) => {
  * button, a unit, an icon of its own. Passed as `ui` — the slots place
  * themselves, the field keeps the room they take.
  *
+ * A `ui` replaces everything the type draws in the box: a `search` field given
+ * one has no magnifier and no clear cross but those it holds. `ClearSlot` is
+ * that cross, for the `ui` to keep: it clears the field it stands in and draws
+ * nothing while that field is empty.
+ *
+ * ```jsx
+ * <Input
+ *   type="search"
+ *   ui={
+ *     <>
+ *       <Input.UI.IconSlot side="left">
+ *         <SearchSvg />
+ *       </Input.UI.IconSlot>
+ *       <Input.UI.ClearSlot />
+ *     </>
+ *   }
+ * />
+ * ```
+ *
  * They label the input, so a press lands on the field rather than blurring it —
  * except when the field is not focused yet, where the slot may take the focus
  * itself (a clear cross, a reveal-password eye). `IconSlot` sizes what it holds
- * on the line rather than on a character; `UnitSlot` keeps its text on one
+ * on the line rather than on a character, and hides it from screen readers: a
+ * button goes in a `LeftSlot` or a `RightSlot`. `UnitSlot` keeps its text on one
  * line.
  */
 Input.UI = {
   LeftSlot: InputLeftSlot,
   RightSlot: InputRightSlot,
   IconSlot: InputIconSlot,
+  ClearSlot: InputClearSlot,
   UnitSlot: InputUnitSlot,
 };

@@ -61,7 +61,10 @@ import { openCallout } from "../rules/callout/callout.js";
 import { findControlHost, isControlRoot } from "../control_dom.js";
 import { ReadOnlyContext, ReadOnlyMessageContext } from "../control_context.js";
 import { dispatchRequestInteraction } from "../rules/control_interaction.js";
-import { getSheetOfBody } from "../../layout/bottom_sheet_body.js";
+import {
+  getSheetOfBody,
+  isInSheetLettingGoOfScroll,
+} from "../../layout/bottom_sheet_body.js";
 import { Separator } from "../../layout/separator.jsx";
 import { useDebugScroll } from "../../navi_debug.jsx";
 import { keepPictureInView } from "../../transition/kept_in_view.js";
@@ -2367,6 +2370,9 @@ const useListScrollSync = ({
   const scrollerClosedRef = useRef(null);
   const resolveScroller = () => {
     if (!ref.current) {
+      return;
+    }
+    if (isInSheetLettingGoOfScroll(ref.current)) {
       return;
     }
     axisRef.current = readListAxis(ref.current, horizontal);

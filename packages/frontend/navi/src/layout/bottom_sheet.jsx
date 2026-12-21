@@ -134,6 +134,16 @@ const css = /* css */ `
     &[data-collapsed][data-scrollable] > [data-body] {
       overflow: hidden;
     }
+    /* For a frame, once at rest there (see letGoOfScroll). !important: a box
+       told one axis alone has it inline (overflowX="hidden" on a body), and is
+       a scroller as long as one of the two is not clip. */
+    &[data-collapsed][data-letting-go-of-scroll],
+    &[data-collapsed][data-letting-go-of-scroll]
+      .navi_bottom_sheet_body[data-body],
+    &[data-collapsed][data-letting-go-of-scroll][data-scrollable]
+      > [data-body] {
+      overflow: clip !important;
+    }
     /* What the head stands in stays visible, not only the head: a hidden box
        scrolls under no finger, and a head in a slide is swiped with it. */
     &[data-collapsed]:not([data-moving]) {
@@ -406,6 +416,31 @@ export const BottomSheet = (props) => {
   const containerHeight = () =>
     getPositionedParent(sheetRef.current).clientHeight;
 
+  // Chromium can keep a rounding remainder of a scroll a finger made: the box
+  // sent back to its start says 0, and is held at -0.00002 by what moves it on
+  // screen. The next finger landing on it is then given to it, for that
+  // remainder, and a strip swiped sideways goes nowhere: the row of slides
+  // around it is not asked. A box painted once as no scroller drops it.
+  // Asked at rest, when a list in there has nothing left to do with its scroll,
+  // and a list does not look for its box meanwhile (see resolveScroller in
+  // list.jsx).
+  const letGoOfScroll = () => {
+    const sheetEl = sheetRef.current;
+    sheetEl.setAttribute("data-letting-go-of-scroll", "");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        sheetEl.removeAttribute("data-letting-go-of-scroll");
+      });
+    });
+  };
+  const comeToRest = () => {
+    const sheetEl = sheetRef.current;
+    sheetEl.removeAttribute("data-moving");
+    if (sheetEl.hasAttribute("data-collapsed")) {
+      letGoOfScroll();
+    }
+  };
+
   // From the height on screen to the one the render rests the sheet at. The
   // rest is written first and the animation only covers the way to it: both
   // end on the same number, so nothing changes when it hands the sheet back.
@@ -419,7 +454,7 @@ export const BottomSheet = (props) => {
       toHeight > fromHeight ? toHeight - fromHeight : fromHeight - toHeight;
     const span = containerHeight();
     if (covered < 1 || !span) {
-      sheetEl.removeAttribute("data-moving");
+      comeToRest();
       return;
     }
     // Where the glide takes it, said from its first frame: what it uncovers on
@@ -441,7 +476,9 @@ export const BottomSheet = (props) => {
           return;
         }
         glideRef.current = null;
-        sheetEl.removeAttribute("data-moving");
+        if (sheetRef.current) {
+          comeToRest();
+        }
       },
       () => {},
     );
@@ -516,7 +553,7 @@ export const BottomSheet = (props) => {
         glideRef.current?.cancel();
         glideRef.current = null;
         sheetEl.style.height = "";
-        sheetEl.removeAttribute("data-moving");
+        comeToRest();
         return;
       }
       glideFrom(fromHeight, { afterHand: afterHandRef.current });

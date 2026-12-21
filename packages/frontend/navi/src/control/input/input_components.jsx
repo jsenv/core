@@ -1,8 +1,11 @@
 import { useContext } from "preact/hooks";
 
+import { CloseSvg } from "@jsenv/navi/src/graphic/icons/close_svg.jsx";
+import { buttonI18n } from "@jsenv/navi/src/text/navi_i18n.js";
 import { Icon } from "@jsenv/navi/src/text/text.jsx";
 import { ControlIdContext } from "../control_context.js";
 import { Label } from "../field.jsx";
+import { Button } from "./button.jsx";
 import { InputTextualContext } from "./input_textual_context.js";
 
 export const InputLeftSlot = (props) => {
@@ -27,6 +30,33 @@ export const InputUnitSlot = ({ children, side = "right", ...props }) => {
   return (
     <InputSlot side={side} noWrap {...props}>
       {children}
+    </InputSlot>
+  );
+};
+export const InputClearSlot = ({ side = "right", ...props }) => {
+  const { value, id } = useContext(InputTextualContext);
+  if (!value) {
+    return null;
+  }
+  return (
+    <InputSlot side={side} {...props}>
+      <Button
+        command="--navi-clear"
+        commandFor={id}
+        tabIndex="-1"
+        navi-focus-delegate={id}
+        icon
+        variant="discrete"
+        aria-label={buttonI18n("button.clear")}
+      >
+        {/* fillLine, like the icon in InputIconSlot: the two take turns in the
+            same slot of a search field, so they must occupy the same box (1lh
+            square) or the input's fit-content width shifts when one replaces
+            the other. */}
+        <Icon fillLine>
+          <CloseSvg />
+        </Icon>
+      </Button>
     </InputSlot>
   );
 };

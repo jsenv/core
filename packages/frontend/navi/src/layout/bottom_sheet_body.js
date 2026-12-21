@@ -33,3 +33,14 @@ export const getSheetOfBody = (element) => {
     ? element.closest(SHEET_SELECTOR)
     : null;
 };
+
+// Whether the sheet around `element`, collapsed, has its boxes scroll nothing
+// for the frame they need to be ready for a finger (see letGoOfScroll in
+// bottom_sheet.jsx). Their overflow says nothing of them meanwhile.
+export const isInSheetLettingGoOfScroll = (element) => {
+  return Boolean(
+    element.closest(
+      `${SHEET_SELECTOR}[data-collapsed][data-letting-go-of-scroll]`,
+    ),
+  );
+};

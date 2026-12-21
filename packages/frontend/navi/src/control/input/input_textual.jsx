@@ -352,7 +352,15 @@ export const InputTextual = /*#__PURE__*/ createComponentResolver([
   InputTextualUI,
 ]);
 
-const RealInput = ({ maxLength, selectOnPress, ...domProps }) => {
+const RealInput = ({
+  maxLength,
+  selectOnPress,
+  // An <input> holds no content: what the field is given to draw goes in its
+  // box, beside this element (see InputTextualUI).
+  // eslint-disable-next-line no-unused-vars
+  children,
+  ...domProps
+}) => {
   const autoSelectReadOnlyProps = useAutoSelectReadOnly(domProps);
   const selectOnPressProps = useSelectOnPress(
     { ...domProps, ...autoSelectReadOnlyProps },

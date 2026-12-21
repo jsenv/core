@@ -213,7 +213,10 @@ const css = /* css */ `
     > [data-route-row-pane] {
       display: flex;
       min-width: 0;
-      min-height: 0;
+      /* A pane without height counts for nothing in what the row can scroll: a row
+         squeezed flat by its surroundings would be sent back to its first page,
+         and the address with it. */
+      min-height: 1px;
       flex-direction: column;
       grid-row: 1;
       scroll-snap-align: start;

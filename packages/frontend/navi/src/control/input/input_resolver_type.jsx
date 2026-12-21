@@ -1,6 +1,5 @@
 import { useContext, useState } from "preact/hooks";
 
-import { CloseSvg } from "@jsenv/navi/src/graphic/icons/close_svg.jsx";
 import { EmailSvg } from "@jsenv/navi/src/graphic/icons/email_svg.jsx";
 import { EyeClosedSvg } from "@jsenv/navi/src/graphic/icons/eye_closed_svg.jsx";
 import { EyeSvg } from "@jsenv/navi/src/graphic/icons/eye_svg.jsx";
@@ -13,7 +12,11 @@ import {
 import { buttonI18n } from "@jsenv/navi/src/text/navi_i18n.js";
 import { Icon } from "@jsenv/navi/src/text/text.jsx";
 import { Button } from "./button.jsx";
-import { InputIconSlot, InputRightSlot } from "./input_components.jsx";
+import {
+  InputClearSlot,
+  InputIconSlot,
+  InputRightSlot,
+} from "./input_components.jsx";
 import { InputTextualContext } from "./input_textual_context.js";
 
 // Which of the shapes below the field takes, or null for one that takes none.
@@ -73,35 +76,16 @@ const InputClearable = (props) => {
   );
 };
 const InputSearchUI = ({ icon }) => {
-  const { value, id } = useContext(InputTextualContext);
+  const { value } = useContext(InputTextualContext);
   const searchIcon = icon === undefined ? <SearchSvg /> : icon;
-  const hasValue = Boolean(value);
 
-  if (!hasValue) {
-    if (!searchIcon) {
-      return null;
-    }
-    return <InputIconSlot>{searchIcon}</InputIconSlot>;
+  if (value) {
+    return <InputClearSlot />;
   }
-  return (
-    <InputRightSlot>
-      <Button
-        command="--navi-clear"
-        commandFor={id}
-        tabIndex="-1"
-        navi-focus-delegate={id}
-        icon
-        variant="discrete"
-      >
-        {/* fillLine, like the search icon in InputIconSlot: the two take turns
-            in the same slot, so they must occupy the same box (1lh square) or
-            the input's fit-content width shifts when one replaces the other. */}
-        <Icon fillLine>
-          <CloseSvg />
-        </Icon>
-      </Button>
-    </InputRightSlot>
-  );
+  if (!searchIcon) {
+    return null;
+  }
+  return <InputIconSlot>{searchIcon}</InputIconSlot>;
 };
 // The eye shows the value in clear and hides it again. Only `type` moves: the
 // value, its validation and `autoComplete` stay those of a password field.
