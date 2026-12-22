@@ -43,6 +43,7 @@ import {
   dragAfterIntent,
   dragSourceThatStoodDown,
 } from "./drag_after_intent.js";
+import { TOP_LAYER_SELECTOR } from "../../utils.js";
 import { isEditableElement } from "../is_editable_element.js";
 import {
   canScroll,
@@ -333,16 +334,10 @@ const DRAG_AXES_ATTRIBUTE = "data-travel-by-drag";
 // runs on and leaves the other to whoever is above.
 const DRAG_SOURCE_AXES_ATTRIBUTE = "data-drag-source";
 
-// A surface the browser paints in the top layer: it is still a DOM descendant
-// of whatever it was written in, and it is nowhere near it on screen — it
-// covers everything. So a gesture that happened on it is not the gesture of any
-// box it merely sits on top of, and every walk up the tree from the pointer
-// ends here: the boxes above are behind, and behind is not under the finger.
-const TOP_LAYER_SELECTOR = [
-  ":popover-open",
-  "dialog:modal",
-  ":fullscreen",
-].join(",");
+// A gesture that happened on a surface painted in the top layer is not the
+// gesture of any box it merely sits on top of, and every walk up the tree from
+// the pointer ends there: the boxes above are behind, and behind is not under
+// the finger.
 const isTopLayer = (element) => {
   return element.matches(TOP_LAYER_SELECTOR);
 };

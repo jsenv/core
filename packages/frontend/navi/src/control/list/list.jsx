@@ -23,6 +23,7 @@ import {
 // scrolls, which the CSS below reads.
 import "../../utils/scroll_activity.js";
 import { afterPaint } from "../../utils/after_paint.js";
+import { observeReaderReach } from "../../utils/reader_reach.js";
 import { scrollByUnlessInterrupting } from "../../utils/scroll_in_flight.js";
 import {
   endSnapLeftRunning,
@@ -47,12 +48,13 @@ import { RoutePageContext } from "../../nav/route_page_context.js";
 import {
   forgetScrollerPosition,
   forgetScrollerUnlessPageLeft,
-  holdScroller,
   recallScrollerPosition,
   recallScrollerPositionOnReturn,
   rememberScrollerPosition,
+  renameScroller,
   scrollerReturnSignal,
-} from "../../nav/browser_integration/scroll_restoration.js";
+} from "../../nav/browser_integration/named_scrollers.js";
+import { holdScroller } from "../../nav/browser_integration/scroll_restoration.js";
 import { useWarnSharedScrollerName } from "../../nav/browser_integration/scroller_name_warning.js";
 import { LoadingParkContext } from "../../state/async/loading_park.js";
 import { LoadingIndicator } from "../../graphic/loading/loading_indicator.jsx";
@@ -1478,7 +1480,7 @@ const ListUI = (props) => {
   const listId = rest.id;
   const rememberScroll = !scrollResetOnNavigation && !isGeneratedId(listId);
   // Where the list was when its screen was left, when this is the way back
-  // (see scroll_restoration.js). Read once: `defaultScrolled` is held by
+  // (see named_scrollers.js). Read once: `defaultScrolled` is held by
   // reference, and a place read again each render would be a list moved each
   // render. A list held by its caller (`scrolled`) is where the caller says.
   const [scrolledRemembered] = useState(() => {
@@ -2127,6 +2129,9 @@ const useListScrollSync = ({
   // placeBackAtStart) or its scroller's, unless that place says where it goes,
   // or a `scrolled` changing in the same render does.
   const startPlaceRef = useRef(null);
+  // The props the list last rendered with, apart from the hold: each one that
+  // changes arms the hold its own way (below).
+  const propsSeenRef = useRef(null);
   // An item the list was asked to bring into view and has not drawn yet (see
   // scrollToItem): scrolled to as it mounts, unless the list was held
   // somewhere else since.
@@ -2185,11 +2190,6 @@ const useListScrollSync = ({
     startPlaceRef.current = {
       userTookOver: false,
       wanted: resolvePlaceToHold(scrolled ?? defaultScrolled),
-      scrolled,
-      defaultScrolled,
-      scrollResetKey,
-      listId,
-      scrollerReturn,
       way: null,
       arrived: false,
       // Where the hold's last placement put the scroller, when its write
@@ -2204,8 +2204,16 @@ const useListScrollSync = ({
       reachedAt: -Infinity,
       handDown: false,
     };
+    propsSeenRef.current = {
+      scrolled,
+      defaultScrolled,
+      scrollResetKey,
+      listId,
+      scrollerReturn,
+    };
   } else {
     const place = startPlaceRef.current;
+    const seen = propsSeenRef.current;
     const parked = parkedPlaceRef.current;
     if (parked && !(loadingPark && loadingPark.isParked())) {
       // The reveal: the scroller the list comes back in is not where the
@@ -2217,27 +2225,21 @@ const useListScrollSync = ({
       }
     }
     let keptPlace;
-    if (place.scrollerReturn !== scrollerReturn) {
-      place.scrollerReturn = scrollerReturn;
-      // Not for a list on a page being left (kept hidden while its route
-      // transition plays): the address returned to is not where it is shown.
-      const pageLeft =
-        routePage !== null &&
-        (routePage.hasLeft() || routePage.leavingSignal.peek());
-      if (!pageLeft) {
-        keptPlace = recallScrollerPositionOnReturn(listId, scrollerReturn);
-      }
+    if (seen.scrollerReturn !== scrollerReturn) {
+      seen.scrollerReturn = scrollerReturn;
+      keptPlace = recallScrollerPositionOnReturn(
+        listId,
+        scrollerReturn,
+        routePage,
+      );
     }
-    if (place.listId !== listId) {
-      const listIdLeft = place.listId;
-      place.listId = listId;
+    if (seen.listId !== listId) {
+      const listIdLeft = seen.listId;
+      seen.listId = listId;
       if (rememberScroll) {
-        // The list named before leaves, the one named now arrives: what an
-        // unmount and a mount would say (see LeaveWatcher). It opens where it
-        // was left, or where it opens with nothing kept, and a search gives
-        // back no place of the list left.
-        forgetScrollerUnlessPageLeft(listIdLeft);
-        keptPlace = recallScrollerPosition(listId) ?? openingPlace;
+        // It opens where the list named now was left, or where it opens with
+        // nothing kept, and a search gives back no place of the list left.
+        keptPlace = renameScroller(listIdLeft, listId, openingPlace);
         savedScrollRef.current = null;
       }
     }
@@ -2247,8 +2249,8 @@ const useListScrollSync = ({
     if (heldAtKeptPlace) {
       armPlace(keptPlace);
     }
-    if (!compareTwoJsValues(place.scrollResetKey, scrollResetKey)) {
-      place.scrollResetKey = scrollResetKey;
+    if (!compareTwoJsValues(seen.scrollResetKey, scrollResetKey)) {
+      seen.scrollResetKey = scrollResetKey;
       // What the list said it was reading, and what a search would give back,
       // are places in what it no longer shows.
       savedScrollRef.current = null;
@@ -2262,15 +2264,15 @@ const useListScrollSync = ({
     // Compared by value, as defaultScrolled is: a place written inline is the
     // same place at every render. Asking again for the place the list already
     // holds, once the user moved it away, is a press's (--navi-scroll).
-    if (!compareTwoJsValues(place.scrolled, scrolled)) {
-      place.scrolled = scrolled;
-      place.defaultScrolled = defaultScrolled;
+    if (!compareTwoJsValues(seen.scrolled, scrolled)) {
+      seen.scrolled = scrolled;
+      seen.defaultScrolled = defaultScrolled;
       armPlace(scrolled ?? defaultScrolled);
     } else if (
       (scrolled === undefined || scrolled === null) &&
-      !compareTwoJsValues(place.defaultScrolled, defaultScrolled)
+      !compareTwoJsValues(seen.defaultScrolled, defaultScrolled)
     ) {
-      place.defaultScrolled = defaultScrolled;
+      seen.defaultScrolled = defaultScrolled;
       if (!place.userTookOver && place.wanted !== "back_to_start") {
         // Placed again from where it stands.
         armPlace(defaultScrolled);
@@ -3861,22 +3863,21 @@ const useListScrollSync = ({
     // glide, though: a hand on a list moving under it means stop, and the
     // glide's own scrolls would carry it on.
     const scrollerEl = getScroller();
-    const reach = (e) => {
-      if (e.type === "wheel" && isWheelTailHeld(scrollerEl)) {
-        // The momentum of a hand that let go before the press: not reaching.
-        return;
-      }
-      const place = startPlaceRef.current;
-      if (place.glide) {
-        letGo();
-        return;
-      }
-      place.reachedAt = performance.now();
-    };
-    const putHandDown = (e) => {
-      reach(e);
-      startPlaceRef.current.handDown = true;
-    };
+    const stopObservingReader = observeReaderReach(
+      scrollerEl,
+      (e) => {
+        const place = startPlaceRef.current;
+        if (place.glide) {
+          letGo();
+        } else {
+          place.reachedAt = performance.now();
+        }
+        if (e.type === "pointerdown" || e.type === "touchstart") {
+          startPlaceRef.current.handDown = true;
+        }
+      },
+      { capture: false },
+    );
     const liftHand = () => {
       const place = startPlaceRef.current;
       if (!place.handDown) {
@@ -3885,8 +3886,6 @@ const useListScrollSync = ({
       place.handDown = false;
       place.reachedAt = performance.now();
     };
-    const reachEvents = ["wheel", "keydown"];
-    const handDownEvents = ["touchstart", "pointerdown"];
     // Lifted anywhere: a hand that went down on the list can come up off it.
     const handUpEvents = [
       "touchend",
@@ -3894,22 +3893,11 @@ const useListScrollSync = ({
       "pointerup",
       "pointercancel",
     ];
-    for (const type of reachEvents) {
-      scrollerEl.addEventListener(type, reach, { passive: true });
-    }
-    for (const type of handDownEvents) {
-      scrollerEl.addEventListener(type, putHandDown, { passive: true });
-    }
     for (const type of handUpEvents) {
       window.addEventListener(type, liftHand, { passive: true, capture: true });
     }
     return () => {
-      for (const type of reachEvents) {
-        scrollerEl.removeEventListener(type, reach);
-      }
-      for (const type of handDownEvents) {
-        scrollerEl.removeEventListener(type, putHandDown);
-      }
+      stopObservingReader();
       for (const type of handUpEvents) {
         window.removeEventListener(type, liftHand, { capture: true });
       }
@@ -3926,27 +3914,9 @@ const useListScrollSync = ({
     if (!ref.current) {
       return undefined;
     }
-    const scrollerEl = getScroller();
-    const dropPendingReveal = (e) => {
-      if (e.type === "wheel" && isWheelTailHeld(scrollerEl)) {
-        return;
-      }
+    return observeReaderReach(getScroller(), () => {
       pendingScrollRef.current = null;
-    };
-    const reachEvents = ["wheel", "keydown", "touchstart", "pointerdown"];
-    for (const type of reachEvents) {
-      scrollerEl.addEventListener(type, dropPendingReveal, {
-        passive: true,
-        capture: true,
-      });
-    }
-    return () => {
-      for (const type of reachEvents) {
-        scrollerEl.removeEventListener(type, dropPendingReveal, {
-          capture: true,
-        });
-      }
-    };
+    });
   }, [scrollerElResolved]);
 
   // Where the list is, said the way it can be given back to it: the item at the
@@ -4667,12 +4637,7 @@ const useListScrollSync = ({
   const readHold = (scrollerEl, listEl, screenSize, total) => {
     const place = startPlaceRef.current;
     const wanted = place.wanted;
-    if (
-      place.userTookOver ||
-      place.glide ||
-      wanted === "start" ||
-      wanted === undefined
-    ) {
+    if (!holdStands() || place.glide) {
       return null;
     }
     if (wanted === "end") {
@@ -4806,14 +4771,10 @@ const useListScrollSync = ({
     // still settling around it, and what that moves (a document still too
     // short for the offset clamps it) the hold puts back at its next commit.
     const letGoUnlessHeldScroll = () => {
-      const place = startPlaceRef.current;
-      if (
-        place.userTookOver ||
-        place.wanted === "start" ||
-        place.wanted === undefined
-      ) {
+      if (!holdStands()) {
         return;
       }
+      const place = startPlaceRef.current;
       const way = place.way;
       const position = getAxis().readScroll(scrollerEl);
       const placedAt = place.placedAt;

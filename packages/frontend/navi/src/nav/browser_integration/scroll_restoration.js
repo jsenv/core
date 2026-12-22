@@ -15,44 +15,8 @@
  * picture, the page arriving would be photographed at the top and seen jumping
  * from it.
  *
- * Kept per URL rather than per history entry: an entry has no name of its own
- * that survives a reload, and two entries on the same URL are the same place
- * to a reader. Kept for the addresses that can still be come back to (see
- * pruneAddressesLeftBehind), and in the session too, so a reload lands where
- * the browser would have landed — the flag above is a promise to do the whole
- * job. Written whenever the document may end (see document_may_end.js): a tab
- * the system discards in the background is never told it is leaving. Only a
- * reload, a back/forward load or a discarded tab coming back finds them: a
- * document loaded fresh in the same tab — an address typed, a link from
- * outside — is an arrival, which the browser lands at its top (see
- * documentLoadIsReturn).
- *
- * The document is not the only scrollport of a page. A list scrolling itself
- * (a `<List expandY>` under a search field that stays put), a box scrolling
- * what it holds (a `<Box overflowX="auto">` of cards, see
- * box_scroll_memory.jsx) are left and come back to the same way, and the
- * browser never knew they were scrollports at all: those say where they are by
- * name (rememberScrollerPosition), under the same URL and for the same session,
- * and ask it back when they mount again (recallScrollerPosition) — or, still
- * mounted, when the address they are shown under is returned to
- * (recallScrollerPositionOnReturn): where a
- * scroller opens is its address's, not its mount's. What a push means for
- * them is what it means for the document — an arrival opens at the top (see
- * startAtTop): the page arrived at has its named positions dropped before its
- * lists render, so a
- * list recalls only on the way back — or on a push that says it is one (see
- * link_return.js). A scroller that outlives a navigation —
- * its page stays under a new address, or it lives outside the page that
- * changed — is shown under the new address too, and is carried to it (see
- * carryScrollersOnceRendered). An address can also be rewritten by the return
- * itself, before the page is there to ask: what it kept follows it (see
- * startReturn). A scroller that goes while its page stays — a
- * popup closing over the same address — has nothing to come back to, and says
- * so as it leaves (forgetScrollerUnlessPageLeft).
- *
- * Every position is kept under the address the routing shows, which can be
- * ahead of the browser's: a replace waiting for its state to settle has moved
- * the page and not yet `window.location` (see readShownUrl).
+ * Where the positions are kept, and for how long, is scroll_store.js's to
+ * say; the scrollports other than the document are named_scrollers.js's.
  *
  * A page whose height depends on something still loading is not there at the
  * moment it is put back, and a position beyond what has arrived is clamped.
@@ -68,255 +32,54 @@
  * would lose whatever they had started on.
  *
  * WHEN a page is arrived at is not decided here either. A document navigation
- * lands where its kind says (see via_history.js), and one scrollport can be
- * shared by pages the browser is never told apart: a row of tabs replaces the
- * url under the same document, so the arrival — and the deafness the swap
- * needs, see suspendScrollRecording — is asked for by the row itself (see
- * route_travel.jsx).
+ * lands where its kind says (see navigation_landing.js), and one scrollport
+ * can be shared by pages the browser is never told apart: a row of tabs
+ * replaces the url under the same document, so the arrival — and the deafness
+ * the swap needs, see suspendScrollRecording — is asked for by the row itself
+ * (see route_travel.jsx).
  *
- * Net: tests/list_reload_held_on_an_item (a named scroller after a reload, a
- * tab discarded in the background). Nothing exercises the document's position
- * after a back, and this module does not load in node: it imports
- * box/box_mount.jsx.
+ * Nothing exercises the document's position after a back, and this module
+ * does not load in node: it imports box/box_mount.jsx.
  */
 
-import { effect, signal } from "@preact/signals";
+import { effect } from "@preact/signals";
 import { useContext, useLayoutEffect } from "preact/hooks";
 
 import { FAILED, IDLE, RUNNING } from "../../action/action_run_states.js";
 import { buildDeferredBoxesAbove } from "../../box/box_mount.jsx";
 import { afterPaint } from "../../utils/after_paint.js";
-import {
-  holdOffWheelTail,
-  isDocumentWheelTail,
-} from "../../utils/wheel_tail.js";
-import { decodeUrlPart } from "../decode_url_part.js";
+import { observeReaderReach } from "../../utils/reader_reach.js";
+import { holdOffWheelTail } from "../../utils/wheel_tail.js";
 import { whenPageRendered } from "../rendering_hold.js";
-import { whenDocumentMayEnd } from "./document_may_end.js";
 import {
   activeRouteActionsSignal,
   routeActionYetToAskSignal,
 } from "../route_action.js";
 import { RoutePageContext } from "../route_page_context.js";
 import { observeRouteRender } from "../route_render.js";
+import {
+  carryScrollersOnceRendered,
+  endReturnOnReaderReach,
+  markReturnDrawnOnceRendered,
+  restoreScrollersOnReturn,
+  scrollersStayInPlace,
+  startReturn,
+} from "./named_scrollers.js";
+import {
+  followRoutingAddress,
+  isArrival,
+  keyOf,
+  loadStore,
+  positionByUrl,
+  readShownUrl,
+  writeLatest,
+} from "./scroll_store.js";
 
-const STORAGE_KEY = "navi_scroll_positions";
-
-// Both maps hold their addresses in the order they were last written, the
-// latest last (see writeLatest).
-const positionByUrl = new Map();
 // Where the document stands, as its scroll events last said, whoever it
 // belongs to: what a url shown without the document moving is given (see
 // stayInPlace). Null until the restoration is installed — nothing is recorded
 // before.
 let documentOffset = null;
-// url -> (scroller name -> position). The position is whatever the scroller
-// handed in: what it can put itself back on, in its own terms.
-const scrollerPositionsByUrl = new Map();
-// What each named scroller still mounted last said: its position and the url
-// it said it under. What tells a scroller leaving a page that stays from one
-// leaving with its page, and what one outliving a navigation is carried with.
-const saidByScrollerName = new Map();
-
-// The address the page is shown under, as the routing knows it (see
-// installScrollRestoration): `window.location` lags behind a replace waiting
-// for its state to settle (replaceAddressWhenSettled in either integration),
-// and a scroll keyed by it meanwhile is written for the address being left.
-// Resolved, as an address handed to navTo can be kept as it was given.
-let readRoutingAddress = () => window.location.href;
-const readShownUrl = () => {
-  return keyOf(readRoutingAddress());
-};
-
-// The key a position is kept under: the address resolved, each part of its query
-// decoded and encoded again as a route builds it. A param typed or pasted as
-// written (`?list=with:owner-1`) and the same param built by a route
-// (`?list=with%3Aowner-1`) are one value to the routing, so one place to come
-// back to. Only the key: the address itself stays as written (see
-// dropSearchParamsOnce in route.js). Commas stay as written, encoded or not: the
-// routing splits an array on the raw ones (extractSearchParams).
-const reencode = (part) => {
-  const text = decodeUrlPart(part);
-  // A part naming no text (a `%` alone) is kept as written, as the routing
-  // keeps it.
-  return text === null ? part : encodeURIComponent(text);
-};
-const reencodeSearchPair = (pair) => {
-  const eqIndex = pair.indexOf("=");
-  if (eqIndex === -1) {
-    return reencode(pair);
-  }
-  const key = reencode(pair.slice(0, eqIndex));
-  const value = pair
-    .slice(eqIndex + 1)
-    .split(",")
-    .map(reencode)
-    .join(",");
-  return `${key}=${value}`;
-};
-const keyOf = (url) => {
-  const urlObject = new URL(url, window.location.href);
-  if (urlObject.search) {
-    urlObject.search = urlObject.search
-      .slice(1)
-      .split("&")
-      .map(reencodeSearchPair)
-      .join("&");
-  }
-  return urlObject.href;
-};
-
-/**
- * Whether the document was loaded to come back to where the reader was — a
- * reload, a back or a forward into it, a tab the system discarded and the
- * reader came back to — rather than sent to its address.
- */
-export const documentLoadIsReturn = () => {
-  if (document.wasDiscarded) {
-    return true;
-  }
-  const [navigationEntry] = performance.getEntriesByType("navigation");
-  if (!navigationEntry) {
-    return false;
-  }
-  return (
-    navigationEntry.type === "reload" || navigationEntry.type === "back_forward"
-  );
-};
-// Read as the document starts: the positions are loaded later, by whoever
-// needs them first, and the page may have moved by then.
-const urlArrivedAtByLoad = documentLoadIsReturn()
-  ? null
-  : keyOf(window.location.href);
-
-// Read once, the first time anyone needs the positions: the document's
-// restoration is installed by the routing, and a list remembering itself may
-// mount in an app that never routes.
-let storeLoaded = false;
-const loadStore = () => {
-  if (storeLoaded) {
-    return;
-  }
-  storeLoaded = true;
-  whenDocumentMayEnd(storePositions);
-  let stored;
-  try {
-    stored = window.sessionStorage.getItem(STORAGE_KEY);
-  } catch {
-    // A session storage that refuses to answer (a private window, a policy) is
-    // not a reason to lose the positions of THIS session.
-    return;
-  }
-  if (!stored) {
-    return;
-  }
-  try {
-    const { document: documentPositions, scrollers } = JSON.parse(stored);
-    for (const [url, position] of Object.entries(documentPositions || {})) {
-      positionByUrl.set(keyOf(url), position);
-    }
-    for (const [url, positionByName] of Object.entries(scrollers || {})) {
-      scrollerPositionsByUrl.set(
-        keyOf(url),
-        new Map(Object.entries(positionByName)),
-      );
-    }
-  } catch {
-    // Something else wrote there, or it was truncated.
-  }
-  // The address a fresh load arrived at is opened as an arrival, the document
-  // and its lists alike (see forgetScrollersOnArrival): what the session kept
-  // there is for a reload or a return.
-  if (urlArrivedAtByLoad !== null) {
-    positionByUrl.delete(urlArrivedAtByLoad);
-    scrollerPositionsByUrl.delete(urlArrivedAtByLoad);
-  }
-  pruneAddressesLeftBehind();
-};
-const storePositions = () => {
-  pruneAddressesLeftBehind();
-  const scrollers = {};
-  for (const [url, positionByName] of scrollerPositionsByUrl) {
-    if (positionByName.size > 0) {
-      scrollers[url] = Object.fromEntries(positionByName);
-    }
-  }
-  try {
-    window.sessionStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        document: Object.fromEntries(positionByUrl),
-        scrollers,
-      }),
-    );
-  } catch {
-    // Full, or refused: the session is the only thing lost.
-  }
-};
-
-// A position is kept for an address that can still be come back to. The
-// history entries name most of them, and where the browser says which
-// (window.navigation) every address they hold stays. A few the history no
-// longer names are come back to all the same: a row of tabs replaces the
-// address of the tab left, and pressing that tab again returns to it; a
-// `<Link asReturn>` returns to wherever its address was last left. So the
-// addresses last written stay besides, up to a count, and the rest go — the
-// addresses a settling param wrote on its way, one per item a list passed,
-// that nothing can return to. Without the browser saying which addresses its
-// entries hold, the latest are kept, as many as a long session goes deep.
-const ADDRESSES_UNNAMED_KEPT = 50;
-const ADDRESSES_KEPT = 200;
-const readAddressesNamedByHistory = () => {
-  const navigation = window.navigation;
-  // The API can answer a null entry for a document that plainly has one (iOS
-  // Safari, see via_history.js): read as a browser without it.
-  if (!navigation || !navigation.currentEntry) {
-    return null;
-  }
-  const named = new Set();
-  for (const entry of navigation.entries()) {
-    if (entry.url) {
-      named.add(keyOf(entry.url));
-    }
-  }
-  return named;
-};
-const pruneAddressesLeftBehind = () => {
-  const named = readAddressesNamedByHistory();
-  const shown = readShownUrl();
-  const limit = named ? ADDRESSES_UNNAMED_KEPT : ADDRESSES_KEPT;
-  for (const map of [positionByUrl, scrollerPositionsByUrl]) {
-    let kept = 0;
-    const urlsLatestFirst = Array.from(map.keys()).reverse();
-    for (const url of urlsLatestFirst) {
-      if (url === shown || (named && named.has(url))) {
-        continue;
-      }
-      kept++;
-      if (kept > limit) {
-        map.delete(url);
-      }
-    }
-  }
-  const largestSize =
-    positionByUrl.size > scrollerPositionsByUrl.size
-      ? positionByUrl.size
-      : scrollerPositionsByUrl.size;
-  pruneAtSize = largestSize + ADDRESSES_UNNAMED_KEPT;
-};
-// Written as the latest: what the count above keeps. Pruned as it grows too,
-// for a session that is never hidden — once it has grown past what the last
-// pruning kept, so a history deeper than the count is not pruned at every
-// write.
-let pruneAtSize = ADDRESSES_KEPT + ADDRESSES_UNNAMED_KEPT;
-const writeLatest = (map, url, value) => {
-  map.delete(url);
-  map.set(url, value);
-  if (map.size > pruneAtSize) {
-    pruneAddressesLeftBehind();
-  }
-};
-
 // The document is one scrollport for every page put in it, so a page swapped
 // under it for a shorter one is an offset the browser CLAMPS — and a clamp is
 // a scroll event like any other. It is not the reader scrolling, and by the
@@ -545,7 +308,7 @@ export const installScrollRestoration = ({ readAddress }) => {
     return;
   }
   installed = true;
-  readRoutingAddress = readAddress;
+  followRoutingAddress(readAddress);
   if (!("scrollRestoration" in window.history)) {
     return;
   }
@@ -574,21 +337,10 @@ export const installScrollRestoration = ({ readAddress }) => {
   // page arriving clamps the document as much as they move it. Nor by the
   // momentum of a hand that let go on the page left (see
   // takeDocumentFromWheelTail).
-  const onReaderReach = (event) => {
-    if (!event.isTrusted || isDocumentWheelTail(event)) {
-      return;
-    }
+  observeReaderReach(window, () => {
     pendingRestoration = null;
-    if (pendingReturn && pendingReturn.drawn) {
-      pendingReturn = null;
-    }
-  };
-  for (const type of ["pointerdown", "wheel", "keydown"]) {
-    window.addEventListener(type, onReaderReach, {
-      capture: true,
-      passive: true,
-    });
-  }
+    endReturnOnReaderReach();
+  });
   const urlOnLoad = readShownUrl();
   startReturn(urlOnLoad);
   const stopListening = observeRouteRender(() => {
@@ -799,9 +551,7 @@ export const restoreScrollPositionOnReturn = (url) => {
   pendingRestoration = null;
   takeDocumentFromWheelTail();
   const href = keyOf(url);
-  scrollerReturnSignal.value = pendingReturn;
-  carryScrollersOnceRendered(href);
-  markReturnDrawnOnceRendered();
+  restoreScrollersOnReturn(href);
   const position = positionByUrl.get(href);
   if (!position) {
     return;
@@ -868,19 +618,6 @@ export const keepArrivalOffset = (url) => {
     y: window.scrollY,
   });
 };
-// Also what decides whether a push carries the state of the page it keeps
-// (see resolveEffectiveDocumentState).
-export const isArrival = (url, { from }) => {
-  if (
-    from !== undefined &&
-    new URL(from, window.location.href).pathname ===
-      new URL(url, window.location.href).pathname
-  ) {
-    return false;
-  }
-  return true;
-};
-
 // A url the page is shown under without changing: a replace, a push that
 // keeps the page (see startAtTop). Nothing scrolls, so nothing says where the
 // document stands under it — written down here, or a return to it would find
@@ -893,10 +630,7 @@ export const isArrival = (url, { from }) => {
 // its tab lands (see arriveAtScrollPosition).
 export const stayInPlace = (url) => {
   const href = keyOf(url);
-  if (pendingReturn) {
-    moveReturn(pendingReturn, href);
-  }
-  carryScrollersOnceRendered(href);
+  scrollersStayInPlace(href);
   if (
     documentOffset !== null &&
     !suspendCount &&
@@ -904,35 +638,6 @@ export const stayInPlace = (url) => {
   ) {
     writeLatest(positionByUrl, href, documentOffset);
   }
-};
-
-// A scroller that outlives a navigation — its page stays under the new url, or
-// it lives outside the page that changed (a sidebar list kept by every page) —
-// is shown under that url as well, and says nothing there unless it moves: a
-// return to it would find no position and open the list at its top. So it is
-// carried, with the position it last said.
-//
-// Told apart once the navigation has rendered: until then a list about to be
-// swapped out is as mounted as one that stays, and carried, its position is
-// what a list of the same name arriving would read. By then one that left has
-// said so (forgetScrollerUnlessPageLeft), and one that arrived has read its
-// own and speaks under this url. One still mounted on its way out (a page kept
-// hidden while its route transition plays) is carried, and forgets the copy as
-// it unmounts under this url.
-const carryScrollersOnceRendered = (url) => {
-  whenPageRendered(() => {
-    if (readShownUrl() !== url) {
-      // Another navigation came first: what is mounted is shown under its url,
-      // and its own carry says so.
-      return;
-    }
-    for (const [name, said] of saidByScrollerName) {
-      if (said.url === url) {
-        continue;
-      }
-      writeScrollerPosition(url, name, said.position);
-    }
-  });
 };
 
 // A push that reads as a return (see link_return.js) lands where its address
@@ -944,79 +649,6 @@ export const hasScrollPositionToReturnTo = (url, { from }) => {
     return false;
   }
   return positionByUrl.has(keyOf(url));
-};
-
-// The same arrival, for the page's own scrollers. The document is scrolled to
-// its top once the page is there; a list opens where it decides to in its
-// first render, so what it must not find is dropped before the routing
-// renders anything.
-export const forgetScrollersOnArrival = (url, { from } = {}) => {
-  if (!isArrival(url, { from })) {
-    return;
-  }
-  pendingReturn = null;
-  scrollerPositionsByUrl.delete(keyOf(url));
-};
-
-// A return, until the reader takes over. The scrollers of the page it brings
-// back ask for their position as they mount, under the address shown by then —
-// and an app can rewrite the address before: inside the routing of the return, a
-// param following what is on screen (a map's view) put back over the one the
-// entry held; later, while a scroller waits for its data. The page come back to
-// is the same, said differently, so what its address kept goes to the new one,
-// over anything an older visit left there.
-//
-// Once the page is drawn, the scrollers it mounted speak for themselves (see
-// carryScrollersOnceRendered): only the places still waited for move. And from
-// there the reader's hand ends the return (see installScrollRestoration): the
-// address their press writes can be another place — a tab whose list goes by the
-// same id — and nothing tells it from the same one said differently.
-//
-// `url` is where the page come back to is shown. The document needs none of
-// this: its position is held by the restoration, not looked up by an address
-// (see startRestoration).
-let pendingReturn = null;
-// Called before the routing of a return, as forgetScrollersOnArrival is before
-// the routing of an arrival; restoreScrollPositionOnReturn comes after it.
-export const startReturn = (url) => {
-  pendingReturn = { url: keyOf(url), drawn: false };
-};
-const moveReturn = (scrollerReturn, href) => {
-  const { url, drawn } = scrollerReturn;
-  if (url === href) {
-    return;
-  }
-  if (isArrival(href, { from: url })) {
-    // A redirection: another page, whose scrollers have places of their own.
-    pendingReturn = null;
-    return;
-  }
-  scrollerReturn.url = href;
-  const keptByName = scrollerPositionsByUrl.get(url);
-  if (!drawn) {
-    writeLatest(scrollerPositionsByUrl, href, new Map(keptByName));
-    return;
-  }
-  if (!keptByName) {
-    return;
-  }
-  const positionByName = new Map(scrollerPositionsByUrl.get(href));
-  for (const [name, position] of keptByName) {
-    if (!saidByScrollerName.has(name)) {
-      positionByName.set(name, position);
-    }
-  }
-  writeLatest(scrollerPositionsByUrl, href, positionByName);
-};
-const markReturnDrawnOnceRendered = () => {
-  const scrollerReturn = pendingReturn;
-  if (!scrollerReturn) {
-    // An arrival came first: the page returned to sent the reader elsewhere.
-    return;
-  }
-  whenPageRendered(() => {
-    scrollerReturn.drawn = true;
-  });
 };
 
 // An arrival at a page whose scrollport is already showing another one: the
@@ -1053,118 +685,4 @@ export const landingOffsetOf = (url) => {
 const scrollTo = ({ x, y }) => {
   buildDeferredBoxesAbove(y + window.innerHeight);
   window.scrollTo({ top: y, left: x, behavior: "instant" });
-};
-
-export const rememberScrollerPosition = (name, position) => {
-  loadStore();
-  writeScrollerPosition(readShownUrl(), name, position);
-};
-const writeScrollerPosition = (url, name, position) => {
-  const positionByName = scrollerPositionsByUrl.get(url) || new Map();
-  writeLatest(scrollerPositionsByUrl, url, positionByName);
-  positionByName.set(name, position);
-  saidByScrollerName.set(name, { url, position });
-};
-
-export const recallScrollerPosition = (name) => {
-  loadStore();
-  const positionByName = scrollerPositionsByUrl.get(readShownUrl());
-  if (!positionByName) {
-    return undefined;
-  }
-  return positionByName.get(name);
-};
-
-/**
- * Where a scroller of a page not on screen opens, read ahead: the position a
- * `<List id={name}>` mounting under `page`'s address would put itself back on,
- * or `undefined` when nothing is kept there (never scrolled, or forgotten by an
- * arrival). For what stands in for the page until it is built — a `RouteTravel`
- * neighbour — to open its list where the page will, so the page replaces it
- * without moving:
- *
- * ```jsx
- * renderNeighbour={(page) => (
- *   <List defaultScrolled={scrolledAt(page, "clubs_list")}>…</List>
- * )}
- * ```
- *
- * The address is the one a hand bringing the page writes, as the document's
- * offset ahead is (see landingOffsetOf). Read only: what the stand-in does is
- * kept nowhere.
- *
- * @param {{route: object, params?: object}} page
- * @param {string} name - the `id` of the scroller on that page
- */
-export const scrolledAt = (page, name) => {
-  loadStore();
-  const url = keyOf(page.route.buildUrl(page.params));
-  const positionByName = scrollerPositionsByUrl.get(url);
-  if (!positionByName) {
-    return undefined;
-  }
-  return positionByName.get(name);
-};
-
-// A return to an address reaches the scrollers still mounted there too: a page
-// kept under a search param that went and came back (`?list=b`, then back), a
-// sidebar kept by every page. Each goes back where it was under that address,
-// as one mounting there would (recallScrollerPosition) — where it opens is the
-// address's, not the mount's. A new value per return (see startReturn), read by
-// the scrollers that remember, so each re-renders once for it.
-export const scrollerReturnSignal = signal(null);
-// What `name` kept under the address returned to, when `scrollerReturn` is the
-// return that put it on screen — a later navigation shows another address, and
-// is no return. Taken back, the position is said under that address again: the
-// one the scroller said under the address it leaves is not carried over it
-// (see carryScrollersOnceRendered).
-export const recallScrollerPositionOnReturn = (name, scrollerReturn) => {
-  if (!scrollerReturn) {
-    return undefined;
-  }
-  const url = readShownUrl();
-  if (scrollerReturn.url !== url) {
-    return undefined;
-  }
-  const position = recallScrollerPosition(name);
-  if (position !== undefined) {
-    saidByScrollerName.set(name, { url, position });
-  }
-  return position;
-};
-
-// Said by a scroller sent back to its start while it stays mounted: where it
-// was is a place in what it no longer shows, so nothing is carried and nothing
-// is come back to under this address until it says where it is again. What it
-// said under another address stays, for the way back to that address.
-export const forgetScrollerPosition = (name) => {
-  loadStore();
-  saidByScrollerName.delete(name);
-  const positionByName = scrollerPositionsByUrl.get(readShownUrl());
-  if (positionByName) {
-    positionByName.delete(name);
-  }
-};
-
-// Said by a scroller as it unmounts. Its page is being left when the url is
-// already another one — the history is written before the page it names is
-// taken down — and then its position is kept for the way back. The url still
-// being the one it was last kept under means the page stays and the scroller
-// alone goes (a popup closing, a section folding): there is no coming back to
-// a place that was not left, and a position kept would greet the next mount
-// under this address as a return.
-export const forgetScrollerUnlessPageLeft = (name) => {
-  const said = saidByScrollerName.get(name);
-  if (said === undefined) {
-    return;
-  }
-  saidByScrollerName.delete(name);
-  const { url } = said;
-  if (url !== readShownUrl()) {
-    return;
-  }
-  const positionByName = scrollerPositionsByUrl.get(url);
-  if (positionByName) {
-    positionByName.delete(name);
-  }
 };

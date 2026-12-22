@@ -1,6 +1,6 @@
 /**
  * A box that scrolls, given an `id`, comes back where it was left. Where it was
- * is kept by scroll_restoration.js, which also says what is a return and what
+ * is kept by named_scrollers.js, which also says what is a return and what
  * is an arrival; this says it there, and puts it back.
  *
  * Rendered by Box as its last child, and only by a box that scrolls and has a
@@ -32,17 +32,18 @@ import { useContext, useLayoutEffect, useRef } from "preact/hooks";
 
 import {
   forgetScrollerUnlessPageLeft,
-  isScrollerHeld,
   recallScrollerPosition,
   recallScrollerPositionOnReturn,
   rememberScrollerPosition,
+  renameScroller,
   scrollerReturnSignal,
-} from "../nav/browser_integration/scroll_restoration.js";
+} from "../nav/browser_integration/named_scrollers.js";
+import { isScrollerHeld } from "../nav/browser_integration/scroll_restoration.js";
 import { useWarnSharedScrollerName } from "../nav/browser_integration/scroller_name_warning.js";
 import { whenPageAtRest } from "../nav/route_action.js";
 import { RoutePageContext } from "../nav/route_page_context.js";
 import { LeaveWatcher } from "../utils/leave_watcher.jsx";
-import { isDocumentWheelTail } from "../utils/wheel_tail.js";
+import { observeReaderReach } from "../utils/reader_reach.js";
 
 const START = { x: 0, y: 0 };
 
@@ -58,13 +59,11 @@ export const BoxScrollMemory = ({ boxRef, name }) => {
     scrollRef.current = boxScroll;
     const nameLeft = nameRef.current;
     nameRef.current = name;
-    // The box named before leaves, the one named now arrives, in the same
-    // element: its offset is the other's.
+    // Renamed, the box keeps its element: its offset is the name before's.
     const renamed = nameLeft !== null && nameLeft !== name;
-    if (renamed) {
-      forgetScrollerUnlessPageLeft(nameLeft);
-    }
-    const position = recallScrollerPosition(name) || START;
+    const position = renamed
+      ? renameScroller(nameLeft, name, START)
+      : recallScrollerPosition(name) || START;
     // Said without waiting for a scroll: a box never scrolled under this
     // address is come back to at its start, wherever it was pushed since.
     rememberScrollerPosition(name, position);
@@ -82,15 +81,11 @@ export const BoxScrollMemory = ({ boxRef, name }) => {
       return;
     }
     scrollerReturnRef.current = scrollerReturn;
-    if (
-      routePage !== null &&
-      (routePage.hasLeft() || routePage.leavingSignal.peek())
-    ) {
-      // On a page being left, kept hidden while its route transition plays: the
-      // address returned to is not where it is shown.
-      return;
-    }
-    const position = recallScrollerPositionOnReturn(name, scrollerReturn);
+    const position = recallScrollerPositionOnReturn(
+      name,
+      scrollerReturn,
+      routePage,
+    );
     if (position !== undefined) {
       scrollRef.current.putBack(position);
     }
@@ -267,23 +262,5 @@ const observeContent = (scrollerEl, onContentChange) => {
   return () => {
     resizeObserver.disconnect();
     mutationObserver.disconnect();
-  };
-};
-
-const READER_REACH_EVENTS = ["pointerdown", "wheel", "keydown"];
-const observeReaderReach = (boxEl, onReaderReach) => {
-  const onReach = (event) => {
-    // The momentum of a hand that let go on the page left is not a reach.
-    if (event.isTrusted && !isDocumentWheelTail(event)) {
-      onReaderReach();
-    }
-  };
-  for (const type of READER_REACH_EVENTS) {
-    boxEl.addEventListener(type, onReach, { capture: true, passive: true });
-  }
-  return () => {
-    for (const type of READER_REACH_EVENTS) {
-      boxEl.removeEventListener(type, onReach, { capture: true });
-    }
   };
 };

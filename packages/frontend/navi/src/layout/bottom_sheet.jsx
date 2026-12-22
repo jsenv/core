@@ -39,7 +39,7 @@
  * not this file's.
  *
  * The height a finger leaves the sheet at is kept where a list keeps its
- * position (scroll_restoration.js), under the sheet's id and the address, by
+ * position (named_scrollers.js), under the sheet's id and the address, by
  * the same rules: a return to the page finds the sheet there again, an arrival
  * opens it at `openHeight`. The two come back together, the list scrolled in
  * a sheet at the height it was scrolled in.
@@ -81,7 +81,7 @@ import {
   forgetScrollerUnlessPageLeft,
   recallScrollerPosition,
   rememberScrollerPosition,
-} from "../nav/browser_integration/scroll_restoration.js";
+} from "../nav/browser_integration/named_scrollers.js";
 import { chainHandlers } from "../utils/chain_handlers.js";
 import { flushSyncRendering } from "../utils/flush_sync_rendering.js";
 import { moveFocusTo } from "../utils/focus/focus_transfer.js";

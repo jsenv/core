@@ -2,6 +2,8 @@
  * Creates intuitive scrolling behavior when scrolling over an element that needs to stay interactive
  * (we can't use pointer-events: none). Instead of scrolling the document unexpectedly,
  * finds and scrolls the appropriate scrollable container behind the overlay.
+ * `connectedElement` is the element the overlay is attached to (a callout's
+ * anchor): a wheel nothing under the pointer takes goes to its scroll container.
  */
 
 import { isScrollable, readScrollFromTopLeft } from "./is_scrollable.js";
@@ -37,44 +39,18 @@ export const allowWheelThrough = (element, connectedElement) => {
       // let browser handle the scroll on the element itself
       return true;
     }
-    wheelEvent.preventDefault();
     applyWheelScrollThrough(element, wheelEvent);
     return true;
   };
 
-  if (connectedElement) {
-    const onWheel = (wheelEvent) => {
-      const connectedScrollContainer = getScrollContainer(connectedElement);
-      if (connectedScrollContainer === document.documentElement) {
-        // the connected scrollable parent is the document
-        // there is nothing to do, browser native scroll will work as we want
-        return;
-      }
-
-      const elementsBehindMouse = document.elementsFromPoint(
-        wheelEvent.clientX,
-        wheelEvent.clientY,
-      );
-      for (const elementBehindMouse of elementsBehindMouse) {
-        // try to scroll element itself
-        if (tryToScrollOne(elementBehindMouse, wheelEvent)) {
-          return;
-        }
-        const belongsToElement = isElementOrDescendant(elementBehindMouse);
-        // try to scroll what is behind
-        if (!belongsToElement) {
-          break;
-        }
-      }
-      // At this stage the element has no scrollable parts
-      // we can try to scroll the connected scrollable parent
-      tryToScrollOne(connectedScrollContainer, wheelEvent);
-    };
-    element.addEventListener("wheel", onWheel);
-    return;
-  }
-
   const onWheel = (wheelEvent) => {
+    const connectedScrollContainer = getScrollContainer(connectedElement);
+    if (connectedScrollContainer === document.documentElement) {
+      // the connected scrollable parent is the document
+      // there is nothing to do, browser native scroll will work as we want
+      return;
+    }
+
     const elementsBehindMouse = document.elementsFromPoint(
       wheelEvent.clientX,
       wheelEvent.clientY,
@@ -85,16 +61,14 @@ export const allowWheelThrough = (element, connectedElement) => {
         return;
       }
       const belongsToElement = isElementOrDescendant(elementBehindMouse);
-      if (belongsToElement) {
-        // keep searching if something in our element is scrollable
-        continue;
-      }
-      // our element is not scrollable, try to scroll the container behind the mouse
-      const scrollContainer = getScrollContainer(elementBehindMouse);
-      if (tryToScrollOne(scrollContainer, wheelEvent)) {
-        return;
+      // try to scroll what is behind
+      if (!belongsToElement) {
+        break;
       }
     }
+    // At this stage the element has no scrollable parts
+    // we can try to scroll the connected scrollable parent
+    tryToScrollOne(connectedScrollContainer, wheelEvent);
   };
   element.addEventListener("wheel", onWheel);
 };

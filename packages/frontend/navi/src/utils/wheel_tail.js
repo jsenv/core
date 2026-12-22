@@ -116,16 +116,17 @@ export const holdOffWheelTail = (scrollerEl) => {
 export const isWheelTailHeld = (scrollerEl) => holdMap.has(scrollerEl);
 
 /**
- * Whether `event` is the tail the document is held off. One wheel turns at a
- * time and a new gesture ends the hold, so a wheel event meanwhile is what is
- * left of the hand that let go, whatever it reaches — a box under the pointer
- * as the page changed included.
+ * Whether `event` is what is left of a hand that let go, while a scroller is
+ * held off it. One wheel turns at a time, and the first event of a new gesture
+ * is the cancelable one (it ends every hold, see onWheel): a wheel event that
+ * cannot be cancelled meanwhile is the tail, whatever it reaches — a box under
+ * the pointer as the page changed included.
  *
  * @param {Event} event
  * @returns {boolean}
  */
-export const isDocumentWheelTail = (event) =>
-  event.type === "wheel" && holdMap.has(document.scrollingElement);
+export const isWheelTail = (event) =>
+  event.type === "wheel" && !event.cancelable && holdMap.size > 0;
 
 const onWheel = (e) => {
   if (!e.cancelable) {

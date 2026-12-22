@@ -15,7 +15,7 @@
  * sees the element, not the component that rendered it.
  */
 
-import { isArrival } from "./scroll_restoration.js";
+import { isArrival } from "./scroll_store.js";
 
 export const LINK_OPEN_ATTRIBUTE = "data-navi-open";
 

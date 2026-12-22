@@ -3,22 +3,12 @@ import { findEvent } from "@jsenv/dom";
 import { runUnwatched } from "../../action/run_unwatched.js";
 import { setActionDispatcher } from "../../action/actions.js";
 import { noteShownByBrowser } from "../page_change.js";
-import { whenRenderingResumes } from "../rendering_hold.js";
 import { addressesHoldSameStates, resolveRouteRedirection } from "../route.js";
 import { isUrlOfThisDocument } from "../route_pattern.js";
-import {
-  forgetScrollersOnArrival,
-  hasScrollPositionToReturnTo,
-  installScrollRestoration,
-  isArrival,
-  restoreScrollPositionOnReturn,
-  startAtTop,
-  startReturn,
-  stayInPlace,
-} from "./scroll_restoration.js";
+import { installScrollRestoration } from "./scroll_restoration.js";
+import { isArrival } from "./scroll_store.js";
 import {
   isTargetWriteInProgress,
-  landOnUrlTarget,
   rearmUrlTarget,
 } from "../url_target/url_target.js";
 import { announceRouting, publishTraversalAsked } from "./before_routing.js";
@@ -54,6 +44,7 @@ import {
 import { linkAsksForReplace } from "./link_replace.js";
 import { findPressedLink, readLinkHref } from "./pressed_link.js";
 import { linkAsksForReturn } from "./link_return.js";
+import { prepareLanding } from "./navigation_landing.js";
 import {
   isUrlVisited,
   markUrlAsVisited,
@@ -326,22 +317,11 @@ export const setupBrowserIntegrationViaHistory = ({
       return undefined;
     }
 
-    // The page's own scrollers are told of an arrival before the routing
-    // renders anything: a list arriving decides where it opens in its first
-    // render (see scroll_restoration.js). The document itself is moved once
-    // the page is there, below. A push that says it is a return keeps them
-    // (see link_return.js). They are told of a return before it too: the
-    // routing can rewrite the address they are kept under (see startReturn).
-    const isReturn =
-      navigationType === "traverse" ||
-      (navigationType === "push" &&
-        asReturn &&
-        hasScrollPositionToReturnTo(url, { from: urlLeft }));
-    if (isReturn) {
-      startReturn(url);
-    } else if (navigationType === "push" && !asReturn) {
-      forgetScrollersOnArrival(url, { from: urlLeft });
-    }
+    const land = prepareLanding(url, {
+      navigationType,
+      from: urlLeft,
+      asReturn,
+    });
     const { requestedResult } = applyRouting(url, {
       globalAbortSignal: globalAbortController.signal,
       reason,
@@ -350,31 +330,7 @@ export const setupBrowserIntegrationViaHistory = ({
       state,
     });
     runPressWritesAfterRouting(pressWrites);
-    // Where the document lands, said by what kind of arrival this is. Never
-    // before the picture of a transition is taken, which would be of a page
-    // at its top (see rendering_hold.js), and after the history has been
-    // written, so the entry being left keeps the offset it is at. A return
-    // also waits for the page it returns to: an offset is clamped to whatever
-    // page the document holds when it is written. So does an arrival at an
-    // element, which has to be rendered to be landed on (see
-    // landOnUrlTarget).
-    //
-    // A replace leaves the document where it is: it is the same place said
-    // differently — a param settling, a state written — and moving the reader
-    // for it would throw them out of a page they never left. Where they stay
-    // is written down for the new address (see stayInPlace). A push that keeps
-    // the pathname is read the same way, by startAtTop itself. The one replace
-    // that IS an arrival is a row of tabs travelling, and the row says so for
-    // itself (see route_travel.jsx): the recording is deaf to this write, from
-    // the navigation's announcement at the latest.
-    if (isReturn) {
-      restoreScrollPositionOnReturn(url);
-    } else if (navigationType === "push") {
-      whenRenderingResumes(() => startAtTop(url, { from: urlLeft }));
-      landOnUrlTarget(url, { from: urlLeft });
-    } else if (navigationType === "replace") {
-      stayInPlace(url);
-    }
+    land();
     return requestedResult;
   };
 

@@ -15,7 +15,7 @@ export const updateDocumentState = (value) => {
  * - `undefined` — a neutral navigation: a link click, a `replaceUrl` writing a
  *   search param. A **replace** stays on the entry the document is already on,
  *   so what that entry holds stays with it. A **push** opens a NEW entry. One
- *   arriving at another page (`isArrival`, see scroll_restoration.js) starts
+ *   arriving at another page (`isArrival`, see scroll_store.js) starts
  *   empty: what was written for the entry being left — an open dialog, an
  *   expanded picker (see `useNavState`) — describes that entry alone, and
  *   carried forward it would reopen on the next screen, and on the one after

@@ -74,11 +74,13 @@ import { observeBeforeRouting } from "../browser_integration/before_routing.js";
 import { documentIsBusySignal } from "../browser_integration/document_loading_signal.js";
 import { documentUrlSignal } from "../browser_integration/document_url_signal.js";
 import {
-  documentLoadIsReturn,
-  isArrival,
   isDocumentHeld,
   keepArrivalOffset,
 } from "../browser_integration/scroll_restoration.js";
+import {
+  documentLoadIsReturn,
+  isArrival,
+} from "../browser_integration/scroll_store.js";
 import { decodeUrlPart } from "../decode_url_part.js";
 import { whenPageRendered, whenRenderingResumes } from "../rendering_hold.js";
 import { moveFocusTo } from "../../utils/focus/focus_transfer.js";

@@ -1,7 +1,7 @@
 // https://developer.mozilla.org/en-US/docs/Glossary/Scroll_container
 
 import { getStyle } from "../../style/dom_styles.js";
-import { getScrollingElement, isScrollable } from "./is_scrollable.js";
+import { isScrollable } from "./is_scrollable.js";
 
 const { documentElement } =
   typeof document === "object" ? document : { documentElement: null };
@@ -25,11 +25,11 @@ export const getScrollContainer = (arg, { includeHidden } = {}) => {
     if (placeholder) {
       return getScrollContainer(placeholder, { includeHidden });
     }
-    return getScrollingElement(element.ownerDocument);
+    return element.ownerDocument.scrollingElement;
   }
   return (
     findScrollContainer(element, { includeHidden }) ||
-    getScrollingElement(element.ownerDocument)
+    element.ownerDocument.scrollingElement
   );
 };
 

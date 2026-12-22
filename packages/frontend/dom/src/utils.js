@@ -2,6 +2,14 @@
 export const isDocumentElement = (node) =>
   node === node.ownerDocument.documentElement;
 
+// What the browser paints in the top layer: still a DOM descendant of whatever
+// it was written in, and nowhere near it on screen — it covers everything.
+export const TOP_LAYER_SELECTOR = [
+  ":popover-open",
+  "dialog:modal",
+  ":fullscreen",
+].join(",");
+
 /**
  * elementToOwnerWindow returns the window owning the element.
  * Usually an element window will just be window.

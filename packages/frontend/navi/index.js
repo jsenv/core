@@ -382,13 +382,12 @@ export {
   isScrolling,
   scrollActivitySignal,
 } from "./src/utils/scroll_activity.js";
-// A page not whole yet holds back the position a reload or a back gives it, and
-// a stand-in for a page not built opens its list where the page will
-// (see src/nav/browser_integration/scroll_restoration.js).
-export {
-  scrolledAt,
-  useHoldScrollRestoration,
-} from "./src/nav/browser_integration/scroll_restoration.js";
+// A page not whole yet holds back the position a reload or a back gives it
+// (see src/nav/browser_integration/scroll_restoration.js), and a stand-in for a
+// page not built opens its list where the page will
+// (see src/nav/browser_integration/named_scrollers.js).
+export { useHoldScrollRestoration } from "./src/nav/browser_integration/scroll_restoration.js";
+export { scrolledAt } from "./src/nav/browser_integration/named_scrollers.js";
 
 // Responsivness
 export {

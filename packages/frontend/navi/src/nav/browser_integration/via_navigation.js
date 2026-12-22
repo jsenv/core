@@ -40,12 +40,10 @@ import { clickIsSuppressed, findEvent } from "@jsenv/dom";
 import { runUnwatched } from "../../action/run_unwatched.js";
 import { setActionDispatcher } from "../../action/actions.js";
 import { noteShownByBrowser } from "../page_change.js";
-import { whenRenderingResumes } from "../rendering_hold.js";
 import { addressesHoldSameStates, resolveRouteRedirection } from "../route.js";
 import { isUrlOfThisDocument } from "../route_pattern.js";
 import {
   isTargetWriteInProgress,
-  landOnUrlTarget,
   rearmUrlTarget,
 } from "../url_target/url_target.js";
 import {
@@ -83,22 +81,15 @@ import {
 } from "./link_open.js";
 import { linkAsksForReplace } from "./link_replace.js";
 import { linkAsksForReturn } from "./link_return.js";
+import { prepareLanding } from "./navigation_landing.js";
 import { findPressedLink, readLinkHref } from "./pressed_link.js";
 import {
   isUrlVisited,
   markUrlAsVisited,
   visitedUrlsSignal,
 } from "./visited_urls.js";
-import {
-  forgetScrollersOnArrival,
-  hasScrollPositionToReturnTo,
-  installScrollRestoration,
-  isArrival,
-  restoreScrollPositionOnReturn,
-  startAtTop,
-  startReturn,
-  stayInPlace,
-} from "./scroll_restoration.js";
+import { installScrollRestoration } from "./scroll_restoration.js";
+import { isArrival } from "./scroll_store.js";
 
 export const setupBrowserIntegrationViaNavigation = ({
   applyActions,
@@ -338,25 +329,12 @@ export const setupBrowserIntegrationViaNavigation = ({
       updateDocumentState(state);
     }
 
-    // The page's own scrollers are told of an arrival before the routing
-    // renders anything: a list arriving decides where it opens in its first
-    // render (see scroll_restoration.js). The document itself is moved once
-    // the page is there, below. A push that says it is a return keeps them
-    // (see link_return.js). They are told of a return before it too: the
-    // routing can rewrite the address they are kept under (see startReturn).
-    // A landing is the back's return, whatever the replace that writes it (see
-    // navBack's `landOn`).
-    const isReturn =
-      navigationType === "traverse" ||
-      landing ||
-      (navigationType === "push" &&
-        asReturn &&
-        hasScrollPositionToReturnTo(url, { from: urlLeft }));
-    if (isReturn) {
-      startReturn(url);
-    } else if (navigationType === "push" && !asReturn) {
-      forgetScrollersOnArrival(url, { from: urlLeft });
-    }
+    const land = prepareLanding(url, {
+      navigationType,
+      from: urlLeft,
+      asReturn,
+      landing,
+    });
     // Every caller drops what the routing returns — the handler below waits on
     // allResult instead — so a failure travelling that way would be an
     // anonymous unhandled one, naming the navigation rather than what failed.
@@ -376,16 +354,7 @@ export const setupBrowserIntegrationViaNavigation = ({
       return routingResult.requestedResult;
     });
     runPressWritesAfterRouting(pressWrites);
-    // Same rule, same timing as via_history.js's own, and the same reading of
-    // a replace: only the row that travels knows one of its own is an arrival.
-    if (isReturn) {
-      restoreScrollPositionOnReturn(url);
-    } else if (navigationType === "push") {
-      whenRenderingResumes(() => startAtTop(url, { from: urlLeft }));
-      landOnUrlTarget(url, { from: urlLeft });
-    } else if (navigationType === "replace") {
-      stayInPlace(url);
-    }
+    land();
     return { allResult };
   };
 

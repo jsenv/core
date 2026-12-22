@@ -1,13 +1,6 @@
+import { TOP_LAYER_SELECTOR } from "../../utils.js";
 import { getKeyboardEventDefaultAction, isMacPlatform } from "../keyboard.js";
 import { canScroll, readScrollFromTopLeft } from "./is_scrollable.js";
-
-// A gesture on an element the browser paints in the top layer belongs to that
-// element, wherever it sits in the DOM.
-const TOP_LAYER_SELECTOR = [
-  ":popover-open",
-  "dialog:modal",
-  ":fullscreen",
-].join(",");
 
 // The keys that scroll the document when nothing focusable holds them, and
 // the way each one goes, as a wheel would: [deltaX, deltaY].
@@ -108,6 +101,8 @@ export const trapScrollGestureInside = (
     if (backdropElement && backdropElement.contains(target)) {
       return true;
     }
+    // A gesture on an element the browser paints in the top layer belongs to
+    // that element, wherever it sits in the DOM.
     let ancestorOrSelf = target;
     while (ancestorOrSelf && ancestorOrSelf.nodeType === 1) {
       if (ancestorOrSelf.matches(TOP_LAYER_SELECTOR)) {
