@@ -2108,8 +2108,9 @@ const useListScrollSync = ({
   columns,
 }) => {
   const debugScroll = useDebugScroll();
-  // The offset a search gives back once emptied (see below).
-  const savedScrollRef = useRef(null);
+  // Where the list stood as its search started: the place it is held at again
+  // once the search is emptied (see readPlaceBeforeSearch).
+  const placeBeforeSearchRef = useRef(null);
   // Where the list must be: what the caller holds it at (`scrolled`), or where
   // it opens and then lets go (`defaultScrolled`). A `scrolled` that changes is
   // the caller moving the list, so the hold is armed again — that is what makes
@@ -2186,6 +2187,9 @@ const useListScrollSync = ({
   const listIdRef = useRef(listId);
   listIdRef.current = listId;
   const scrollerReturn = rememberScroll ? scrollerReturnSignal.value : null;
+  // The search turns on in this render: where the list stands is read further
+  // down, once what reads it is declared, off the screen it still shows.
+  let searchStarts = false;
   if (startPlaceRef.current === null) {
     startPlaceRef.current = {
       userTookOver: false,
@@ -2210,6 +2214,7 @@ const useListScrollSync = ({
       scrollResetKey,
       listId,
       scrollerReturn,
+      searchOn: Boolean(searchText),
     };
   } else {
     const place = startPlaceRef.current;
@@ -2240,7 +2245,7 @@ const useListScrollSync = ({
         // It opens where the list named now was left, or where it opens with
         // nothing kept, and a search gives back no place of the list left.
         keptPlace = renameScroller(listIdLeft, listId, openingPlace);
-        savedScrollRef.current = null;
+        placeBeforeSearchRef.current = null;
       }
     }
     // A list held by its caller is where the caller says.
@@ -2253,7 +2258,7 @@ const useListScrollSync = ({
       seen.scrollResetKey = scrollResetKey;
       // What the list said it was reading, and what a search would give back,
       // are places in what it no longer shows.
-      savedScrollRef.current = null;
+      placeBeforeSearchRef.current = null;
       if (!heldAtKeptPlace) {
         armPlace(scrollResetPlace);
         if (rememberScroll) {
@@ -2276,6 +2281,23 @@ const useListScrollSync = ({
       if (!place.userTookOver && place.wanted !== "back_to_start") {
         // Placed again from where it stands.
         armPlace(defaultScrolled);
+      }
+    }
+    const searchOn = Boolean(searchText);
+    if (seen.searchOn !== searchOn) {
+      seen.searchOn = searchOn;
+      if (searchOn) {
+        searchStarts = true;
+      } else {
+        const placeBeforeSearch = placeBeforeSearchRef.current;
+        placeBeforeSearchRef.current = null;
+        // Held somewhere since (a press, the caller): it stays there.
+        if (placeBeforeSearch !== null && !holdStands()) {
+          debugScroll(
+            "search emptied: held again where it stood as it started",
+          );
+          armPlace(placeBeforeSearch);
+        }
       }
     }
   }
@@ -2428,7 +2450,7 @@ const useListScrollSync = ({
       letGo();
     }
     anchorRef.current = null;
-    savedScrollRef.current = null;
+    placeBeforeSearchRef.current = null;
     positionRef.current = null;
     announcedRef.current = null;
     reportOwedRef.current = false;
@@ -2984,25 +3006,11 @@ const useListScrollSync = ({
   // at) sends no event, and the next one, whoever caused it, would be taken
   // for the list's; one that lands together with a wheel's is the wheel's.
   const scrolledByListRef = useRef(null);
+  // Where the scroller stood along the list's axis (see VERTICAL_AXIS) at the
+  // last scroll: what says which way the next one goes.
   const currentScrollRef = useRef(null);
   const updateCurrentScroll = () => {
-    const scrollerEl = getScroller();
-    const currentScrollLeft = scrollerEl.scrollLeft;
-    const currentScrollTop = scrollerEl.scrollTop;
-    const renderWindow = renderWindowRef.current;
-    currentScrollRef.current = {
-      left: currentScrollLeft,
-      top: currentScrollTop,
-      // Along the list's axis (see VERTICAL_AXIS), where the two above are
-      // what the scroller is put back at.
-      position: getAxis().readScroll(scrollerEl),
-      renderWindow: { ...renderWindow },
-    };
-    if (!isDebugNoop(debugScroll)) {
-      debugScroll(
-        `store currentScroll: scrollTop=${currentScrollTop}, renderWindow=[${renderWindow.start}, ${renderWindow.end})`,
-      );
-    }
+    currentScrollRef.current = getAxis().readScroll(getScroller());
   };
 
   // Scroll to the selected item only the FIRST time the list is presented on screen,
@@ -3075,99 +3083,24 @@ const useListScrollSync = ({
   // They are the list's first items, as many as the window draws, read at their places
   // and not among the items drawn: the window slides and resizes as the user scrolls,
   // and a scroll changes no match.
-  // When search becomes empty, put the list back at the offset (and the render
-  // window) it was at when the search started — see docs/scroll.md.
+  // When the search is emptied, the list is held again where it stood as the
+  // search started (see placeBeforeSearchRef and docs/scroll.md).
 
   // NOTE: with a multiselect, an item selected during a search must stay in
-  // view as the search is emptied, so the offset from before the search is not
+  // view as the search is emptied, so the place from before the search is not
   // put back. A select in a dialog closes it as it selects: there the case does
   // not arise.
   // The first items as the last commit found them, null while nothing is searched.
   const bestMatchesRef = useRef(null);
-  const restoreScrollRafRef = useRef(null);
-  // The frame reads the list's ref, which an unmount empties.
-  useLayoutEffect(() => {
-    return () => {
-      cancelAnimationFrame(restoreScrollRafRef.current);
-    };
-  }, []);
   const searchSeenRef = useRef(false);
   useLayoutEffect(() => {
-    const listScrollContainerEl = ref.current ? getScroller() : null;
-    if (!listScrollContainerEl) {
+    if (!ref.current || !getScroller()) {
       return undefined;
     }
     const mounting = !searchSeenRef.current;
     searchSeenRef.current = true;
     if (!searchText) {
-      // no search -> try to restore scroll position
       bestMatchesRef.current = null;
-      const savedScroll = savedScrollRef.current;
-      if (!savedScroll) {
-        // nothing to restore
-        return undefined;
-      }
-      savedScrollRef.current = null;
-      if (holdStands()) {
-        // Held somewhere since the search started — a press, a place given
-        // by the caller: the last place the list was sent to is where it
-        // stays.
-        return undefined;
-      }
-      debugScroll("Restoring scroll to", savedScroll);
-      updateRenderWindow(
-        savedScroll.renderWindow.start,
-        savedScroll.renderWindow.end,
-        "restore scroll window",
-      );
-      // Tracked in a ref rather than cancelled via this effect's own cleanup:
-      // updateRenderWindow above triggers a re-render, which re-runs this
-      // effect (it has no dependency array — it needs to reactively poll
-      // tracker state on every render) *before* the RAF below fires. That
-      // second invocation sees savedScrollRef.current already nulled and
-      // bails out early — if the RAF were tied to this invocation's cleanup,
-      // it would get cancelled right there with nothing to replace it,
-      // silently dropping the scroll restore (renderWindow ends up correct,
-      // but scrollTop stays wherever it was, showing blank filler space).
-      if (restoreScrollRafRef.current) {
-        cancelAnimationFrame(restoreScrollRafRef.current);
-      }
-      restoreScrollRafRef.current = requestAnimationFrame(() => {
-        restoreScrollRafRef.current = null;
-        const left = savedScroll.left;
-        const top = savedScroll.top;
-        // use scrollTo to respect eventual css scroll-behavior: smooth;
-        if (!isDebugNoop(debugScroll)) {
-          debugScroll(
-            `restore scroll: ${getElementSignature(listScrollContainerEl)}.scrollTo({ left: ${left}, top: ${top} })`,
-          );
-        }
-        // The reliable way to restore scroll is to use scrollTop because otherwise we will estimate the item to scroll
-        // based on virtual item height which can wrongly restore the scroll.
-        // However we have a contract with outside to inside which item is scrolled
-        // (used by keyboard nav to enable anchoring the item for list item nav with arrow keys)
-        // so we do our best to give that item back: there is none to give when
-        // the list has no visible part, and the restore happens all the same.
-        const scrollInfo = getScrollInfo({
-          scrollValues: savedScroll,
-          scrollerEl: listScrollContainerEl,
-          listEl: getListEl(),
-          listItems,
-          virtualItemSizeSignal,
-          itemsPerLine: itemsPerLineRef.current,
-          renderWindowRef,
-          axis: getAxis(),
-        });
-        listScrollContainerEl.scrollTo({
-          left: savedScroll.left,
-          top: savedScroll.top,
-        });
-        const listEl = getListEl();
-        dispatchPublicCustomEvent(listEl, "navi_scroll", {
-          item: scrollInfo?.item,
-          event: new CustomEvent("navi_scroll_restore"),
-        });
-      });
       return undefined;
     }
     const { start, end } = renderWindowRef.current;
@@ -3199,18 +3132,6 @@ const useListScrollSync = ({
       // not a change of them. A change from here on is the search moving the
       // list, which the hold gives way to (see scrollToItem).
       return undefined;
-    }
-    if (bestMatchesBefore === null && !mounting) {
-      // search just started -> save the currently scrolled item id to restore later
-      const currentScroll = currentScrollRef.current;
-      savedScrollRef.current = currentScroll;
-      // A list never shown nor scrolled (inside a closed dialog) has no scroll
-      // noted: nothing to put back when the search is emptied.
-      if (currentScroll && !isDebugNoop(debugScroll)) {
-        debugScroll(
-          `Saving scroll: { top: ${currentScroll.top}, renderWindowStart: ${currentScroll.renderWindow.start}, renderWindowEnd: ${currentScroll.renderWindow.end} }`,
-        );
-      }
     }
     // -> scroll to the top
     const bestMatch = bestMatches.find(({ drawn }) => !drawn || drawn.visible);
@@ -3996,6 +3917,37 @@ const useListScrollSync = ({
     }
     forgetScrollerPosition(listIdRef.current);
   };
+  // Where the list stands as its search starts: the place it is held at, or
+  // the item at the top of the screen it still shows, the matches being the
+  // next commit's. Showing none of its items, its box at its start is a place
+  // all the same, as above; anywhere else, nothing is put back.
+  const readPlaceBeforeSearch = () => {
+    if (holdStands()) {
+      return startPlaceRef.current.wanted;
+    }
+    if (!ref.current || scrollerClosedRef.current) {
+      return null;
+    }
+    const position = captureListAnchor(true);
+    if (position) {
+      const place = toScrolledPosition(position);
+      // An item the search takes out comes back under an id made up anew (see
+      // isGeneratedId): its index says where it is.
+      return isGeneratedId(place.id) ? { ...place, id: undefined } : place;
+    }
+    if (getListEl().getClientRects().length > 0 && isAtScrollerStart()) {
+      return { atStart: true };
+    }
+    return null;
+  };
+  if (searchStarts) {
+    placeBeforeSearchRef.current = readPlaceBeforeSearch();
+    if (!isDebugNoop(debugScroll)) {
+      debugScroll(
+        `search starts: held again at ${JSON.stringify(placeBeforeSearchRef.current)} once emptied`,
+      );
+    }
+  }
   // A position read at a scroll event is read before the window has drawn what
   // the scroll brought on screen: the items around the top one can still be
   // fillers then, and the items counted are the ones drawn. So it is read
@@ -4731,9 +4683,8 @@ const useListScrollSync = ({
       // Which way the user is going, read before the position is stored: what
       // the window keeps ahead is ahead of this.
       const previousScroll = currentScrollRef.current;
-      if (previousScroll) {
-        const delta =
-          getAxis().readScroll(scrollerEl) - previousScroll.position;
+      if (previousScroll !== null) {
+        const delta = getAxis().readScroll(scrollerEl) - previousScroll;
         if (delta > 0) {
           scrollDirectionRef.current = 1;
         } else if (delta < 0) {
@@ -4926,8 +4877,6 @@ const VERTICAL_AXIS = {
   end: (rect) => rect.bottom,
   size: (rect) => rect.height,
   readScroll: (scrollerEl) => scrollerEl.scrollTop,
-  // A position kept as the scroller gave it ({ left, top }).
-  scrollOf: (scrollValues) => scrollValues.top,
   scrollMax: (scrollerEl) => scrollerEl.scrollHeight - scrollerEl.clientHeight,
   scrollToOptions: (position) => ({ top: position }),
   writeScroll: (scrollerEl, position) => {
@@ -4956,7 +4905,6 @@ const createInlineAxis = (rtl) => {
     end: rtl ? (rect) => -rect.left : (rect) => rect.right,
     size: (rect) => rect.width,
     readScroll: (scrollerEl) => sign * scrollerEl.scrollLeft,
-    scrollOf: (scrollValues) => sign * scrollValues.left,
     scrollMax: (scrollerEl) => scrollerEl.scrollWidth - scrollerEl.clientWidth,
     scrollToOptions: (position) => ({ left: sign * position }),
     writeScroll: (scrollerEl, position) => {
@@ -6500,124 +6448,6 @@ const createItemSizeReader = (items, start, end, itemSize) => {
     return atLeastOnePixel(sizeOfAny);
   };
 };
-// Whether a filler (the room held for items outside the window) is what stands
-// at that position along the scroll axis.
-const isFillerAt = (listEl, position, axis) => {
-  for (const fillerEl of listEl.querySelectorAll("[navi-virtual-filler]")) {
-    if (!isOwnItem(fillerEl, listEl)) {
-      continue;
-    }
-    const rect = fillerEl.getBoundingClientRect();
-    const from = axis.start(rect);
-    const to = axis.end(rect);
-    if (position >= from && position < to) {
-      return true;
-    }
-  }
-  return false;
-};
-
-// Which item of the collection sits at the current scroll position. Read off
-// the items' boxes when a real item is there (see captureScrollAnchor for why
-// not hit-testing), and from the item size when what is on screen is only
-// reserved room.
-// Returns { index, item, reason } or null if nothing can be determined.
-const getScrollInfo = ({
-  scrollValues,
-  scrollerEl,
-  listEl,
-  listItems,
-  virtualItemSizeSignal,
-  itemsPerLine,
-  renderWindowRef,
-  axis,
-}) => {
-  const items = listItems.itemsSignal.peek();
-  const viewportRect = getScrollerViewportRect(scrollerEl);
-  const listRect = listEl.getBoundingClientRect();
-  const range = getListVisibleRange(viewportRect, listRect, axis);
-  if (!range) {
-    return null;
-  }
-  // Read from the center of the visible part of the list along the main axis.
-  // The render window places half its budget before and half after the hit
-  // index. Anchoring to the center maximises how many rendered items fall
-  // within the visible area.
-  const scanStart = (range.from + range.to) / 2;
-  let hitEl = null;
-  const hitFiller = isFillerAt(listEl, scanStart, axis);
-  if (!hitFiller) {
-    // The first real item from the center down, the way a probe walking down
-    // from it would meet one — past a separator or a group label in between.
-    const { itemEls, index } = findItemsFrom(listEl, scanStart, axis);
-    const itemEl = itemEls[index];
-    if (itemEl) {
-      const itemStart = axis.start(itemEl.getBoundingClientRect());
-      if (itemStart < range.to) {
-        hitEl = itemEl;
-      }
-    }
-  }
-  // Shared by the "hit a filler" and "hit nothing at all" cases below: both
-  // mean we don't know the real on-screen index, only the scroll position,
-  // so estimate from it rather than assume nothing changed.
-  const estimateFromScrollPos = (reasonPrefix) => {
-    // An item's share of its line: the items side by side on it take it
-    // together.
-    const virtualItemSize = virtualItemSizeSignal.peek() / itemsPerLine;
-    if (virtualItemSize === 0) {
-      return null;
-    }
-    // How much of the list is before the start of the viewport — the list is
-    // not necessarily flush against the start of the scroller.
-    const listOffsetInViewport =
-      axis.start(viewportRect) - axis.start(listRect);
-    // scrollValues may describe a position the scroller is not at yet (a scroll
-    // about to be restored): the difference is what the rects cannot show.
-    const scrollNow = axis.readScroll(scrollerEl);
-    const scrollAsked = axis.scrollOf(scrollValues);
-    const positionInItems =
-      (listOffsetInViewport + (scrollAsked - scrollNow)) / virtualItemSize;
-    const estimatedIndex = Math.floor(positionInItems);
-    const index = estimatedIndex < 0 ? 0 : estimatedIndex;
-    return {
-      item: items.find((i) => i.index === index),
-      index,
-      reason: `${reasonPrefix}, estimated at ${index}`,
-    };
-  };
-  if (hitFiller) {
-    return estimateFromScrollPos("hit filler");
-  }
-  if (hitEl) {
-    const hitName = getItemName(hitEl);
-    const item = items.find((i) => i.itemId === hitName);
-    if (!item) {
-      return null;
-    }
-    return {
-      item,
-      index: item.index,
-      reason: `hit item at ${item.index} (${item.value})`,
-    };
-  }
-  // No real item stands between the center and the end of what is visible.
-  // Keeping the stale renderWindow here means the DOM never gets asked to
-  // catch up with a scrollTop that may have jumped far away — the user ends
-  // up staring at blank space. Same estimate as the hitFiller case is a safe
-  // fallback: it only needs the scroll position.
-  const estimated = estimateFromScrollPos("no hit");
-  if (estimated) {
-    return estimated;
-  }
-  const fallbackIndex = renderWindowRef.current.start;
-  return {
-    item: items.find((i) => i.index === fallbackIndex),
-    index: fallbackIndex,
-    reason: "no hit, no virtualItemSize yet",
-  };
-};
-
 // Under this, rewriting the size would churn the fillers for a sub-pixel gain.
 const VIRTUAL_ITEM_SIZE_EPSILON = 0.5;
 // The room each line drawn in a grid takes, said for each item on it: from

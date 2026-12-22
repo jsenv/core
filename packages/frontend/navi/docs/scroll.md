@@ -468,8 +468,10 @@ children and nothing else.
   by id and `matchInfo.matchScore`. They are read at their place in the list,
   whatever the window draws, so scrolling changes none of them, and a letter that
   promotes nobody new leaves the list where the user put it.
-- **When the search is emptied**, the list returns to the offset it was at when
-  the search started, render window included.
+- **When the search is emptied**, the list goes back to the item that stood at
+  the top of what it showed as the search started, that far from the top. It
+  is held there the way it is held where it opens: an item landing above it, or
+  a size measured late, leaves it on that item until the reader moves the list.
 
 Both rest on each item knowing what it is called and where it stands. The items
 of a `<List.Items>` are called by the id their data carries, which is
@@ -487,13 +489,13 @@ second is missing:
 An item selected during the search does not hold the view: emptying the search
 takes the list back to where it was, which may be nowhere near that item.
 
-The offset is given back once, in the frame after the search empties, and then
-forgotten. A list under a `display: none` at that moment cannot scroll, so it has
-nowhere to put it: shown again, it stands at its start, and the `navi_scroll` of
-that restore carries no `item`. It does not wait to be shown, because the user
-may have moved on by then, and an old offset would surprise them more than the
-start of the list. A list that is only out of view still gets its offset back. To
-keep the place across a hide, empty the search once the list is shown again.
+A list held somewhere as the search started (where it opens, an item a press
+sent it to) is held there again. One held somewhere since, by a press or by a
+`scrolled` its caller changed, stays where that put it. A list under a
+`display: none` as the search empties is placed once it shows again. A list
+that showed none of its items as the search started has no item to go back to:
+its box goes back to its start if it stood there, and stays where the search
+left it otherwise.
 
 ### Loading: two different situations
 
