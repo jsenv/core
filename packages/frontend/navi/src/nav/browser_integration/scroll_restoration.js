@@ -86,6 +86,10 @@ import { useContext, useLayoutEffect } from "preact/hooks";
 import { FAILED, IDLE, RUNNING } from "../../action/action_run_states.js";
 import { buildDeferredBoxesAbove } from "../../box/box_mount.jsx";
 import { afterPaint } from "../../utils/after_paint.js";
+import {
+  holdOffWheelTail,
+  isDocumentWheelTail,
+} from "../../utils/wheel_tail.js";
 import { decodeUrlPart } from "../decode_url_part.js";
 import { whenPageRendered } from "../rendering_hold.js";
 import { whenDocumentMayEnd } from "./document_may_end.js";
@@ -368,7 +372,7 @@ const putBack = (restoration) => {
     putBackMeanwhile(restoration);
     return;
   }
-  if (isDocumentHeld()) {
+  if (isDocumentHeld() || isLandedByRow(restoration.url)) {
     pendingRestoration = null;
     return;
   }
@@ -426,6 +430,29 @@ export const isDocumentHeld = () => {
   return isScrollerHeld(document.scrollingElement);
 };
 
+// A row of pages the document scrolls (see route_travel.jsx) shows the page it
+// brings in at the offset that page lands on, keeps the one it rests on where
+// the reader left it, and writes the landing itself once it rests (see
+// arriveAtScrollPosition). An arrival at one of its pages, or a return to one,
+// is the row's to land: written by the routing, it moves the page being left
+// for the whole travel. Each row answers for itself, with the address arrived
+// at, once the routing has applied it.
+const rowLandings = new Set();
+export const registerRowLanding = (landsAt) => {
+  rowLandings.add(landsAt);
+  return () => {
+    rowLandings.delete(landsAt);
+  };
+};
+const isLandedByRow = (url) => {
+  for (const landsAt of rowLandings) {
+    if (landsAt(url)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 // A position waiting for the page to be whole is written after the reader has
 // seen the page at its top, and seen as a jump — after the movement, when a
 // route transition photographs the page as soon as it renders, stand-ins and
@@ -435,7 +462,11 @@ export const isDocumentHeld = () => {
 const putBackMeanwhile = (restoration) => {
   // Out of whatever commit or effect is asking: see scrollTo.
   queueMicrotask(() => {
-    if (pendingRestoration !== restoration || isDocumentHeld()) {
+    if (
+      pendingRestoration !== restoration ||
+      isDocumentHeld() ||
+      isLandedByRow(restoration.url)
+    ) {
       return;
     }
     scrollTo(restoration.position);
@@ -540,9 +571,11 @@ export const installScrollRestoration = ({ readAddress }) => {
     { passive: true },
   );
   // The reader taking over is told by their hand, not by a scroll event: the
-  // page arriving clamps the document as much as they move it.
+  // page arriving clamps the document as much as they move it. Nor by the
+  // momentum of a hand that let go on the page left (see
+  // takeDocumentFromWheelTail).
   const onReaderReach = (event) => {
-    if (!event.isTrusted) {
+    if (!event.isTrusted || isDocumentWheelTail(event)) {
       return;
     }
     pendingRestoration = null;
@@ -744,6 +777,17 @@ const restoreScrollPosition = (url) => {
   return true;
 };
 
+// A trackpad thrown on the page being left goes on sending the wheel events of
+// its momentum once the page has changed (see wheel_tail.js). They carry the
+// page arriving off where it lands, and, heard as the reader's hand, cancel
+// what a return puts back (see installScrollRestoration). So the document is
+// taken from that wheel as a page lands, until the wheel is over. Not where
+// the room of its scrollbar cannot be kept (Chrome's classic scrollbars): the
+// tail is left to it there.
+const takeDocumentFromWheelTail = () => {
+  holdOffWheelTail(document.scrollingElement);
+};
+
 // A traversal back to `url`. The offset is written once the page returned to is
 // rendered (see whenPageRendered): written sooner, the document still holds the
 // page being left and clamps it to that height. Again once it has answered (see
@@ -753,6 +797,7 @@ const restoreScrollPosition = (url) => {
 // returned to.
 export const restoreScrollPositionOnReturn = (url) => {
   pendingRestoration = null;
+  takeDocumentFromWheelTail();
   const href = keyOf(url);
   scrollerReturnSignal.value = pendingReturn;
   carryScrollersOnceRendered(href);
@@ -795,6 +840,7 @@ export const startAtTop = (url, { from } = {}) => {
     return;
   }
   pendingRestoration = null;
+  takeDocumentFromWheelTail();
   const href = keyOf(url);
   carryScrollersOnceRendered(href);
   // Written down as well as done: a document already at its top fires no
@@ -805,8 +851,9 @@ export const startAtTop = (url, { from } = {}) => {
   // A list holding the document is placing it itself (see holdScroller).
   // Called before the page arriving renders (see whenRenderingResumes), so not
   // one of its lists: one on a page the arrival carries over, or outside every
-  // route container.
-  if (isDocumentHeld()) {
+  // route container. A row bringing the page in lands it as it rests (see
+  // registerRowLanding).
+  if (isDocumentHeld() || isLandedByRow(url)) {
     return;
   }
   window.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -982,6 +1029,7 @@ const markReturnDrawnOnceRendered = () => {
 // its window right after, so what the top shows is built first here rather
 // than in the frame (see box_mount.jsx).
 export const arriveAtScrollPosition = (url) => {
+  takeDocumentFromWheelTail();
   if (restoreScrollPosition(url)) {
     return;
   }

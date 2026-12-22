@@ -22,7 +22,10 @@
  * Only one thing owns the scroll at a time: the position put back holds the box,
  * anchoring off, until it fits and the page is at rest (whenPageAtRest), or
  * until the reader reaches for the box — moved afterwards, they would lose their
- * place. Nothing is recorded meanwhile: what scrolls the box then is a clamp.
+ * place. Or until something else scrolls it — focus brought into it, a find in
+ * page, the app: content that stays short of the offset never fits, and the
+ * hold would take the box back at each change. Nothing else is recorded
+ * meanwhile: what scrolls the box then is the hold's own write, or a clamp.
  */
 
 import { useContext, useLayoutEffect, useRef } from "preact/hooks";
@@ -39,6 +42,7 @@ import { useWarnSharedScrollerName } from "../nav/browser_integration/scroller_n
 import { whenPageAtRest } from "../nav/route_action.js";
 import { RoutePageContext } from "../nav/route_page_context.js";
 import { LeaveWatcher } from "../utils/leave_watcher.jsx";
+import { isDocumentWheelTail } from "../utils/wheel_tail.js";
 
 const START = { x: 0, y: 0 };
 
@@ -104,12 +108,22 @@ export const BoxScrollMemory = ({ boxRef, name }) => {
 };
 
 const followBoxScroll = (boxEl, name) => {
-  // Set while a position put back is the box's (see putBack).
+  // Set while a position put back is the box's (see putBack), with where its
+  // last write left the box.
   let stopHolding = null;
+  let landed = null;
 
   const onScroll = ({ target }) => {
-    if (stopHolding || !isScrollerOfBox(target, boxEl)) {
+    if (!isScrollerOfBox(target, boxEl)) {
       return;
+    }
+    if (stopHolding) {
+      if (isScrollOfHold(target, landed)) {
+        return;
+      }
+      // Moved by something else: where it went is the box's place, and the
+      // content arriving no longer takes it back.
+      stopHolding();
     }
     rememberScrollerPosition(name, {
       x: target.scrollLeft,
@@ -131,7 +145,12 @@ const followBoxScroll = (boxEl, name) => {
     if (isScrollerHeld(scrollerEl)) {
       return;
     }
-    let fits = writePosition(scrollerEl, position);
+    const write = () => {
+      const fits = writePosition(scrollerEl, position);
+      landed = { x: scrollerEl.scrollLeft, y: scrollerEl.scrollTop };
+      return fits;
+    };
+    let fits = write();
     let atRest = false;
     let stopObservingContent = null;
     const endIfSettled = () => {
@@ -145,7 +164,7 @@ const followBoxScroll = (boxEl, name) => {
           stopHolding();
           return;
         }
-        fits = writePosition(scrollerEl, position);
+        fits = write();
         if (fits) {
           stopObservingContent();
           stopObservingContent = null;
@@ -211,6 +230,25 @@ const writePosition = (scrollerEl, { x, y }) => {
   return Math.abs(x) <= roomX + 1 && Math.abs(y) <= roomY + 1;
 };
 
+// Whether the box stands where the hold put it: where its last write landed,
+// or, the content shrinking under it, clamped to the end of a room gone short
+// of that. Each axis on its own: one can be clamped and not the other.
+const isScrollOfHold = (scrollerEl, landed) => {
+  const roomX = scrollerEl.scrollWidth - scrollerEl.clientWidth;
+  const roomY = scrollerEl.scrollHeight - scrollerEl.clientHeight;
+  return (
+    isHeldAlong(scrollerEl.scrollLeft, landed.x, roomX) &&
+    isHeldAlong(scrollerEl.scrollTop, landed.y, roomY)
+  );
+};
+// Without the sign and to the pixel, as writePosition measures.
+const isHeldAlong = (offset, landed, room) => {
+  if (Math.abs(offset - landed) < 1) {
+    return true;
+  }
+  return Math.abs(landed) > room - 1 && Math.abs(offset) >= room - 1;
+};
+
 const observeContent = (scrollerEl, onContentChange) => {
   const resizeObserver = new ResizeObserver(onContentChange);
   const observeSizes = () => {
@@ -235,7 +273,8 @@ const observeContent = (scrollerEl, onContentChange) => {
 const READER_REACH_EVENTS = ["pointerdown", "wheel", "keydown"];
 const observeReaderReach = (boxEl, onReaderReach) => {
   const onReach = (event) => {
-    if (event.isTrusted) {
+    // The momentum of a hand that let go on the page left is not a reach.
+    if (event.isTrusted && !isDocumentWheelTail(event)) {
       onReaderReach();
     }
   };

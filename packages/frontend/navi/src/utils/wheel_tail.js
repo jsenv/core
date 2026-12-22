@@ -32,11 +32,26 @@
  */
 
 import { readWheelHand } from "./scroll_in_flight.js";
-import { writeStyles } from "./write_styles.js";
 
 // A tail sends an event every frame until it dies out, and Chrome coalesces
 // them while the main thread is busy: a gap this long is the end of it.
 const WHEEL_SILENCE = 150;
+
+// The hold is a rule, not the scroller's inline style. What else writes the
+// overflow there — a scroll lock, a UI transition keeping an intermediate
+// scrollbar away — saves the inline value it finds and writes it back as it
+// ends: finding the hold's, it would write it back after the hold, for good.
+// Important, so the overflow the scroller is given, inline too, gives way.
+const css = /* css */ `
+  [navi-wheel-tail-held] {
+    overflow: hidden !important;
+  }
+  [navi-wheel-tail-held="keep-room"] {
+    scrollbar-gutter: stable !important;
+  }
+`;
+import.meta.css = css;
+const HELD_ATTRIBUTE = "navi-wheel-tail-held";
 
 const holdMap = new Map();
 
@@ -59,24 +74,18 @@ export const holdOffWheelTail = (scrollerEl) => {
     return;
   }
   const { clientWidth, clientHeight } = scrollerEl;
-  const heldStyles = {
-    "overflow-x": "hidden",
-    "overflow-y": "hidden",
-  };
   // An application's own gutter is left as it is: it already keeps the room.
-  if (window.getComputedStyle(scrollerEl).scrollbarGutter === "auto") {
-    heldStyles["scrollbar-gutter"] = "stable";
-  }
-  const restoreStyles = writeStyles(scrollerEl, heldStyles);
+  const ownGutter =
+    window.getComputedStyle(scrollerEl).scrollbarGutter !== "auto";
+  scrollerEl.setAttribute(HELD_ATTRIBUTE, ownGutter ? "" : "keep-room");
   if (
     scrollerEl.clientWidth !== clientWidth ||
     scrollerEl.clientHeight !== clientHeight
   ) {
-    restoreStyles();
+    scrollerEl.removeAttribute(HELD_ATTRIBUTE);
     return;
   }
   const hold = {
-    restoreStyles,
     silenceTimeout: null,
     armSilence: () => {
       clearTimeout(hold.silenceTimeout);
@@ -106,6 +115,18 @@ export const holdOffWheelTail = (scrollerEl) => {
  */
 export const isWheelTailHeld = (scrollerEl) => holdMap.has(scrollerEl);
 
+/**
+ * Whether `event` is the tail the document is held off. One wheel turns at a
+ * time and a new gesture ends the hold, so a wheel event meanwhile is what is
+ * left of the hand that let go, whatever it reaches — a box under the pointer
+ * as the page changed included.
+ *
+ * @param {Event} event
+ * @returns {boolean}
+ */
+export const isDocumentWheelTail = (event) =>
+  event.type === "wheel" && holdMap.has(document.scrollingElement);
+
 const onWheel = (e) => {
   if (!e.cancelable) {
     for (const hold of holdMap.values()) {
@@ -133,7 +154,7 @@ const release = (scrollerEl) => {
   }
   holdMap.delete(scrollerEl);
   clearTimeout(hold.silenceTimeout);
-  hold.restoreStyles();
+  scrollerEl.removeAttribute(HELD_ATTRIBUTE);
   if (holdMap.size === 0) {
     window.removeEventListener("wheel", onWheel, { capture: true });
   }

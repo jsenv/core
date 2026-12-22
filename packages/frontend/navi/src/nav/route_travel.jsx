@@ -73,6 +73,7 @@ import { observeBeforeRouting } from "./browser_integration/before_routing.js";
 import {
   arriveAtScrollPosition,
   landingOffsetOf,
+  registerRowLanding,
   suspendScrollRecording,
 } from "./browser_integration/scroll_restoration.js";
 import {
@@ -1235,12 +1236,38 @@ export const RouteTravel = ({
     [],
   );
 
+  // The same navigation, for the document: a page of the row arrived at or
+  // returned to is landed by the row once it rests (endMovement), when the
+  // document is what it scrolls (see registerRowLanding). By the movement under
+  // way, or by the one the render of an address moved along the row sets off.
+  useLayoutEffect(
+    () =>
+      registerRowLanding((url) => {
+        const { pages, currentIndex } = latestRef.current;
+        const index = pages.findIndex((page) => pageIsAt(page, url));
+        if (index === -1) {
+          return false;
+        }
+        const movement = movementRef.current;
+        if (movement) {
+          return movement.scrollsDocument;
+        }
+        return (
+          currentIndex !== -1 &&
+          index !== currentIndex &&
+          rowFollowsDocument(rowRef.current)
+        );
+      }),
+    [],
+  );
+
   // Somebody else is about to move the address to another page of the row. A
   // window's picture is taken now, while it still shows the page being left. A
   // row of <Route> children is set out by the commit that renders the address,
-  // at the offset the routing leaves (a push's is the top); the recording is
-  // deaf until that render, or the routing writes the offset of the page left
-  // for the page arriving (stayInPlace).
+  // at the offset the reader left: the routing leaves the landing to the row
+  // (see registerRowLanding). The recording is deaf until that render, or the
+  // routing writes the offset of the page left for the page arriving
+  // (stayInPlace).
   useLayoutEffect(() => {
     return observeBeforeRouting(({ url }) => {
       const { pages, currentIndex } = latestRef.current;
