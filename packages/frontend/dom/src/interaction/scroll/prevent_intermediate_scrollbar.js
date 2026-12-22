@@ -42,8 +42,8 @@ export const preventIntermediateScrollbar = (
   }
 
   // Simulate worst case during transition - when both dimensions are at their maximum
-  const maxWidth = Math.max(fromWidth, toWidth);
-  const maxHeight = Math.max(fromHeight, toHeight);
+  const maxWidth = fromWidth > toWidth ? fromWidth : toWidth;
+  const maxHeight = fromHeight > toHeight ? fromHeight : toHeight;
   let availableWidth = scrollContainerWidth;
   let availableHeight = scrollContainerHeight;
   let wouldHaveXDuringTransition = maxWidth > availableWidth;

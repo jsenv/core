@@ -128,18 +128,18 @@ followed.
 ### A `BottomSheet` and the list in it
 
 A `BottomSheet` scrolls only while it is open. Collapsed, nothing scrolls in it:
-the strip shows its head, and a wheel over it does not scroll the rows through
+the strip shows its head, and a wheel over it does not scroll the list through
 it. A list inside it is `scroller="parent"`, like any list in a box that
 scrolls, and the prop does not change with the open state: the sheet is the
 list's scroller either way. Collapsed, its strip is the list's screen, so a run
 keeps one item built rather than a screen of them, and draws the others as the
 sheet opens. Nothing needs slicing the collection while the sheet is collapsed.
 
-When the rows scroll in a box of their own, one per slide of a `SlideContainer`,
+When the list scrolls in a box of its own, one per slide of a `SlideContainer`,
 that box is a `BottomSheet.Body` rather than an `overflow="auto"` on the slide:
 it scrolls in the sheet's place, and what is said here of the sheet's scroll is
-true of it. A plain scrolling box is a part of the rows to the sheet: pushed up,
-it scrolls and the sheet never grows, and collapsing leaves it where it was.
+true of it. To the sheet, a plain scrolling box is a part of its content: pushed
+up, it scrolls and the sheet never grows, and collapsing leaves it where it was.
 A `<Box body>` right in the sheet is a body too.
 
 Collapsing sends the list back to its start, since the strip shows the head:
@@ -152,14 +152,14 @@ sheet at the height a finger left it at, and the list where it was scrolled in
 it (see [A list that comes back](#a-list-that-comes-back-one-id-one-list); the
 sheet keeps its height by the same rules).
 
-`BottomSheet.Head` scrolls away with the rows, unless it is a `header`, which
+`BottomSheet.Head` scrolls away with the list, unless it is a `header`, which
 stays at the top (see
 [the overflow](#what-makes-headerbodyfooter-work-the-overflow)). The sheet's
-rounded top goes with a head that scrolls away, so the rows reaching its edge
+rounded top goes with a head that scrolls away, so the items reaching its edge
 are not clipped by corners showing the map. This needs scroll-driven
 animations; a browser without them keeps the corners. A head that scrolls away
-also leaves the rows as the only hold on the sheet, which is why rows pushed up
-grow it first (see
+also leaves the list as the only hold on the sheet, which is why the list pushed
+up grows it first (see
 [drag_to_travel.md](./drag_to_travel.md#who-owns-a-gesture)).
 
 ### Where the list opens, and where it is

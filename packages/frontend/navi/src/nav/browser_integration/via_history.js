@@ -365,8 +365,8 @@ export const setupBrowserIntegrationViaHistory = ({
     // is written down for the new address (see stayInPlace). A push that keeps
     // the pathname is read the same way, by startAtTop itself. The one replace
     // that IS an arrival is a row of tabs travelling, and the row says so for
-    // itself (see route_travel.jsx) — from inside the routing above, which is
-    // why the replace is written down after it.
+    // itself (see route_travel.jsx): the recording is deaf to this write, from
+    // the navigation's announcement at the latest.
     if (isReturn) {
       restoreScrollPositionOnReturn(url);
     } else if (navigationType === "push") {

@@ -189,20 +189,20 @@ are pushed from their whole surface.
 A `BottomSheet` decides by the way the finger goes. Its head is a grip, both
 ways, whatever scrolls. Elsewhere:
 
-- **Rows pulled down** scroll first, and shrink the sheet once they are at
-  their top (rule 2 above).
-- **Rows pushed up** grow a sheet below its full height, wherever they are
-  scrolled to, and scroll it only once it is as tall as its box. A head that
-  scrolls away with the rows leaves them the only hold on the sheet: rows that
-  could only shrink it would let it grow again only once scrolled back to the
-  head.
-- **A box scrolling inside the rows** keeps rule 2 both ways. A body, which
-  scrolls all of them in the sheet's place, is not one: its rows grow the sheet
-  first (see [scroll.md](./scroll.md#a-bottomsheet-and-the-list-in-it)).
+- **Content pulled down** scrolls first, and shrinks the sheet once it is at
+  its top (rule 2 above).
+- **Content pushed up** grows a sheet below its full height, wherever it is
+  scrolled to, and scrolls it only once it is as tall as its box. A head that
+  scrolls away with the content leaves it the only hold on the sheet: content
+  that could only shrink it would let it grow again only once scrolled back to
+  the head.
+- **A box scrolling inside the content** keeps rule 2 both ways. A body, which
+  scrolls all of it in the sheet's place, is not one: its content grows the
+  sheet first (see [scroll.md](./scroll.md#a-bottomsheet-and-the-list-in-it)).
 
 This is decided once per stroke, like everything here. A stroke that grows the
 sheet to the top leans on it there, and the next one scrolls. A wheel never
-moves the sheet: it scrolls the rows.
+moves the sheet: it scrolls the content.
 
 ### Boxes inside boxes
 

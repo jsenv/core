@@ -86,6 +86,7 @@ import {
   notePageChange,
   registerRowOfPages,
 } from "./page_change.js";
+import { whenPageRendered } from "./rendering_hold.js";
 import { whenPageAtRest } from "./route_action.js";
 import { pageIsAt, pageIsCurrent } from "./route_page.js";
 import { publishRouteRowMove } from "./route_row_follow.js";
@@ -1234,12 +1235,13 @@ export const RouteTravel = ({
     [],
   );
 
-  // Somebody else is about to move the address to another page of a window: its
-  // picture has to be taken now, while it still shows the page being left.
+  // Somebody else is about to move the address to another page of the row. A
+  // window's picture is taken now, while it still shows the page being left. A
+  // row of <Route> children is set out by the commit that renders the address,
+  // at the offset the routing leaves (a push's is the top); the recording is
+  // deaf until that render, or the routing writes the offset of the page left
+  // for the page arriving (stayInPlace).
   useLayoutEffect(() => {
-    if (!windowed) {
-      return undefined;
-    }
     return observeBeforeRouting(({ url }) => {
       const { pages, currentIndex } = latestRef.current;
       const asked = askedPageRef.current;
@@ -1253,8 +1255,15 @@ export const RouteTravel = ({
       if (index === -1) {
         return;
       }
-      const movement = beginMovement({ travelling: true });
-      leavePictureOfLive(movement, index);
+      if (windowed) {
+        const movement = beginMovement({ travelling: true });
+        leavePictureOfLive(movement, index);
+        return;
+      }
+      if (rowFollowsDocument(rowRef.current)) {
+        const resumeScrollRecording = suspendScrollRecording();
+        whenPageRendered(resumeScrollRecording);
+      }
     });
   }, [windowed]);
 

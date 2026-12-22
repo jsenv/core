@@ -66,7 +66,7 @@ import {
   isInSheetLettingGoOfScroll,
 } from "../../layout/bottom_sheet_body.js";
 import { Separator } from "../../layout/separator.jsx";
-import { useDebugScroll } from "../../navi_debug.jsx";
+import { isDebugNoop, useDebugScroll } from "../../navi_debug.jsx";
 import { keepPictureInView } from "../../transition/kept_in_view.js";
 import { buttonI18n, listI18n } from "../../text/navi_i18n.js";
 import { Text } from "../../text/text.jsx";
@@ -1494,6 +1494,13 @@ const ListUI = (props) => {
     defaultScrolledProp === "scroller-start"
       ? "scroller-start"
       : "back_to_start";
+  // Where a list with nothing kept opens, as a place to go to: its start is no
+  // hold at all, which a scroller already moved does not give (an `id` changing
+  // on a mounted list, see useListScrollSync).
+  const openingPlace =
+    defaultScrolledProp === "start" || defaultScrolledProp === null
+      ? scrollResetPlace
+      : defaultScrolledProp;
   const scrollBoxPaddingProps = {};
   for (const name of LIST_PADDING_PROP_SET) {
     if (name in rest) {
@@ -1622,6 +1629,7 @@ const ListUI = (props) => {
     onScrolledChange,
     scrollResetKey,
     scrollResetPlace,
+    openingPlace,
     rememberScroll,
     listId,
     scroller,
@@ -2089,6 +2097,7 @@ const useListScrollSync = ({
   onScrolledChange,
   scrollResetKey,
   scrollResetPlace,
+  openingPlace,
   rememberScroll,
   listId,
   scroller,
@@ -2224,9 +2233,12 @@ const useListScrollSync = ({
       place.listId = listId;
       if (rememberScroll) {
         // The list named before leaves, the one named now arrives: what an
-        // unmount and a mount would say (see LeaveWatcher).
+        // unmount and a mount would say (see LeaveWatcher). It opens where it
+        // was left, or where it opens with nothing kept, and a search gives
+        // back no place of the list left.
         forgetScrollerUnlessPageLeft(listIdLeft);
-        keptPlace = recallScrollerPosition(listId);
+        keptPlace = recallScrollerPosition(listId) ?? openingPlace;
+        savedScrollRef.current = null;
       }
     }
     // A list held by its caller is where the caller says.
@@ -2853,14 +2865,16 @@ const useListScrollSync = ({
       if (scrollerClosedRef.current) {
         return;
       }
-      const trigger = `"${event.type}" on ${getElementSignature(event.target)} (${reason})`;
       // When we display the list we prefer to have selected item at the center
       // otherwise, usually when focused by arrow nav, we want to keep it into view close to the nearest edge
       const align =
         blockRequested ||
         (event.type === "navi_displayed" ? "center" : "nearest");
-      const scrollToItemCall = `${getElementSignature(itemEl)}.scrollIntoView({ block: "${align}", inline: "${align}", container: "nearest" })`;
-      debugScroll(`${trigger} -> ${scrollToItemCall}`);
+      if (!isDebugNoop(debugScroll)) {
+        const trigger = `"${event.type}" on ${getElementSignature(event.target)} (${reason})`;
+        const scrollToItemCall = `${getElementSignature(itemEl)}.scrollIntoView({ block: "${align}", inline: "${align}", container: "nearest" })`;
+        debugScroll(`${trigger} -> ${scrollToItemCall}`);
+      }
       // The list is going somewhere on purpose, so there is no view to hold
       // still any more: an anchor captured before this drop it, or it would
       // put the list back where it was the moment the items move under it.
@@ -2907,7 +2921,7 @@ const useListScrollSync = ({
     const { start, end } = renderWindowRef.current;
     const windowSize = end - start;
     const half = Math.floor(windowSize / 2);
-    const newStart = Math.max(0, index - half);
+    const newStart = index > half ? index - half : 0;
     const newEnd = newStart + windowSize;
     updateRenderWindow(
       newStart,
@@ -2982,9 +2996,11 @@ const useListScrollSync = ({
       position: getAxis().readScroll(scrollerEl),
       renderWindow: { ...renderWindow },
     };
-    debugScroll(
-      `store currentScroll: scrollTop=${currentScrollTop}, renderWindow=[${renderWindow.start}, ${renderWindow.end})`,
-    );
+    if (!isDebugNoop(debugScroll)) {
+      debugScroll(
+        `store currentScroll: scrollTop=${currentScrollTop}, renderWindow=[${renderWindow.start}, ${renderWindow.end})`,
+      );
+    }
   };
 
   // Scroll to the selected item only the FIRST time the list is presented on screen,
@@ -3060,10 +3076,10 @@ const useListScrollSync = ({
   // When search becomes empty, put the list back at the offset (and the render
   // window) it was at when the search started — see docs/scroll.md.
 
-  // NOTE POUR LE JOUR OU ON A LE MULTISELECT:
-  // Lorsqu'on selectionne quelque chose pendant une recherche, alors ensuite meme si on clear
-  // on veut pas revenir a la position scroll précédente car on veut garde l'item qu'on a selectionné visible
-  // (pour l'instant pas grave car on travaille pour le mode select qui fermera le dialog au select)
+  // NOTE: with a multiselect, an item selected during a search must stay in
+  // view as the search is emptied, so the offset from before the search is not
+  // put back. A select in a dialog closes it as it selects: there the case does
+  // not arise.
   // The first items as the last commit found them, null while nothing is searched.
   const bestMatchesRef = useRef(null);
   const restoreScrollRafRef = useRef(null);
@@ -3119,9 +3135,11 @@ const useListScrollSync = ({
         const left = savedScroll.left;
         const top = savedScroll.top;
         // use scrollTo to respect eventual css scroll-behavior: smooth;
-        debugScroll(
-          `restore scroll: ${getElementSignature(listScrollContainerEl)}.scrollTo({ left: ${left}, top: ${top} })`,
-        );
+        if (!isDebugNoop(debugScroll)) {
+          debugScroll(
+            `restore scroll: ${getElementSignature(listScrollContainerEl)}.scrollTo({ left: ${left}, top: ${top} })`,
+          );
+        }
         // The reliable way to restore scroll is to use scrollTop because otherwise we will estimate the item to scroll
         // based on virtual item height which can wrongly restore the scroll.
         // However we have a contract with outside to inside which item is scrolled
@@ -3186,7 +3204,7 @@ const useListScrollSync = ({
       savedScrollRef.current = currentScroll;
       // A list never shown nor scrolled (inside a closed dialog) has no scroll
       // noted: nothing to put back when the search is emptied.
-      if (currentScroll) {
+      if (currentScroll && !isDebugNoop(debugScroll)) {
         debugScroll(
           `Saving scroll: { top: ${currentScroll.top}, renderWindowStart: ${currentScroll.renderWindow.start}, renderWindowEnd: ${currentScroll.renderWindow.end} }`,
         );
@@ -5009,9 +5027,6 @@ const readListAxis = (listContainerEl, horizontal) => {
     ? INLINE_AXIS_RTL
     : INLINE_AXIS;
 };
-// The band of the scroller the user actually sees. A page-level scroller is
-// the viewport itself — its own box is the whole document, which says nothing
-// about what is on screen.
 // A scroller drawn under a transform (a popup scaling in from its trigger)
 // shows a rect of another size than the box it scrolls: the ratio of the two
 // turns what the screen measures into the scroller's own pixels. A rounding
@@ -5020,24 +5035,46 @@ const readScrollerScale = (scrollerEl, horizontal) => {
   if (scrollerEl === document.scrollingElement) {
     return 1;
   }
-  const size = horizontal ? scrollerEl.offsetWidth : scrollerEl.offsetHeight;
+  const rect = scrollerEl.getBoundingClientRect();
+  return horizontal
+    ? scaleOfShownSize(rect.width, scrollerEl.offsetWidth)
+    : scaleOfShownSize(rect.height, scrollerEl.offsetHeight);
+};
+const scaleOfShownSize = (shownSize, size) => {
   if (!size) {
     return 1;
   }
-  const rect = scrollerEl.getBoundingClientRect();
-  const scale = (horizontal ? rect.width : rect.height) / size;
+  const scale = shownSize / size;
   if (!scale || (scale > 0.99 && scale < 1.01)) {
     return 1;
   }
   return scale;
 };
+// The band of the scroller the user actually sees: inside its borders, short
+// of its scrollbars, where what it scrolls shows. A page-level scroller is the
+// viewport itself — its own box is the whole document, which says nothing
+// about what is on screen.
 const getScrollerViewportRect = (scrollerEl) => {
   if (scrollerEl === document.scrollingElement) {
     const width = document.documentElement.clientWidth;
     const height = document.documentElement.clientHeight;
     return { top: 0, left: 0, right: width, bottom: height, width, height };
   }
-  return scrollerEl.getBoundingClientRect();
+  const rect = scrollerEl.getBoundingClientRect();
+  const scaleX = scaleOfShownSize(rect.width, scrollerEl.offsetWidth);
+  const scaleY = scaleOfShownSize(rect.height, scrollerEl.offsetHeight);
+  const left = rect.left + scrollerEl.clientLeft * scaleX;
+  const top = rect.top + scrollerEl.clientTop * scaleY;
+  const width = scrollerEl.clientWidth * scaleX;
+  const height = scrollerEl.clientHeight * scaleY;
+  return {
+    top,
+    left,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+  };
 };
 // The tracks a grid resolved its template to, as its computed
 // grid-template-columns lists them once laid out: "150px 150px [end] 150px".
@@ -5797,7 +5834,14 @@ const resolvePlaceToHold = (place) => {
   return place;
 };
 const findItemElement = (listEl, id) => {
-  return listEl.querySelector(`[navi-list-item-real="${CSS.escape(id)}"]`);
+  for (const itemEl of listEl.querySelectorAll(
+    `[navi-list-item-real="${CSS.escape(id)}"]`,
+  )) {
+    if (isOwnItem(itemEl, listEl)) {
+      return itemEl;
+    }
+  }
+  return null;
 };
 const getItemName = (itemEl) => itemEl.getAttribute("navi-list-item-real");
 
@@ -6499,6 +6543,9 @@ const createItemSizeReader = (items, start, end, itemSize) => {
 // at that position along the scroll axis.
 const isFillerAt = (listEl, position, axis) => {
   for (const fillerEl of listEl.querySelectorAll("[navi-virtual-filler]")) {
+    if (!isOwnItem(fillerEl, listEl)) {
+      continue;
+    }
     const rect = fillerEl.getBoundingClientRect();
     const from = axis.start(rect);
     const to = axis.end(rect);
@@ -9986,6 +10033,9 @@ const useItemStore = ({
         // way somewhere the window does not frame yet, `count` that it knows
         // how many items it stands for.
         const debugAsk = (outcome) => {
+          if (isDebugNoop(debugScroll)) {
+            return;
+          }
           debugScroll(
             `ask ${start}-${end}: ${outcome}`,
             `(revalidating=${revalidating} holdPending=${listItems.holdPending} count=${pages.count})`,

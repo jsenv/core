@@ -507,6 +507,7 @@ const TRAVELS_NONE = [];
  *   defaultValue?: any,
  *   signal?: import("@preact/signals").Signal<any>,
  *   name?: string,
+ *   standalone?: boolean,
  *   min?: any,
  *   max?: any,
  *   minMessage?: any,
@@ -568,6 +569,9 @@ const TRAVELS_NONE = [];
  *   press.
  * @param {object} [controlProps] Anything else the control in the middle takes
  *   (`inputMode`, `maxLength`, `placeholder`…).
+ * @param {boolean} [standalone] The spin answers for itself: the control in
+ *   the middle registers with no form, group or picker around it — a month
+ *   header in a calendar whose answer is the day list below it.
  * @param {number} [step=1] How many steps a press covers.
  * @param {number} [duration=250] How long a travel takes, in milliseconds.
  * @param {any} [min] The first value one can reach; `max` is the last. Beyond
@@ -608,6 +612,7 @@ export const Spin = ({
   uiAction,
   signal: signalProp,
   name,
+  standalone,
   min,
   max,
   minMessage,
@@ -1053,6 +1058,7 @@ export const Spin = ({
             ref={controlRef}
             type={type}
             name={name}
+            standalone={standalone}
             {...controlProps}
             {...valueProps}
             min={min}
@@ -1124,6 +1130,7 @@ export const Spin = ({
               type={type}
               variant="headless"
               name={name}
+              standalone={standalone}
               {...controlProps}
               // Whatever was said about the value, said to the picker: a
               // `value` it holds, a `signal` it follows, a `defaultValue` it

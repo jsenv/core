@@ -81,9 +81,9 @@
  */
 
 import { effect, signal } from "@preact/signals";
-import { useLayoutEffect } from "preact/hooks";
+import { useContext, useLayoutEffect } from "preact/hooks";
 
-import { COMPLETED, IDLE, RUNNING } from "../../action/action_run_states.js";
+import { FAILED, IDLE, RUNNING } from "../../action/action_run_states.js";
 import { buildDeferredBoxesAbove } from "../../box/box_mount.jsx";
 import { afterPaint } from "../../utils/after_paint.js";
 import { decodeUrlPart } from "../decode_url_part.js";
@@ -93,6 +93,7 @@ import {
   activeRouteActionsSignal,
   routeActionYetToAskSignal,
 } from "../route_action.js";
+import { RoutePageContext } from "../route_page_context.js";
 import { observeRouteRender } from "../route_render.js";
 
 const STORAGE_KEY = "navi_scroll_positions";
@@ -293,9 +294,11 @@ const pruneAddressesLeftBehind = () => {
       }
     }
   }
-  pruneAtSize =
-    Math.max(positionByUrl.size, scrollerPositionsByUrl.size) +
-    ADDRESSES_UNNAMED_KEPT;
+  const largestSize =
+    positionByUrl.size > scrollerPositionsByUrl.size
+      ? positionByUrl.size
+      : scrollerPositionsByUrl.size;
+  pruneAtSize = largestSize + ADDRESSES_UNNAMED_KEPT;
 };
 // Written as the latest: what the count above keeps. Pruned as it grows too,
 // for a session that is never hidden — once it has grown past what the last
@@ -360,7 +363,7 @@ const putBack = (restoration) => {
     return;
   }
   restoration.due = true;
-  if (restorationHoldCount) {
+  if (isRestorationHeld()) {
     // The page is not whole yet: the last release puts it back.
     putBackMeanwhile(restoration);
     return;
@@ -440,19 +443,27 @@ const putBackMeanwhile = (restoration) => {
 };
 
 // What a page holds instead: not the place, which stays the url's, but the
-// moment it is put back (see useHoldScrollRestoration). Counted: several parts
-// of one page can be waiting.
-let restorationHoldCount = 0;
-const holdScrollRestoration = () => {
-  restorationHoldCount++;
-  let released = false;
+// moment it is put back (see useHoldScrollRestoration). Several parts of one
+// page can be waiting. A hold is its page's, as a list's hold on its scroller
+// is (see holdScroller): a page mounted and not shown, a neighbour in a row of
+// routes or a page kept while its route transition plays, holds nothing back.
+const restorationHolds = new Set();
+const isRestorationHeld = () => {
+  for (const { routePage } of restorationHolds) {
+    if (routePage === null || routePage.isShown()) {
+      return true;
+    }
+  }
+  return false;
+};
+const holdScrollRestoration = (routePage) => {
+  const hold = { routePage };
+  restorationHolds.add(hold);
   return () => {
-    if (released) {
+    if (!restorationHolds.delete(hold)) {
       return;
     }
-    released = true;
-    restorationHoldCount--;
-    if (restorationHoldCount) {
+    if (isRestorationHeld()) {
       return;
     }
     const restoration = pendingRestoration;
@@ -488,11 +499,12 @@ const holdScrollRestoration = () => {
  *   position for the visit that brings the page back.
  */
 export const useHoldScrollRestoration = (held) => {
+  const routePage = useContext(RoutePageContext);
   useLayoutEffect(() => {
     if (!held) {
       return undefined;
     }
-    return holdScrollRestoration();
+    return holdScrollRestoration(routePage);
   }, [held]);
 };
 
@@ -584,7 +596,9 @@ const restoreScrollPositionOnLoad = (position, url) => {
 // Reads the actions to wait for at once: called from the commit of a render,
 // the ones it had nothing to draw for are those still running then. An answer
 // can start another read (params made of that answer), so the actions asking
-// are read again before the position is written.
+// are read again before the position is written. So can a read called off on
+// the way, its params rewritten (a replace settling them): the read asked for
+// them instead is the one the page waits for.
 //
 // The same for a reload and a return: a return to a page this document has
 // never drawn, or whose read was reset since, finds no answer either.
@@ -609,8 +623,8 @@ const putBackOnceAnswered = (restoration) => {
     }
   };
   afterPaint(waitOver);
-  whenSettled(unanswered, (answered) => {
-    if (answered) {
+  whenSettled(unanswered, (failed) => {
+    if (!failed) {
       waitOver();
     }
   });
@@ -677,25 +691,25 @@ const stayForLateAsks = (restoration) => {
   });
 };
 
-// Calls back once none of the actions is running, saying whether all of them
-// completed.
+// Calls back once none of the actions is running, saying whether one of them
+// failed.
 const whenSettled = (actions, callback) => {
   const unsubscribes = [];
   const check = () => {
-    let completed = true;
+    let failed = false;
     for (const action of actions) {
       const state = action.runningStateSignal.peek();
       if (state === RUNNING) {
         return;
       }
-      if (state !== COMPLETED) {
-        completed = false;
+      if (state === FAILED) {
+        failed = true;
       }
     }
     for (const unsubscribe of unsubscribes) {
       unsubscribe();
     }
-    callback(completed);
+    callback(failed);
   };
   for (const action of actions) {
     unsubscribes.push(action.runningStateSignal.subscribe(check));

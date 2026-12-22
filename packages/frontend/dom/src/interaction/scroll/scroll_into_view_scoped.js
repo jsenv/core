@@ -101,11 +101,12 @@ export const getScrollIntoViewScopedOffsets = (
   const currentScrollLeft = container.scrollLeft;
 
   // Where the container shows its content, in the coordinates
-  // getBoundingClientRect speaks. The document scroller is a case apart: what
-  // it shows is the viewport, sitting at the origin of those coordinates,
-  // while its own box is the whole page and travels with the scroll — reading
-  // that box would count the scroll twice and compare the element to the
-  // height of the document rather than the height of the screen.
+  // getBoundingClientRect speaks: inside its borders, short of its scrollbars.
+  // The document scroller is a case apart: what it shows is the viewport,
+  // sitting at the origin of those coordinates, while its own box is the whole
+  // page and travels with the scroll — reading that box would count the scroll
+  // twice and compare the element to the height of the document rather than
+  // the height of the screen.
   let containerTop;
   let containerLeft;
   let containerHeight;
@@ -117,10 +118,10 @@ export const getScrollIntoViewScopedOffsets = (
     containerWidth = container.clientWidth;
   } else {
     const containerRect = container.getBoundingClientRect();
-    containerTop = containerRect.top;
-    containerLeft = containerRect.left;
-    containerHeight = containerRect.height;
-    containerWidth = containerRect.width;
+    containerTop = containerRect.top + container.clientTop;
+    containerLeft = containerRect.left + container.clientLeft;
+    containerHeight = container.clientHeight;
+    containerWidth = container.clientWidth;
   }
 
   // The band the container keeps free at each of its edges for whatever is

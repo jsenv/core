@@ -3,7 +3,7 @@
  * unless a body does it in its place: a `BottomSheet.Body` however deep it
  * stands (one per slide of a SlideContainer), or a `<Box body>` right in the
  * sheet, the role any scrolling Box gives its content (see box.jsx). Any other
- * box that scrolls in a sheet is a part of its rows.
+ * box that scrolls in a sheet is a part of its content.
  *
  * A body has no open state of its own: it is open or closed with its sheet.
  * Not repeated on it as an aria-expanded: a command sent from inside looks for

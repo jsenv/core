@@ -226,19 +226,23 @@ export const trapScrollGestureInside = (
       touchMoveEvent.preventDefault();
     }
   };
+  // A key whose default scrolls, pressed on something of the background: what
+  // is focused says what the key does, as inside (onKeyDownInside). A field
+  // types with it; on a button, a link or the body, the key scrolls the page.
+  // Inside `element`, with containInside, onKeyDownInside asks the rest.
   const onKeyDown = (keydownEvent) => {
-    if (!SCROLL_KEY_DELTA_MAP.has(keydownEvent.key)) {
+    if (!readKeyScrollDelta(keydownEvent)) {
       return;
     }
     const { target } = keydownEvent;
-    // Anything else focused (a field, a scrollable box, a button) owns the key
-    // press; only a document with nothing focused scrolls on it. Inside
-    // `element`, with containInside, what really owns it is asked
-    // (onKeyDownInside).
-    if (
-      target !== ownerDocument.body &&
-      target !== ownerDocument.documentElement
-    ) {
+    if (keydownEvent.composedPath()[0] !== target) {
+      return;
+    }
+    if (target.matches(KEY_OWNER_SELECTOR)) {
+      return;
+    }
+    const defaultAction = getKeyboardEventDefaultAction(keydownEvent);
+    if (defaultAction !== "scroll" && defaultAction !== "scroll_self") {
       return;
     }
     if (isBackgroundGesture(target)) {

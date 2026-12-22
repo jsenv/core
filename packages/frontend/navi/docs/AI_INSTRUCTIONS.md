@@ -82,9 +82,9 @@ start when unsure which export solves a problem.
 - `drag_to_travel.md` — a hand pushing a screen aside: what a row the browser
   scrolls answers, what a box pushed aside reads, and what it does to the text
   and the cursor, where a box free to rest anywhere comes to rest, and who owns a
-  press several boxes want (a `BottomSheet`'s rows grow it before they scroll).
-  Before putting anything that reads the pointer inside a box that travels, and
-  before a `user-select: none` on one.
+  press several boxes want (a `BottomSheet`'s content grows it before it
+  scrolls). Before putting anything that reads the pointer inside a box that
+  travels, and before a `user-select: none` on one.
 
 ### Data
 

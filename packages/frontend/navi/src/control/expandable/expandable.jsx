@@ -456,9 +456,12 @@ export const Expandable = (props) => {
 
   // Registered before the open controller, so this cleanup runs before its own
   // unmount safety net (see useOpenController): a close fired on the way out
-  // still does its bookkeeping, it just has no tree left to move.
+  // still does its bookkeeping, it just has no tree left to move. In the tree
+  // again from the effect: a <Loading> above parks the subtree by running every
+  // cleanup, and puts it back by running the effects again.
   const unmountedRef = useRef(false);
   useLayoutEffect(() => {
+    unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
     };

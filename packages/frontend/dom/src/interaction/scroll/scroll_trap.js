@@ -95,21 +95,15 @@ export const trapScrollInside = (
     elementsToLock.push(scrollContainer);
   }
 
-  // Phase 1 — MEASURE. Batch every layout/style read (scrollTop, scrollbar
-  // size, padding) before any style write, so the layout that showModal
-  // invalidated is recomputed once rather than thrashing between each write and
-  // the next read. (measureScrollbar still forces its own reflow per element via
-  // its probe node — that one is inherent.)
+  // Phase 1 — MEASURE. Batch every layout/style read (scrollbar size, padding)
+  // before any style write, so the layout that showModal invalidated is
+  // recomputed once rather than thrashing between each write and the next read.
   const plans = elementsToLock.map((el) => {
-    const savedScrollTop = el.scrollTop;
-    const savedScrollLeft = el.scrollLeft;
     const scrollbarGutter = getStyle(el, "scrollbar-gutter");
     if (scrollbarGutter && scrollbarGutter !== "auto") {
       // The element manages its own gutter — just hide overflow, no padding.
       return {
         el,
-        savedScrollTop,
-        savedScrollLeft,
         styles: { overflow: "hidden" },
       };
     }
@@ -117,8 +111,6 @@ export const trapScrollInside = (
     const { right, bottom } = getPaddingSizes(el);
     return {
       el,
-      savedScrollTop,
-      savedScrollLeft,
       styles: {
         "padding-right": `${right + scrollbarWidth}px`,
         "padding-bottom": `${bottom + scrollbarHeight}px`,
@@ -128,12 +120,16 @@ export const trapScrollInside = (
   });
 
   // Phase 2 — MUTATE. All style writes together.
-  for (const { el, savedScrollTop, savedScrollLeft, styles } of plans) {
+  for (const { el, styles } of plans) {
     const removeScrollLockStyles = setStyles(el, styles);
     cleanupCallbackSet.add(() => {
+      // Where the scroller stands as the lock ends, kept across the release:
+      // the reader could not move it meanwhile, so whatever did (a navigation
+      // putting the page at its top) did it on purpose.
+      const { scrollTop, scrollLeft } = el;
       removeScrollLockStyles();
-      el.scrollTop = savedScrollTop;
-      el.scrollLeft = savedScrollLeft;
+      el.scrollTop = scrollTop;
+      el.scrollLeft = scrollLeft;
     });
   }
 

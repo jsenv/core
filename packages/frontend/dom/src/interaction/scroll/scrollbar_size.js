@@ -14,6 +14,8 @@ import { snapToPixel } from "../../size/snap_to_pixel.js";
  * when the element renders no scrollbar at all.
  */
 export const measureScrollbar = (scrollableElement) => {
+  let scrollbarWidth;
+  let scrollbarHeight;
   if (
     scrollableElement === document.documentElement ||
     scrollableElement === document.scrollingElement
@@ -21,22 +23,24 @@ export const measureScrollbar = (scrollableElement) => {
     // documentElement.clientWidth/Height report the viewport minus its
     // scrollbars, not this element's own box (which `max-width` can shrink), so
     // the border box to compare against is the window itself.
-    return [
-      snapToPixel(window.innerWidth - document.documentElement.clientWidth),
-      snapToPixel(window.innerHeight - document.documentElement.clientHeight),
-    ];
+    scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    scrollbarHeight =
+      window.innerHeight - document.documentElement.clientHeight;
+  } else {
+    const { left, right, top, bottom } = getBorderSizes(scrollableElement);
+    scrollbarWidth =
+      scrollableElement.offsetWidth -
+      scrollableElement.clientWidth -
+      left -
+      right;
+    scrollbarHeight =
+      scrollableElement.offsetHeight -
+      scrollableElement.clientHeight -
+      top -
+      bottom;
   }
-  const { left, right, top, bottom } = getBorderSizes(scrollableElement);
-  const scrollbarWidth =
-    scrollableElement.offsetWidth -
-    scrollableElement.clientWidth -
-    left -
-    right;
-  const scrollbarHeight =
-    scrollableElement.offsetHeight -
-    scrollableElement.clientHeight -
-    top -
-    bottom;
+  // A difference below zero is no scrollbar: a box whose borders round up, a
+  // window narrower than the viewport it reports (a page pinch-zoomed).
   return [
     scrollbarWidth > 0 ? snapToPixel(scrollbarWidth) : 0,
     scrollbarHeight > 0 ? snapToPixel(scrollbarHeight) : 0,

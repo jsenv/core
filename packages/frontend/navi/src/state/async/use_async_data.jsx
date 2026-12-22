@@ -801,11 +801,16 @@ const LoadingFallback = ({ loadingRef, park, fallback }) => {
   // Standing in for the subtree is the park (see loading_park.js). The
   // document scrolls over this instead of the page: a page taller than the
   // fallback clamps it, and that clamp is not the reader moving — written down,
-  // the address would come back to it (see suspendScrollRecording).
+  // the address would come back to it (see suspendScrollRecording). Only the
+  // clamp: laid out by the next frame, said by a scroll event in the one after.
   useLayoutEffect(() => {
     park.park();
     const resumeScrollRecording = suspendScrollRecording();
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(resumeScrollRecording);
+    });
     return () => {
+      cancelAnimationFrame(frame);
       park.reveal();
       resumeScrollRecording();
     };

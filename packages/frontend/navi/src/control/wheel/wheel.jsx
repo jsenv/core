@@ -81,7 +81,7 @@ import { seedDefaultValueFromSignal } from "../input/resolve_input_props.js";
 import { dispatchRequestAction } from "../rules/control_action.js";
 import { dispatchRequestInteraction } from "../rules/control_interaction.js";
 import { dispatchRequestSetUIState } from "../ui_state_dom.js";
-import { useDebugScroll } from "../../navi_debug.jsx";
+import { isDebugNoop, useDebugScroll } from "../../navi_debug.jsx";
 import { useItemTracker } from "../../utils/item_tracker/use_item_tracker.js";
 import { useDisplayedLayoutEffect } from "../../utils/use_displayed_layout_effect.js";
 import { useGeneratedId } from "../../utils/use_generated_id.js";
@@ -1790,7 +1790,11 @@ function WheelUI(props) {
       return;
     }
     const settleEvent = new CustomEvent("navi_wheel_settle");
-    debugScroll(`settle: committed → ${trackedItemsRef.current[index].value}`);
+    if (!isDebugNoop(debugScroll)) {
+      debugScroll(
+        `settle: committed → ${trackedItemsRef.current[index].value}`,
+      );
+    }
     requestSelectValue(trackedItemsRef.current[index].value, settleEvent);
     // The value is now stable → commit the action. The wheel runs actionEvent
     // "custom" (see the facade above) so setUIState during the motion only fired

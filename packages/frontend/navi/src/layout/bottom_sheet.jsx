@@ -19,21 +19,21 @@
  *
  * The finger moves one property, `height`, the sheet anchored at the bottom.
  * Not a transform over a container-tall box: the content would then run below
- * the container, its last rows out of reach of its own scroll, and bringing
- * them back means changing the layout at the grab and at the rest anyway, with
+ * the container, its end out of reach of its own scroll, and bringing it
+ * back means changing the layout at the grab and at the rest anyway, with
  * the content scrolled to its end jumping at the grab.
  *
  * Who a press belongs to: the head is a grip, it pulls the sheet both ways.
- * Anywhere else it depends on the way. Rows pulled down scroll first, and
- * shrink the sheet once at their top. Rows pushed up grow a sheet below its
- * full height, wherever they are scrolled to, and scroll a sheet at full
- * height; a box scrolling inside the rows scrolls first either way, unless it
- * is the one that scrolls them all (bottom_sheet_body.js). Decided
+ * Anywhere else it depends on the way. The content pulled down scrolls first,
+ * and shrinks the sheet once at its top. Pushed up, it grows a sheet below its
+ * full height, wherever it is scrolled to, and scrolls a sheet at full
+ * height; a box scrolling inside the content scrolls first either way, unless
+ * it is the one that scrolls all of it (bottom_sheet_body.js). Decided
  * once for the whole stroke: a stroke growing the sheet leans on the top once
- * there, it does not start scrolling the rows, which would hand the gesture
- * over halfway (see the gestures skill). The head scrolls away with the rows
- * unless it is a `header`: without that, the rows are the only hold on a
- * sheet scrolled past its head, and a sheet they could only shrink would
+ * there, it does not start scrolling the content, which would hand the gesture
+ * over halfway (see the gestures skill). The head scrolls away with the
+ * content unless it is a `header`: without that, the content is the only hold
+ * on a sheet scrolled past its head, and a sheet it could only shrink would
  * never grow again until scrolled back to its top. Where the sheet comes to
  * rest when let go is @jsenv/dom's answer (`rest`, see startDragToTravel),
  * not this file's.
@@ -50,10 +50,10 @@
  * list.jsx): collapsed, the list draws what the strip shows of it and starts
  * again from its top.
  *
- * Where a body scrolls in its place, all of this is said of that body: the rows
- * that grow the sheet first, the scroll held at its start and sent back there,
- * the list. Several can be there, one per slide: the one under the finger
- * answers the press, and collapsing sends them all back.
+ * Where a body scrolls in its place, all of this is said of that body: the
+ * content that grows the sheet first, the scroll held at its start and sent
+ * back there, the list. Several can be there, one per slide: the one under the
+ * finger answers the press, and collapsing sends them all back.
  *
  * So can several heads, one per slide. The strip is as tall as the tallest, as
  * a SlideContainer is as big as its largest slide: it does not resize as one
@@ -126,9 +126,9 @@ const css = /* css */ `
     }
 
     /* Collapsed, the strip shows the head and nothing scrolls inside it: a
-       wheel over it would otherwise scroll the rows through the strip. What
-       lies below the head is out of reach until the sheet opens, keyboard and
-       screen reader included — except while a finger brings it up. */
+       wheel over it would otherwise scroll the content through the strip.
+       What lies below the head is out of reach until the sheet opens, keyboard
+       and screen reader included — except while a finger brings it up. */
     &[data-collapsed],
     &[data-collapsed] .navi_bottom_sheet_body[data-body],
     &[data-collapsed][data-scrollable] > [data-body] {
@@ -167,7 +167,7 @@ const css = /* css */ `
   }
 
   /* The rounded top is the head's: once a head that scrolls has gone, the
-     rows reach the sheet's edge, and corners kept there clip them and show
+     content reaches the sheet's edge, and corners kept there clip it and show
      what lies under the sheet. Flattened as the head leaves what scrolls it,
      the sheet or a body, over its own height, the sheet's shadow squaring off
      with it. A header head stays, and so do its corners: it names no timeline,
@@ -265,9 +265,9 @@ const BottomSheetContext = createContext(null);
  * and stays where it is let go, its head pressed it opens to `openHeight`.
  * Its content scrolls inside it, the head included unless it is a `header`
  * (sticky); a `header` + `body` pair scrolls only the body, as in any
- * scrolling `Box`. Pushed up by a finger, the rows first grow the sheet to the
- * full height of its container, and scroll from there. Rows that scroll in a
- * box of their own deeper in the sheet, one per slide, do it in a
+ * scrolling `Box`. Pushed up by a finger, the content first grows the sheet to
+ * the full height of its container, and scrolls from there. Content that
+ * scrolls in a box of its own deeper in the sheet, one per slide, does it in a
  * `BottomSheet.Body`.
  *
  * @example
@@ -337,7 +337,11 @@ export const BottomSheet = (props) => {
   // the glide then continues a movement rather than setting off.
   const afterHandRef = useRef(false);
 
+  // Out of the tree from the cleanup on, and in it again from the effect: a
+  // <Loading> above parks the subtree by running every cleanup, and puts it back
+  // by running the effects again (see useOpenController).
   useLayoutEffect(() => {
+    unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
       glideRef.current?.cancel();
@@ -532,7 +536,7 @@ export const BottomSheet = (props) => {
           activeElement.blur();
         }
       }
-      // The rows stay shown while the sheet folds over them.
+      // The content stays shown while the sheet folds over it.
       sheetEl.setAttribute("data-moving", "");
       flushSyncRendering(() => {
         setOpened(false);
@@ -544,7 +548,7 @@ export const BottomSheet = (props) => {
         forgetScrollerPosition(keptName);
       }
       // The strip shows the head, wherever the content was scrolled to: the
-      // head scrolls with the rows unless it is a sticky header.
+      // head scrolls with the content unless it is a sticky header.
       sheetEl.scrollTop = 0;
       for (const bodyEl of getBottomSheetBodies(sheetEl)) {
         bodyEl.scrollTop = 0;
@@ -637,8 +641,8 @@ export const BottomSheet = (props) => {
         // A finger going up on a sheet below its full height grows it before
         // the sheet's own scroll moves, its body's when a body scrolls in its
         // place: the walk then stops there (it stops below the element it is
-        // given), and only a box scrolling inside the rows is asked. Otherwise
-        // that scroll is asked too.
+        // given), and only a box scrolling inside the content is asked.
+        // Otherwise that scroll is asked too.
         const growing = sign < 0 && heightOnScreen() < containerHeight() - 0.5;
         const stopEl = growing
           ? closestBottomSheetBody(target, sheetEl) || sheetEl
@@ -719,7 +723,7 @@ export const BottomSheet = (props) => {
       // keepTouchRefusable).
       onTouchMove={keepTouchRefusable}
       {...rest}
-      // Its `id` keeps its height (see keptName), not how far its rows are
+      // Its `id` keeps its height (see keptName), not how far its content is
       // scrolled: that is the `id` of the list in it.
       scrollResetOnNavigation
       onPointerDown={chainHandlers(rest.onPointerDown, onPointerDown)}
@@ -832,16 +836,16 @@ const BottomSheetHead = ({ grip = true, ...rest }) => {
 BottomSheet.Head = BottomSheetHead;
 
 /**
- * The box that scrolls in the sheet's place, for rows that do not scroll in the
- * sheet itself: one per slide of a `SlideContainer`, each day of a list keeping
- * its own scroll. Everything the sheet does with its scroll is then done with
- * this one: pushed up, its rows grow the sheet first; collapsing sends it back
- * to its start; a `List scroller="parent"` in it follows the sheet's opening;
- * and a `BottomSheet.Head` in it scrolls away with the rows, the sheet's
- * corners flattening as it goes. Several can be in the sheet at once, and the
- * sheet itself then scrolls nothing. Any other box scrolling in the sheet is a
- * part of the rows, and scrolls before the sheet moves. A Box, so it takes
- * every Box prop.
+ * The box that scrolls in the sheet's place, for content that does not scroll
+ * in the sheet itself: one per slide of a `SlideContainer`, each day of a list
+ * keeping its own scroll. Everything the sheet does with its scroll is then
+ * done with this one: pushed up, its content grows the sheet first; collapsing
+ * sends it back to its start; a `List scroller="parent"` in it follows the
+ * sheet's opening; and a `BottomSheet.Head` in it scrolls away with the
+ * content, the sheet's corners flattening as it goes. Several can be in the
+ * sheet at once, and the sheet itself then scrolls nothing. Any other box
+ * scrolling in the sheet is a part of the content, and scrolls before the
+ * sheet moves. A Box, so it takes every Box prop.
  *
  * @example
  * <BottomSheet>
@@ -870,8 +874,8 @@ const BottomSheetBody = (props) => {
       // Along y alone: a finger going sideways is for what holds it, a row of
       // slides.
       overflowX="hidden"
-      // As on the sheet: where its rows are scrolled is the `id` of the list in
-      // it.
+      // As on the sheet: where its content is scrolled is the `id` of the list
+      // in it.
       scrollResetOnNavigation
       {...props}
     />
