@@ -1023,7 +1023,9 @@ any other arrival:
   `<Box mount="after-paint">` it is in and places it before the page is shown:
   before a route transition photographs it, so the page slides in with the
   element in view. With its data still on its way, the page arrives at its top
-  and the element is landed on once it is there, a jump;
+  and the element is landed on once it is there, a jump. A tab a `RouteTravel`
+  row slides in, the document scrolling, arrives where the row lands it, and
+  the element is landed on once the row rests: a jump too;
 - **it waits for the element, and for the page.** The element must exist and
   show something (`checkVisibility`): one inside a closed tab or a folded
   `<details>` has not arrived, and navi opens nothing to reach it. And no route

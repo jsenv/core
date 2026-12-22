@@ -36,7 +36,10 @@
  *   it — or places it again, when what grew above it has moved it. Always
  *   instantly: that is where the page arrives, not a movement within it. A
  *   smooth `behavior` is for a `#id` link to the page already shown, the one
- *   case where the scroll goes from here to there.
+ *   case where the scroll goes from here to there. A row of pages sliding the
+ *   page in is the exception: the row lands the document as it rests (see
+ *   registerRowLanding), and the answer places the target from there, a jump
+ *   after the slide.
  *
  * - **A return is not an arrival.** A back, a forward or a reload lands where
  *   the reader was (scroll_restoration.js), as the browser itself does for a
@@ -75,6 +78,7 @@ import { documentIsBusySignal } from "../browser_integration/document_loading_si
 import { documentUrlSignal } from "../browser_integration/document_url_signal.js";
 import {
   isDocumentHeld,
+  isLandedByRow,
   keepArrivalOffset,
 } from "../browser_integration/scroll_restoration.js";
 import {
@@ -222,7 +226,7 @@ const armUrlTarget = (documentUrl, { isReturn }) => {
   if (!targetId) {
     return;
   }
-  stopWaitingForCurrentTarget = waitForUrlTarget(targetId, (element) => {
+  stopWaitingForCurrentTarget = waitForUrlTarget(documentUrl, (element) => {
     stopWaitingForCurrentTarget = null;
     if (!element.matches(":target")) {
       writeTarget(element);
@@ -263,6 +267,12 @@ export const landOnUrlTarget = (url, { from }) => {
     if (isDocumentHeld()) {
       // A list holding the document has placed it on the page arriving (see
       // holdScroller); the answer reveals the target from there.
+      return;
+    }
+    if (isLandedByRow(url)) {
+      // A row of pages slides the page in and lands the document as it rests:
+      // placed during the travel, the page being left would move with it. The
+      // answer places the target once the row rests.
       return;
     }
     const id = urlToTargetId(url);
@@ -324,16 +334,20 @@ const decodeFragment = (fragment) => {
   return decodeUrlPart(fragment) ?? fragment;
 };
 
-// Calls `onSettled` with the element once it can be answered: it exists, it
-// shows something, and the document is done working. Found is not enough while
-// the document works — what sits above it may still be drawn and push it down,
-// and a page reusing a node of the page being left holds it before its own
-// data has come.
+// Calls `onSettled` with the element `url` designates once it can be answered:
+// it exists, it shows something, and the document is done working. Found is
+// not enough while the document works — what sits above it may still be drawn
+// and push it down, and a page reusing a node of the page being left holds it
+// before its own data has come. Nor while a row of pages slides the page in:
+// the row lands the document as it rests (see registerRowLanding), and the
+// answer goes from there. The row resting takes its attributes off, which the
+// observer hears.
 //
 // Confirmed at the next frame, once rendering has resumed: the render the last
 // answer asked for has run by then, and a component starting its own run from
 // that render has made the document busy again.
-const waitForUrlTarget = (id, onSettled) => {
+const waitForUrlTarget = (url, onSettled) => {
+  const id = urlToTargetId(url);
   const { graceAfterIdle, maxWait } = urlTargetOptions;
   let stopped = false;
   let confirmationPending = false;
@@ -369,6 +383,7 @@ const waitForUrlTarget = (id, onSettled) => {
     if (
       confirmationPending ||
       documentIsBusySignal.peek() ||
+      isLandedByRow(url) ||
       !findUrlTarget(id)
     ) {
       return;
@@ -381,7 +396,7 @@ const waitForUrlTarget = (id, onSettled) => {
       frame = requestAnimationFrame(() => {
         frame = null;
         confirmationPending = false;
-        if (documentIsBusySignal.peek()) {
+        if (documentIsBusySignal.peek() || isLandedByRow(url)) {
           return;
         }
         const element = findUrlTarget(id);
@@ -409,11 +424,16 @@ const waitForUrlTarget = (id, onSettled) => {
     }
     check();
     // The grace is for an element that has not come; one already there and
-    // waiting for rendering to resume is not given up on.
+    // waiting for rendering to resume, or for a row to rest (a travel longer
+    // than the grace, a hand taking it over), is not given up on.
     idleTimeout = setTimeout(() => {
-      if (!confirmationPending) {
-        stopWaiting();
+      if (confirmationPending) {
+        return;
       }
+      if (isLandedByRow(url) && findUrlTarget(id)) {
+        return;
+      }
+      stopWaiting();
     }, graceAfterIdle);
   });
   // A document that never stops working: the element as it stands, when it is

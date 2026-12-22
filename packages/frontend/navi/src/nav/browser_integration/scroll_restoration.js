@@ -198,9 +198,10 @@ export const isDocumentHeld = () => {
 // brings in at the offset that page lands on, keeps the one it rests on where
 // the reader left it, and writes the landing itself once it rests (see
 // arriveAtScrollPosition). An arrival at one of its pages, or a return to one,
-// is the row's to land: written by the routing, it moves the page being left
-// for the whole travel. Each row answers for itself, with the address arrived
-// at, once the routing has applied it.
+// is the row's to land: written by the routing, or by the landing on the
+// element its fragment designates (see url_target.js), it moves the page being
+// left for the whole travel. Each row answers for itself, with the address
+// arrived at, once the routing has applied it.
 const rowLandings = new Set();
 export const registerRowLanding = (landsAt) => {
   rowLandings.add(landsAt);
@@ -208,7 +209,7 @@ export const registerRowLanding = (landsAt) => {
     rowLandings.delete(landsAt);
   };
 };
-const isLandedByRow = (url) => {
+export const isLandedByRow = (url) => {
   for (const landsAt of rowLandings) {
     if (landsAt(url)) {
       return true;
