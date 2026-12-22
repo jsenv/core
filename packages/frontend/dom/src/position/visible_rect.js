@@ -256,23 +256,21 @@ export const visibleRectEffect = (
     const visibleAreaLeft = scrollLeft;
     const visibleAreaTop = scrollTop;
 
-    // Get element position relative to its scrollable parent
-    let elementAbsoluteLeft;
-    let elementAbsoluteTop;
-    if (scrollContainerIsDocument) {
-      // For document scrolling, use offsetLeft/offsetTop relative to document
-      const rect = element.getBoundingClientRect();
-      elementAbsoluteLeft = rect.left + scrollLeft;
-      elementAbsoluteTop = rect.top + scrollTop;
-    } else {
-      // For custom container, get position relative to the container
-      const elementRect = element.getBoundingClientRect();
+    // Where the scrollport starts on screen: the viewport's origin for the
+    // document, and for a custom container the inside of its border, past a
+    // scrollbar on its start side (clientLeft/Top) — what scrollLeft/Top and
+    // clientWidth/Height measure from.
+    let scrollportLeft = 0;
+    let scrollportTop = 0;
+    if (!scrollContainerIsDocument) {
       const scrollContainerRect = scrollContainer.getBoundingClientRect();
-      elementAbsoluteLeft =
-        elementRect.left - scrollContainerRect.left + scrollLeft;
-      elementAbsoluteTop =
-        elementRect.top - scrollContainerRect.top + scrollTop;
+      scrollportLeft = scrollContainerRect.left + scrollContainer.clientLeft;
+      scrollportTop = scrollContainerRect.top + scrollContainer.clientTop;
     }
+    // Get element position relative to its scrollable parent
+    const elementRect = element.getBoundingClientRect();
+    const elementAbsoluteLeft = elementRect.left - scrollportLeft + scrollLeft;
+    const elementAbsoluteTop = elementRect.top - scrollportTop + scrollTop;
 
     const leftVisible =
       visibleAreaLeft < elementAbsoluteLeft
@@ -283,17 +281,11 @@ export const visibleRectEffect = (
         ? elementAbsoluteTop - visibleAreaTop
         : 0;
     // Convert to overlay coordinates (adjust for custom scrollable container)
-    let overlayLeft = leftVisible;
-    let overlayTop = topVisible;
-    if (!scrollContainerIsDocument) {
-      const { left: scrollableLeft, top: scrollableTop } =
-        scrollContainer.getBoundingClientRect();
-      overlayLeft += scrollableLeft;
-      overlayTop += scrollableTop;
-    }
+    const overlayLeft = leftVisible + scrollportLeft;
+    const overlayTop = topVisible + scrollportTop;
 
     // 2. Calculate element visible width/height
-    const { width, height } = element.getBoundingClientRect();
+    const { width, height } = elementRect;
     lastMeasuredWidth = width;
     lastMeasuredHeight = height;
     const visibleAreaWidth = scrollContainer.clientWidth;

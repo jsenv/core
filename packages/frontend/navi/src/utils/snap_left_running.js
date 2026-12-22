@@ -18,7 +18,8 @@
  *   that a hand left its row moving, holds what the row shows still meanwhile,
  *   and gives it back when it is done (SlideContainer at the end of the travel
  *   it plays instead, RouteTravel once the snap is over). The scroller wears
- *   `navi-taken-from-snap` while taken, for the css holding its content;
+ *   `navi-taken-from-snap` while taken: the rule that takes it, and the css
+ *   holding its content;
  * - `endSnapLeftRunning`, which does all of it for a scroller a lifted finger
  *   left moving (a List sent somewhere): its content held by offsets, given
  *   back after two frames, what was asked run a frame later.
@@ -35,7 +36,19 @@ import { writeStyles } from "./write_styles.js";
 
 export const TAKEN_FROM_SNAP_ATTRIBUTE = "navi-taken-from-snap";
 
-const takenMap = new WeakMap();
+// The take is a rule, not the scroller's inline style, for the reason the
+// wheel tail's hold is (see wheel_tail.js): a scroll lock saving the inline
+// overflow it finds would write the take back as it ends, for good. The
+// attribute doubled to win over that hold, which hides the overflow: a snap
+// carries on through `overflow: hidden`.
+const css = /* css */ `
+  [navi-taken-from-snap][navi-taken-from-snap] {
+    overflow: clip !important;
+  }
+`;
+import.meta.css = css;
+
+const takenSet = new WeakSet();
 const endingMap = new Map();
 
 /**
@@ -46,15 +59,11 @@ const endingMap = new Map();
  * @param {HTMLElement} scrollerEl
  */
 export const takeScrollerFromSnap = (scrollerEl) => {
-  if (takenMap.has(scrollerEl)) {
+  if (takenSet.has(scrollerEl)) {
     return;
   }
-  const restoreStyles = writeStyles(scrollerEl, {
-    "overflow-x": "clip",
-    "overflow-y": "clip",
-  });
   scrollerEl.setAttribute(TAKEN_FROM_SNAP_ATTRIBUTE, "");
-  takenMap.set(scrollerEl, restoreStyles);
+  takenSet.add(scrollerEl);
 };
 
 /**
@@ -64,13 +73,10 @@ export const takeScrollerFromSnap = (scrollerEl) => {
  * @param {HTMLElement} scrollerEl
  */
 export const giveScrollerBack = (scrollerEl) => {
-  const restoreStyles = takenMap.get(scrollerEl);
-  if (!restoreStyles) {
+  if (!takenSet.delete(scrollerEl)) {
     return;
   }
-  takenMap.delete(scrollerEl);
   scrollerEl.removeAttribute(TAKEN_FROM_SNAP_ATTRIBUTE);
-  restoreStyles();
   // What the browser was playing on it is over, whether or not a "scrollend"
   // comes to say so.
   forgetFlight(scrollerEl);
@@ -83,7 +89,7 @@ export const giveScrollerBack = (scrollerEl) => {
  * @param {Element} scrollerEl
  * @returns {boolean}
  */
-export const isTakenFromSnap = (scrollerEl) => takenMap.has(scrollerEl);
+export const isTakenFromSnap = (scrollerEl) => takenSet.has(scrollerEl);
 
 /**
  * Calls back once a scroller taken now can be given back: the snap is over.

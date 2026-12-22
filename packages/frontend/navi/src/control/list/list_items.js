@@ -419,14 +419,14 @@ export const createListItems = () => {
     // exactly that, or the items drawn would not reach where the list says
     // they are.
     pageSize: 0,
-    scrolled: "start",
-    // The list holds itself at `scrolled` until the user takes it over. Said
-    // by the list's render, and by the hold ending between two (see letGo),
-    // with holdSignal.
-    heldSomewhere: false,
+    // Where the list holds itself, and whether it still does: the user taking
+    // it over ends the hold. Read as the hold stands, with holdSignal saying
+    // when it changes. Set by the list.
+    readHeldPlace: () => "start",
+    holdStands: () => false,
     // The list is on its way somewhere: what the window frames is not what it
     // is about to frame, so a run must not fetch for it (see holdWindow). Said
-    // like heldSomewhere.
+    // by the list's render, and by the hold ending between two (see letGo).
     holdPending: false,
     // Called by a run just before items land in it: what is on screen must not
     // move because something arrived above it. Set by the list itself, with

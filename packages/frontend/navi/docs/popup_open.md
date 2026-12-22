@@ -720,7 +720,7 @@ decides what to do with the mark.
 The gestures that KEEP (a click outside, a close cross) let a picker send what
 it is showing: a picker sitting on a `defaultValue` holds nothing, so closing on
 it untouched IS the answer ("yes, 1h30"), and the action runs. A picker used as
-a **menu of gestures** — no `value`, no `defaultValue`, no signal, each row a
+a **menu of gestures** — no `value`, no `defaultValue`, no signal, each item a
 command — shows nothing, so there is nothing to confirm: closing it without
 choosing runs no action, and only an explicit choice sends.
 
@@ -736,13 +736,13 @@ choosing runs no action, and only an explicit choice sends.
 ```
 
 `value={undefined}` is not holding nothing: a `value` prop is held whatever is in
-it, and navi puts it back after each click — the rows then appear to do nothing.
+it, and navi puts it back after each click — the items then appear to do nothing.
 Drop the prop instead of passing it empty.
 
-A row that opens something — a sheet, another page — is answered the same way:
-the row says which, and the picker's `action` opens it. That action starts once
+An item that opens something — a sheet, another page — is answered the same way:
+the item says which, and the picker's `action` opens it. That action starts once
 the menu is closed and written closed, so closing the sheet, or Back, comes to
-the screen without the menu. A row `<Button action command="--navi-close">`
+the screen without the menu. An item `<Button action command="--navi-close">`
 runs its action with the menu still open, and Back finds the menu
 ([above](#closing-when-a-button-also-runs-an-action)).
 
@@ -1317,8 +1317,8 @@ announces itself on — and the popup proper is built at the first request: an
 open, its `signal` or `open` saying open. What warms the content of a built
 popup builds a standing one along with its content: a press on what opens it, a
 pointer entering its `anchor`, focus landing there. From then on it stays built.
-So a list whose rows each hold a few popups (a sheet per seat, a share sheet per
-card) pays one element per closed popup at every mount, not a popup: a row may
+So a list whose items each hold a few popups (a sheet per seat, a share sheet per
+card) pays one element per closed popup at every mount, not a popup: an item may
 carry the popups of its own actions. It is built at once when something needs it
 from the start — open at mount, a `navState`, or a `mount` other than the
 default. A `Picker`'s popup stands in the same way — an agenda whose every case

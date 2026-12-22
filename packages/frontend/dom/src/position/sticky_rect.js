@@ -46,12 +46,15 @@ export const stickyAsRelativeCoords = (
   }
 
   // For container scrolling: check if element is currently stuck and calculate offset
+  // A sticky element sticks to the scrollport: inside the container's border,
+  // past a scrollbar on its start side (clientLeft/Top).
   const scrollContainerRect = scrollContainer.getBoundingClientRect();
+  const scrollportLeft = scrollContainerRect.left + scrollContainer.clientLeft;
+  const scrollportTop = scrollContainerRect.top + scrollContainer.clientTop;
   if (hasStickyLeftAttribute) {
     const cssLeftValue = parseFloat(computedStyle.left) || 0;
     // Check if element is stuck to the left edge of the scrollable container
-    const isStuckLeft =
-      elementRect.left <= scrollContainerRect.left + cssLeftValue;
+    const isStuckLeft = elementRect.left <= scrollportLeft + cssLeftValue;
     if (isStuckLeft) {
       // Element is stuck - calculate its offset relative to reference element
       const elementOffsetRelative =
@@ -65,7 +68,7 @@ export const stickyAsRelativeCoords = (
   if (hasTopStickyAttribute) {
     const cssTopValue = parseFloat(computedStyle.top) || 0;
     // Check if element is stuck to the top edge of the scrollable container
-    const isStuckTop = elementRect.top <= scrollContainerRect.top + cssTopValue;
+    const isStuckTop = elementRect.top <= scrollportTop + cssTopValue;
     if (isStuckTop) {
       // Element is stuck - calculate its offset relative to reference element
       const elementOffsetRelative = elementRect.top - referenceElementRect.top;

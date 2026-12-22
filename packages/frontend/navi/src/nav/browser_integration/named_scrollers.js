@@ -97,9 +97,9 @@ export const forgetScrollersOnArrival = (url, { from } = {}) => {
 // address their press writes can be another place — a tab whose list goes by the
 // same id — and nothing tells it from the same one said differently.
 //
-// `url` is where the page come back to is shown. The document needs none of
-// this: its position is held by the restoration, not looked up by an address
-// (see startRestoration in scroll_restoration.js).
+// `url` is where the page come back to is shown. The document's position,
+// held by its restoration rather than looked up by an address, follows the
+// address the same way (see moveRestoration in scroll_restoration.js).
 let pendingReturn = null;
 // Called before the routing of a return, as forgetScrollersOnArrival is before
 // the routing of an arrival (see navigation_landing.js);

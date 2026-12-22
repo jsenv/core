@@ -1480,15 +1480,26 @@ const ListUI = (props) => {
   const listId = rest.id;
   const rememberScroll = !scrollResetOnNavigation && !isGeneratedId(listId);
   // Where the list was when its screen was left, when this is the way back
-  // (see named_scrollers.js). Read once: `defaultScrolled` is held by
+  // (see named_scrollers.js). Read once per name: `defaultScrolled` is held by
   // reference, and a place read again each render would be a list moved each
-  // render. A list held by its caller (`scrolled`) is where the caller says.
-  const [scrolledRemembered] = useState(() => {
-    if (!rememberScroll || (scrolled !== undefined && scrolled !== null)) {
-      return undefined;
-    }
-    return recallScrollerPosition(listId);
-  });
+  // render. Renamed, it is the place of the list named now (see
+  // renameScroller), for whatever reads `defaultScrolled` later: the caller
+  // letting go, an item held gone. A list held by its caller (`scrolled`) is
+  // where the caller says.
+  const rememberedRef = useRef(null);
+  if (
+    rememberedRef.current === null ||
+    rememberedRef.current.listId !== listId
+  ) {
+    rememberedRef.current = {
+      listId,
+      place:
+        !rememberScroll || (scrolled !== undefined && scrolled !== null)
+          ? undefined
+          : recallScrollerPosition(listId),
+    };
+  }
+  const scrolledRemembered = rememberedRef.current.place;
   const defaultScrolled = scrolledRemembered || defaultScrolledProp;
   // Where a `scrollResetKey` sends the list: read off the prop, since what is
   // remembered is a place in what the list no longer shows.
@@ -2174,6 +2185,8 @@ const useListScrollSync = ({
       place.wanted !== undefined
     );
   };
+  listItems.holdStands = holdStands;
+  listItems.readHeldPlace = () => startPlaceRef.current.wanted;
   // Where the list was as its effects went down (see the cleanup that sets
   // it): at its unmount, or at a Suspense park, which keeps the list and runs
   // every cleanup all the same. Only a park renders the list again, so a render
@@ -2331,7 +2344,6 @@ const useListScrollSync = ({
     setHoldRequestCount((count) => count + 1);
   };
   const scrolledWanted = startPlaceRef.current.wanted;
-  listItems.scrolled = scrolledWanted;
   // The items drawn, [start, end) among the list's own. A ref as well as a
   // state: the render moves it where the list is held (holdWindow) without a
   // commit of its own.
@@ -2367,7 +2379,8 @@ const useListScrollSync = ({
       listItems,
       inLines: Boolean(columns),
       windowLeavesItemsOut,
-      scrolledWanted,
+      // Read when the size is asked for: a filler asks in a commit of its own.
+      readHeldPlace: () => startPlaceRef.current.wanted,
       // The fillers hold the room of items above the screen at this size: a
       // size that changes moves what is on screen, like items landing above it.
       beforeSizeChange: () => listItems.captureAnchor(),
@@ -2962,7 +2975,6 @@ const useListScrollSync = ({
   // somewhere, the anchoring stays out of it (holding an item still is precisely
   // not being at the end anymore once what is above it shrinks).
   const heldSomewhere = holdStands();
-  listItems.heldSomewhere = heldSomewhere;
   if (heldSomewhere) {
     // Subscribing on purpose: the item size is measured by this list but read
     // by the runs, so a size that settles re-renders THEM — their fillers grow,
@@ -2990,7 +3002,6 @@ const useListScrollSync = ({
       releaseScrollerHold();
     }
     if (held) {
-      listItems.heldSomewhere = false;
       listItems.holdPending = false;
       sayHoldChanged();
     }
@@ -3161,10 +3172,15 @@ const useListScrollSync = ({
   // one landing off the way of the list's own placement ends it (see
   // sendHeldScroll), and a hand reaching for the list without moving it ends
   // nothing.
+  //
+  // The place read as the hold stands when this runs, not as this render saw
+  // it: a resize or a filler asks between two renders, after a press may have
+  // armed another place (see holdAt).
   const placeWhereHeld = () => {
+    const wanted = startPlaceRef.current.wanted;
     if (
-      scrolledWanted === "start" ||
-      scrolledWanted === undefined ||
+      wanted === "start" ||
+      wanted === undefined ||
       startPlaceRef.current.userTookOver ||
       // The glide is the placement on its way: it hands the list back to the
       // hold where it lands.
@@ -3196,11 +3212,11 @@ const useListScrollSync = ({
     ) {
       return;
     }
-    if (scrolledWanted === "back_to_start") {
+    if (wanted === "back_to_start") {
       placeBackAtStart();
       return;
     }
-    if (scrolledWanted === "scroller-start") {
+    if (wanted === "scroller-start") {
       // A position, not an item: nothing to measure, nothing to wait for.
       sendHeldScroll(readScrollerStart(getScroller(), ref.current));
       return;
@@ -3215,12 +3231,12 @@ const useListScrollSync = ({
     // it was — measured, not computed from an estimate, which is what makes
     // the position exact whatever the items in between turn out to weigh. Until
     // it is drawn, the most this can do is aim the window at it.
-    const openAt = scrolledWanted;
-    if (typeof scrolledWanted === "object" && scrolledWanted.id !== undefined) {
+    const openAt = wanted;
+    if (typeof wanted === "object" && wanted.id !== undefined) {
       // Only whoever holds the items can say where that one sits: the list
       // itself knows the items it has drawn, and this one is precisely the one
       // it has not drawn yet.
-      const itemIndex = listItems.locateItem(scrolledWanted.id);
+      const itemIndex = listItems.locateItem(wanted.id);
       if (itemIndex === null) {
         // Not there yet, but where it stood is drawn already: the item
         // standing in for it at that index (see holdWindow). The list is placed
@@ -3230,7 +3246,7 @@ const useListScrollSync = ({
         // item is gone only once every run answered its ask by name and the
         // page where it stood is in, both without it. A list no run answered
         // has said nothing yet (declared items come with the app's own data).
-        const standInIndex = scrolledWanted.index;
+        const standInIndex = wanted.index;
         const hasStandIn = typeof standInIndex === "number";
         if (
           listItems.pagesSignal.peek() === 0 ||
@@ -3240,8 +3256,8 @@ const useListScrollSync = ({
           if (hasStandIn) {
             placeItem(
               findItemElementAt(getListEl(), standInIndex),
-              scrolledWanted.offset || 0,
-              scrolledWanted.align,
+              wanted.offset || 0,
+              wanted.align,
             );
           }
           return;
@@ -3253,7 +3269,7 @@ const useListScrollSync = ({
         // stand-in moved it. Held there by anything else — where it opens, a
         // press — it stays where the item was looked for.
         let fallback = scrolledFallback;
-        if (compareTwoJsValues(fallback, scrolledWanted)) {
+        if (compareTwoJsValues(fallback, wanted)) {
           // The fallback names the item gone: nowhere else to go.
           letGo();
           return;
@@ -3274,12 +3290,12 @@ const useListScrollSync = ({
       }
       const { start, end } = renderWindowRef.current;
       if (itemIndex < start || itemIndex >= end) {
-        const above = itemsAboveOpening(scrolledWanted, end - start);
+        const above = itemsAboveOpening(wanted, end - start);
         const wantedStart = itemIndex - above < 0 ? 0 : itemIndex - above;
         updateRenderWindow(
           wantedStart,
           wantedStart + (end - start),
-          `opening on item ${scrolledWanted.id}`,
+          `opening on item ${wanted.id}`,
         );
         return;
       }
@@ -6557,13 +6573,7 @@ const useVirtualItemSizeSignal = (
   ref,
   virtualItemSizeProp = 0,
   getAxis,
-  {
-    listItems,
-    inLines,
-    windowLeavesItemsOut,
-    scrolledWanted,
-    beforeSizeChange,
-  },
+  { listItems, inLines, windowLeavesItemsOut, readHeldPlace, beforeSizeChange },
 ) => {
   const virtualSizeSignalRef = useRef(null);
   if (!virtualSizeSignalRef.current) {
@@ -6659,10 +6669,11 @@ const useVirtualItemSizeSignal = (
     if (virtualSizeSignal.peek() !== 0) {
       return false;
     }
-    return (
-      windowLeavesItemsOut() ||
-      (scrolledWanted !== undefined && scrolledWanted !== "start")
-    );
+    if (windowLeavesItemsOut()) {
+      return true;
+    }
+    const wanted = readHeldPlace();
+    return wanted !== undefined && wanted !== "start";
   };
   // Fillers drawn before there was a size hold their lines at
   // --x-item-line-size (see VirtualFiller): written with the size, it gives
@@ -9490,7 +9501,7 @@ const useItemStore = ({
   const countKnown = pages.count ?? count;
   let itemCount = countKnown;
   if (itemCount === undefined) {
-    const heldIndex = readHeldIndex(listItems.scrolled);
+    const heldIndex = readHeldIndex(listItems.readHeldPlace());
     itemCount = heldIndex === null ? itemsPerPage : heldIndex + itemsPerPage;
   }
   // The items drawn are from before while they are read again, and while the
@@ -9733,11 +9744,11 @@ const useItemStore = ({
       // does, once per hold: an answer without it says it is not there, and
       // the run goes back to asking for what the window misses. The very first
       // ask names it already (see below).
-      const wanted = listItems.scrolled;
+      const wanted = listItems.readHeldPlace();
       const askingAroundWantedItem =
         // Only while the hold stands: once the user has taken the list over,
         // the reading position is where they are, not where it opened.
-        listItems.heldSomewhere &&
+        listItems.holdStands() &&
         pages.count !== undefined &&
         owesNamedItemFor(hold) &&
         wanted &&
@@ -9795,7 +9806,7 @@ const useItemStore = ({
         // The very first ask is what the window misses, like any other: the
         // run stands for the items up to where the list opens (see
         // itemCount), so the window frames that place already.
-        const scrolled = listItems.scrolled;
+        const scrolled = listItems.readHeldPlace();
         if (scrolled === "end" && countKnown === undefined) {
           // Except the end, which no window can frame before the count is
           // known: counted back from, the way an HTTP range does.
@@ -9927,7 +9938,7 @@ const useItemStore = ({
           !settle.due &&
           pages.count !== undefined &&
           answersHold === undefined &&
-          !listItems.heldSomewhere &&
+          !listItems.holdStands() &&
           (settle.timer !== null ||
             ((request.windowFrom !== windowFrom ||
               request.windowTo !== windowTo) &&

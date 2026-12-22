@@ -1114,8 +1114,8 @@ quiet for a moment — scroll events stop before the movement does. Whoever is
 concerned says so in CSS:
 
 ```css
-/* my rows answer the pointer only when nothing is moving them */
-[navi-scrolling] .my_row {
+/* my items answer the pointer only when nothing is moving them */
+[navi-scrolling] .my_item {
   pointer-events: none;
 }
 ```
@@ -1125,8 +1125,8 @@ browser, at no cost per element. Hand-written in JS the same suppression takes
 three handlers — once `mouseenter` has been swallowed, only `mousemove` can
 bring the hover back.
 
-End the selector on what it styles, as `.my_row` does here. A rule ending on
-`*` (`[navi-scrolling] *`, or `.my_row:is([navi-scrolling] *)`) gives Chrome
+End the selector on what it styles, as `.my_item` does here. A rule ending on
+`*` (`[navi-scrolling] *`, or `.my_item:is([navi-scrolling] *)`) gives Chrome
 nothing to narrow to: it restyles every element under the scroller, the whole
 document when the page scrolls, once as each scroll starts and again as it
 stops.

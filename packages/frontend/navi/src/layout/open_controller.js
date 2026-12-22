@@ -467,6 +467,10 @@ export const createOpenController = (
   };
   const controller = {
     opened: false,
+    // Whether the popup was open as its tree left the document (see
+    // useOpenController's safety net): a popup nobody holds open finds it
+    // again once a park puts it back (see useOpenPropsEffectOnOpenController).
+    openedAsTreeLeft: false,
     // What the DOM currently shows, as opposed to what the controller has
     // decided: the two differ for the frame a change spends waiting for the
     // browser to photograph the state being left (see runChange). A render
@@ -871,10 +875,12 @@ export const useOpenController = (openHandler) => {
       controllerRef.current.transitionChange = null;
       // Leaving the tree is not being closed: whoever holds the open state
       // (`signal`, `navState`) keeps saying open, so the same popup put back
-      // finds itself as it was. preact/compat's Suspense parks a suspended
-      // subtree by running every hook cleanup in it, so a `<Loading>` above
-      // the popup lands here for a wait it comes back from.
+      // finds itself as it was — and with nobody holding it, the controller
+      // keeps it. preact/compat's Suspense parks a suspended subtree by
+      // running every hook cleanup in it, so a `<Loading>` above the popup
+      // lands here for a wait it comes back from.
       controllerRef.current.onOpenedChange = null;
+      controllerRef.current.openedAsTreeLeft = controllerRef.current.opened;
       controllerRef.current.close(
         new CustomEvent(UNMOUNT_EVENT_TYPE, { detail: {} }),
       );
@@ -1380,7 +1386,18 @@ export const useOpenPropsEffectOnOpenController = (
       return undefined;
     }
 
+    const openedAsTreeLeft = openController.openedAsTreeLeft;
+    openController.openedAsTreeLeft = false;
     if (open === undefined) {
+      if (openedAsTreeLeft) {
+        // Parked while open, and held open by the controller alone (see
+        // useOpenController's safety net): owed the open a held one is owed
+        // below, served once the dom is back in the page.
+        mountOpenOwedRef.current = () =>
+          openController.open(new CustomEvent("open_by_prop", { detail: {} }), {
+            silent: true,
+          });
+      }
       return undefined;
     }
     // Skip when the controller is already in the desired state.

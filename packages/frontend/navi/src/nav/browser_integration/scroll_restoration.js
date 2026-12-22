@@ -116,7 +116,8 @@ export const suspendScrollRecording = () => {
 // the position written into a page still missing what it waits for (see
 // putBackMeanwhile) — clamps, not the reader. A wait that fails ends nothing:
 // the url keeps the position for the visit that brings the page back, and the
-// reader's hand is what ends it.
+// reader's hand is what ends it. Its url is the address the page is shown
+// under, rewritten on the way (see moveRestoration).
 let pendingRestoration = null;
 const startRestoration = (position, url) => {
   const restoration = { position, url, due: false };
@@ -627,17 +628,34 @@ export const keepArrivalOffset = (url) => {
 // would lay the page out in the middle of a routing, once per address a
 // settling param writes. Deaf with the recording: a row of tabs replaces the
 // url as it travels, and the offset belongs to nobody until the row says where
-// its tab lands (see arriveAtScrollPosition).
+// its tab lands (see arriveAtScrollPosition). A position still being put back
+// is the url's already (see moveRestoration).
 export const stayInPlace = (url) => {
   const href = keyOf(url);
   scrollersStayInPlace(href);
-  if (
-    documentOffset !== null &&
-    !suspendCount &&
-    !(pendingRestoration && pendingRestoration.url === href)
-  ) {
-    writeLatest(positionByUrl, href, documentOffset);
+  if (pendingRestoration && pendingRestoration.url !== href) {
+    moveRestoration(href);
   }
+  if (documentOffset === null || suspendCount || pendingRestoration) {
+    return;
+  }
+  writeLatest(positionByUrl, href, documentOffset);
+};
+// A reload or a return still waited for follows the address, as the
+// scrollers' return does (see moveReturn in named_scrollers.js): a param
+// settling while the page is put back — the read it waits for called off and
+// asked again — is the same page said differently. The position is the new
+// address's from here, kept from what clamps the document meanwhile like the
+// one it was written for: a wait that fails leaves it for the visit, or the
+// reload, that brings the page back under the address it is shown under.
+// Another page is a redirection, which the return was not going to.
+const moveRestoration = (href) => {
+  if (isArrival(href, { from: pendingRestoration.url })) {
+    pendingRestoration = null;
+    return;
+  }
+  pendingRestoration.url = href;
+  writeLatest(positionByUrl, href, pendingRestoration.position);
 };
 
 // A push that reads as a return (see link_return.js) lands where its address
