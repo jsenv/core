@@ -169,9 +169,20 @@ export const controlAttributeFromProp = (key) => {
 // Two sets asked rather than one built from both: spreading a set at module
 // scope is a statement a bundler keeps, with all it references.
 export const isControlProp = (key) =>
+  isControlOnlyProp(key) || CONTROL_ATTRIBUTE_SET.has(key);
+
+/**
+ * Whether only a control reads this prop: what it runs, whose answer it is,
+ * what it is checked against. The attributes of CONTROL_ATTRIBUTE_SET (`id`,
+ * `data-testid`, `aria-label`) are left out, since any element carries them.
+ * This is what a component holding a control inside a box of its own hands to
+ * that control (see Spin).
+ */
+export const isControlOnlyProp = (key) =>
   CONTROL_PROP_SET.has(key) ||
   CONSTRAINT_MESSAGE_PROP_NAME_SET.has(key) ||
-  controlAttributeFromProp(key) !== null;
+  CONSTRAINT_ATTRIBUTE_SET.has(key) ||
+  constraintAttributeFromProp(key) !== null;
 
 export const MessagePropsRefContext = createContext();
 

@@ -48,10 +48,12 @@ import { Icon, Text } from "@jsenv/navi/src/text/text.jsx";
 import { constraintI18n, spinI18n } from "@jsenv/navi/src/text/navi_i18n.js";
 import { Time } from "@jsenv/navi/src/text/time.jsx";
 import { todaySignal } from "@jsenv/navi/src/utils/clock.js";
+import { useAutoFocus } from "@jsenv/navi/src/utils/focus/use_auto_focus.js";
 import { triggerNaviCommand } from "../commands.js";
 import { findControlHost } from "../control_dom.js";
 import {
   DisabledContext,
+  isControlOnlyProp,
   LoadingContext,
   ReadOnlyContext,
 } from "../control_context.js";
@@ -569,9 +571,9 @@ const TRAVELS_NONE = [];
  *   press.
  * @param {object} [controlProps] Anything else the control in the middle takes
  *   (`inputMode`, `maxLength`, `placeholder`…).
- * @param {boolean} [standalone] The spin answers for itself: the control in
- *   the middle registers with no form, group or picker around it — a month
- *   header in a calendar whose answer is the day list below it.
+ * @param {boolean} [standalone] The spin answers for itself: it registers
+ *   with no form, group or picker around it — a month header in a calendar
+ *   whose answer is the day list below it.
  * @param {number} [step=1] How many steps a press covers.
  * @param {number} [duration=250] How long a travel takes, in milliseconds.
  * @param {any} [min] The first value one can reach; `max` is the last. Beyond
@@ -604,7 +606,10 @@ const TRAVELS_NONE = [];
  *   on is always to the right.
  * Everything a box takes is taken here too — `width`, `borderWidth`,
  * `borderRadius`, `backgroundColor`: this IS a box, and its corners are passed
- * on to the chevrons sitting in them.
+ * on to the chevrons sitting in them. And everything a control takes:
+ * `standalone`, `action`, `required` and the other rules with their messages
+ * go to the control in the middle. `id`, `data-testid` and `aria-label` stay
+ * on the box; `controlProps` says them to the control.
  */
 export const Spin = ({
   value,
@@ -612,7 +617,6 @@ export const Spin = ({
   uiAction,
   signal: signalProp,
   name,
-  standalone,
   min,
   max,
   minMessage,
@@ -651,6 +655,10 @@ export const Spin = ({
     compareValues ??= compareValuesDefault;
   }
   const id = useGeneratedId();
+  const [boxProps, controlPropsFromSpin, containerFocusProps] = splitSpinProps(
+    rest,
+    { editable },
+  );
   // What the group around it says, when there is one: how big the whole thing
   // is written is said once, on the group, and every spin in it follows.
   const group = useContext(SpinGroupContext);
@@ -823,6 +831,12 @@ export const Spin = ({
   // started the press (same convention as button_ui.jsx and
   // use_autoselect_read_only.js).
   const wayOutPointerTypeRef = useRef(null);
+  // The container keeps its element to itself, so it is found by its id.
+  const containerElementRef = {
+    get current() {
+      return document.getElementById(containerId);
+    },
+  };
   const focusMiddle = () => {
     if (wayOutPointerTypeRef.current === "touch") {
       return;
@@ -1028,9 +1042,17 @@ export const Spin = ({
     );
   };
 
+  // Picked, the keyboard is the container's (see focusMiddle), so an autofocus
+  // said to the spin is the container's to honour.
+  const containerAutoFocusProps = useAutoFocus(
+    containerElementRef,
+    containerFocusProps.autoFocus,
+    { focusVisible: containerFocusProps.autoFocusVisible },
+  );
+
   return (
     <Box
-      {...rest}
+      {...boxProps}
       baseClassName="navi_picker_spin"
       flex={vertical ? "y" : "x"}
       alignY="center"
@@ -1058,7 +1080,7 @@ export const Spin = ({
             ref={controlRef}
             type={type}
             name={name}
-            standalone={standalone}
+            {...controlPropsFromSpin}
             {...controlProps}
             {...valueProps}
             min={min}
@@ -1130,7 +1152,7 @@ export const Spin = ({
               type={type}
               variant="headless"
               name={name}
-              standalone={standalone}
+              {...controlPropsFromSpin}
               {...controlProps}
               // Whatever was said about the value, said to the picker: a
               // `value` it holds, a `signal` it follows, a `defaultValue` it
@@ -1152,6 +1174,7 @@ export const Spin = ({
             />
             <SlideContainer
               id={containerId}
+              {...containerAutoFocusProps}
               layout={vertical ? "column" : "row"}
               // What is left beside the two chevrons, whatever the values it
               // holds are long: a control that resizes as one steps through it
@@ -1471,6 +1494,37 @@ const optionAtStep = (options, value, count, loop) => {
     return undefined;
   }
   return options[index];
+};
+
+// Control props the box keeps: it draws the states (basePseudoState), and a
+// press anywhere in it, a chevron included, is what `selfInteractions` claims.
+const SPIN_BOX_CONTROL_PROP_SET = new Set([
+  "basePseudoState",
+  "selfInteractions",
+  "whenSelfInteractionsBlocked",
+]);
+const AUTO_FOCUS_PROP_SET = new Set(["autoFocus", "autoFocusVisible"]);
+// The box around the middle is no control, so what only a control reads goes
+// to the one in the middle. An autofocus goes where the keyboard goes: the
+// field when the value is typed, the container when it is picked, the picker
+// behind the slides being aria-hidden.
+const splitSpinProps = (props, { editable }) => {
+  const boxProps = {};
+  const controlProps = {};
+  const containerFocusProps = {};
+  for (const key of Object.keys(props)) {
+    const value = props[key];
+    if (SPIN_BOX_CONTROL_PROP_SET.has(key) || !isControlOnlyProp(key)) {
+      boxProps[key] = value;
+      continue;
+    }
+    if (!editable && AUTO_FOCUS_PROP_SET.has(key)) {
+      containerFocusProps[key] = value;
+      continue;
+    }
+    controlProps[key] = value;
+  }
+  return [boxProps, controlProps, containerFocusProps];
 };
 
 /**
