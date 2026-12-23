@@ -13,6 +13,9 @@ window.__supervisor__ = (() => {
     typeof window.webkitConvertPointFromNodeToPage === "function";
 
   const executionResults = {};
+  // the error overlay asks the server for the cause of an exception,
+  // "exception.cause" is set once the promise is resolved
+  const exceptionCausePromiseMap = new WeakMap();
   let documentTimingsOrigin;
   try {
     documentTimingsOrigin = window.performance.timing.navigationStart;
@@ -406,6 +409,11 @@ window.__supervisor__ = (() => {
 
     supervisor.getDocumentExecutionResult = async () => {
       await Promise.all(promises);
+      await Promise.all(
+        Object.keys(executionResults).map((src) =>
+          exceptionCausePromiseMap.get(executionResults[src].exception),
+        ),
+      );
       return {
         timings: documentTimings,
         status: "completed",
@@ -1043,7 +1051,7 @@ window.__supervisor__ = (() => {
           };
           renderException();
           if (exception.site.url && serverIsJsenvDevServer) {
-            (async () => {
+            const loadCause = async () => {
               try {
                 if (
                   exception.code === DYNAMIC_IMPORT_FETCH_ERROR ||
@@ -1097,7 +1105,8 @@ window.__supervisor__ = (() => {
                 // happens if server is closed for instance
                 return;
               }
-            })();
+            };
+            exceptionCausePromiseMap.set(exception, loadCause());
           }
         }
       }

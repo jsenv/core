@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-supervisor",
-  "version": "1.8.40",
+  "version": "1.8.41",
   "type": "module",
   "repository": {
     "type": "git",
