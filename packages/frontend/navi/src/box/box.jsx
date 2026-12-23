@@ -246,23 +246,27 @@ import.meta.css = /* css */ `
         border-bottom-right-radius: 0;
         border-bottom-left-radius: 0;
       }
+    }
 
-      /* A body with no padding of its own holds content running edge to edge:
-         whatever sits at one of its ends is drawn ON the corner the body just
-         resolved, so a radius of its own there carves a notch out of it. The
-         body already clips to that corner, which makes "none" the right radius
-         for what lands on it — square, and the body draws the curve. The ask
-         travels down as a corner claim (see group.jsx) so a navi control
-         answers it wherever it sits inside. */
-      > [data-body][data-body-flush] {
-        > :first-child {
-          --x-corner-top-left-radius: 0;
-          --x-corner-top-right-radius: 0;
-        }
-        > :last-child {
-          --x-corner-bottom-right-radius: 0;
-          --x-corner-bottom-left-radius: 0;
-        }
+    /* A body with no padding of its own holds content running edge to edge:
+       whatever sits at one of its ends is drawn ON the corner the body just
+       resolved, so a radius of its own there carves a notch out of it. The
+       body already clips to that corner, which makes "none" the right radius
+       for what lands on it — square, and the body draws the curve. The ask
+       travels down as a corner claim (see group.jsx) so a navi control
+       answers it wherever it sits inside.
+       Outside the :has() above, which would add nothing (there is a body, it
+       is matched here) and cost a lot: with a subject that can be any element
+       under a :has(), Chromium restyles everything the box holds each time an
+       element is inserted anywhere in it. */
+    > [data-body][data-body-flush] {
+      > :first-child {
+        --x-corner-top-left-radius: 0;
+        --x-corner-top-right-radius: 0;
+      }
+      > :last-child {
+        --x-corner-bottom-right-radius: 0;
+        --x-corner-bottom-left-radius: 0;
       }
     }
   }

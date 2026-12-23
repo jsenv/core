@@ -213,7 +213,9 @@ sideways is a row put back. A surface declares `leave`.
 </div>
 ```
 
-Beside `land` or `reorder`, "outside" is away from every place. Otherwise it is
+Beside `land` or `reorder`, "outside" is away from every place. (Along a
+row or a grid every point is near a place, so a `reorder` there never leaves: only a
+column can be left.) Otherwise it is
 outside the nearest `data-droppable` ancestor, or, without one, outside the
 visible part of the scroll container (dev warns). It is judged on the element's
 box, not on the pointer. `x`/`y` are there to animate the exit.

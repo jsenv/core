@@ -41,14 +41,14 @@ The answer is DOM order, not another `z-index`.
 
 They are tokens (`src/navi_z_indexes.js`), in bands a decade apart:
 
-| band                                                                   | value   |
-| ---------------------------------------------------------------------- | ------- |
-| a `Group` member hovered, focused, holding a popup open                | 1, 2, 3 |
-| sticky parts                                                           | 10      |
-| `FixedBar`                                                             | 100     |
-| `Dialog`/`Popover` with `layer="local"`, and their backdrops           | 1000    |
-| a modal's wall, painted into the page during a route transition        | 10000   |
-| the top layer: `Dialog`/`Popover` with `layer="top"`, callouts          | —       |
+| band                                                            | value   |
+| --------------------------------------------------------------- | ------- |
+| a `Group` member hovered, focused, holding a popup open         | 1, 2, 3 |
+| sticky parts                                                    | 10      |
+| `FixedBar`                                                      | 100     |
+| `Dialog`/`Popover` with `layer="local"`, and their backdrops    | 1000    |
+| a modal's wall, painted into the page during a route transition | 10000   |
+| the top layer: `Dialog`/`Popover` with `layer="top"`, callouts  | —       |
 
 **The order matters more than the numbers**: a bar is above anything the page scrolls, a popup
 above the bar, a hovered control at the bottom.

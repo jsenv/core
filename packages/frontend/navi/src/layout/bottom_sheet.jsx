@@ -99,6 +99,26 @@ import {
 import { useOpenControllerByProps } from "./open_controller.js";
 
 const css = /* css */ `
+  /* Not inherited: each is written on the box that reads it, the sheet or a
+     body. Inherited, a sheet opening, collapsing or let go would restyle every
+     element it holds. */
+  @property --x-bottom-sheet-height {
+    syntax: "*";
+    inherits: false;
+  }
+  @property --x-bottom-sheet-max-height {
+    syntax: "*";
+    inherits: false;
+  }
+  @property --x-bottom-sheet-collapsed-height {
+    syntax: "*";
+    inherits: false;
+  }
+  @property --x-bottom-sheet-body-grab-height {
+    syntax: "*";
+    inherits: false;
+  }
+
   .navi_bottom_sheet {
     --bottom-sheet-border-radius: 16px;
     --bottom-sheet-box-shadow: 0 -2px 12px rgb(0 0 0 / 14%);
@@ -152,8 +172,13 @@ const css = /* css */ `
       overflow: clip !important;
     }
     /* What the head stands in stays visible, not only the head: a hidden box
-       scrolls under no finger, and a head in a slide is swiped with it. */
-    &[data-collapsed]:not([data-moving]) {
+       scrolls under no finger, and a head in a slide is swiped with it.
+       Matched by nothing but what they are not, these can be any element:
+       each write of an attribute named here restyles all the sheet holds. So
+       it is one of their own, written only when the content appears or goes
+       (see showContent), and no attribute that changes at another moment
+       belongs in this selector. */
+    &[data-content-hidden] {
       > :not(.navi_bottom_sheet_head, :has(.navi_bottom_sheet_head)),
       .navi_bottom_sheet_body
         > :not(.navi_bottom_sheet_head, :has(.navi_bottom_sheet_head)),
@@ -365,6 +390,11 @@ export const BottomSheet = (props) => {
   // by running the effects again (see useOpenController).
   useLayoutEffect(() => {
     unmountedRef.current = false;
+    // Before the open controller's own effect, which shows the content of a
+    // sheet that appears open.
+    if (sheetRef.current.hasAttribute("data-collapsed")) {
+      hideContent();
+    }
     return () => {
       unmountedRef.current = true;
       glideRef.current?.cancel();
@@ -516,10 +546,20 @@ export const BottomSheet = (props) => {
       });
     });
   };
+  // What lies below the head, out of reach while the sheet rests collapsed
+  // and in no other moment: shown from the instant something may bring it up
+  // until the sheet is folded over it again.
+  const hideContent = () => {
+    sheetRef.current.setAttribute("data-content-hidden", "");
+  };
+  const showContent = () => {
+    sheetRef.current.removeAttribute("data-content-hidden");
+  };
   const comeToRest = () => {
     const sheetEl = sheetRef.current;
     sheetEl.removeAttribute("data-moving");
     if (sheetEl.hasAttribute("data-collapsed")) {
+      hideContent();
       letGoOfScroll();
     }
   };
@@ -582,6 +622,7 @@ export const BottomSheet = (props) => {
         droppedOpening = kept;
       }
     }
+    showContent();
     flushSyncRendering(() => {
       setOpened(true);
       setDropped(droppedOpening);
@@ -615,7 +656,7 @@ export const BottomSheet = (props) => {
           activeElement.blur();
         }
       }
-      // The content stays shown while the sheet folds over it.
+      // Over the height an opening glide under way said it was going to.
       sheetEl.setAttribute("data-moving", "");
       flushSyncRendering(() => {
         setOpened(false);
@@ -734,6 +775,7 @@ export const BottomSheet = (props) => {
         glideRef.current?.cancel();
         glideRef.current = null;
         sheetEl.style.height = `${startHeight}px`;
+        showContent();
         sheetEl.setAttribute("data-moving", "");
         room = fullHeight();
         return {

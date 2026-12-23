@@ -231,6 +231,11 @@ const css = /* css */ `
  * @param {any} [props.value] - What `signal` holds while this panel is open, for
  *   several sharing one signal.
  * @param {boolean} [props.defaultOpen] - Mount-only initial state.
+ * @param {boolean|string|{id?: string, type?: "push"|"replace"}} [props.navState] -
+ *   Keeps the open state in the history entry; `{ type: "push" }` makes the
+ *   phone's back gesture close the panel.
+ * @param {import("@preact/signals").Signal<any>[]} [props.ownSignals]
+ * @param {string|Element|{current: Element}|(() => string|Element|{current: Element}|undefined)} [props.closeQuestion]
  * @param {(event: Event) => void} [props.onClose]
  * @param {import("preact").ComponentChildren} props.children - No built-in title or
  *   cross: place `<Popup.Title>`, which names the panel, and `<Popup.Close />`,

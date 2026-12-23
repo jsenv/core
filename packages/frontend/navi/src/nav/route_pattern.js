@@ -2085,8 +2085,10 @@ const buildHierarchicalQueryParams = (
     }
   }
 
-  // Sort extra params alphabetically for consistent order
-  extraParams.sort(([a], [b]) => a.localeCompare(b));
+  // Sorted for consistent order, by code unit: a url reads the same whatever
+  // the browser's language, and localeCompare would have it load its collation
+  // data, a cost paid by whichever gesture first writes two params.
+  extraParams.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
   // Add sorted extra params
   for (const [key, value] of extraParams) {

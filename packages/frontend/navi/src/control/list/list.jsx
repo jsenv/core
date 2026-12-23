@@ -23,6 +23,7 @@ import {
 // scrolls, which the CSS below reads.
 import "../../utils/scroll_activity.js";
 import { afterPaint } from "../../utils/after_paint.js";
+import { askPaintTurn } from "../../utils/paint_turns.js";
 import { observeReaderReach } from "../../utils/reader_reach.js";
 import { scrollByUnlessInterrupting } from "../../utils/scroll_in_flight.js";
 import {
@@ -68,6 +69,7 @@ import {
   isInSheetLettingGoOfScroll,
 } from "../../layout/bottom_sheet_body.js";
 import { Separator } from "../../layout/separator.jsx";
+import { SlideOffScreenContext } from "../../layout/slide_off_screen_context.js";
 import { isDebugNoop, useDebugScroll } from "../../navi_debug.jsx";
 import { keepPictureInView } from "../../transition/kept_in_view.js";
 import { buttonI18n, listI18n } from "../../text/navi_i18n.js";
@@ -124,6 +126,10 @@ const RENDER_BUDGET_DEFAULT = {
 // nothing is laid out yet to measure one with. A few are drawn to be measured,
 // and the window is sized on the screen before the browser paints.
 const FIRST_WINDOW_ITEM_COUNT = 3;
+// What a list in a slide off screen spends rendering items between two paints
+// (see fillTurn): half a frame, the rest being the layout and the paint of what
+// it rendered. An item that takes longer is still drawn whole.
+const FILL_TURN_MS = 8;
 // How many items a run asks its source for at a time (see List.Items'
 // `pageSize`): a page is what the network is asked for, which the screen does
 // not decide.
@@ -2609,6 +2615,53 @@ const useListScrollSync = ({
     }
   });
 
+  // In a slide off screen, nobody waits for the items: they are drawn a few at
+  // a time, one turn per paint (see fillTurn), so that what the user does on the
+  // slide they look at is answered between two. Two things bring items: the
+  // window moving, which then moves by a turn's worth (`pending` while it is
+  // short of what the budget asks for), and an answer landing in a window
+  // already there, whose runs keep a stand-in for each item past the turn's
+  // (`waitingRunSet`, see takeFillItem).
+  const slideOffScreen = useContext(SlideOffScreenContext);
+  const isOffScreen = () =>
+    slideOffScreen !== null && slideOffScreen.isOffScreen();
+  const fillRef = useRef(null);
+  if (fillRef.current === null) {
+    fillRef.current = {
+      pending: false,
+      waitingRunSet: new Set(),
+      itemCount: 1,
+      // What is left of this turn, and what it drew.
+      itemsLeft: 1,
+      itemsDrawn: 0,
+      startedAt: null,
+      cancelTurn: null,
+    };
+  }
+  listItems.takeFillItem = () => {
+    if (!isOffScreen()) {
+      return true;
+    }
+    const fill = fillRef.current;
+    if (fill.itemsLeft === 0) {
+      return false;
+    }
+    fill.itemsLeft--;
+    fill.itemsDrawn++;
+    return true;
+  };
+  listItems.waitFillTurn = (renderRun) => {
+    const { waitingRunSet } = fillRef.current;
+    waitingRunSet.add(renderRun);
+    askFillTurn();
+    return () => {
+      waitingRunSet.delete(renderRun);
+    };
+  };
+  listItems.onFillDrawn = () => {
+    measureFillTurn();
+  };
+
   // What the window holds goes through three stages (see settleWindow):
   // - "first": the first commit, a count of items since nothing is laid out
   //   yet to measure a size with — `initial` or the budget when they are one,
@@ -2618,17 +2671,20 @@ const useListScrollSync = ({
   //   it is painted;
   // - "steady": `after`, moved by the scroll alone (see evaluateWindow).
   // Without `initial`, the first commit goes straight to "steady" before the
-  // paint: the first picture is the scrolling one.
+  // paint: the first picture is the scrolling one. So does a list in a slide off
+  // screen, from a single item: it has no first picture until the slide comes.
   const initialBudgetRef = useRef(initialBudget);
-  const firstWindowItemCountRef = useRef(
-    initialBudget
-      ? initialBudget.unit === "item"
-        ? initialBudget.value
-        : FIRST_WINDOW_ITEM_COUNT
-      : renderBudget.unit === "item"
-        ? renderBudget.value
-        : FIRST_WINDOW_ITEM_COUNT,
-  );
+  const firstWindowItemCountRef = useRef(null);
+  if (firstWindowItemCountRef.current === null) {
+    const firstBudget = initialBudget || renderBudget;
+    if (isOffScreen()) {
+      firstWindowItemCountRef.current = 1;
+    } else if (firstBudget.unit === "item") {
+      firstWindowItemCountRef.current = firstBudget.value;
+    } else {
+      firstWindowItemCountRef.current = FIRST_WINDOW_ITEM_COUNT;
+    }
+  }
   const firstWindowItemCount = firstWindowItemCountRef.current;
   const stageRef = useRef("first");
   const paintedRef = useRef(false);
@@ -3663,7 +3719,7 @@ const useListScrollSync = ({
       return;
     }
     const initialBudget = initialBudgetRef.current;
-    if (initialBudget && !paintedRef.current) {
+    if (initialBudget && !paintedRef.current && !isOffScreen()) {
       if (stage === "picture" || scrollerClosedRef.current) {
         // Closed, the box may be about to open, before the paint too (a sheet
         // come back to open): sized on its strip, the picture would drop the
@@ -3675,7 +3731,13 @@ const useListScrollSync = ({
         // A count is the picture already.
         return;
       }
-      if (!evaluateWindowRef.current("first picture", { force: true })) {
+      if (
+        !evaluateWindowRef.current("first picture", {
+          force: true,
+          // What was drawn off screen is there already.
+          grow: fillRef.current.itemsDrawn > 0,
+        })
+      ) {
         stageRef.current = stage;
       }
       return;
@@ -3686,7 +3748,7 @@ const useListScrollSync = ({
     }
   };
   useLayoutEffect(settleWindow);
-  useLayoutEffect(() => {
+  const settleOncePainted = () => {
     if (!initialBudgetRef.current) {
       return undefined;
     }
@@ -3694,7 +3756,39 @@ const useListScrollSync = ({
       paintedRef.current = true;
       settleWindow();
     });
-  }, []);
+  };
+  useLayoutEffect(settleOncePainted, []);
+  // The slide coming into sight before its list is filled: the first picture is
+  // due, the whole of it in the frame that shows it.
+  useLayoutEffect(() => {
+    if (!slideOffScreen) {
+      return undefined;
+    }
+    const fill = fillRef.current;
+    let cancelSettle;
+    const unsubscribe = slideOffScreen.subscribe(() => {
+      if (slideOffScreen.isOffScreen()) {
+        return;
+      }
+      if (!fill.pending && fill.waitingRunSet.size === 0) {
+        return;
+      }
+      const waitingRuns = [...fill.waitingRunSet];
+      stopFilling();
+      for (const renderRun of waitingRuns) {
+        renderRun();
+      }
+      stageRef.current = "first";
+      paintedRef.current = false;
+      settleWindow();
+      cancelSettle = settleOncePainted();
+    });
+    return () => {
+      unsubscribe();
+      cancelSettle?.();
+      stopFilling();
+    };
+  }, [slideOffScreen]);
   // Held on an item: where the document, or the box around the list, goes is
   // this list's to say, measured on the item, not the offset in pixels kept for
   // them (see holdScroller). The hold read again: a layout effect of this
@@ -3737,6 +3831,8 @@ const useListScrollSync = ({
   // fallback, for one.
   const outOfDocument = () =>
     pageLeftRef.current || parkedPlaceRef.current !== null;
+  const outOfDocumentRef = useRef(null);
+  outOfDocumentRef.current = outOfDocument;
   // What to do when the list's own geometry moves under it, kept fresh for the
   // observer below (which is installed once). A held list is placed inside the
   // resize delivery, so the browser paints it where it lands; answers whether
@@ -4349,12 +4445,13 @@ const useListScrollSync = ({
   // The budget is `after`, or `initial` while the first picture is (see
   // settleWindow). `force` places it whatever it holds, which is how it leaves
   // a stage; `grow` only adds to what it holds (see the "after slide" effect).
-  // Answers whether the list could be measured.
+  // In a slide off screen it adds nothing but in a turn of its own (`turn`, see
+  // fillTurn). Answers whether the list could be measured.
   const scrollDirectionRef = useRef(1);
   // The window a slide asked for, until a commit shows it.
   const windowSlidRef = useRef(null);
   const budgetWarnedRef = useRef(false);
-  const evaluateWindow = (reason, { force, grow } = {}) => {
+  const evaluateWindow = (reason, { force, grow, turn } = {}) => {
     const stage = stageRef.current;
     const renderBudgetNow =
       stage === "picture" ? initialBudgetRef.current : renderBudget;
@@ -4481,7 +4578,8 @@ const useListScrollSync = ({
         `List: renderBudget=${renderBudget.value}${renderBudget.unit} holds no more than what the screen shows (${bandEnd - bandStart} items on it): the screen goes blank past it as soon as the list scrolls. Give it more than a screen — "150%" of the box that scrolls it, say.`,
       );
     }
-    if (!force) {
+    const fill = fillRef.current;
+    if (!force && !fill.pending) {
       const roomAround = readRoomAround({
         hold,
         items,
@@ -4589,6 +4687,29 @@ const useListScrollSync = ({
         newEnd = end;
       }
     }
+    if (fill.pending || isOffScreen()) {
+      const addsItems = newStart < start || newEnd > end;
+      if (!addsItems) {
+        fill.pending = false;
+      } else if (!turn) {
+        fill.pending = true;
+        askFillTurn();
+        return true;
+      } else {
+        const filled = fillWindow({
+          drawn: { start, end },
+          wanted: { start: newStart, end: newEnd },
+          band: { start: bandStart, end: bandEnd },
+          itemCount: fill.itemsLeft,
+        });
+        fill.pending = filled.start !== newStart || filled.end !== newEnd;
+        newStart = filled.start;
+        newEnd = filled.end;
+        if (fill.pending) {
+          askFillTurn();
+        }
+      }
+    }
     if (newStart === start && newEnd === end) {
       return true;
     }
@@ -4650,6 +4771,68 @@ const useListScrollSync = ({
   };
   const evaluateWindowRef = useRef(null);
   evaluateWindowRef.current = evaluateWindow;
+  const askFillTurn = () => {
+    fillRef.current.cancelTurn = askPaintTurn(fillTurnRef.current);
+  };
+  // The same function at every render: it is what the queue knows the list by.
+  // The runs first: the window grows past what they are yet to draw.
+  const fillTurnRef = useRef(null);
+  if (fillTurnRef.current === null) {
+    fillTurnRef.current = () => {
+      if (outOfDocumentRef.current()) {
+        return;
+      }
+      const fill = fillRef.current;
+      const itemsPerLineNow = itemsPerLineRef.current;
+      fill.itemsLeft =
+        fill.itemCount < itemsPerLineNow ? itemsPerLineNow : fill.itemCount;
+      fill.itemsDrawn = 0;
+      fill.startedAt = performance.now();
+      if (fill.waitingRunSet.size > 0) {
+        const waitingRuns = [...fill.waitingRunSet];
+        fill.waitingRunSet.clear();
+        for (const renderRun of waitingRuns) {
+          renderRun();
+        }
+        if (fill.pending) {
+          askFillTurn();
+        }
+        return;
+      }
+      if (fill.pending) {
+        evaluateWindowRef.current("fill turn", { turn: true });
+      }
+    };
+  }
+  const stopFilling = () => {
+    const fill = fillRef.current;
+    fill.pending = false;
+    fill.waitingRunSet.clear();
+    fill.startedAt = null;
+    fill.cancelTurn?.();
+    fill.cancelTurn = null;
+  };
+  // How many items the next turn draws, from what this one took. At most twice
+  // as many: the first items are few to judge the others by.
+  const measureFillTurn = () => {
+    const fill = fillRef.current;
+    const { startedAt, itemsDrawn } = fill;
+    if (startedAt === null || itemsDrawn === 0) {
+      return;
+    }
+    fill.startedAt = null;
+    const elapsed = performance.now() - startedAt;
+    const most = itemsDrawn * 2;
+    const affordable =
+      elapsed > 0 ? Math.floor((itemsDrawn * FILL_TURN_MS) / elapsed) : most;
+    if (affordable < 1) {
+      fill.itemCount = 1;
+    } else if (affordable > most) {
+      fill.itemCount = most;
+    } else {
+      fill.itemCount = affordable;
+    }
+  };
   // A slide is judged again once its items are laid out: the scroll had moved
   // on while the items were being drawn, or the anchoring of this very commit
   // moved it, and a window that stops short of the screen's edge with no
@@ -4668,6 +4851,10 @@ const useListScrollSync = ({
       return undefined;
     }
     windowSlidRef.current = null;
+    if (fillRef.current.pending) {
+      // Judged again in the turn it has asked for.
+      return undefined;
+    }
     if (stageRef.current === "picture") {
       evaluateWindowRef.current("first picture, measured", { grow: true });
       return undefined;
@@ -4834,6 +5021,41 @@ const useListScrollSync = ({
     captureAnchor,
     onListLeave,
   };
+};
+// The window one turn of a list filled off screen draws: what is drawn already,
+// and `itemCount` items more, the ones the screen shows first.
+const fillWindow = ({ drawn, wanted, band, itemCount }) => {
+  let { start, end } = drawn;
+  if (end <= wanted.start || start >= wanted.end) {
+    start = band.start > wanted.start ? band.start : wanted.start;
+    if (start > wanted.end) {
+      start = wanted.end;
+    }
+    end = start;
+  } else {
+    start = start > wanted.start ? start : wanted.start;
+    end = end < wanted.end ? end : wanted.end;
+  }
+  let left = itemCount;
+  const drawDownTo = (to) => {
+    if (to > end) {
+      const added = to - end < left ? to - end : left;
+      end += added;
+      left -= added;
+    }
+  };
+  const drawUpTo = (to) => {
+    if (to < start) {
+      const added = start - to < left ? start - to : left;
+      start -= added;
+      left -= added;
+    }
+  };
+  drawDownTo(band.end < wanted.end ? band.end : wanted.end);
+  drawUpTo(band.start > wanted.start ? band.start : wanted.start);
+  drawDownTo(wanted.end);
+  drawUpTo(wanted.start);
+  return { start, end };
 };
 // Whether the list's first items are others than they were (see readFirstItems
 // in list_items.js): another item at a place, none where there was one, or the
@@ -8034,6 +8256,12 @@ const useRunItems = (
       ? itemNodesRef.current.byItem
       : null;
   const itemNodesByItem = new Map();
+  // The items drawn by the last render, by id: the others are drawn as the list
+  // allows it in a slide off screen (see takeFillItem).
+  const itemIdsDrawnRef = useRef(NO_ITEM_IDS);
+  const itemIdsDrawn = new Set();
+  let waitsFillTurn = false;
+  const [, setFillTurnCount] = useState(0);
   const renderItemSkeleton =
     renderSkeleton === undefined ? listItems.renderSkeleton : renderSkeleton;
   // An item on its way takes the room the list reserves for it: anything else
@@ -8707,6 +8935,35 @@ const useRunItems = (
         ? `${ownerId}_skeleton_${itemIndex}`
         : idOf(item, itemIndex);
     const groupKey = groupKeyOf(item, itemIndex);
+    if (
+      item !== undefined &&
+      !itemIdsDrawnRef.current.has(key) &&
+      !listItems.takeFillItem()
+    ) {
+      // Nobody sees what stands in for it: its room is enough.
+      waitsFillTurn = true;
+      const standInKey = `${ownerId}_skeleton_${itemIndex}`;
+      pushItem(
+        <ListRunSkeletonItem
+          key={standInKey}
+          runItem={{
+            id: standInKey,
+            index: itemIndex,
+            ownerId,
+            skeleton: true,
+            ...getSkeletonItem(),
+          }}
+          separator={separator}
+        >
+          <ListItem skeleton style={VISIBILITY_HIDDEN_STYLE} />
+        </ListRunSkeletonItem>,
+        item,
+        itemIndex,
+        groupKey,
+      );
+      itemIndex++;
+      continue;
+    }
     if (item === undefined) {
       // An item on its way never reaches ListItemUI (see ListItemSkeletonResolver):
       // it is stood among the items that mount, and given its separator, here.
@@ -8743,6 +9000,7 @@ const useRunItems = (
       itemIndex++;
       continue;
     }
+    itemIdsDrawn.add(key);
     let itemNode;
     const itemNodeKept = itemNodesDrawnBefore
       ? itemNodesDrawnBefore.get(item)
@@ -8782,6 +9040,16 @@ const useRunItems = (
     itemIndex++;
   }
   itemNodesRef.current = { renderItem, byItem: itemNodesByItem };
+  itemIdsDrawnRef.current = itemIdsDrawn;
+  useLayoutEffect(() => {
+    listItems.onFillDrawn();
+    if (!waitsFillTurn) {
+      return undefined;
+    }
+    return listItems.waitFillTurn(() => {
+      setFillTurnCount((fillTurnCount) => fillTurnCount + 1);
+    });
+  });
   closeGroup();
   if (runEnd > windowTo) {
     const known = readKnownRooms(windowTo, runEnd);
@@ -8801,6 +9069,7 @@ const useRunItems = (
   }
   return nodes;
 };
+const NO_ITEM_IDS = new Set();
 // One item, one line: a line break inside it would push every item below off
 // its place.
 const toFindLine = (text) => {

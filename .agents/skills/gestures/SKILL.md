@@ -276,7 +276,8 @@ A gesture already answered must not be answered a second time:
   a gesture may do when it BEGINS;
 - **the bounce and the history swipe**: `overscroll-behavior: none` on `:root`
   (`data-drag-travel-gesture`) once the press has become a gesture, a last resort behind the rule above;
-- **the selection**: `user-select: none` (`data-drag-travel-walking`) once the press is a travel, and what
+- **the selection**: `user-select: none` (`data-drag-travel-walking`, not for a finger, which
+  selects by holding still) once the press is a travel, and what
   the press selected is dropped then, the bare caret included.
 
 **Where containment is written is an engine question**, since it is only read on a scroll container:

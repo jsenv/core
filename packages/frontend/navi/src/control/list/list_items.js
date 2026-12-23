@@ -437,6 +437,12 @@ export const createListItems = () => {
     // The list has asked for a window no render has drawn yet: a run holding
     // the one before has nothing to ask for it (see useRequestMissing).
     windowOnItsWay: () => false,
+    // Told by the list for its runs, in a slide off screen (see fillRef in
+    // list.jsx): whether one more item may be drawn before the next paint, who
+    // draws again at the next turn, and that what a turn allowed is drawn.
+    takeFillItem: () => true,
+    waitFillTurn: () => {},
+    onFillDrawn: () => {},
     horizontal: false,
     // The list snaps its own scroll box: its fillers stand for each item they
     // hold the room of (see VirtualFiller).

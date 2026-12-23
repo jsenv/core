@@ -3,7 +3,7 @@
  * the content. What goes in it is none of its business — a nav, a title, a
  * toolbar, an action.
  *
- * The four things it is here to get right, each of which is a trap:
+ * The five things it is here to get right, each of which is a trap:
  *
  * 1. **`position: fixed`, never sticky.** A sticky element sticks to its
  *    nearest scrolling ancestor, and an app shell almost always has one (an

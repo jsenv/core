@@ -314,92 +314,58 @@ const useExpandableContext = (partName) => {
  *   openKeyShortcut?: string,
  *   closeKeyShortcut?: string,
  * }>}
- * @param ui - Shorthand for the common shape: renders `<Expandable.UI>{ui}</Expandable.UI>`
- *   above the content (children). Any markup is allowed: a button, a link, a
- *   field, any navi control or `selfInteractions` claimant inside it keeps its
- *   own behavior and does not toggle the expandable (see `isPressOnControl`). A function receives `{ open }` to render differently per
- *   state. For other orders/orientations, pass `<Expandable.UI>` and
- *   `<Expandable.Content>` as children instead.
- * @param open - Drives the state from outside: the expandable opens/closes to
- *   match every change of this prop, but user interaction can still toggle it
- *   in between. Same open controller as Dialog/Popover, so the four props
- *   below behave exactly as they do there (see open_controller.js).
+ * @param ui - Shorthand for the common shape: `<Expandable.UI>{ui}</Expandable.UI>`
+ *   above the content (the children). Any markup; a control inside keeps its own
+ *   behavior and does not toggle. A function receives `{ open }`.
+ * @param open - Drives the state from outside. The user can still toggle in
+ *   between, and the caller is not told: prefer `signal`.
  * @param defaultOpen - Uncontrolled, mount-only initial state.
- * @param signal - Two-way binding: the expandable follows the signal and
- *   writes back into it whenever it toggles on its own. Excludes `open`.
- * @param value - What `signal` holds while THIS expandable is open, for
- *   several sharing one signal that says which is open (an accordion): open
- *   while `signal.value` is this value, closed otherwise; opening writes it,
- *   closing writes `undefined`. Without it the signal holds a boolean, or the
- *   value of whatever opened it (see Dialog's own `signal`).
- * @param navState - Keeps the open state in the history entry, so a screen
- *   left and come back to finds its sections as they were: `true` uses the
- *   expandable's own `id`, a string names the key, `{ id, type }` chooses
- *   between rewriting the entry ("replace", the default) and pushing one
- *   ("push"), where closing goes back. Source of truth — excludes
- *   `open`/`signal`.
- * @param ownSignals - State that belongs to this section alone, emptied
- *   (written `undefined`) by every close (see Dialog's own `ownSignals`).
- * @param onClose - Called when the expandable actually closes, whatever asked
- *   for it. Not preventable. `e.detail.requester` is who asked, when a press
- *   did: the button of a `--navi-close`.
- * @param onToggle - Listens the "toggle" event dispatched on the root (a
- *   ToggleEvent with newState/oldState where supported). Fires on every actual
- *   state change, never on mount.
- * @param action - Ran when the expandable opens, aborted when it closes.
- *   Content children may then be a function `(data) => ui` or a branches
- *   object (`{ loading, error, completed, ... }`) — see ActionRenderer.
- * @param loading - Shows the loading spinner on the marker regardless of
- *   `action`'s own loading state.
- * @param animation - Off by default. `true` plays the reveal transition;
- *   duration comes from `--navi-expandable-animation-duration` (0.3s). The
- *   root wears `data-settled` while nothing moves: it is gone from the press
- *   that opens or closes until the reveal ends — a row that must stay above
- *   the rows under it while it collapses reads
- *   `:is([aria-expanded="true"], :not([data-settled]))`.
- * @param layout - `"row"` (default): the parts stack, the content expands
- *   vertically. `"column"`: the parts sit side by side sharing their height,
- *   the content expands horizontally next to the UI part.
+ * @param signal - Two-way binding of the open state. Excludes `open`.
+ * @param value - What `signal` holds while THIS expandable is open, for several
+ *   sharing one signal that says which is open (an accordion). Closing writes
+ *   `undefined`. Without it the signal holds a boolean, or the value of whatever
+ *   opened it (see docs/popup_open.md).
+ * @param navState - Keeps the open state in the history entry, so a screen left
+ *   and come back to finds its sections as they were. `true` uses the
+ *   expandable's `id`, a string names the key, `{ type: "push" }` pushes an entry
+ *   that Back closes. Excludes `open`/`signal`.
+ * @param ownSignals - State that belongs to this section alone: every close writes
+ *   `undefined` into them.
+ * @param onClose - Called when it actually closes, whatever asked for it. Not
+ *   preventable. `e.detail.requester` is the button that asked, if one did.
+ * @param onToggle - Listens to the "toggle" event of the root (`newState`,
+ *   `oldState`). Fires on every actual change, never on mount.
+ * @param action - Ran when it opens, aborted when it closes. The content may then
+ *   be a function `(data) => ui` or a branches object
+ *   (`{ loading, error, completed }`).
+ * @param loading - Shows the spinner on the marker, whatever `action` is doing.
+ * @param animation - Off by default. `true` reveals the content progressively, in
+ *   `--navi-expandable-animation-duration` (0.3s). The root wears `data-settled`
+ *   while nothing moves: a row that must stay above the ones under it while it
+ *   collapses reads `:is([aria-expanded="true"], :not([data-settled]))`.
+ * @param layout - `"row"` (default): the parts stack and the content expands
+ *   vertically. `"column"`: side by side, sharing their height, and it expands
+ *   horizontally.
  * @param openDirection - Where the content is revealed: `"down"` (default) or
- *   `"up"` in the stacked layout, `"right"` (default) or `"left"` in
- *   `layout="column"`. It also places the parts, so the direction holds
- *   whatever order they are written in — and an expandable with no
- *   `<Expandable.UI>` at all, driven from `open`/`signal` by a toggle of the
- *   app's own, can still say which way it opens.
- * @param autoFocus - Off by default (the keyboard stays where it is when the
- *   expandable opens). `true` hands the focus to the content through the same
- *   transfer a popup uses — the ladder picks the target (`navi-autofocus`
- *   first, see focus_transfer.js) and closing gives the keyboard back where it
- *   came from. An expandable that mounts already open never takes it. Whatever
- *   the setting, closing while the focus sits inside the content hands it back
- *   to the UI part (it would otherwise be lost to the closed, inert content).
- * @param keepInView - Off by default. `true` scrolls the nearest scroller
- *   that can scroll so the content revealed past its edge is on screen: an
- *   expandable opening at the bottom of a list otherwise grows below the
- *   fold, and the user sees the row grow but not what it grew with. Measured
- *   on the open layout, once per opening; when `animation` plays the
- *   scroller rides along with the reveal, at the track's own progress, and
- *   otherwise it goes there at once. A `scroll-margin` on the expandable is
- *   honored. An expandable taller than the scroller keeps its UI part on
- *   screen and the content follows as far as it fits. Only the nearest
- *   scroller moves — a popup or a page around it stays where it is.
- * @param maxContentHeight - Caps the content height; taller content scrolls
- *   inside the expandable instead of growing it.
- * @param mount - When the content is built and thrown away, a popup's own
- *   values and a popup's own code (see popup_content_mount.js). `"from-first-open"` (the
- *   default) builds it on the first expansion and keeps it afterwards.
- *   `"always"` builds it right away; in layout="column" it also gives the
- *   closed expandable its content's height (the content is kept laid out at
- *   its open width), so opening only reveals the width instead of changing the
- *   height too. `"idle"` builds it in a browser idle moment after load.
- *   `"while-opened"` throws the content away once the collapse
- *   settles — after the closing animation, so it still plays on real
- *   content — and rebuilds it from scratch on every expansion. Under the
- *   other three, intent on the UI part (pointer entering it, focus landing in
- *   it) builds the content ahead of the click; `"while-opened"` content is
- *   built by a press on it only, and thrown away if that press does not
- *   expand it. Named controls in content not built are kept by the group
- *   around them (docs/control_object.md, "A control that is not there").
+ *   `"up"`, and in `layout="column"` `"right"` (default) or `"left"`. It places the
+ *   parts too, whatever order they are written in.
+ * @param autoFocus - Off by default. `true` hands the focus to the content at each
+ *   opening, as a popup does (docs/autofocus.md), and gives it back on close. Never
+ *   taken by an expandable that mounts open.
+ * @param keepInView - Off by default. `true` scrolls the nearest scroller so that
+ *   the content revealed past its edge is on screen, once per opening; for an
+ *   expandable at the bottom of a list. Honors `scroll-margin`. One taller than the
+ *   scroller keeps its UI part on screen.
+ * @param maxContentHeight - Taller content scrolls inside the expandable.
+ * @param mount - When the content is built and thrown away, as for a popup (see
+ *   docs/popup_open.md). `"from-first-open"` (default), `"always"`, `"idle"` or
+ *   `"while-opened"`. In `layout="column"`, `"always"` also gives the closed
+ *   expandable its content's height, so opening changes only the width. Named
+ *   controls in content not built: see docs/control_object.md, "A control that is
+ *   not there".
+ * @param arrowKeyShortcuts - On by default. `false` leaves the arrow keys alone.
+ * @param openKeyShortcut - `"ArrowRight"` by default.
+ * @param closeKeyShortcut - `"ArrowLeft"` by default.
  */
 export const Expandable = (props) => {
   import.meta.css = css;

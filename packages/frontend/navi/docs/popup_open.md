@@ -63,14 +63,14 @@ opening?":
 <Dialog id="note-dialog">…</Dialog>
 ```
 
-| command             | what it does                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `--navi-open`       | opens                                                                                |
-| `--navi-toggle`     | opens or closes                                                                      |
-| `--navi-close`      | closes and keeps                                                                     |
-| `--navi-cancel`     | closes as a "revert", as [Escape does](#escape-cancels-the-other-gestures-keep)      |
-| `--navi-confirm`    | says yes, then closes                                                                |
-| `--navi-close:all`  | closes every popup above the button, nearest first, stopping at the first that refuses |
+| command            | what it does                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `--navi-open`      | opens                                                                                  |
+| `--navi-toggle`    | opens or closes                                                                        |
+| `--navi-close`     | closes and keeps                                                                       |
+| `--navi-cancel`    | closes as a "revert", as [Escape does](#escape-cancels-the-other-gestures-keep)        |
+| `--navi-confirm`   | says yes, then closes                                                                  |
+| `--navi-close:all` | closes every popup above the button, nearest first, stopping at the first that refuses |
 
 A link that leaves is the usual case for the last one:
 
@@ -120,7 +120,11 @@ through every function between the handler and the call:
 ```js
 // ✗ the handler drops the event and the command is told a story
 const openMenu = () => {
-  triggerNaviCommand(popoverRef.current, "--navi-open", new CustomEvent("open"));
+  triggerNaviCommand(
+    popoverRef.current,
+    "--navi-open",
+    new CustomEvent("open"),
+  );
 };
 
 // ✓

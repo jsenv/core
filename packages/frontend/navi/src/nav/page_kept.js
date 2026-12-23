@@ -98,7 +98,8 @@ let stopKeepingCurrent = null;
  * @param {object} options
  * @param {import("@preact/signals").Signal} options.signal - where the slot is
  *   written: a `stateSignal` with `persists: true` and `type: "object"`, its
- *   `id` holding whatever makes a kept page unusable (the deployed version).
+ *   `version` holding whatever makes a kept page unusable (the deployed
+ *   version).
  *   Writing `undefined` into it (sign-out) forgets the page, and nothing is
  *   written again until a read lands.
  * @param {() => boolean} [options.when] - read whenever the slot is about to be

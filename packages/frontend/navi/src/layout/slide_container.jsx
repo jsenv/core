@@ -98,6 +98,7 @@ import {
   markAutofocusRestore,
   prepareFocusTransfer,
 } from "../utils/focus/focus_transfer.js";
+import { signal } from "@preact/signals";
 import { createContext } from "preact";
 import {
   useContext,
@@ -145,6 +146,7 @@ import { chainHandlers } from "../utils/chain_handlers.js";
 import { durationToMs } from "../utils/css_timing.js";
 import { freezeSize, unfreezeSize } from "./freeze_size.js";
 import { SlideContainerContext } from "./slide_container_context.js";
+import { SlideOffScreenContext } from "./slide_off_screen_context.js";
 import {
   readSlideContainerState,
   sameSlideContainerState,
@@ -1310,6 +1312,22 @@ export const SlideContainer = ({
     });
   };
 
+  // The slides in sight: the current one at rest, the ones a travel or a hand has
+  // in the frame otherwise. Null until the first commit knows (see
+  // SlideOffScreenContext).
+  const areasInSightSignal = useMemo(() => signal(null), []);
+  const writeAreasInSight = (areas) => {
+    const areasBefore = areasInSightSignal.peek();
+    if (
+      areasBefore &&
+      areasBefore.length === areas.length &&
+      areas.every((area) => areasBefore.includes(area))
+    ) {
+      return;
+    }
+    areasInSightSignal.value = areas;
+  };
+
   const writeSlidePlace = (slideElement, { x, y }) => {
     slideElement.style.setProperty("--slide-left", `${x * 100}%`);
     slideElement.style.setProperty("--slide-top", `${y * 100}%`);
@@ -1551,6 +1569,7 @@ export const SlideContainer = ({
     holdPageWhileTravelling(false);
     giveScrollerBack(containerRef.current);
     sendRowToRest(currentElement);
+    writeAreasInSight([currentArea]);
     renderNear(currentArea, { alongside: true });
     // Arrived, so the change can be told (commit="rest"): the picture is at
     // rest and whatever the caller does with it — write the URL, ask a server —
@@ -1983,6 +2002,11 @@ export const SlideContainer = ({
         reachableTowards(currentArea, ownAreaOf(currentFromCaller))) ||
       currentArea;
     renderNear(settlingArea, { alongside: !stageRef.current });
+    if (stageRef.current) {
+      writeAreasInSight([...stageRef.current.placeByArea.keys()]);
+    } else if (!handMovingRef.current) {
+      writeAreasInSight([currentArea]);
+    }
     // Something moved the row under it at rest: an opening, a page changing, a
     // slide added before it. Under a hand it stays where the hand has it.
     if (!stageRef.current && !handMovingRef.current) {
@@ -2548,6 +2572,7 @@ export const SlideContainer = ({
       currentElement,
     );
     const baseArea = readArea(base);
+    writeAreasInSight(toward ? [baseArea, readArea(toward)] : [baseArea]);
     for (const element of travelPainters()) {
       if (base === currentElement) {
         element.removeAttribute(SLIDE_BASE_ATTRIBUTE);
@@ -3146,6 +3171,7 @@ export const SlideContainer = ({
             mount,
             areaShownNext,
             nearAreas,
+            areasInSightSignal,
             claimOpening: areaShownNext === undefined ? claimOpening : null,
             // What a container nested in a slide compares its own with, to
             // know it shares this state (see `signal`).
@@ -3238,6 +3264,36 @@ export const Slide = ({
     () => ({ preventNavNext: nextIsLocked, preventNavPrevious }),
     [nextIsLocked, preventNavPrevious],
   );
+  // The slide the picture is going to is in sight from the render that brings it,
+  // before the container has written it.
+  const shownNextRef = useRef(false);
+  shownNextRef.current =
+    Boolean(opening) || slideArea === container?.areaShownNext;
+  const areasInSightSignal = container?.areasInSightSignal;
+  const slideAround = useContext(SlideOffScreenContext);
+  const offScreen = useMemo(() => {
+    const isOffScreen = () => {
+      if (slideAround?.isOffScreen()) {
+        return true;
+      }
+      if (shownNextRef.current || !areasInSightSignal) {
+        return false;
+      }
+      const areasInSight = areasInSightSignal.peek();
+      return areasInSight !== null && !areasInSight.includes(slideArea);
+    };
+    const subscribe = (callback) => {
+      const unsubscribeAround = slideAround?.subscribe(callback);
+      const unsubscribe = areasInSightSignal?.subscribe(() => {
+        callback();
+      });
+      return () => {
+        unsubscribeAround?.();
+        unsubscribe?.();
+      };
+    };
+    return { isOffScreen, subscribe };
+  }, [slideAround, areasInSightSignal, slideArea]);
   // What the travel into this slide carried, if anything (see useSlideValue).
   const slideValue = container?.valueByArea?.[slideArea];
   return (
@@ -3275,7 +3331,9 @@ export const Slide = ({
           // the slide holding the keyboard from the ones waiting.
           pseudoClasses={SLIDE_PSEUDO_CLASSES}
         >
-          {rendered ? children : null}
+          <SlideOffScreenContext.Provider value={offScreen}>
+            {rendered ? children : null}
+          </SlideOffScreenContext.Provider>
         </Box>
       </SlideValueContext.Provider>
     </SlideContext.Provider>
