@@ -45,16 +45,7 @@ export const getHrefTargetInfo = (
     const targetOrigin = targetUrl.origin;
     isSameOrigin = currentOrigin === targetOrigin;
   }
-  let isSameSite = false;
-  same_site: {
-    const baseDomain = (hostname) => {
-      const parts = hostname.split(".").slice(-2);
-      return parts.join(".");
-    };
-    const currentDomain = baseDomain(currentUrl.hostname);
-    const targetDomain = baseDomain(targetUrl.hostname);
-    isSameSite = currentDomain === targetDomain;
-  }
+  const isSameSite = areOnSameSite(currentUrl, targetUrl);
 
   return {
     isEmpty: false,
@@ -65,24 +56,11 @@ export const getHrefTargetInfo = (
   };
 };
 
-// The target of a link whose caller names none: a page of another site opens
-// in a new tab. Only a page: a `tel:`, `mailto:` or `sms:` address is handed to
-// another app, a `blob:` or `data:` one is this page's own, and a tab opened
-// for them would be left behind empty.
-export const getDefaultHrefTarget = (
-  href,
-  currentUrlString = window.location.href,
-) => {
-  const { isEmpty, isSameSite } = getHrefTargetInfo(href, currentUrlString);
-  if (isEmpty || isSameSite) {
-    return undefined;
-  }
-  const { protocol } = new URL(href, currentUrlString);
-  if (protocol !== "http:" && protocol !== "https:") {
-    return undefined;
-  }
-  return "_blank";
-};
+// By the last two labels of the hostname: sub.example.com and example.com are
+// one site.
+const areOnSameSite = (leftUrl, rightUrl) =>
+  getBaseDomain(leftUrl.hostname) === getBaseDomain(rightUrl.hostname);
+const getBaseDomain = (hostname) => hostname.split(".").slice(-2).join(".");
 
 export const isAnchor = (href) => getHrefTargetInfo(href).isAnchor;
 export const isSameOrigin = (href) => getHrefTargetInfo(href).isSameOrigin;
@@ -94,6 +72,38 @@ export const isSameSite = (href) => getHrefTargetInfo(href).isSameSite;
 const documentUrlObjectSignal = computed(
   () => new URL(documentUrlSignal.value),
 );
+
+// What leaving the site decides for a link: whether it does, and the target and
+// rel it takes when its caller names none. Read without following the address:
+// moving inside a site does not change the answer.
+//
+// A page of another site opens in a new tab. Only a page: a `tel:`, `mailto:`
+// or `sms:` address is handed to another app, a `blob:` or `data:` one is this
+// page's own, and a tab opened for them would be left behind empty.
+export const getHrefSiteInfo = (href) => {
+  const hrefString = String(href);
+  if (hrefString.trim() === "") {
+    return SAME_SITE_INFO;
+  }
+  const currentUrl = documentUrlObjectSignal.peek();
+  const targetUrl = new URL(hrefString, currentUrl);
+  if (areOnSameSite(currentUrl, targetUrl)) {
+    return SAME_SITE_INFO;
+  }
+  const { protocol } = targetUrl;
+  return {
+    isSameSite: false,
+    defaultTarget:
+      protocol === "http:" || protocol === "https:" ? "_blank" : undefined,
+    defaultRel: "noopener noreferrer",
+  };
+};
+const SAME_SITE_INFO = {
+  isSameSite: true,
+  defaultTarget: undefined,
+  defaultRel: undefined,
+};
+
 const ABSOLUTE_HREF = /^[a-zA-Z][a-zA-Z\d+\-.]*:/;
 
 // A field of getHrefTargetInfo that depends on the page one is on (isCurrent,

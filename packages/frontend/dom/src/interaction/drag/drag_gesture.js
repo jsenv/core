@@ -119,7 +119,7 @@ export const createDragGestureController = (options = {}) => {
 
   const dragGestureController = {
     grab: null,
-    gravViaPointer: null,
+    grabViaPointer: null,
   };
 
   const grab = ({

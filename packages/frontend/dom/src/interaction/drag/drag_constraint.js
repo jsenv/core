@@ -74,6 +74,8 @@ export const initDragConstraints = (
     }
   }
 
+  // Once per gesture: they are applied at every frame.
+  let constraintsValidated = false;
   const applyConstraints = (
     layoutRequested,
     currentLayout,
@@ -120,7 +122,8 @@ export const initDragConstraints = (
       fn(constraintInitParams),
     );
     // Development safeguards: detect impossible/illogical constraints
-    if (import.meta.dev) {
+    if (import.meta.dev && !constraintsValidated) {
+      constraintsValidated = true;
       validateConstraints(constraints, constraintInitParams);
     }
 
@@ -550,23 +553,24 @@ const roundForConstraints = (value) => {
  */
 const validateConstraints = (
   constraints,
-  { elementWidth, elementHeight, name: dragName },
+  { width: elementWidth, height: elementHeight, dragGestureName: dragName },
 ) => {
   const boundsConstraints = constraints.filter((c) => c.type === "bounds");
   const obstacleConstraints = constraints.filter((c) => c.type === "obstacle");
 
   // Check for impossible bounds constraints
-  boundsConstraints.forEach((bounds) => {
+  boundsConstraints.forEach((boundsConstraint) => {
+    const { bounds, element } = boundsConstraint;
     if (bounds.left >= bounds.right) {
       console.warn(
         `Impossible bounds constraint: left (${bounds.left}) >= right (${bounds.right})`,
-        { constraint: bounds, dragName, element: bounds.element },
+        { constraint: boundsConstraint, dragName, element },
       );
     }
     if (bounds.top >= bounds.bottom) {
       console.warn(
         `Impossible bounds constraint: top (${bounds.top}) >= bottom (${bounds.bottom})`,
-        { constraint: bounds, dragName, element: bounds.element },
+        { constraint: boundsConstraint, dragName, element },
       );
     }
 
@@ -583,7 +587,7 @@ const validateConstraints = (
     ) {
       console.warn(
         `Bounds constraint too narrow: available width (${availableWidth.toFixed(2)}) < element width (${roundedElementWidth.toFixed(2)})`,
-        { constraint: bounds, dragName, element: bounds.element },
+        { constraint: boundsConstraint, dragName, element },
       );
     }
     if (
@@ -592,7 +596,7 @@ const validateConstraints = (
     ) {
       console.warn(
         `Bounds constraint too short: available height (${availableHeight.toFixed(2)}) < element height (${roundedElementHeight.toFixed(2)})`,
-        { constraint: bounds, dragName, element: bounds.element },
+        { constraint: boundsConstraint, dragName, element },
       );
     }
   });
@@ -611,7 +615,8 @@ const validateConstraints = (
     }
 
     // Check for obstacles that completely block movement in all directions
-    boundsConstraints.forEach((bounds) => {
+    boundsConstraints.forEach((boundsConstraint) => {
+      const { bounds } = boundsConstraint;
       const obstacleWidth = obstacle.bounds.right - obstacle.bounds.left;
       const obstacleHeight = obstacle.bounds.bottom - obstacle.bounds.top;
       const boundsWidth = bounds.right - bounds.left;
@@ -622,10 +627,10 @@ const validateConstraints = (
           `Obstacle completely blocks bounds area: obstacle (${obstacleWidth.toFixed(2)}×${obstacleHeight.toFixed(2)}) >= bounds (${boundsWidth.toFixed(2)}×${boundsHeight.toFixed(2)})`,
           {
             obstacle,
-            bounds,
+            bounds: boundsConstraint,
             dragName,
             obstacleElement: obstacle.element,
-            boundsElement: bounds.element,
+            boundsElement: boundsConstraint.element,
           },
         );
       }

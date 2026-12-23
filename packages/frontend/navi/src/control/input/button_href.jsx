@@ -1,7 +1,5 @@
-import { documentUrlSignal } from "@jsenv/navi/src/nav/browser_integration/document_url_signal.js";
 import {
-  getDefaultHrefTarget,
-  getHrefTargetInfo,
+  getHrefSiteInfo,
   useHrefTargetFlag,
 } from "@jsenv/navi/src/nav/browser_integration/href_target_info.js";
 import { useNextResolver } from "@jsenv/navi/src/resolver/resolver.jsx";
@@ -16,22 +14,12 @@ const ButtonWithHref = ({ current, ...props }) => {
   const isCurrent = useHrefTargetFlag(href, "isCurrent", {
     enabled: current === undefined,
   });
-  const { isSameSite } = getHrefTargetInfo(href, documentUrlSignal.peek());
+  const { defaultTarget, defaultRel } = getHrefSiteInfo(href);
   return (
     <Next
       {...props}
-      target={
-        target === undefined
-          ? getDefaultHrefTarget(href, documentUrlSignal.peek())
-          : target
-      }
-      rel={
-        rel === undefined
-          ? isSameSite
-            ? undefined
-            : "noopener noreferrer"
-          : rel
-      }
+      target={target === undefined ? defaultTarget : target}
+      rel={rel === undefined ? defaultRel : rel}
       // Under whatever the caller already says: a route knows better whether
       // it is the page one is on (see button_route.jsx), and a demo can force
       // the state.

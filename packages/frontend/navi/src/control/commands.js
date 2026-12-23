@@ -900,7 +900,7 @@ const slideCommand = (dx, dy) => (source, event) => {
 //
 // Two kinds of target, whichever is nearer: a list walks its items, a slide
 // container walks its slides.
-const resolveWalkableTarget = (source) =>
+export const resolveWalkableTarget = (source) =>
   resolveExplicitTarget(source) ||
   source.closest("[navi-selectable], [data-slide-container]");
 

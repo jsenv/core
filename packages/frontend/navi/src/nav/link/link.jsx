@@ -18,10 +18,8 @@ import {
 import { PhoneSvg } from "../../graphic/icons/phone_svg.jsx";
 import { LoadingOutline } from "../../graphic/loading/loading_outline.jsx";
 import { Icon, markAsOutsideTextFlow, Text } from "../../text/text.jsx";
-import { documentUrlSignal } from "../browser_integration/document_url_signal.js";
 import {
-  getDefaultHrefTarget,
-  getHrefTargetInfo,
+  getHrefSiteInfo,
   useHrefTargetFlag,
 } from "../browser_integration/href_target_info.js";
 import { usePreloadOnIntent } from "../use_preload_on_intent.js";
@@ -755,7 +753,7 @@ const LinkPlain = (props) => {
     enabled: current === undefined && !slide,
   });
   const isAnchor = useHrefTargetFlag(href, "isAnchor");
-  const { isSameSite } = getHrefTargetInfo(href, documentUrlSignal.peek());
+  const { isSameSite, defaultTarget, defaultRel } = getHrefSiteInfo(href);
   // A tab that is a SLIDE is current when the container is on it — which the
   // <Nav> around reads off that container, so nothing here has to be told.
   const innerCurrent =
@@ -771,12 +769,8 @@ const LinkPlain = (props) => {
     ":-navi-selected": selected,
   };
 
-  const innerTarget =
-    target === undefined
-      ? getDefaultHrefTarget(href, documentUrlSignal.peek())
-      : target;
-  const innerRel =
-    rel === undefined ? (isSameSite ? undefined : "noopener noreferrer") : rel;
+  const innerTarget = target === undefined ? defaultTarget : target;
+  const innerRel = rel === undefined ? defaultRel : rel;
 
   let innerEndIcon;
   if (endIcon === undefined) {

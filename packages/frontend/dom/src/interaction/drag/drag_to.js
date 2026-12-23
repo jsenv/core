@@ -397,8 +397,8 @@ const DRAG_IGNORED_SELECTOR =
  *
  * @param {object} [options]
  * @param {boolean} [options.stickyFrontiers=true]
- *   Shrinks the auto-scroll area at sticky boundaries (elements with `data-sticky-left` /
- *   `data-sticky-top`).
+ *   Shrinks the auto-scroll area at sticky boundaries (elements with
+ *   `data-drag-sticky-{left,right,top,bottom}-frontier`).
  * @param {boolean} [options.autoScroll=true]
  *   Whether the scroll container follows the element brought near its edge.
  *   `false` for a board whose places are all on screen and whose way out (a bin,
@@ -436,8 +436,8 @@ const DRAG_IGNORED_SELECTOR =
  *   - `"commit"`: bakes the translate into inline styles so the element stays put (default).
  *   - `"cancel"`: discards the translate so the element snaps back to its original position.
  *   - `"cancel-animated"`: same, travelling back to it over `cancelAnimationDuration`.
- *   - `"manual"`: does nothing — the caller is responsible for clearing or committing
- *     the transform via `dragStyleController`.
+ *   - `"manual"`: does nothing — the caller settles it with
+ *     `gestureInfo.cancelPosition()` or `gestureInfo.commitPosition()`.
  * @param {number} [options.cancelAnimationDuration=200]
  *   Duration (ms) of the way back for `"cancel-animated"`.
  * @param {string} [options.cancelAnimationEasing="ease-out"]
@@ -1589,6 +1589,12 @@ const startDragToCarryCopy = (
     return dragAfterIntent(
       pointerEvent,
       () => {
+        // What the pointer would be held on left the page during the wait:
+        // there is no grab (see grabViaPointer), so nothing is hidden for it.
+        const heldOn = handedTo ? draggedElement : pointerEvent.target;
+        if (!heldOn.isConnected) {
+          return null;
+        }
         // Here and nowhere else is where a press has turned into a carry — the
         // one moment both ways in (a finger held still, a mouse travelled)
         // agree on.

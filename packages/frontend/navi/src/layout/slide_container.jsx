@@ -97,7 +97,7 @@ import {
   getScrollContainer,
   scrollRoomTowards,
 } from "@jsenv/dom";
-import { onNaviCommand } from "../control/commands.js";
+import { onNaviCommand, resolveWalkableTarget } from "../control/commands.js";
 import { warnSignalCollision } from "../control/control_value.js";
 import { navBackToState } from "../nav/route.js";
 import {
@@ -545,8 +545,26 @@ const WAY_OUT_SELECTOR = [
   '[command="--navi-back"]',
   '[command^="--navi-go-to-slide"]',
 ].join(",");
-const isWayOut = (element) =>
-  Boolean(element && element.closest && element.closest(WAY_OUT_SELECTOR));
+// These drive a list as well: a way out only when it is slides they walk.
+const WALK_COMMAND_SELECTOR = [
+  '[command="--navi-first"]',
+  '[command="--navi-last"]',
+  '[command="--navi-next"]',
+  '[command="--navi-previous"]',
+].join(",");
+const isWayOut = (element) => {
+  if (!element || !element.closest) {
+    return false;
+  }
+  if (element.closest(WAY_OUT_SELECTOR)) {
+    return true;
+  }
+  const walkElement = element.closest(WALK_COMMAND_SELECTOR);
+  return Boolean(
+    walkElement &&
+    resolveWalkableTarget(walkElement)?.hasAttribute("data-slide-container"),
+  );
+};
 
 // One object, shared: the areas nothing was ever handed to all read the same
 // empty map, and a re-render changes nothing for them.
@@ -626,6 +644,39 @@ const areaNextTo = (areaAt, placeOf, area, dx, dy) => {
       return nextArea;
     }
   }
+};
+
+// The shortest way from one area to another, around the holes: the areas stepped
+// on, along the row first then down, the order a map is read in. Null when no way
+// leads there.
+const findWalk = (areaAt, placeOf, fromArea, targetArea) => {
+  const from = placeOf.get(fromArea);
+  const target = placeOf.get(targetArea);
+  const towardsX = target.x < from.x ? -1 : 1;
+  const towardsY = target.y < from.y ? -1 : 1;
+  const directions = [
+    [towardsX, 0],
+    [0, towardsY],
+    [-towardsX, 0],
+    [0, -towardsY],
+  ];
+  const stepsByArea = new Map([[fromArea, []]]);
+  // Grows as it is walked.
+  for (const [area, steps] of stepsByArea) {
+    if (area === targetArea) {
+      return steps;
+    }
+    for (const [dx, dy] of directions) {
+      const nextArea = areaNextTo(areaAt, placeOf, area, dx, dy);
+      if (nextArea !== undefined && !stepsByArea.has(nextArea)) {
+        stepsByArea.set(nextArea, [
+          ...steps,
+          { area: nextArea, forward: dx > 0 || dy > 0 },
+        ]);
+      }
+    }
+  }
+  return null;
 };
 
 // What asked for a travel, read off the event that carried it: the hand said
@@ -768,7 +819,7 @@ const areaHeldOn = (slideElement) => {
  * @param {(area: string, detail: {cause: "drag"|"keyboard"|"command"|"code"|"state", event: Event}) => void|false|Promise<void|false>} [props.onCurrentChange]
  *   - The slide shown has changed. `cause` says what asked; `"state"` is the bound
  *   state, with a null `event`. Answer `false`, or a promise of it, to REFUSE: the
- *   slide goes back. Called before `signal` is written, so a refused travel writes
+ *   slide goes back, as it does when the promise rejects. Called before `signal` is written, so a refused travel writes
  *   nothing. Do not remember the area here: that is `signal`'s job.
  * @param {"now"|"rest"} [props.commit="now"] - `"rest"` tells the change once the
  *   travel is over, for one that costs something.
@@ -2098,17 +2149,25 @@ export const SlideContainer = ({
       writeAreaAsked(area, { cause: detail.cause });
       return;
     }
-    answer.then((value) => {
-      // A travel told since is the one the state waits for.
-      if (askedChangeRef.current !== askedChange) {
-        return;
-      }
-      if (value === false) {
-        goBackToRefusedArea(leftArea);
-        return;
-      }
-      writeAreaAsked(area, { cause: detail.cause });
-    });
+    answer.then(
+      (value) => {
+        // A travel told since is the one the state waits for.
+        if (askedChangeRef.current !== askedChange) {
+          return;
+        }
+        if (value === false) {
+          goBackToRefusedArea(leftArea);
+          return;
+        }
+        writeAreaAsked(area, { cause: detail.cause });
+      },
+      (error) => {
+        if (askedChangeRef.current === askedChange) {
+          goBackToRefusedArea(leftArea);
+        }
+        throw error;
+      },
+    );
   };
   const goBackToRefusedArea = (leftArea) => {
     setProvisionalArea(null);
@@ -2171,7 +2230,7 @@ export const SlideContainer = ({
       // read every lock on the way, and there is no interaction to hand a focus
       // from (the layout effect does it, see focusIsLeaving).
       setCurrentAreaState(reached);
-      tellCurrentChange(reached, { cause: "state" }, areaOnScreen);
+      tellCurrentChange(reached, { cause: "state", event: null }, areaOnScreen);
       return;
     }
     // A slide the map gives no place to, or one the walk is not allowed to
@@ -2355,7 +2414,7 @@ export const SlideContainer = ({
    *   this map does not know.
    */
   const reachableTowards = (fromArea, targetArea) => {
-    const { slideElements, placeOf } = readMap();
+    const { slideElements, areaAt, placeOf } = readMap();
     const target = placeOf.get(targetArea);
     if (!target || !placeOf.has(fromArea)) {
       return undefined;
@@ -2373,26 +2432,21 @@ export const SlideContainer = ({
         forward ? "data-prevent-nav-next" : "data-prevent-nav-previous",
       );
     };
+    const steps = findWalk(areaAt, placeOf, fromArea, targetArea);
+    if (!steps) {
+      // Holes all around: no slide stands between the two, only the one left has
+      // a say.
+      const from = placeOf.get(fromArea);
+      const forward =
+        target.y === from.y ? target.x > from.x : target.y > from.y;
+      return holds(fromArea, forward) ? fromArea : targetArea;
+    }
     let area = fromArea;
-    // A walk crosses each slide at most once — beyond that a map is reading
-    // itself in circles.
-    let stepsLeft = slideElements.length;
-    while (area !== targetArea && stepsLeft--) {
-      const place = placeOf.get(area);
-      // Along the row first, then down: the order a map is read in.
-      const dx = Math.sign(target.x - place.x);
-      const dy = dx ? 0 : Math.sign(target.y - place.y);
-      if (!dx && !dy) {
+    for (const step of steps) {
+      if (holds(area, step.forward)) {
         break;
       }
-      if (holds(area, dx > 0 || dy > 0)) {
-        break;
-      }
-      const next = areaTowards(dx, dy, area);
-      if (!next) {
-        break;
-      }
-      area = next;
+      area = step.area;
     }
     return area;
   };
@@ -2784,15 +2838,15 @@ export const SlideContainer = ({
   // moves the caret. A shortcut that moved nothing returns null and the key goes
   // back to the page (scrolling, most likely).
   const travelled = (moved) => (moved ? false : null);
-  const goToEnd = (last, event) => {
+  const goToEnd = (last, event, { value } = {}) => {
     const { order } = readMap();
     const area = last ? order[order.length - 1] : order[0];
-    return goToArea(area, { forward: last, event });
+    return goToArea(area, { forward: last, event, value });
   };
   // Each handler is given the key press that ran it, and hands it on: what the
   // travel does about the focus is decided from the interaction that asked for
   // it (see goToArea), so it has to reach that far.
-  const onKeyDownShortcuts = createOnKeyDownForShortcuts({
+  const travelByShortcut = createOnKeyDownForShortcuts({
     // A shortcut that is not offered is not the same as one that does nothing:
     // `enabled` leaves the key to whatever else wants it (see
     // keyboard_shortcuts.js), rather than swallowing it here.
@@ -2821,6 +2875,13 @@ export const SlideContainer = ({
       handler: (e) => travelled(goToEnd(true, e)),
     },
   });
+  // One press, one travel: it bubbles through every box of slides around, and
+  // through every follower.
+  const onKeyDownShortcuts = (keyDownEvent) => {
+    if (!keyDownEvent.defaultPrevented) {
+      travelByShortcut(keyDownEvent);
+    }
+  };
   // The same shortcuts on what follows this box: a shortcut only ever reaches what
   // has the focus, and a chevron drawn BESIDE the container is not inside it, so
   // the arrows would stop walking the moment one Tabs onto it.
@@ -2852,8 +2913,7 @@ export const SlideContainer = ({
   // A container sharing the state of the one holding it is part of that one's
   // surface: the arrows it walks are heard on the holder's box and on what
   // follows it, while its slide is the one on screen. A press something already
-  // travelled on is left alone (defaultPrevented, see applyKeyboardShortcuts), and
-  // so is one pressed inside this box, which heard it first.
+  // travelled on is left alone (see onKeyDownShortcuts), and so is one pressed inside this box, which heard it first.
   useLayoutEffect(() => {
     const holderElement = sharesState && holder.containerRef.current;
     if (!holderElement) {
@@ -2866,7 +2926,6 @@ export const SlideContainer = ({
     const onSurfaceKeyDown = (keyDownEvent) => {
       const containerEl = containerRef.current;
       if (
-        keyDownEvent.defaultPrevented ||
         !containerEl ||
         containerEl.contains(keyDownEvent.target) ||
         !containerEl.closest("[data-slide]")?.hasAttribute("data-current")
@@ -2947,15 +3006,17 @@ export const SlideContainer = ({
       }}
       // The ends of the walk (--navi-first / --navi-last), as Home and End.
       onnavi_slide_end={(e) => {
-        goToEnd(e.detail.last, e);
+        const { last, value } = e.detail;
+        goToEnd(last, e, { value });
       }}
       // A step along it (--navi-previous / --navi-next): which direction that is is
       // this container's own business (a row goes right, a column goes down).
       onnavi_slide_step={(e) => {
-        if (e.detail.goal === "next") {
-          moveNext(e);
+        const { goal, value } = e.detail;
+        if (goal === "next") {
+          moveNext(e, { value });
         } else {
-          movePrevious(e);
+          movePrevious(e, { value });
         }
       }}
       // Back where one came from (--navi-back).

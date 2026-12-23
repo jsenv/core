@@ -32,7 +32,6 @@ export const startDragToResizeGesture = (
   }
 
   const dragToResizeGestureController = createDragGestureController({
-    gestureAttribute: "data-resizing",
     onDragStart: (...args) => {
       onDragStart?.(...args);
     },
@@ -42,7 +41,6 @@ export const startDragToResizeGesture = (
       onRelease?.(...args);
     },
   });
-  elementWithDataResizeHandle.setAttribute("data-active", "");
   const dragToResizeGesture = dragToResizeGestureController.grabViaPointer(
     pointerdownEvent,
     {
@@ -57,6 +55,10 @@ export const startDragToResizeGesture = (
       ...options,
     },
   );
+  if (!dragToResizeGesture) {
+    return null;
+  }
+  elementWithDataResizeHandle.setAttribute("data-active", "");
   return dragToResizeGesture;
 };
 

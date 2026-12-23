@@ -35,16 +35,12 @@ export const setupConstraintFeedbackLine = () => {
       return;
     }
 
-    const mouseX = dragEvent.clientX;
-    const mouseY = dragEvent.clientY;
-    // Use last known position if current position not available (e.g., during scroll)
-    const effectiveMouseX = mouseX !== null ? mouseX : lastMouseX;
-    const effectiveMouseY = mouseY !== null ? mouseY : lastMouseY;
-    if (effectiveMouseX === null || effectiveMouseY === null) {
+    // A scroll event has no position: the mouse is where it was.
+    const { clientX: mouseX = lastMouseX, clientY: mouseY = lastMouseY } =
+      dragEvent;
+    if (mouseX === null || mouseY === null) {
       return;
     }
-
-    // Store current mouse position for potential use during scroll
     lastMouseX = mouseX;
     lastMouseY = mouseY;
 
@@ -52,8 +48,8 @@ export const setupConstraintFeedbackLine = () => {
     const grabClientY = grabEvent.clientY;
 
     // Calculate distance between mouse and current grab point
-    const deltaX = effectiveMouseX - grabClientX;
-    const deltaY = effectiveMouseY - grabClientY;
+    const deltaX = mouseX - grabClientX;
+    const deltaY = mouseY - grabClientY;
     const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
     // Show line only when distance is significant (> 20px threshold)
     const threshold = 20;

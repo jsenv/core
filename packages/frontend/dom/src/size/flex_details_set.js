@@ -805,7 +805,8 @@ export const initFlexDetailsSet = (
         const moveDiff = -yMove;
         applyMoveDiffToSizes(moveDiff, reason);
         applyAllocatedSpaces({
-          reason: gesture.isMouseUp ? "mouse_resize_end" : "mouse_resize",
+          reason:
+            gesture.status === "released" ? "mouse_resize_end" : "mouse_resize",
         });
         currentAllocatedSpaceMap = new Map(allocatedSpaceMap);
         allocatedSpaceMap = new Map(startAllocatedSpaceMap);
@@ -846,8 +847,7 @@ export const initFlexDetailsSet = (
           start(gesture.element);
         },
         onDrag: (gesture) => {
-          const yMove = gesture.yMove;
-          move(yMove, gesture);
+          move(gesture.layout.yDelta, gesture);
         },
         onRelease: () => {
           end();

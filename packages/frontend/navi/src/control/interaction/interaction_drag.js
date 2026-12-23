@@ -330,6 +330,10 @@ defineInteractionDetector({
           });
         }
       };
+      // Nothing answered it (its event was prevented, its control refuses):
+      // refused without a word.
+      const askOutcome = (type, detail) =>
+        trigger(type, causeEvent, detail) || Promise.reject();
       // The write of the last optimistic answer of this carry, which goes on
       // once the carry is over: `settle` and a refusal wait for it.
       let optimisticWrite = null;
@@ -399,10 +403,8 @@ defineInteractionDetector({
               // there.
               return null;
             }
-            const pending = trigger(type, causeEvent, detailNow);
-            if (pending) {
-              followAnswerOut(pending, { toId, ownToId });
-            }
+            const pending = askOutcome(type, detailNow);
+            followAnswerOut(pending, { toId, ownToId });
             return pending;
           };
           return answerInTurn(
@@ -410,14 +412,11 @@ defineInteractionDetector({
             runAnswer,
           );
         }
-        const ask = () => trigger(type, causeEvent, detail);
+        const ask = () => askOutcome(type, detail);
         const answered =
           type === REORDER
             ? answerInViewTransition(ask, detail.syncCloneWithDropTarget)
             : answerStartingViewTransition(ask);
-        if (!answered) {
-          return null;
-        }
         const { pending, drawn } = answered;
         const write = {
           settled: false,
@@ -584,16 +583,16 @@ defineInteractionDetector({
           tellSettled(outcome, false);
         },
         onToss: ({ gestureInfo }) =>
-          trigger(TOSS, causeEvent, {
+          askOutcome(TOSS, {
             id: idOfItem(element),
             velocity: gestureInfo.velocity,
             dx: gestureInfo.layout.xDelta,
             dy: gestureInfo.layout.yDelta,
           }),
         onLeave: ({ x, y }) =>
-          trigger(LEAVE, causeEvent, { id: idOfItem(element), dx: x, dy: y }),
+          askOutcome(LEAVE, { id: idOfItem(element), dx: x, dy: y }),
         onMove: ({ gestureInfo, x, y }) =>
-          trigger(MOVE, causeEvent, {
+          askOutcome(MOVE, {
             dx: x,
             dy: y,
             velocityX: gestureInfo.velocityX,
@@ -770,9 +769,6 @@ const answerInViewTransition = (ask, syncCloneWithDropTarget) => {
 const answerStartingViewTransition = (ask) => {
   const transitionBefore = peekLastViewTransition();
   const pending = ask();
-  if (!pending) {
-    return null;
-  }
   // Started while the answer ran, before its first await: what it drew with.
   const transitionAfter = peekLastViewTransition();
   const drawn =

@@ -91,12 +91,12 @@ export const getDropTargetInfo = (gestureInfo, targetElements) => {
         break try_tr;
       }
       const tableRow = element.closest("tr");
-      const rowIndex = targetElements.indexOf(tableRow);
+      const rowIndex = intersectingTargets.indexOf(tableRow);
       if (rowIndex === -1) {
         break try_tr;
       }
       targetElement = tableRow;
-      intersectingIndex = intersectingTargets.indexOf(tableRow);
+      intersectingIndex = rowIndex;
       break;
     }
   }
@@ -218,7 +218,6 @@ const isTableCell = (el) => {
 /**
  * Find the corresponding <col> element for a given <td> or <th> cell
  * @param {Element} cellElement - The <td> or <th> element
- * @param {Element[]} targetColElements - Array of <col> elements to search in
  * @returns {Element|null} The corresponding <col> element or null if not found
  */
 const findTableCellCol = (cellElement) => {

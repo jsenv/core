@@ -38,16 +38,6 @@
  * - Sticky borders replace regular borders with thicker colored variants
  *
  * Note how border disappear for sticky elements when using border-collapse (https://bugzilla.mozilla.org/show_bug.cgi?id=1727594)
- *
- * Next steps:
- *
- * - Mettre le sticky again dans les tables cells (mais les suivantes pour avoir l'effet d'ombre)
- *
- * - Can add a column (+ button at the end of table headers)
- * - Can add a row (+ button at the end of the row number column )
- * - Delete a row (how?)
- * - Delete a column (how?)
- * - Update table column info (I guess a down arrow icon which opens a meny when clicked for instance)
  */
 
 import { useActiveElement } from "@jsenv/dom";

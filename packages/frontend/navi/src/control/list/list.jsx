@@ -1568,10 +1568,11 @@ const ListUI = (props) => {
         if (width === 0 && height === 0) {
           return;
         }
-        lockedMinWidth = `${width}px`;
-        lockedMinHeight = `${height}px`;
-        listContainerEl.style.minWidth = lockedMinWidth;
-        listContainerEl.style.minHeight = lockedMinHeight;
+        listContainerEl.style.minWidth = `${width}px`;
+        listContainerEl.style.minHeight = `${height}px`;
+        // Read back: the browser rounds what it is given.
+        lockedMinWidth = listContainerEl.style.minWidth;
+        lockedMinHeight = listContainerEl.style.minHeight;
         observer.disconnect();
       });
       let lockedMinWidth = null;
@@ -7274,7 +7275,9 @@ const ListItemUI = (props) => {
   // its own, to keep clear of another element's). A position names an item by
   // this (see captureScrollAnchor), and an item asked for by name is found by
   // this (locateItem, findItemElement); the DOM id is the caller's.
-  props.itemId = runItem ? runItem.id : props.id;
+  // Text, whatever the id is: the DOM gives it back as one.
+  const itemId = runItem ? runItem.id : props.id;
+  props.itemId = itemId === undefined ? undefined : String(itemId);
   const matchInfo = props.matchInfo;
   // Read by the list, which counts the items whose `match` is false to tell
   // when a search left nothing (noMatchCount → allNoMatch → the search
@@ -8206,7 +8209,7 @@ const useRunItems = (
   const roomOf = (itemIndex) => {
     const id = idAt(itemIndex);
     const remembered =
-      id === undefined ? undefined : listItems.roomById.get(id);
+      id === undefined ? undefined : listItems.roomById.get(String(id));
     return remembered === undefined ? givenRoomOf(itemIndex) : remembered;
   };
   listItems.setItemLocator(ownerId, {
@@ -8300,7 +8303,7 @@ const useRunItems = (
       if (itemIndex < from || itemIndex >= to) {
         return;
       }
-      const remembered = listItems.roomById.get(idOf(item, itemIndex));
+      const remembered = listItems.roomById.get(String(idOf(item, itemIndex)));
       if (remembered === undefined) {
         return;
       }
