@@ -64,17 +64,13 @@ import {
  *   set off under it, and the gates below read it to know whether the default
  *   was already prevented and which mouse button was pressed.
  *
- *   **Forward the event you were handed**, down through every function between
- *   the handler and this call, so what arrives here is the real gesture. Almost
- *   every command has one: a person did something to the page, or the browser
- *   did. Building a `CustomEvent` at the call site instead of taking `event` as
- *   a parameter looks like it satisfies the requirement, and throws away
- *   exactly what makes it useful — the chain a popup reads to give the focus
- *   back, the button that was pressed, a default already prevented.
+ *   **Forward the event you were handed**, through every function between the
+ *   handler and this call. Building a `CustomEvent` when a real gesture exists
+ *   throws away what a popup reads: where to give the focus back, the button
+ *   pressed, a default already prevented.
  *
- *   The `CustomEvent` is for the genuinely originless case — a timer firing, an
- *   action settling, a signal changing — and even there it names what happened
- *   and chains to whatever preceded it:
+ *   A `CustomEvent` is for the originless case (a timer, an action settling, a
+ *   signal changing). It names what happened and chains to what preceded it:
  *     const expiredEvent = new CustomEvent("session_expired");
  *     chainEvent(expiredEvent, causeEvent); // when something did precede it
  *     triggerNaviCommand(dialogEl, "--navi-open", expiredEvent);

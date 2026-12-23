@@ -327,6 +327,10 @@ const playedSince = (lastFrame, now) => {
 };
 
 /**
+ * A row of pages a hand, a tab or the back button travels, each page a URL.
+ * Must be rendered around the pages, never inside one of them. Every other prop
+ * lands on the box. See docs/navigation.md, "Tabs that travel".
+ *
  * @type {import("preact").FunctionComponent<{
  *   routes?: Array<object|{route: object, params?: object}>,
  *   travelByDrag?: boolean,
@@ -335,49 +339,27 @@ const playedSince = (lastFrame, now) => {
  *   prefetch?: boolean,
  *   duration?: string | number,
  * }>}
- * @param {Array<object|{route: object, params?: object}>} [props.routes] - a window
- *   over something longer, in order: a few pages on each side of the one on screen,
- *   given again as the reader moves. A hand reaches no further than the pages beside
- *   it, while a render of the box and a travel asked for go over every entry. Read
- *   from the <Route> children by default, in the order they are written. Given
- *   here, the children are one page rendered
- *   once, whatever the address, and may be anything: use it when the pages are one
- *   route with other params, or not children of this box. An entry is a route, or
- *   `{ route, params }`.
- * @param {boolean} [props.travelByDrag=true] - whether a hand travels. Off where the
- *   gesture belongs to the content; a tab pressed still does.
+ * @param {Array<object|{route: object, params?: object}>} [props.routes] - the
+ *   pages, in order, when they are not the <Route> children: one route with other
+ *   params. The children are then one page, rendered once whatever the address.
+ *   A window over the list, not the list: a few pages on each side of the one on
+ *   screen, given again as the reader moves.
+ * @param {boolean} [props.travelByDrag=true] - whether a hand travels. Off where
+ *   the gesture belongs to the content; a tab pressed still does.
  * @param {(detail: {route: object, params: object|undefined, cause: "drag"}) => void|Promise<void>} [props.onTravel]
- *   - how to go to a page a hand has brought in. The default REPLACES the current
- *   history entry rather than pushing one: a swipe is how one browses a page, not a
- *   place one aimed at, and three swipes back and forth must not bury the way out
- *   of the page under six entries. It asks for no movement (`routeTransition:
- *   "none"`): the hand was the movement, and a row around the page it changed
- *   lands without travelling a box for it. A tab pressed goes the way its <Link>
- *   says — `<Link replace>` for a row of tabs, so a press and a swipe towards the
- *   same neighbour write the same history. Pushed or replaced, a press from one
- *   page of the row to another plays the row's travel alone: the default route
- *   transition stands down for it.
+ *   - how to go to a page a hand has brought in. By default the current history
+ *   entry is replaced, without a route transition: write the tabs with
+ *   `<Link replace>` so that a press and a swipe write the same history.
  * @param {(page: {route: object, params: object|undefined}) => import("preact").ComponentChildren} [props.renderNeighbour]
- *   - what stands in the pane of a page next to the one on screen, until the hand
- *   has pulled far enough to bring that page: its background, its skeleton, what the
- *   list already knows. A `<Route>` page already built shows itself. Receives
- *   `{ route, params }`, or the entry of `routes` as it was given, and is a column
- *   the height of the row, as the page is. Its route does not match while it stands
- *   there: what it reads is not asked for.
- * @param {boolean} [props.prefetch=false] - whether the pages on each side of the one
- *   on screen have their reads asked for ahead of the hand: at rest, once the page on
- *   screen has its answers and has painted them, the next page first, each with
- *   `route.preload(params)`. A swipe then builds a page whose answers are already
- *   there, with no wait to show. Off by default: every page one stops on costs the
- *   reads of two more.
+ *   - what stands in place of a neighbouring page not built yet: its background,
+ *   its skeleton. Receives `{ route, params }`, or the entry of `routes` as it
+ *   was given. Its route does not match: it reads nothing.
+ * @param {boolean} [props.prefetch=false] - ask for what the next and previous
+ *   pages read, once the page on screen is at rest. Every page one stops on then
+ *   costs the reads of two more.
  * @param {string|number} [props.duration="300ms"] - how long a travel asked for
- *   takes ("300ms", "0.3s", or a number of milliseconds): a tab pressed, the back
- *   button. One box, on the curve a SlideContainer plays, so two rows of tabs in
- *   one app move alike. A hand goes at its own pace.
- *
- * Every other prop lands on the box itself (`id`, `data-testid`, `className`, …).
- * The box has to outlive every page of its row: around those <Route>s, or around
- * one <Route> whose params are the tabs, never inside one of the pages.
+ *   takes, by a tab or the back button ("300ms", "0.3s", or milliseconds). A hand
+ *   goes at its own pace.
  */
 export const RouteTravel = ({
   routes: routesProp,

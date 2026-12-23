@@ -1,16 +1,10 @@
 /**
  * How an interaction that does not go through is said, where the hand made it.
  *
- * Two moments. Before: the control around the element would not let a write
- * through (disabled, read-only, busy), or the network policy holds what the
- * interaction writes (`verb`, see interaction_registry.js) — nothing runs, and
- * why is said the way a held control answers a press. A gesture asks it where
- * the hand meets it rather than once the gesture played: a thing carried across
- * the board, or a row swiped out, before being told it was never free to go is
- * the press that "looks accepted and fails after". After: the answer rejected,
- * and what it rejected with is said once the thing stands where it was — a seat
- * taken in the meantime is something the person has to read, not guess from a
- * card flying back.
+ * Before: the control around the element would refuse a write (disabled,
+ * read-only, busy), or the network policy holds what the interaction writes. A
+ * gesture asks where the hand meets it, before anything moves. After: the answer
+ * rejected, and what it rejected with is said once the element is back in place.
  */
 
 import { chainEvent } from "@jsenv/dom";

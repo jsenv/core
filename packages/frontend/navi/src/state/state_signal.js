@@ -116,152 +116,6 @@ const STATE_SIGNAL_OPTIONS = new Set([
   "version",
   "owner",
 ]);
-/**
- * Creates an advanced signal with dynamic default value, local storage persistence, and validation.
- *
- * The first parameter can be either a static value or a signal acting as a "dynamic default":
- * - If a static value: traditional default behavior
- * - If a signal: acts as a dynamic default that updates the signal ONLY when no explicit value has been set
- *
- * Dynamic default behavior (when first param is a signal):
- * 1. Initially takes value from the default signal
- * 2. When explicitly set (programmatically or via localStorage), the explicit value takes precedence
- * 3. When default signal changes, it only updates if no explicit value was ever set
- * 4. Setting it to undefined makes the signal use the dynamic default again
- * 5. If dynamic default is undefined and options.default is provided, uses the static fallback
- *
- * This is useful for:
- * - Backend data that can change but shouldn't override user preferences
- * - Route parameters with dynamic defaults based on other state
- * - Cascading configuration where defaults can be updated without losing user customizations
- * - Having a static fallback when dynamic defaults might be undefined
- *
- * @param {any|import("@preact/signals").Signal} defaultValue - Static default value OR signal for dynamic default behavior
- * @param {Object} [options={}] - Configuration options
- * @param {string|number} [options.id] - Custom ID for the signal. If not provided, an auto-generated ID will be used. Used for localStorage key and route pattern detection.
- * @param {any} [options.default] - Static fallback value used when defaultValue is a signal and that signal's value is undefined
- * @param {boolean} [options.persists=false] - Whether to persist the signal value in localStorage using the signal ID as key.
- *   The copy is the device's: every account signed in on this browser reads and writes the same one,
- *   unless `owner` says whose it is.
- * @param {string} [options.version] - What makes a stored copy unusable — the deployed version, a schema
- *   number. The value is persisted under `${id}@${version}`, and at creation the copies of every other
- *   version of this id (and the one stored under the bare id) are removed: a device that opened ten
- *   deploys holds one copy, not ten. Only the storage key changes, the id the url reads stays `id`.
- * @param {import("@preact/signals").ReadonlySignal<string | number | null | undefined> | (() => string | number | null | undefined)} [options.owner] -
- *   Whose copy this is, for a state kept per account on a device several accounts share (search
- *   criteria, a last choice): a signal, or a function read like a `computed`, naming the owner. The
- *   value is persisted under `${id}#${owner}` (`${id}@${version}#${owner}` with a version).
- *   When the owner changes, the state starts again as at creation, for that owner: what the address
- *   says when it carries the param, otherwise that owner's copy, otherwise the default. The previous
- *   owner's value is never carried across: a search param (`history: "replace"`) the address carries
- *   only because this state wrote it there is the previous owner's, and that owner's copy is read
- *   instead. Given by the address (an arrival, a link, a back), it is the address's, and kept.
- *   `undefined` or `null` is an owner not known yet: nothing is read and nothing is kept, the state
- *   holds its default and what is written lives in memory until an owner is known.
- *   At creation the copy kept under the bare id (from before the state had an owner) is removed, as
- *   `version` does; the copies of the other owners are kept. Those of an owner that is gone for good
- *   are removed by `forgetOwner(owner)`. Requires `persists`.
- * @param {string} [options.type] - Type the value is coerced to, and read back as from localStorage and the url:
- *   any @jsenv/validity type (`"string"`, `"number"`, `"boolean"`, `"array"`, `"object"`, `"integer"`, `"date"`,
- *   `"time"`…). Without it the value is not coerced. On a type that is not text (`"string"`, `"email"`,
- *   `"url"`), `""` — what a cleared control writes — is absence.
- * @param {"string" | "number" | "boolean"} [options.itemType] - For array type: type of the array items.
- *   Used when reading the value back from a url search param, where everything is a string:
- *   `?level=3,4` becomes `[3, 4]` instead of `["3", "4"]`. Without it items stay strings.
- * @param {number} [options.step] - For number type: step size for precision. Values will be rounded to nearest multiple of step.
- * @param {Array} [options.oneOf] - Array of valid values for validation. Signal will be marked invalid if value is not in this array
- * @param {boolean} [options.autoFix=false] - Hold the repaired value instead of the refused one: a number
- *   clamped to `min`/`max` and rounded to `step`, a value outside `oneOf` replaced by the signal's
- *   default value, or made absent when the signal has no default (an enumeration has no nearest
- *   value, and its order says nothing). The default must therefore pass the rules itself: one of
- *   `oneOf`. Without it the refused value is held as-is and marked invalid, and `validSignal` reads
- *   the repair all the same — what `autoFix` would have held. When the value came from the address,
- *   the address is rewritten with the repaired one (a replace).
- * @param {boolean} [options.weak=false] - The param qualifies one visit, not the screen: a url built for a
- *   page writes it only when explicitly named (`routeParams={{ edit: id }}`), never inherited from the
- *   signal's current value, and it goes back to the default value when the route stops matching. A url
- *   amending the address one is at keeps it: a state written, `<Link amend>`. Use it for params like an
- *   "edit this one" id, where every other link to the screen must lead to the plain screen — or for a draft:
- *   the create screen's fields, which die with the screen (docs/create_and_edit.md).
- *   Incompatible with `persists` (throws).
- * @param {"replace"|"push"} [options.history="replace"] - what writing this state
- *   is worth in the browser's history, when it is bound to a url (a route's
- *   `searchParams`, a path param). Replacement by default: a state that
- *   qualifies the screen one is on — a step in a form, a view mode, a sort — is
- *   not a place, and one entry per write turns a single back-press into as many
- *   as the user moved. `"push"` is for a state whose values ARE places one came
- *   from (the photo one is looking at in a gallery). Whatever is said here, one
- *   write can say otherwise: `signal.set(value, { history })`.
- *   Either way every write reaches the address, synchronously, and browsers
- *   refuse an address written too often (Safari: 100 writes per 10 s, then a
- *   SecurityError). A value one DRAGS is written at 60 Hz: keep it in the
- *   gesture while the finger is down and write the state once, on release —
- *   an address is not a recording of a gesture. When every intermediate value
- *   IS a valid address (a map centre), see `debounceUrl`.
- * @param {number} [options.debounceUrl=0] - Milliseconds the browser's address
- *   waits for this state to settle before a replace is written: writes closer
- *   together than that make one write, with the last value. The routes, the
- *   document url and the renders still move on every write; only
- *   `window.location` is behind. For a state legitimately written per frame
- *   (the centre of a panned map, the hour of a dragged sun), e.g. 200. A push
- *   is never debounced.
- * @param {boolean} [options.debug=false] - Enable debug logging for this signal's operations
- * @returns {import("@preact/signals").Signal} A signal that can be synchronized with a source signal and/or persisted in localStorage. The signal includes a `validity` property for validation state.
- *
- * @example
- * // Basic signal with default value
- * const count = stateSignal(0);
- *
- * @example
- * // Signal with custom ID and persistence
- * const theme = stateSignal("light", {
- *   id: "user-theme",
- *   persists: true,
- *   type: "string"
- * });
- *
- * @example
- * // Signal with validation and auto-fix: an unknown tab falls back to "overview"
- * const tab = stateSignal("overview", {
- *   id: "current-tab",
- *   oneOf: ["overview", "details", "settings"],
- *   autoFix: true,
- *   persists: true
- * });
- *
- * @example
- * // Dynamic default that doesn't override user choices
- * const backendTheme = signal("light");
- * const userTheme = stateSignal(backendTheme, { id: "theme", persists: true });
- *
- * // Initially: userTheme.value = "light" (from dynamic default)
- * // User sets: userTheme.value = "dark" (explicit choice, persisted)
- * // Backend changes: backendTheme.value = "blue"
- * // Result: userTheme.value = "dark" (user choice preserved)
- * // Reset: userTheme.value = undefined; // Now follows dynamic default again
- *
- * @example
- * // Dynamic default with static fallback
- * const backendValue = signal(undefined); // might be undefined initially
- * const userValue = stateSignal(backendValue, {
- *   id: "user-value",
- *   default: "fallback",
- *   persists: true
- * });
- *
- * // Initially: userValue.value = "fallback" (static fallback since dynamic is undefined)
- * // Backend loads: backendValue.value = "loaded"; userValue.value = "loaded" (follows dynamic)
- * // User sets: userValue.value = "custom" (explicit choice, persisted)
- * // Backend changes: backendValue.value = "updated"
- * // Result: userValue.value = "custom" (user choice preserved)
- * // Reset: userValue.value = undefined; userValue.value = "updated" (follows dynamic again)
- *
- * @example
- * // Route parameter with dynamic default from parent route
- * const parentTab = signal("overview");
- * const childTab = stateSignal(parentTab);
- * // childTab follows parentTab changes unless explicitly set
- */
 // The types "" is a value of: an empty text is still a text.
 const TEXT_TYPE_SET = new Set(["string", "email", "url"]);
 // Each state's own write, which says what the write asks of the address (see
@@ -273,6 +127,81 @@ const writeFromAddressBySignal = new WeakMap();
 // already, so it is not carried back there.
 const ASK_OF_ADDRESS = { history: "replace" };
 
+/**
+ * A signal that knows more about its value: a default, a type, rules, a copy in
+ * localStorage, and what writing it is worth in the browser's history once a route binds
+ * it to the url.
+ *
+ * The default may be a signal: the state follows it until a value is written, and follows
+ * it again once set to `undefined`.
+ *
+ * Beside `value`, the signal has `validity` (the rules the value breaks), `validSignal`
+ * (the value repaired) and `set(value, { history })` (one write saying its own `history`).
+ *
+ * @param {any|import("@preact/signals").Signal} defaultValue - the default, or a signal
+ *   holding it
+ * @param {Object} [options]
+ * @param {string|number} [options.id] - The localStorage key, and the name a route
+ *   recognizes the state by. Generated when left out; required by `persists`.
+ * @param {any} [options.default] - Static fallback used while a `defaultValue` signal holds
+ *   `undefined`
+ * @param {string} [options.type] - Type the value is coerced to, and read back as from
+ *   localStorage and the url: any @jsenv/validity type (`"string"`, `"number"`, `"boolean"`,
+ *   `"array"`, `"object"`, `"integer"`, `"date"`, `"time"`…). Without it the value is not
+ *   coerced. On a type that is not text, `""` (a cleared control) is absence.
+ * @param {"string" | "number" | "boolean"} [options.itemType] - For `"array"`: the type of its
+ *   items when read from the url (`?level=3,4` is `["3", "4"]` without it).
+ * @param {number} [options.min]
+ * @param {number} [options.max]
+ * @param {number} [options.step] - For numbers: the value is a multiple of it.
+ * @param {Array} [options.oneOf] - The values accepted.
+ * @param {boolean} [options.autoFix=false] - Hold the repaired value instead of the refused
+ *   one: a number clamped to `min`/`max` and rounded to `step`, a value outside `oneOf`
+ *   replaced by the default (which must be one of `oneOf`) or made absent. Without it the
+ *   refused value is held and marked invalid.
+ * @param {boolean} [options.persists=false] - Keep the value in localStorage, for this device:
+ *   every account signed in on this browser shares it, unless `owner` is given.
+ * @param {string} [options.version] - What makes a stored copy unusable (the deployed version, a
+ *   schema number). The copies of other versions are removed.
+ * @param {import("@preact/signals").ReadonlySignal<string | number | null | undefined> | (() => string | number | null | undefined)} [options.owner] -
+ *   Whose copy this is, for a state kept per account: a signal, or a function reading some.
+ *   When the owner changes, the state starts again as at creation, for that owner; the
+ *   previous owner's value is never carried across. `undefined` or `null` is an owner not known
+ *   yet: nothing is read or kept. `forgetOwner(owner)` removes the copies of an owner gone for
+ *   good. Requires `persists`.
+ * @param {"replace"|"push"} [options.history="replace"] - What writing this state is worth in the
+ *   history once bound to a url. `"push"` is for a state whose values ARE places one came
+ *   from (the photo looked at in a gallery).
+ *   Every write reaches the address, and browsers refuse too many (Safari: 100 per 10 s).
+ *   Write a dragged value on release, or see `debounceUrl`.
+ * @param {number} [options.debounceUrl=0] - Milliseconds the browser's address waits for this
+ *   state to settle, for one legitimately written per frame (the centre of a panned map).
+ *   Renders and routes still follow every write; a push is never debounced.
+ * @param {boolean} [options.weak=false] - The param qualifies one visit, not the screen: links
+ *   to the page do not inherit it, and it goes back to the default when the route stops
+ *   matching. For an "edit this one" id, or a draft (docs/create_and_edit.md). Incompatible
+ *   with `persists`.
+ * @param {boolean} [options.debug=false] - Log this signal's operations
+ * @returns {import("@preact/signals").Signal}
+ *
+ * @example
+ * const tabSignal = stateSignal("overview", {
+ *   id: "tab",
+ *   oneOf: ["overview", "details", "settings"],
+ *   autoFix: true,
+ *   persists: true,
+ * });
+ *
+ * @example
+ * // A default that moves without overriding the user's choice
+ * const themeSignal = stateSignal(backendThemeSignal, {
+ *   id: "theme",
+ *   default: "light",
+ *   persists: true,
+ * });
+ * themeSignal.value = "dark"; // kept whatever backendThemeSignal does
+ * themeSignal.value = undefined; // follows it again
+ */
 export const stateSignal = (defaultValue, options = {}) => {
   const {
     id,

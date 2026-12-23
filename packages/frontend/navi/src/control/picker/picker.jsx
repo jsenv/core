@@ -2157,25 +2157,19 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
 /**
  * Button-like trigger that opens a picker (native or custom popup) when clicked.
  *
- * Without `children`, opens the browser-native picker for the given `type`.
- * With `children`, opens a popover (desktop) or dialog (mobile) containing the children.
- * Pass `mode="popover"` or `mode="dialog"` to override the automatic choice.
- * Either way the popup is a `dialog`, named by a `<Popup.Title>` in the
- * children (see `popupAriaLabelledBy`), and the trigger answers to `combobox` —
- * `button` under `picksNothing` — with `aria-haspopup="dialog"` and
- * `aria-expanded` (see docs/testid.md).
+ * Without `children`, opens the browser's own picker for the given `type`.
+ * With `children`, opens them in a popover on a large screen, a dialog on a
+ * narrow one. The popup is a `dialog` named by a `<Popup.Title>` in the children,
+ * and the trigger answers to `combobox`, or `button` under `picksNothing`.
  *
- * `type="confirm"` is the picker that asks "are you sure?" before doing what it
- * stands for: its popup is the question, `ui` its label, and yes runs its
- * `action` and triggers its `command` once the popup has closed (the command
- * follows the action, and only if it succeeded) — see
- * picker_confirm.jsx, and `message`, `confirmLabel`, `cancelLabel`,
- * `focusOnOpen` below.
+ * `type="confirm"` asks "are you sure?" before running its `action`, then its
+ * `command`: the popup is the question, `ui` the trigger's label.
  *
  * @type {import("preact").FunctionComponent<{
  *   type?: "date" | "month" | "week" | "time" | "datetime" | "duration" | "color" | "file" | "text" | "object" | "array" | "confirm" | "navi_time" | "navi_minute" | "navi_number" | "navi_percentage",
  *   value?: any,
  *   defaultValue?: any,
+ *   signal?: import("@preact/signals").Signal<any>,
  *   name?: string,
  *   placeholder?: import("preact").ComponentChildren,
  *   ui?: import("preact").ComponentChildren | "default" | import("preact").ComponentType<{ value: any, loading: boolean, interactive: boolean }>,
@@ -2190,6 +2184,7 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   uiAction?: (value: any, event: Event) => void,
  *   action?: (value: any, { event, signal }: { event: Event, signal: AbortSignal }) => void,
  *   command?: string,
+ *   canSendWhileUnchanged?: boolean,
  *   children?: import("preact").ComponentChildren,
  *   mode?: "popover" | "dialog" | "callout",
  *   openOn?: "press" | "longpress" | "contextmenu" | string | string[],
@@ -2230,6 +2225,7 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   multiple?: boolean,
  *   maxLines?: number | false,
  *   slotSpacing?: number | string,
+ *   pressPadding?: number | string,
  *   popoverMaxHeight?: number | string,
  *   dialogMinWidth?: number | string,
  *   dialogMinHeight?: number | string,
@@ -2262,6 +2258,7 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   escapeEffect?: "cancel" | "close",
  *   pressOutside?: "close" | "cancel" | "capture",
  *   dragEffect?: "close" | "cancel",
+ *   closeOnFocusOut?: boolean,
  *   backdrop?: boolean,
  *   backdropVariant?: "auto" | "lift" | "discrete" | "invisible",
  *   backdropColor?: string,
@@ -2269,566 +2266,217 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   ref?: import("preact").RefObject<HTMLElement>,
  *   [key: string]: any,
  * }>}
- * @param {string} [popupBackgroundColor] The popup's surface. Left out it is
- *   the one every navi popup uses (`--navi-popup-background-color`, which
- *   follows the theme) — the trigger's own `backgroundColor` is not it, so a
- *   variant that paints the trigger transparent leaves the popup a real sheet.
- * @param {number|string} [popupBorderRadius] The popup's corners. Left out they
- *   echo the trigger's `borderRadius` when it is a length of corners; a shape
- *   (a percentage, a pill's 999px) leaves the popup on the corners every popup
- *   has.
- * @param {string} [popupBoxShadow] The popup's shadow, popover or dialog. Left
- *   out it is the one every navi popup casts. `"none"` for a popup that is
- *   not a sheet — a card lifted out of a page draws its own edges, and the
- *   popup only carries it (see `dialogSizeFromAnchor`).
- * @param {"press"|"longpress"|"contextmenu"|string|string[]} [openOn="press"]
- *   What opens the popup. The press, by default — the way a native select
- *   opens. Any other name is an interaction navi detects (see
- *   docs/interactions.md: `"longpress"`, `"contextmenu"`, `"double_click"`…), or
- *   a list of them — `["longpress", "contextmenu"]` is the hold on a phone and
- *   the right click at a desk. The picker declares it on itself, so it is
- *   arbitrated like any other gesture: a swipe on the same card takes the
- *   press a hold would have taken. A tap then opens nothing — the press stays
- *   free for what the `ui` holds: a link in the card navigates, a button in it
- *   presses, a picker in it opens on its own click, with nothing to declare
- *   (`selfInteractions` is for a drawing that DOES open on the press). The
- *   trigger says so under the mouse too: it drops the hand cursor, which is
- *   the press's promise, and every pixel of the drawing keeps the cursor it
- *   would have on its own. That is what lets a whole card be a picker without
- *   every touch on it opening the sheet — and the keyboard keeps its ways in
- *   (Enter, Space, the arrows). A hold declared INSIDE the card (`interactions={{ longpress }}`
- *   on something it holds) answers before this one: the nearer hold takes the
- *   press, the way a click is the innermost target's. Being a gesture, the open goes through
- *   the interaction gate as one: a `readOnly` picker refuses it and says so
- *   where the finger is, whatever `openWhileReadOnly` says.
- * @param {number|false} [maxLines=1] How many lines the value may take before
- *   it is cut with an ellipsis — `Text`'s `maxLines`, put on the value box, and
- *   granted to a `BadgeList` in the `ui`, which caps its rows to it (see
- *   max_lines_context.js). `variant="text"` and `variant="bare"` are not
- *   clamped: their drawing is the caller's own, a `Text` in the `ui` cuts
- *   itself with its own `maxLines`. `false` clamps nothing and keeps the
- *   page's wrapping, for a `ui` that lays itself out (two storeys, a label and
- *   its value). The chevron sits on the value's first line once it may take
- *   several; `alignY` places it (`alignY="center"`: on the middle of the
- *   value, however many lines it takes). See docs/typography.md.
- * @param {import("preact").ComponentChildren | "default" | import("preact").ComponentType} [ui] What the
- *   trigger draws in place of the value's default rendering (a date, a list
- *   joined by commas…) — and then all it draws: `placeholder` is not shown
- *   next to it, and an empty value is not greyed as a placeholder either: what
- *   this draws when the picker holds nothing may well be an answer ("no
- *   filter", "anywhere"), so its empty look is the caller's. A `ui` must
- *   therefore say on its own that the picker is empty, and take the same room
- *   empty as it does filled. A <BadgeList> gets both from its `fallback` — the
- *   placeholder text, as plain text, see docs/typography.md#badgelist.
- *   `"default"` draws nothing in the slot at all.
- *
- *   A string is a label, written on the control line as a Button writes its
- *   own — and so is the `ui` of a picker standing for a button
- *   (`picksNothing`, or the `"button"`, `"border"` and `"discrete-border"`
- *   variants), an icon beside a word. Any other drawing is written on the
- *   page's line as a number (`--navi-line-height`), so each text it holds
- *   keeps a line relative to its own size. Bare, text and icon triggers
- *   follow their own variant.
- *
- *   Under `variant="icon"` there is no value to draw, so this IS the trigger:
- *   left out it is the icon the right slot would have shown (`rightSlotIcon`,
- *   or the chevron), and given it is drawn instead — one icon of the caller's
- *   own, and nothing else. It keeps its drawing's width rather than the
- *   picker's: a drawing that paints a surface and must fill the picker is a
- *   `variant="bare"` one.
- *
- *   Under `variant="text"` the dotted underline is a text decoration: it reaches
- *   words written on the line, not a drawing laid out as a box of its own (an
- *   inline-flex `<Box>`, an `<Icon>`).
- *
- *   The drawings navi uses are there to reuse, in a `ui` or a `rightSlotIcon`:
- *   `Picker.UI.ChevronDownSvg`, `PencilSvg`, `ClockSvg`, `DurationSvg`,
- *   `CalendarSvg`, `FileSvg`, `ColorSvg`, beside each type's default drawing
- *   (`Picker.UI.Date`, `Picker.UI.Time`…).
- *
- *   Under `variant="bare"` it is the trigger as well, and the picker adds
- *   nothing around it: whatever this draws is what the picker measures. Its
- *   own padding, its own lines, its own corners — a `<Box>` here gives a
- *   picker the exact box that `<Box>` has on its own. Anything interactive
- *   inside it takes its clicks back with `data-self-interactions`, the press
- *   everywhere else opening the popup. There is no right slot beside it either,
- *   so what a field would have got from navi this drawing places itself: a
- *   `<Picker.Clear />` where the cross belongs, laid out like anything else it
- *   holds. What the picker catches the press over is that box and no more, so
- *   a drawing that paints outside it on purpose — an affordance in the margin
- *   beside it, out of the flow so the rest keeps its width — is drawn and
- *   opens nothing; `pressPadding` is how far the press area follows it out
- *   there. The chevron itself is the `chevron` prop's to draw and place.
- *
- *   A drawing that follows what the picker HOLDS — the value the popup just
- *   closed on, before the server has answered, the same state navi's own
- *   default `ui` reads, rolled back if the action fails (`resetOnError`) —
- *   reads it one of two ways. As a component, `ui={MyCard}`: the picker
- *   renders it and hands it `value`, `loading` and `interactive` as props.
- *   As an element, `ui={<MyCard game={game} />}`, with `usePickerState()`
- *   inside it returning the same three — for a drawing that needs props of
- *   its own as well. Either way a card shows the score the moment the sheet
- *   leaves and takes it back on a refusal, with nothing held by the caller.
- *   `loading` is the wait it wears meanwhile: navi draws its loading outline
- *   on every trigger, two pixels out of the box. On a card-sized
- *   `variant="bare"` that run sits on the card's own border and reads as a
- *   border blinking; `loadingOutlineInset` moves it clear of it. And when the
- *   picker's box is not the shape of what waits, `loadingOutline="custom"`
- *   lets the drawing draw the wait itself, from that flag or from
- *   `[data-loading]` on the picker root in css.
- * @param {boolean} [readOnly] Nothing in this picker can be changed — and it
- *   still opens, so what is in the popup can be read: everything in there is
- *   held read-only in turn, each control greying out and saying why on its own.
- *   Which is the point of opening it at all: a picker's answer often exists
- *   only in the shape the popup draws (a plan with one tile ringed, a wheel
- *   stopped on a time), and the trigger's one line is a summary of it, not the
- *   whole of it. The clear cross goes, closing commits nothing, and a `value`
- *   the popup would otherwise have confirmed stays a suggestion.
- *   A picker with no `children` opens the browser's own picker instead, and
- *   that one cannot be held read-only — so it goes on refusing (see
- *   PickerNative).
- * @param {boolean} [openWhileReadOnly=true] Pass false to make `readOnly`
- *   refuse the open as well, for a popup with nothing to read: a form of
- *   controls to fill in, a menu of gestures. Opening then only shows what is
- *   refused, so the picker says why on the trigger instead — where the
- *   interaction happened. A busy picker follows the same rule: it still
- *   opens to be read while its action runs, and with `false` the press is
- *   refused with the wait as its reason — what a card that is syncing wants
- *   for the sheet that would write it again.
+ * @param {any} [value] What the picker holds, held by you; `signal` binds it
+ *   both ways, `defaultValue` is where it starts (docs/control_value.md).
+ * @param {Function} [action] Runs with the value once the popup closes on an
+ *   answer that changed, or at once for a change made on the closed trigger (the
+ *   clear cross, a paste). Never on a cancel.
+ * @param {string} [command] What the answer leads to (a page to go to, the menu
+ *   around the picker closing). With an `action` it runs once that action
+ *   succeeded, and not after a cancel or a close that sends nothing. Without one,
+ *   it goes with each change made on the trigger.
+ * @param {boolean} [canSendWhileUnchanged] Run `action` even when the choice
+ *   pressed inside the popup is the value already held: for a value that may
+ *   need to be sent again (a channel whose account came unlinked).
+ * @param {boolean} [clearable] A cross in the right slot while there is a value.
+ *   The variants without a slot place a `<Picker.Clear />` in their `ui`.
+ * @param {string|import("preact").ComponentChildren} [clearConfirm] The question
+ *   asked before the cross clears anything. Answering no leaves the value as it
+ *   was. A cut (Ctrl+X) then copies without clearing.
+ * @param {boolean} [standalone] The picker answers for itself: not part of the
+ *   value, reset or validation of the form or group around it.
+ * @param {boolean} [picksNothing] The popup holds no value for the picker: a menu
+ *   of actions, or a door onto something to look at. The trigger is a button with
+ *   a label, without chevron or cross, and the controls in the popup are their
+ *   own. `type="confirm"` implies it. See docs/popup_open.md, "The trigger wears
+ *   the wait".
+ * @param {boolean} [readOnly] Nothing can be changed, but the picker still opens
+ *   so the popup can be read, its controls read-only in turn. Without `children`
+ *   the browser's own picker cannot be held read-only, so the press is refused.
+ * @param {boolean} [openWhileReadOnly=true] `false` makes `readOnly` refuse the
+ *   open too, for a popup with nothing to read (a form, a menu). A busy picker
+ *   follows the same rule.
  * @param {boolean|string} [error] Something went wrong around this picker (its
- *   content failed to load, its value could not be resolved…). Shown as a
- *   callout on the trigger, open or closed — the caller has nothing to place.
- *   Dismissing it discards that error; a new `error` value raises another one.
- * @param {string} [id] What the popup's open state is kept under in the
- *   history entry: a screen left and come back to finds the picker open, and
- *   in dialog mode the opening is an entry of its own, closed by the back
- *   button before the screen is left. Left out, the key is a generated id,
- *   which names one mount: the state survives neither leaving the screen nor a
- *   reload. A picker whose popup leads somewhere (a link inside it) has one.
- * @param {"popover"|"dialog"|"callout"} [mode] Which popup the children open
- *   in. Left out, a popover on a large screen and a dialog on a narrow one.
- *   `"callout"` shows them in the picker's own callout — the speech bubble its
- *   constraints speak in, with its status icon, its cross and its arrow on
- *   the trigger — for a tooltip that opens on a press. It closes the way a
- *   callout does: its cross, Escape, a click outside.
- * @param {"info"|"warning"|"error"|"success"|"none"} [calloutStatus]
- *   `mode="callout"`: what the callout says about what it holds — its border,
- *   its icon, and whether a click outside closes it (an "error" stays).
- *   `"none"` is a plain tooltip: no icon, a neutral frame. "info" by default,
- *   "none" under `variant="text"`. The trigger's default icon is the
- *   callout's own status icon in that status (see `CalloutStatusIcon`) — left
- *   out, the trigger is that icon; `variant="circle"` draws it round. The callout's arrow points at
- *   the middle of the trigger (`data-callout-arrow-x="center"` unless the
- *   picker says otherwise).
- * @param {boolean} [calloutIcon] `mode="callout"`: whether the callout shows
- *   its status icon beside what it holds. On by default, off under
- *   `variant="text"` — a word asks for a plain bubble — and never shown
- *   without a status, whatever this says.
- * @param {boolean} [calloutCloseButton=true] `mode="callout"`: pass false to
- *   take the cross off the callout. It still closes on Escape, a click
- *   outside, and a `--navi-close` from what it holds — for a tooltip that is
- *   read rather than dismissed. Off by nobody's default: a text trigger
- *   keeps the cross unless told not to.
- * @param {boolean|number} [calloutCloseByScroll=false] `mode="callout"`: close
- *   the callout once the page has scrolled under it — `true` for a short
- *   distance, a number for that many pixels. For a tooltip read in place,
- *   which scrolling away is done with.
- * @param {"nearby"|"overlay"} [popoverMode="nearby"] "overlay" lays the popover
- *   over the trigger, "nearby" leaves a small gap below it.
- * @param {number|string} [popoverSpacing] The gap kept between the popover
- *   and the trigger — and, unless `marginWithContainer` says otherwise,
- *   between the popover and the edges of its container: a number of px, a
- *   spacing word (`"s"`, read at the page's font size), a viewport length
- *   (`"3appw"`) or a container length (`"3cqw"`). Defaults to 5 under
- *   `popoverMode="nearby"`, 0 under `"overlay"`. Popover mode only.
- * @param {string} [positionArea] Where the popup goes — relative to the trigger
- *   in popover mode, relative to the viewport in dialog mode. Same grammar as
- *   Popover/Dialog's own `positionArea` ("top", "right-end", "inset(top-left)",
- *   …). Defaults to "bottom-start" in popover mode ("inset(top-left)" when
- *   popoverMode is "overlay"), and to Dialog's own "center" in dialog mode. A
- *   popover still flips to the opposite side on its own when there isn't
- *   enough room.
- * @param {boolean} [popupWidthFitContent] By default the popover is at least as
- *   wide as the trigger. Set this to let the content size it instead, so a
- *   popover narrower than the trigger stays narrow. Popover mode only — a
- *   dialog never takes the trigger's width to begin with (see
- *   `dialogMinWidth`).
- * @param {import("preact").ComponentChildren} [rightSlotIcon] What the right
- *   slot draws in place of the chevron. It is the whole slot, not an addition
- *   to it: the picker then no longer says on its own that it opens, so pass
- *   something that does. Decoration only — it is wrapped in an `<Icon>`, which
- *   is `aria-hidden`, so anything focusable in there would be reachable by tab
- *   while invisible to assistive tech. Use `rightSlot` for that.
- *
- *   The slot only exists beside a value. `variant="icon"` has none, so there is
- *   no slot either: the icon becomes the trigger itself and is drawn as the
- *   `ui` — which is also what a caller overrides to draw their own. Nothing
- *   else is drawn there, the clear cross included: one icon has room for one
- *   thing.
-
- *   `variant="bare"` has no slot either, for the same reason turned around: the
- *   picker is the drawing's box to the pixel, so nothing may be added beside it
- *   — the drawing holds what it needs (`<Picker.Clear />`) and places it. Its
- *   `chevron` prop is the exception: the slot, put where the drawing is not.
- * @param {"end"|"start"|"hang-end"} [chevron] `variant="bare"` only: the
- *   picker draws no chevron beside the drawing, so nothing says it opens; this
- *   draws one — the icon the right slot would hold, `rightSlotIcon` or the
- *   chevron, at `rightSlotIconSize`, `slotSpacing` away from the drawing (xxs
- *   by default), taking the clear cross's place under `clearable` like any
- *   slot — and says where, so the drawing keeps the box it has when nothing
- *   opens. Which side depends on where the drawing is anchored in its line.
- *   `"end"`: after it, in the flow — a label with room after it. `"start"`:
- *   before it — a label pushed against the right edge, which the chevron
- *   would otherwise push left by its width. `"hang-end"`: after it and OUT of
- *   the flow, in the margin beside the box — a drawing filling its whole
- *   line; the press follows it out there by its size plus its gap, on top of
- *   any `pressPaddingRight`. Where that margin is gone under a width only the
- *   app knows, `--picker-chevron-hang: 0` (on the picker or any element around
- *   it, from a container query) brings the chevron back into the line, press
- *   area included, as `"end"` draws it. The chevron is drawn in `--picker-icon-color`
- *   (`currentColor` here) and `--picker-icon-color-hover`; a dimmed one is
- *   `--picker-icon-color: color-mix(in srgb, currentColor 55%, transparent)`.
- * @param {import("preact").ComponentChildren} [rightSlot] Same place, rendered
- *   as-is: no `<Icon>` around it, nothing `aria-hidden`. This is where an
- *   interactive right slot goes. `null` takes the slot away entirely — the
- *   gutter it carries with it, so the trigger measures its drawing and centers
- *   on it.
- * @param {boolean} [picksNothing] The popup asks something rather than holding
- *   an answer, so the trigger draws a label and never a value: no chevron, no
- *   clear cross, in any variant, and under `variant="discrete"` the padding of
- *   a discrete Button — and the controls in the popup are their own
- *   (a checkbox gating the yes), never the picker's value, so a bound `action`
- *   keeps the params it was bound with. `type="confirm"` says it for itself; say it
- *   for a popup of your own that is a menu of actions rather than a choice —
- *   or a DOOR: a drawing that grows to be looked at (a weather scene, a plan),
- *   with no `action` at all. The picker is then a trigger and a popup, and
- *   nothing more: its close does nothing, and what it keeps from being a
- *   control is what a door still needs — the role of a button, the keyboard
- *   opening it, the anchor being itself, and one popup per instance without
- *   an id to wire. See "The trigger wears the wait" in docs/popup_open.md for
- *   when that beats a `Button` opening a shared `Dialog`.
- * @param {string|import("preact").ComponentChildren} [clearConfirm] The
- *   question asked before the clear cross clears anything — the `message` of
- *   the `<Picker type="confirm">` the cross then is, plain text or JSX. Asked
- *   BEFORE the ui state is emptied, so answering no leaves the field exactly
- *   as it was; answering yes clears and sends, and the picker's own action
- *   receives the cleared value like any other choice. A cut (Ctrl+X) on such a
- *   picker copies the value and leaves it in place: no clear without the
- *   question.
- * @param {"icon"|"headless"|"discrete"|"button"|"border"|"discrete-border"|"text"|"bare"|"picker"} [variant]
- *   How the trigger is drawn. `"button"` is a Button's drawing — surface,
- *   padding, a centered label, no chevron — and what a `type="confirm"` picker
- *   draws unless told otherwise: nothing is picked, the popup is a question.
- *   `"border"` and `"discrete-border"` are the Button's two other looks, from
- *   its own formulas: a picker swapped in for a Button that opened a popup
- *   looks the same at rest, on hover and read-only.
- *   `"text"` is a word in a sentence, underlined with dots, no box and no
- *   slot: what `mode="callout"` uses for a callout on a term rather than on an
- *   icon (`"icon"` being its default, with an info icon in place of the
- *   chevron). `"bare"` draws no trigger of its own at all: the `ui` is it, and
- *   the picker is exactly that drawing's box — no padding, no frame, no
- *   control line, no clamp — for a picker that is a whole piece of a layout
- *   rather than a field, and which must measure the same as the same drawing
- *   placed anywhere else. No right slot comes with it: a cross belongs inside
- *   that drawing, at the place and the size the drawing decides, so it is
- *   `<Picker.Clear />` the `ui` holds rather than `clearable` the picker
- *   takes. What navi still draws on that box — the focus ring, the loading
- *   outline — follows the picker's `borderRadius`, which stays the control's
- *   unless told: a drawing with corners of its own states them on the picker
- *   as well. `"headless"` draws nothing either, and is not the `ui`'s box but
- *   its parent's: it stretches to whatever positioned element holds it, for a
- *   picker put inside the thing that opens it (a button, a row) so that the
- *   popup hangs off that whole element. A picker opened from something it does
- *   not sit in — an object on a map saying
- *   `triggerNaviCommand(pickerEl, "--navi-open", event, { anchor, value })` —
- *   therefore wants an element of its own to stretch into rather than the
- *   nearest positioned ancestor it happens to find. `"picker"` asks a confirm
- *   or callout picker for the field-like drawing every other picker has.
- * @param {boolean} [cta] A call to action: filled with the accent, its border
- *   matching, as `cta` draws a Button — for a confirm picker that is a row's
- *   main action.
- * @param {"custom"} [loadingOutline] Who draws the loading outline while the
- *   action runs. Left unsaid, the picker does, around its own box. `"custom"`
- *   says someone else does — what it means on a `Button` too — for a picker
- *   that carries a wait drawn elsewhere: two nested pickers sharing one run
- *   (a score picker drawn inside the card an edit picker wraps, see
- *   `12_picker_card_demo.html`) are one wait, and one outline; and a
- *   `variant="bare"` whose box is not
- *   the shape of what waits (a card with a note pinned under it) leaves the
- *   outline to the card, which knows its own box. The wait itself is still
- *   worn: `aria-busy`, the busy refusal, the error callout, `[data-loading]`.
- * @param {number} [loadingOutlineInset=-2] Where the loading outline runs, in
- *   px from the picker's box — negative is outside. A field wants it right on
- *   its border; a card-sized trigger wants it a few pixels out, clear of the
- *   card's own frame, so it reads as a run around the card rather than as its
- *   border blinking.
- * @param {boolean} [icon] The trigger is one icon — the `ui`, or the chevron
- *   when there is none. Its box is that icon's box plus the padding asked for
- *   and nothing else: no right slot, and no control line to be as tall as, so
- *   it measures the same as `<Button icon>` and stands in a row of icon
- *   buttons. A shape, not a paint: the variant still decides what is drawn
- *   around it, so `variant="discrete" icon` is the discrete hover wash on an
- *   icon-sized square. `variant="icon"` is this shape with no surface at all.
- * @param {import("preact").ComponentChildren} [message] `type="confirm"`: the
- *   question, in the popup's default body — text, or JSX when it needs an
- *   emphasis, a link. Left out, a generic "are you sure?" in the current
- *   language. To draw the whole popup instead, pass `children`: yes is then
- *   whatever carries `--navi-confirm`, no whatever closes (`--navi-cancel`).
- * @param {import("preact").ComponentChildren} [confirmLabel] `type="confirm"`,
- *   default body: what the yes button reads. Defaults to the translated
- *   "Confirm".
- * @param {import("preact").ComponentChildren} [cancelLabel] Same, for the no
- *   button. Defaults to the translated "Cancel".
- * @param {"confirm"|"cancel"|"none"} [focusOnOpen="confirm"] `type="confirm"`,
- *   default body: which button the keyboard lands on when the popup opens.
- *   `"cancel"` is the careful choice before something that cannot be undone —
- *   a stray Enter then answers no.
- * @param {(confirmEvent: CustomEvent) => void} [onConfirm] Called once the
- *   popup has closed on a `--navi-confirm` said inside it. What a confirm
- *   picker uses to run its press; a picker of any type may listen too.
- * @param {boolean} [canSendWhileUnchanged] Run `action` when a choice pressed
- *   inside the popup — a row's `--navi-send`, a `--navi-confirm` — is the
- *   value the picker already held. By default that close runs nothing: the
- *   answer has not moved, so there is nothing new to say, same as `Form`.
- *   Set this for a picker whose value is a setting that can be valid while
- *   what it points to is not — a channel whose account came unlinked — so
- *   picking it again is how the person asks for it to be put right, and the
- *   action sees the same value and re-asks what there is to re-ask. A press
- *   outside, Escape and the cross still send nothing: nothing was pressed.
- * @param {string} [command] With an `action`, what that action leads to — the
- *   menu around the picker closing (`--navi-close`), a page to go to: it runs
- *   once the action succeeded, the one a close that keeps starts or the one a
- *   change on the closed trigger sends, and not at all on a refusal, a failure
- *   or an abort. Aimed when the answer is given, so a picker the answer takes
- *   off the page still reaches what it named; `--navi-close` aims at the
- *   surface the picker sits on, its own popup being closed by then. A close
- *   that sends nothing (a cancel, a value left as it was) runs no command.
- *   Without an `action` there is nothing to wait for: the command goes with
- *   each change made on the trigger, as a field's does.
- * @param {(openEvent: CustomEvent) => void} [onOpen] Called when the popup
- *   opens, whatever asked for it (a press, a command, history bringing it
- *   back). You most likely do NOT need this pair: "the user validated" is
- *   already `action` — it fires on every close that keeps (click outside, the
- *   cross, Enter, a `--navi-send` inside the popup) and never on a cancel.
- *   Reach for `onOpen`/`onClose` only for the one thing `action` cannot say:
- *   the popup being up at all, independent of the value — e.g. a derived
- *   computation held while the sheet is open, released on close.
- * @param {(closeEvent: CustomEvent) => void} [onClose] Called when the popup
- *   actually closes — not preventable, and (see `onOpen`) not the way to know
- *   the user validated: that is `action`. `closeEvent.detail.isCancel` tells a
- *   cancel (Escape, the back gesture) from a close that keeps. Fires after the
- *   picker's value has settled — committed, or restored on a cancel — so the
- *   value read in here is the one the picker ends up holding, and before the
- *   popup leaves the history entry it pushed, so a route param cleared in here
- *   is part of the url a close that keeps carries back.
- * @param {import("@preact/signals").Signal<any>} [openSignal] Where the app
- *   holds whether the popup is open, as a Dialog's `signal` does (a Picker's
- *   own `signal` is its value): the popup opens while the signal holds
- *   `openValue` (or anything but `undefined`/`null`/`false` without one) —
- *   from the address, a reload, Back — and the picker writes it as the popup
- *   opens and closes, a refused close included. A route's search param bound
- *   to it reopens an item edited in place (`?edit=<id>`), and route actions
- *   read it to load what the sheet needs while it is open
- *   (docs/popup_open.md, "When the app holds the open state").
- * @param {any} [openValue] What `openSignal` holds while this picker's popup
- *   is open: several pickers then share one signal saying which of them is
- *   (`<Picker openSignal={editedIdSignal} openValue={item.id}>` on every row).
- *   Closing writes `undefined`.
+ *   content failed to load). Shown as a callout on the trigger, open or closed.
+ *   Once dismissed, only a new `error` value shows another one.
  * @param {string} [accept] `type="file"`: which files the chooser offers
- *   (`"image/*"`). A file picker holds the File chosen — an array of Files with
- *   `multiple` — and its `action` receives it as the choice is made: the
- *   trigger busy while it runs, the error said on it, the file it held before
- *   put back if it fails. A chooser closed without a choice sends nothing.
- *   Inside a picker's popup the File is what that picker holds too, sent as
- *   its popup closes.
- * @param {boolean} [multiple] `type="file"`: several files, held as an array.
- * @param {number|string} [rightSlotIconSize="inherit"] How big what sits in the
- *   right slot is drawn — the chevron, a `rightSlotIcon`, or the clear button's
- *   cross. "inherit" takes the picker's own font size.
- * @param {number|string} [slotSpacing] Gap kept between what sits in the right
- *   slot (the chevron, or the clear button) and the picker's own edge — same
- *   prop name Input uses for its own slots. Accepts a spacing token ("s",
- *   "m"…) like any other spacing prop, or a length. Defaults to half the
- *   horizontal padding.
- * @param {number|string} [pressPadding] How far a press counts as the trigger
- *   past the picker's own box — a spacing token ("s", "m"…) or a length, zero
- *   by default. What the picker draws is transparent to the pointer: the press
- *   lands on an invisible input covering the box, so the box is the whole
- *   answer to "does this open". That is right while what is drawn stays inside
- *   it, which is what `variant="bare"` measures. A `ui` that paints OUTSIDE
- *   its box on purpose — a chevron pushed into the margin beside it, so the
- *   label under it keeps the width it has when nothing opens — draws something
- *   nobody can press, and this is how far the press area goes to reach it. The
- *   press area only; nothing moves and nothing is drawn. Font-relative lengths
- *   are read against the picker's own text, so "0.75em" is the drawing's em.
- *   Only the sides that overhang: the area grows over whatever is next to the
- *   picker, and takes the presses aimed at it.
- * @param {number|string} [pressPaddingX] Same, left and right only;
- *   `pressPaddingY` top and bottom, `pressPaddingTop`/`Right`/`Bottom`/`Left`
- *   one side each.
- * @param {number|string} [popoverMaxHeight] Soft cap on the popover's height
- *   (default 300px). The popover shrinks below it when space is tight.
- * @param {number|string} [dialogMinWidth] Floor on the dialog's width. A dialog
- *   picker is not attached to its trigger and does not take its width (unlike
- *   the popover, which uses it as a floor) — this is how a dialog too narrow
- *   for what it holds is widened. Clamped by `dialogMaxWidth`/the container.
- * @param {number|string} [dialogMinHeight] Same, on the height.
- * @param {number|string} [dialogMaxWidth] Ceiling on the dialog's width, the
- *   one `dialogExpand`/`dialogExpandX` grows up to — what makes an expanded
- *   dialog a large sheet rather than a full screen. Capped in turn by the
- *   container minus `marginWithContainer`. Describes the centered shape only:
- *   a dialog docked by `dockedOnSmallTouchScreen` withdraws it and stays
- *   container-wide, so both can be stated at once.
- * @param {number|string} [dialogMaxHeight] Same, on the height.
+ *   (`"image/*"`). The picker holds the File chosen, an array of them with
+ *   `multiple`, and sends it as the choice is made. `capture` is the input's.
+ * @param {import("preact").ComponentChildren | "default" | import("preact").ComponentType} [ui]
+ *   What the trigger draws in place of the value's default rendering. It replaces
+ *   `placeholder` too, so it must say on its own that the picker is empty.
+ *   `"default"` draws nothing in the slot.
+ *   - As a component (`ui={MyCard}`) it receives `value`, `loading` and
+ *     `interactive`; as an element (`ui={<MyCard game={game} />}`) it reads them
+ *     with `usePickerState()`. The value is the answer just given, put back if the
+ *     action fails (`resetOnError`).
+ *   - Something interactive inside it takes its press back with
+ *     `selfInteractions` (`data-self-interactions` on a plain element).
+ *   - A string is written on the control line, like a Button's label. Other
+ *     drawings are written on the page's line; under `variant="text"` the dotted
+ *     underline reaches words only, not a flex box or an icon.
+ *   - The icons and default drawings navi uses are on `Picker.UI`
+ *     (`Picker.UI.CalendarSvg`, `Picker.UI.Date`…).
+ * @param {"icon"|"circle"|"headless"|"discrete"|"button"|"border"|"discrete-border"|"text"|"bare"|"picker"} [variant]
+ *   How the trigger is drawn; left out, a field with a chevron.
+ *   - `"button"`, `"border"`, `"discrete-border"`: a Button's looks, no chevron.
+ *     `"button"` is the default of `type="confirm"`.
+ *   - `"discrete"`: no frame at rest, a wash on hover.
+ *   - `"icon"`: one icon and no surface, the default of `mode="callout"`;
+ *     `"circle"` (callout only) draws its status icon round.
+ *   - `"text"`: a word in a sentence, underlined with dots.
+ *   - `"bare"`: the trigger is the `ui` and measures exactly its box: no padding,
+ *     no frame, no slot. A drawing with rounded corners says `borderRadius` on
+ *     the picker too, for the focus ring.
+ *   - `"headless"`: draws nothing and stretches over its positioned parent, for a
+ *     picker placed inside the element that opens it.
+ *   - `"picker"`: the field again, for a confirm or callout picker.
+ * @param {boolean} [icon] The trigger is one icon (the `ui`, else the chevron),
+ *   sized like a `<Button icon>`. It combines with `variant`, which still paints
+ *   around it.
+ * @param {boolean} [cta] A call to action: filled with the accent.
+ * @param {number|false} [maxLines=1] How many lines the value may take before it
+ *   is cut with an ellipsis; `false` clamps nothing. Ignored under
+ *   `variant="text"` and `"bare"`: put `maxLines` on a `Text` in the `ui`.
+ * @param {import("preact").ComponentChildren} [rightSlotIcon] An icon in place of
+ *   the chevron, drawn `aria-hidden`. Pick one that still says the picker opens.
+ * @param {number|string} [rightSlotIconSize="inherit"] How big the chevron, the
+ *   icon or the cross is drawn.
+ * @param {import("preact").ComponentChildren} [rightSlot] The same place, rendered
+ *   as-is, for something interactive. `null` removes the slot and its gutter.
+ * @param {number|string} [slotSpacing] Gap between the slot and the picker's edge.
+ *   Half the horizontal padding by default.
+ * @param {"end"|"start"|"hang-end"} [chevron] `variant="bare"` only: draws the
+ *   chevron (or `rightSlotIcon`) after the drawing, before it, or after it and out
+ *   of the flow, in the margin, so a drawing filling its line keeps its width.
+ *   `--picker-chevron-hang: 0`, from a container query, brings it back into the
+ *   line. Its colour is `--picker-icon-color`.
+ * @param {number|string} [pressPadding] How far past the picker's box a press
+ *   still opens it, for a `ui` painting outside its own box. It takes the presses
+ *   aimed at what is next to it. Also `pressPaddingX`/`Y` and
+ *   `pressPaddingTop`/`Right`/`Bottom`/`Left`.
+ * @param {"custom"} [loadingOutline] `"custom"`: the picker draws no loading
+ *   outline, someone else does (the `ui`, from `loading`, or a card around two
+ *   nested pickers sharing one run). It is still busy and still shows the error.
+ * @param {number} [loadingOutlineInset=-2] Where that outline runs, in px from the
+ *   picker's box, negative being outside. Move it clear of a card's own border.
+ * @param {"press"|"longpress"|"contextmenu"|string|string[]} [openOn="press"] What
+ *   opens the popup: the press, or any interaction navi detects
+ *   (docs/interactions.md). `["longpress", "contextmenu"]` is the hold on a phone
+ *   and the right click at a desk. The press is then free for what the `ui` holds
+ *   (a link, a button). The keyboard still opens it. A `readOnly` picker refuses
+ *   a gesture, whatever `openWhileReadOnly` says.
+ * @param {string} [id] Give one to a picker whose popup leads somewhere: coming
+ *   back finds it open, and in dialog mode the opening is a history entry that
+ *   Back closes. A generated id does neither.
+ * @param {import("@preact/signals").Signal<any>} [openSignal] Holds whether the
+ *   popup is open, both ways (`signal` being the picker's value). Bound to a
+ *   search param, it reopens an item from the address. See docs/popup_open.md,
+ *   "When the app holds the open state".
+ * @param {any} [openValue] What `openSignal` holds while this picker is open, for
+ *   several pickers sharing one signal. Closing writes `undefined`.
+ * @param {(openEvent: CustomEvent) => void} [onOpen] The popup opened, whatever
+ *   asked for it. To know the user validated, use `action`.
+ * @param {(closeEvent: CustomEvent) => void} [onClose] The popup closed;
+ *   `closeEvent.detail.isCancel` tells a cancel from a close that keeps. The
+ *   picker's value has already settled.
+ * @param {"cancel"|"close"} [escapeEffect="cancel"] What Escape does: put back the
+ *   value at open, or keep what was chosen. `"close"` is a last resort
+ *   (docs/popup_open.md#escape-cancels-the-other-gestures-keep). For what a
+ *   cancel undoes, see docs/popup_open.md#what-cancel-actually-undoes.
+ * @param {"close"|"cancel"|"capture"} [pressOutside="close"] What a press outside
+ *   does: close and keep, close and put back the value at open, or nothing.
+ * @param {"close"|"cancel"} [dragEffect="close"] The same choice for a sheet
+ *   pushed back through the edge it is docked to.
+ * @param {boolean} [closeOnFocusOut=false] Popover mode: cancel when the focus
+ *   leaves the picker and its popup.
+ * @param {"always"|"idle"|"from-first-open"|"while-opened"} [mount] When the
+ *   popup's children are built (see Popup). By default at the first open, or
+ *   earlier when the picker was told no value and something reads it: the value is
+ *   then the one of the control in the popup.
+ * @param {"popover"|"dialog"|"callout"} [mode] What the children open in. Left out,
+ *   a popover on a large screen and a dialog on a narrow one (always a popover for
+ *   `type="confirm"`). `"callout"` is a tooltip that opens on a press: a speech
+ *   bubble with a status icon and an arrow on the trigger. It is `standalone`.
+ * @param {string} [positionArea] Where the popup goes: around the trigger in
+ *   popover mode (`"bottom-start"` by default, flipped when there is no room), in
+ *   the viewport in dialog mode (`"center"`). Same grammar as Popover and Dialog.
+ * @param {"nearby"|"overlay"} [popoverMode="nearby"] `"overlay"` lays the popover
+ *   over the trigger.
+ * @param {number|string} [popoverSpacing] Gap between the popover and the trigger,
+ *   and by default the edges of its container: a number of px, a spacing word, or a
+ *   length such as `"3appw"`. 5 by default, 0 under `popoverMode="overlay"`.
+ * @param {number|string} [marginWithContainer] Minimum gap between the popup and
+ *   the edges of what contains it, which also caps its size. Defaults to
+ *   `popoverSpacing`, or to Dialog's own.
+ * @param {boolean} [popupWidthFitContent] Lets a popover be narrower than its
+ *   trigger. Dialogs never take the trigger's width.
+ * @param {number|string} [popoverMaxHeight=300] Cap on the popover's height.
+ * @param {number|string} [dialogMinWidth] Floor on the dialog's width;
+ *   `dialogMinHeight` on its height.
+ * @param {number|string} [dialogMaxWidth] Ceiling on the dialog's width, which
+ *   `dialogExpand`/`dialogExpandX` grow up to; `dialogMaxHeight` on its height. A
+ *   docked sheet ignores it.
+ * @param {boolean} [dialogSizeFromAnchor] The dialog is as wide as the trigger: a
+ *   card keeping its width once lifted.
+ * @param {boolean|"top"|"bottom"} [dockedOnSmallTouchScreen] On a small touch
+ *   screen the dialog is a sheet docked to the top edge (`true`, clear of the
+ *   virtual keyboard) or the bottom one. Ignored by a popover.
+ * @param {"accepted"} [keyboardInBottomSheet] Silences the dev warning about a
+ *   `"bottom"` sheet holding a field.
+ * @param {string} [popupBackgroundColor] The popup's surface, never taken from the
+ *   trigger's `backgroundColor`. Also `popupBoxShadow` (`"none"` for a card that
+ *   draws its own edges) and `popupBorderRadius` (the trigger's by default, unless
+ *   that is a pill).
  * @param {boolean|"auto"|"fading"|"scaling"|"sliding"|"lifting"|`slide-from-${string}`} [animation]
- *   The popup's own (see Popover/Dialog). `"lifting"` is the one a picker
- *   whose `ui` is a whole piece of the page wants: the popup is the browser
- *   morphing the trigger's box into what carries `data-lift` inside the popup
- *   (the popup itself when it carries it), and back on close. The trigger IS
- *   the anchor, so nothing has to be named for it — `dialogSizeFromAnchor`
- *   for a card that must keep its width on the way, left out for a drawing
- *   that opens precisely to get bigger. It brings an opaque, blurred backdrop
- *   with it (`--navi-backdrop-lift-*`); `backdropVariant="discrete"` asks for
- *   the light wash back.
- * @param {Element|{current: Element}|string|((popupValue: any) => Element|{current: Element}|string)} [liftAnchor] Where a
- *   lifting close lands when that is not the trigger (`animation="lifting"`
- *   in dialog mode, or `animation={{ open, close: "lifting" }}` in either
- *   mode, for a popup that opens the plain way and only lands on close: a
- *   popover's own exit is then the page's fade), read once the close is made
- *   (after `onClose`). A function is called with what the popup was open on
- *   (see `usePopupValue`).
- * @param {"box"|"scene"} [lift="box"] Dialog's own, under `animation="lifting"`:
- *   `"box"` for a card that extends (its top stays, the box uncovers the rest),
- *   `"scene"` for a thumbnail that is a band cut from the bigger view, as wide
- *   as it (each picture at the box's width, at the height the band was cut
- *   from — see Dialog's `lift`).
- * @param {string} [animationDuration] The popup's own (`--popup-animation-duration`).
- * @param {boolean} [dialogSizeFromAnchor] Dialog mode: the dialog is as wide
- *   as the trigger — its box as a floor (Dialog's own `sizeFromAnchor`) and
- *   as a ceiling, unless a `dialogMaxWidth` says otherwise. What keeps a card
- *   its own width once lifted out of the page (`animation="lifting"`, with
- *   `data-lift` on the card inside the popup): it moves, and nothing else
- *   about it changes. `dialogMaxWidth="var(--anchor-width)"` says the same
- *   ceiling by hand: the popup props are written on the dialog element, where
- *   that variable lives.
- * @param {boolean|"top"|"bottom"} [dockedOnSmallTouchScreen] Dialog mode,
- *   Dialog's own: on a small touch screen the dialog becomes a sheet docked
- *   full width to one edge — `true` or `"top"` the top edge, out of the
- *   virtual keyboard's way; `"bottom"` the bottom one, for a sheet that is
- *   read and tapped. Anywhere else it stays the centered box. Ignored in
- *   popover mode.
- * @param {"accepted"} [keyboardInBottomSheet] Dialog mode, Dialog's own: a
- *   `"bottom"` sheet holds a field on purpose, and the dev warning about it is
- *   silenced. Ignored in popover mode.
- * @param {"cancel"|"close"} [escapeEffect="cancel"] What Escape does to an open
- *   picker. "cancel" puts back the value the picker had at open, and a dialog
- *   picker with an explicit `id` (its opening being an entry of its own)
- *   also goes back in history — so anything written to the url while it was
- *   open (a route `stateSignal`, a search param) goes back with it. "close"
- *   makes Escape say what clicking outside says: keep what was chosen,
- *   close — a last resort, see
- *   docs/popup_open.md#escape-cancels-the-other-gestures-keep for why Escape
- *   should go on meaning cancel, and
- *   docs/popup_open.md#what-cancel-actually-undoes for what a cancel puts
- *   back.
- * @param {import("preact").RefObject<HTMLElement>|HTMLElement} [anchor] What
- *   the popup hangs off, when that is not the picker itself: a picker whose
- *   trigger is one piece of a bigger control (the chevron half of a split
- *   button) points at the whole control, so the popup lines up with it and is
- *   at least as wide as it.
- * @param {boolean} [standalone] - This picker answers for itself: it does not
- *   register with the control group around it, so what it holds never becomes
- *   part of that group's value and nothing that group does — distributing,
- *   resetting, validating — reaches it. For a door that only opens something,
- *   and for a picker that commits on its own inside a form.
- * @param {"close"|"cancel"|"capture"} [pressOutside="close"]
- *   What a press outside the popup does: close and keep ("close"), close and
- *   put back the value at open ("cancel"), or nothing at all ("capture"). The
- *   default is what gives a popup with no confirm button its way out that
- *   keeps — see the same section.
- * @param {"close"|"cancel"} [dragEffect="close"] What pushing the sheet back
- *   through the edge it rests on does (a dialog docked by
- *   `dockedOnSmallTouchScreen`, or placed flush on that edge): close and keep
- *   ("close"), or close and put back the value at open ("cancel"), as Escape
- *   does. With `pressOutside="cancel"` and a cross saying `--navi-cancel`, it
- *   makes a sheet whose own button is the only way out that keeps: everything
- *   else is putting the value back, and the action runs for nothing else.
- * @param {boolean} [backdrop=true] Whether anything is laid between the popup
- *   and the page at all. `false` lets a press outside both close the popup and
- *   reach whatever it landed on, in one gesture — for a picker opened over a
- *   page that stays as pressable as it looks (a plan, a map, a canvas), where a
- *   wall would spend the first press on dismissing. Honoured in every mode: a
- *   dialog with no wall is shown through the Popover API rather than
- *   `showModal()`, so a picker docked as a bottom sheet on a phone still
- *   leaves the plan behind it live. `false` by default under `mode="callout"`,
- *   a bubble that dims nothing; `true` there spends the press outside on
- *   closing it — the link under it not followed, the card under it not held —
- *   without a wall: the scroll a finger starts beside the bubble still
- *   scrolls. Not read inside a `<PopupGroup>`, whose wall it is.
- * @param {"auto"|"lift"|"discrete"|"invisible"} [backdropVariant="auto"] How
- *   visible the popup's backdrop is, independently of what a click outside
- *   does: `"auto"` is the paint `pressOutside` implies,
- *   `"lift"` the opaque blurred wall `animation="lifting"` brings, asked for
- *   without the movement, `"discrete"` a barely-there dim, `"invisible"` fully
- *   transparent — a wall that is not seen is still a wall, which is what
- *   `backdrop` above answers. For a picker that closes on an outside click
- *   without wanting to dim the page for it.
- * @param {string} [backdropColor] The wash the popup paints over what is
- *   behind, for this picker alone. See Dialog's own doc.
- * @param {string} [backdropFilter] What that wash does to the picture
- *   underneath (`"blur(4px)"`), independently of what a click outside does.
- *   See Dialog's own doc.
- * @param {number|string} [marginWithContainer] Minimum gap kept between the
- *   popup and the edges of what contains it (the viewport, or the picker's own
- *   positioned ancestor for `popupLayer="local"`). Caps the popup's size as
- *   well as its placement, so what an expanded dialog leaves visible around
- *   itself is set here. Defaults to `popoverSpacing` in popover mode, and to
- *   Dialog's own in dialog mode: `3appw` in the top layer, `3cqw` under
- *   `popupLayer="local"`, 0 for a dialog docked by
- *   `dockedOnSmallTouchScreen`.
- * @param {boolean|"last-resort"|"restore"} [popupAutoFocus="last-resort"] The
- *   popup's own `autoFocus` (see Popover's and Dialog's): where the keyboard
- *   goes when it opens. `autoFocus` on the picker itself is about its trigger.
- *   `false` leaves the keyboard to the field being typed in beside the picker,
- *   the press on the trigger included, and needs `mode="popover"`: a dialog,
- *   what a picker left to itself opens on a narrow screen, makes the page
- *   behind it inert, the field with it. See "A popup opening beside a field
- *   being typed in" in docs/autofocus.md. Not read by `mode="callout"`.
- * @param {string} [popupTestId] The `data-testid` of the popup element — the
- *   popover or dialog the children open in. A `data-testid` on the picker
- *   itself names the trigger (see docs/testid.md); this one is for a test that
- *   needs the popup's own box — its surface, its position, its backdrop — and
- *   not only what it holds, which a testid inside the children already names.
- *   Under `mode="callout"` it names the callout element — the control's own,
- *   shared with its constraint messages — while the children are shown in it.
- * @param {string} [popupAriaLabelledBy] The id(s) of what names the popup:
- *   `aria-labelledby` on the popup element, which is a dialog in either mode
- *   (the trigger says `aria-haspopup="dialog"`). `aria-label`/`aria-labelledby`
- *   on the picker itself name the trigger. Rarely needed: a `<Popup.Title>`
- *   in the children names the popup with nothing to wire, and without one
- *   the popup takes the trigger's own name — the picker's `aria-labelledby`,
- *   the label a picker that picks nothing draws, its `aria-label`, or the
- *   `<Label>`/`<label for>` pointing at it (one that has an id, and does not
- *   wrap the picker). A `mode="callout"` popup is read as its message.
- * @param {string} [popupAriaLabel] The same, as a string, for a popup whose
- *   title is not an element.
- * @param {string} [popupAriaDescribedBy] The id(s) of what describes the
- *   popup: `aria-describedby` on the popup element.
- * @param {string} [confirmTestId] `type="confirm"`, default body: the
- *   `data-testid` of the yes button; `cancelTestId` that of the no button.
- *   Both are elements navi builds, which a test may not name by class (see
- *   docs/testid.md).
- * @param {string} [cancelTestId]
- * @param {"always"|"idle"|"from-first-open"|"while-opened"} [mount] The popup's own
- *   (see Popup): when the children are built and thrown away. Left out, a
- *   picker told no value holds what the control they hold holds, and builds
- *   them as soon as that value is read: right away (`"always"`) when navi draws
- *   it (no `ui`, a `Picker.UI.*`, a component `ui`), when there is a clear
- *   cross, or when a form or group around the picker collects it; when an
- *   element `ui` calls `usePickerState()`. Read by nothing, it waits for the
- *   first open, like a picker told a value. A `picksNothing` picker (and so
- *   `type="confirm"`) never builds them early: its popup holds no value, there
- *   is nothing to read.
+ *   The popup's own (see Popover/Dialog). `"lifting"` morphs the trigger into the
+ *   `data-lift` element of the popup, and back on close, behind an opaque blurred
+ *   backdrop (docs/popup_lift.md). `{ open, close: "lifting" }` lifts the close
+ *   alone. `animationDuration` sets the pace.
+ * @param {"box"|"scene"} [lift="box"] Under `"lifting"`: `"box"` for a card that
+ *   extends, `"scene"` for a thumbnail cut from the bigger view.
+ * @param {Element|{current: Element}|string|((popupValue: any) => Element|{current: Element}|string)} [liftAnchor]
+ *   Where a lifting close lands when that is not the trigger, read after `onClose`.
+ *   A function receives what the popup was open on.
+ * @param {boolean} [backdrop=true] `false` lays nothing between the popup and the
+ *   page: a press outside closes the popup and reaches what it landed on. `false`
+ *   by default under `mode="callout"`. Not read inside a `<PopupGroup>`, whose wall
+ *   it is.
+ * @param {"auto"|"lift"|"discrete"|"invisible"} [backdropVariant="auto"] How visible
+ *   the backdrop is, whatever a press outside does; `backdropColor` and
+ *   `backdropFilter` set its paint (docs/popup_backdrop.md).
+ * @param {import("preact").RefObject<HTMLElement>|HTMLElement} [anchor] What the
+ *   popup hangs off when that is not the picker: the whole control its trigger is a
+ *   piece of.
+ * @param {boolean|"last-resort"|"restore"} [popupAutoFocus="last-resort"] Where the
+ *   keyboard goes at open (`autoFocus` is about the trigger). `false` leaves it to
+ *   the field typed in beside the picker, and needs `mode="popover"`: a dialog
+ *   makes that field inert. See docs/autofocus.md.
+ * @param {string} [popupTestId] `data-testid` of the popup element (a `data-testid`
+ *   names the trigger).
+ * @param {string} [popupAriaLabelledBy] What names the popup, with `popupAriaLabel`
+ *   and `popupAriaDescribedBy`. Rarely needed: a `<Popup.Title>` in the children
+ *   names it, else the trigger's own name does.
+ * @param {"info"|"warning"|"error"|"success"|"none"} [calloutStatus]
+ *   `mode="callout"`: its border, its icon, and whether a press outside closes it
+ *   (an "error" stays). "info" by default, "none" under `variant="text"`.
+ * @param {boolean} [calloutIcon] `mode="callout"`: whether the callout shows its
+ *   status icon. Yes by default, no under `variant="text"`.
+ * @param {boolean} [calloutCloseButton=true] `mode="callout"`: whether the callout
+ *   has a cross.
+ * @param {boolean|number} [calloutCloseByScroll=false] `mode="callout"`: close it
+ *   once the page has scrolled under it, a number being that many px.
+ * @param {import("preact").ComponentChildren} [message] `type="confirm"`: the
+ *   question, "are you sure?" by default. To draw the whole popup, pass `children`: yes is then what
+ *   carries `--navi-confirm`, no what closes (`--navi-cancel`).
+ * @param {import("preact").ComponentChildren} [confirmLabel] `type="confirm"`:
+ *   the yes button; `cancelLabel` the no button.
+ * @param {"confirm"|"cancel"|"none"} [focusOnOpen="confirm"] `type="confirm"`:
+ *   which button the keyboard lands on. `"cancel"` before something that cannot be undone.
+ * @param {string} [confirmTestId] `type="confirm"`: `data-testid` of the yes
+ *   button; `cancelTestId` of the no button.
+ * @param {(confirmEvent: CustomEvent) => void} [onConfirm] The popup closed on a
+ *   `--navi-confirm`. A picker of any type may listen.
  */
 // Assembled in pure expressions rather than written onto Picker afterwards
 // (`Picker.Chip = PickerChip`): what createComponentResolver returns is an object

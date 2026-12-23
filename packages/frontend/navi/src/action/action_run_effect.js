@@ -15,39 +15,27 @@ const askerByBindingWeakMap = new WeakMap();
 const codeInstanceSet = new Set();
 
 /**
- * Reactively runs an action whenever the params derived from signals change.
+ * Runs an action whenever the params derived from signals change, and aborts it when they
+ * turn falsy.
  *
  * @param {object | Function} action - The action to run, or a function made into one.
- * @param {Function} deriveActionParamsFromSignals - A function that reads signals and returns
- *   the params to pass to the action. It is re-evaluated automatically whenever a signal it
- *   read changes. Return any falsy value — `false`, `null`, `undefined`, and so
- *   `0` and `""` too — to skip running the action: params the action runs with
- *   are an object, or a value that is not falsy.
+ * @param {Function} deriveActionParamsFromSignals - Reads signals and returns the params. Any
+ *   falsy value (`0` and `""` too) means nothing to run.
  * @param {object} [options]
- * @param {number} [options.debounce] - When set, the action is only run once the derived params
- *   have been stable for this many milliseconds. Useful to avoid firing a backend call on every
- *   keystroke: set `debounce: 500` and the request is sent only after the user stops interacting
- *   with the filters for 500 ms. During that delay the action still holds the previous answer;
- *   `action.paramsSettlingSignal` is what says a newer one is coming, and
- *   `useAsyncData(action, { loading: true })` reads it. The run follows where
- *   the params settle, never a value they only passed through: params back
- *   where they started before the delay elapses run nothing.
- *
- *   Example — auto-refresh a result list while the user tweaks filters:
- *   ```js
- *   actionRunEffect(searchAction, () => ({
- *     query: querySignal.value,
- *     page: pageSignal.value,
- *   }), { debounce: 500 });
- *   ```
- *   The action will not fire while the user is actively changing filters; it fires once
- *   they pause for half a second.
+ * @param {number} [options.debounce] - milliseconds the params must stay stable before the run,
+ *   as `debounce` of `bindParams`.
  * @param {boolean} [options.inheritData] - whether the previous params' answer stands in until
- *   the next one lands. By default what the action declares (see `inheritData` on createAction).
- * @returns {object} the instance bound to the derived params: the one to read
- *   (`useAsyncData`), since the answer lands there and never on `action` itself.
- *   An answer that is code (an `import()`, see docs/dynamic_import.md) is held
- *   for the life of the document: the callback runs once, unless it fails.
+ *   the next one lands. By default what the action declares.
+ * @returns {object} the instance bound to the derived params: the one to read, since the answer
+ *   never lands on `action` itself. Code (an `import()`, docs/dynamic_import.md) is held for the
+ *   life of the document.
+ *
+ * @example
+ * actionRunEffect(
+ *   searchAction,
+ *   () => ({ query: querySignal.value, page: pageSignal.value }),
+ *   { debounce: 500 },
+ * );
  */
 // The run is not awaited here, and a rejection nobody waits for is an unhandled
 // one — in dev, an error overlay thrown over a page that is already saying what

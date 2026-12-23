@@ -104,19 +104,15 @@ import { Text } from "./text.jsx";
  *   - `"timestring"` → clock display for `type="time"`, `type="minute"`, `type="hour"`, `type="second"` and a `type="duration"` running `since` an instant (e.g. "14:30"; `type="second"` always writes the hours, "00:01:30" for 90)
  *   - `"iso"`        → ISO 8601 string, only for `type="duration"` (e.g. "PT2H15M")
  *   - an object      → `type="date"` only, one verbosity per part
- *                      (`{ weekday: "long", month: "short" }`): a narrow card
- *                      keeps the weekday whole, since that is what the eye
- *                      lands on, and abbreviates the month, since that is
- *                      where the characters are. `false` drops a part:
+ *                      (`{ weekday: "long", month: "short" }`). `false` drops a part:
  *                      `{ day: false, month: false }` is the weekday alone
  *                      ("mardi"), `{ month: false }` weekday + day-of-month
  *                      ("mardi 18").
  * @param {boolean} [forceUnit=false]
  *   Keeps the value in the unit named by `type` however big it gets, for
  *   `type="hour"`, `"minute"` and `"second"`: 36 hours reads "36 heures"
- *   instead of the default "1 jour et 12 heures". The default promotes to the
- *   largest fitting unit because it reads better; force the unit when the unit
- *   itself is the information (a quota, a counter).
+ *   instead of the default "1 jour et 12 heures". For when the unit itself is
+ *   the information (a quota, a counter).
  * @param {number} [decimals]
  *   `type="duration"` and `type="second"` only — how many decimals a fraction
  *   of a second keeps, rounded: with `decimals={1}`, 1.234 reads "1,2 seconde"
@@ -688,15 +684,9 @@ const TimeText = (props) => {
  * window — as the two `<time>` elements `<Time>` would render, around a
  * separator.
  *
- * On top of writing the separator, it makes the two bounds agree on how
- * precisely they are written, which is a property of the pair and of nothing
- * else: with `type="time" format="compact" pad={false}`, "08:00"–"10:00" reads
- * "8h–10h", but "11:30"–"14:00" reads "11h30–14h00" and not "11h30–14h", where
- * the eye stops on the difference of shape before it reads the hours. Any bound
- * with minutes gives minutes to both, zero included. The padded clock
- * (`pad` left at its default) already writes every bound at the same width, and
- * the spelled-out formats say their units in words, so neither needs the rule
- * and neither is touched by it.
+ * It makes the two bounds agree on how precisely they are written: with
+ * `type="time" format="compact" pad={false}`, "08:00"–"10:00" reads "8h–10h",
+ * and "11:30"–"14:00" reads "11h30–14h00", not "11h30–14h".
  *
  * @param {Date|number|string} from
  *   The start of the span, in whatever `<Time>` accepts for this `type`.

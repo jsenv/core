@@ -35,89 +35,54 @@ const ROUTE_OPTIONS = new Set([
   "dropSearchParams",
 ]);
 /**
- * Declares a route from an url pattern.
+ * Declares a route from an url pattern. Every route is then given to
+ * `setupRoutes()`, in one call. See docs/navigation.md, "Declaring routes".
  *
- * @param {string} pattern - The url pattern, where `:name` is a path param and
- *   `:name=${signal}` binds that param to a signal. A param is required: the
- *   address may stop before it only when it is written `:name?` (`:name?=${signal}`)
- *   or has a default (see docs/navigation.md, "Which values a param accepts").
+ * @param {string} pattern - `:name` is a path param, `:name=${signal}` binds it
+ *   to a signal. A param is required, unless written `:name?` or given a default.
  *   A pattern ending in `/` is a frame: it matches every address below it too,
- *   and its search params hold there (see docs/navigation.md, "A page or a
- *   frame: the trailing slash").
+ *   and its search params hold there.
  * @param {object} [options]
  * @param {Object<string, import("@preact/signals").Signal | {signal: import("@preact/signals").Signal, default?: any}>} [options.searchParams]
- *   Search params this route two-way syncs with, by name. The signal and the url
- *   are the same state: writing the signal rewrites the address, an address
- *   arriving from outside writes the signal, and the param disappears from the
- *   url while the signal holds its default.
- *   They exist on this route's address only, unless the pattern is a frame
- *   (`/map/`, `/map/*`, the root): then on every address below it too.
- *   `/places` does not lend its `?q=` to `/places/clubs`.
- *   `{ signal, default }` says what that state is worth ON THIS ROUTE: the same
- *   step opens a creation wizard on its first question and an edition one on
- *   its summary, each address staying clean on the step its page opens on. One
- *   state, and the page one is on decides where it starts — of the matching
- *   routes declaring it, the most specific one, whatever the order given to
- *   setupRoutes. It is said here rather than as a dynamic default on the
- *   signal because a signal and the route declaring it cannot name each other.
- *   Declare that state `weak`, or a link to one page built on the other
- *   carries the value it holds there (`/alerts/create?step=recap`).
- *   Writing one changes that param alone: the other pairs of the address,
- *   another route's or none's (`utm_source`), stay as they were written.
- *   Writing one TAKES THE PLACE of the history entry one is on — a param
- *   qualifies the screen, it is not a place, and one entry per write turns a
- *   single back-press into as many as the user moved. A state whose values ARE
- *   places says so where it is declared (`stateSignal(v, { history: "push" })`),
- *   and one write can still say otherwise (`signal.set(v, { history })`).
+ *   Search params synced both ways with a signal, by name, on this route's
+ *   address (below it too for a frame). The param leaves the url while the signal
+ *   holds its default. Writing one replaces the history entry, unless the state
+ *   says `history: "push"`.
+ *   `{ signal, default }` says what that state starts on ON THIS ROUTE: the same
+ *   step opens a creation wizard on its first question and an edition one on its
+ *   summary. Of several matching routes, the most specific one decides. Declare
+ *   that state `weak`, or a link from one page to the other carries its value.
  * @param {Object<string, RegExp | Array | ((value: string) => boolean)>} [options.params]
- *   Which values a path param accepts, by param name: a regexp tested against the
- *   decoded segment, the list of accepted values (compared as strings, so it can
- *   be the `oneOf` of the signal bound to that param), or a predicate. A route
- *   whose param declines the segment does not match at all: no signal is
- *   written, `<Route fallback>` is reachable, and `/:gameId` can sit at the root
- *   without swallowing `/cgu`.
- *
- *   Constrain the shape, not the existence: whether that game exists is for the
- *   route action and the page to answer, on a route that did match.
+ *   Which values a path param accepts, by name: a regexp tested against the
+ *   decoded segment, the accepted values (compared as strings, so the `oneOf` of
+ *   its signal will do), or a predicate. A route whose param declines the segment
+ *   does not match at all. Constrain the shape, not the existence.
  *
  *   ```js
  *   route(`/:gameId=${gamePageIdSignal}`, { params: { gameId: /^W-[A-Z0-9]{8}$/i } });
  *   route(`/games/:section=${sectionSignal}`, { params: { section: SECTIONS } });
  *   ```
  * @param {object} [options.redirectRoute]
- *   This address only sends elsewhere: the route it resolves to. The
- *   redirection happens at the door of the navigation, so this address is never
- *   displayed, never enters the history, runs no route action and writes no
- *   signal — going back lands on the page before it, not on the redirection
- *   again. It fires on this route's own address only: a trailing slash still
- *   catches what lies below it for rendering, never for redirecting.
- *
- *   The params found in the url carry over to the ones the target route
- *   declares under the same name; what it cannot place is left behind. A search
- *   param goes along as it is written: this route has nothing to declare for it.
+ *   This address only sends elsewhere: it is never displayed, enters no history,
+ *   runs no route action. Fires on this route's own address only, not on what a
+ *   frame matches below it. The params the target declares under the same name
+ *   carry over, and so do the search params.
  *
  *   ```js
  *   route("/", { redirectRoute: MY_GAMES_PAGE });
- *   // gameId carries over on its own, shareState is not a param of GAME_PAGE
- *   route("/:gameId/:shareState", { redirectRoute: GAME_PAGE });
  *   ```
  * @param {object|Function|null} [options.redirectRouteParams]
- *   What to change about the params carried over: an object, or a function of
- *   the params found in the url returning one. Written params win over inherited
- *   ones, `undefined` drops one, and `null` carries nothing over at all.
- *   The function receives each search param the target declares as the target
- *   reads it (an array, a boolean); one neither route declares is text.
+ *   What to change about the params carried over: an object, or a function of the
+ *   params found in the url returning one. `undefined` drops a param, `null`
+ *   carries nothing over. Search params the target declares arrive typed.
  *
  *   ```js
  *   route("/legacy/:id", { redirectRoute: GAME_PAGE, redirectRouteParams: ({ id }) => ({ gameId: id }) });
- *   route("/:gameId/invite", { redirectRoute: HOME_PAGE, redirectRouteParams: null });
  *   ```
  * @param {string[]} [options.dropSearchParams]
- *   Search params this route's address never keeps: read by whoever fetched
- *   the address (a link preview crawler, a cache), never by the app. When this
- *   route's own address arrives carrying one, the navigation goes to the same
- *   address without it, at the door, like a redirection: no history entry, no
- *   route action, no signal written. Every other search param stays as written.
+ *   Search params never kept in this route's address: read by whoever fetched it
+ *   (a link preview crawler), never by the app. Dropped on arrival, like a
+ *   redirection; the others stay as written.
  *
  *   ```js
  *   // ?v= makes WhatsApp fetch a new preview, the address bar never shows it

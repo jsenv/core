@@ -52,12 +52,10 @@ import { resolveInputProps } from "./resolve_input_props.js";
  *   brings its type, bounds and default (docs/control_value.md).
  * @param {any} [defaultValue] Where the field starts, and where `--navi-reset`
  *   takes it back; a new one is followed while the field holds no edit.
- * @param {Function|object} [action] Runs with the value as it changes — in a
+ * @param {Function|object} [action] Runs with the value as it changes; in a
  *   textual field, at every keystroke unless `actionEvent="change"` or
- *   `actionDebounce` says otherwise. While it runs the field is busy, so
- *   read-only unless `optimistic`; a failure is drawn on it (docs/actions.md,
- *   "`action` or `uiAction`"). A request that follows typing, like
- *   suggestions, is a binding rather than the field's action.
+ *   `actionDebounce` says otherwise. While it runs the field is read-only unless
+ *   `optimistic`; a failure is drawn on it (docs/actions.md#action-or-uiaction).
  * @param {"change"|"mousedown"|"custom"} [actionEvent] When `action` runs:
  *   `"change"` at Enter or once the field is left holding a new value,
  *   `"mousedown"` at the press rather than its release, `"custom"` never by
@@ -66,16 +64,12 @@ import { resolveInputProps } from "./resolve_input_props.js";
  *   milliseconds, the value must stay still before `action` runs.
  * @param {Function} [uiAction] Told every value the field takes, whoever moved
  *   it; for what moves along with the value and cannot fail.
- * @param {boolean|string|((viewTransition: ViewTransition) => void)} [viewTransition]
- *   On a checkbox or a radio standing alone (a group takes it for its own): a
- *   press changing it plays as a view transition of the document: what reads its
- *   `signal`, or what `uiAction` wrote, is seen going from where it was to
- *   where the new value puts it. navi starts the transition and names
- *   nothing: name what moves in CSS under `:root[data-navi-control-transition]`,
- *   worn until the movement is over and valued with the string given here.
- *   A function is called with the transition as it starts, the state being
- *   left still on screen. The checked look has changed already; nothing plays
- *   under reduced motion (docs/view_transitions.md).
+ * @param {boolean|string|((viewTransition: ViewTransition) => void)}
+ *   [viewTransition] On a checkbox or radio standing alone (a group takes it for
+ *   its own): a press changing it plays as a view transition of the document.
+ *   navi names nothing: name what moves in CSS under
+ *   `:root[data-navi-control-transition]`, valued with the string given here. A
+ *   function receives the transition as it starts. See docs/view_transitions.md.
  * @param {boolean} [optimistic] The field stays interactive while its action
  *   runs, and wears `data-optimistic`: a newer value calls the running one off
  *   and goes out once it settled, so the latest wins.
@@ -94,28 +88,21 @@ import { resolveInputProps } from "./resolve_input_props.js";
  * @param {boolean} [standalone] The field answers for itself: not part of the
  *   value of the form or group around it, nor of its reset or validation.
  * @param {"checkbox"|"switch"|"icon"|"button"} [variant] How a checkbox is
- *   drawn. `"button"` is a button that stays pressed — a mode ("Edit" /
- *   "Done"), show/hide, a setting: its children are its words and its
- *   accessible name, filled with the accent while checked; without children it
- *   is a square around its checkmark (or its `icon`, which takes an
- *   `[off, on]` pair). Bound with `signal`, it follows whatever else writes
- *   that signal.
- * @param {"discrete"} [buttonVariant] A checkbox drawn as a button, drawn as
- *   that variant of `Button`: `"discrete"` has no box at rest and a wash on
- *   hover (checked, its words still fill with the accent). Implies
- *   `variant="button"`.
+ *   drawn. `"button"` is a button that stays pressed (a mode, show/hide, a
+ *   setting), its children being its words and its accessible name; without
+ *   children it is a square around its checkmark, or its `icon`, which takes an
+ *   `[off, on]` pair.
+ * @param {"discrete"} [buttonVariant] A checkbox drawn as that variant of
+ *   `Button`, no box at rest and a wash on hover. Implies `variant="button"`.
  * @param {"GET"|"POST"|"PUT"|"PATCH"|"DELETE"} [actionVerb] What a plain
  *   function `action` does to the server. A write verb puts the field under
  *   the network policy: held read-only up front, with the policy's message,
  *   instead of failing after the change (docs/network_policy.md). An action
  *   bound to a resource verb says it already.
- * @param {import("preact").ComponentChildren|null} [icon] What the textual
- *   types that draw an icon (`search`, `email`, `tel`) put in their slot: left
- *   out, the type's own glyph; `null`, nothing — for a field an application
- *   draws its own magnifier beside, where a second one two centimetres away
- *   would be one too many; anything else is drawn instead. A `search` field
- *   swaps that slot for the clear cross as soon as it holds a value, whatever
- *   this says. For an icon on the left, beside the cross, see `Input.UI`.
+ * @param {import("preact").ComponentChildren|null} [icon] The icon of the
+ *   types that draw one (`search`, `email`, `tel`): left out, the type's own;
+ *   `null`, none. A `search` field shows the clear cross in its place once it
+ *   holds a value. For an icon on the left, see `Input.UI`.
  * @param {boolean} [clearable] Gives any other type the same slot: the icon
  *   while empty (none, unless `icon` says otherwise), the clear cross once
  *   filled.
@@ -123,26 +110,19 @@ import { resolveInputProps } from "./resolve_input_props.js";
  *   the value in clear and hides it again; leaving the field hides it too.
  *   `false` takes the eye away. A `ui` passed by the app takes its slot.
  * @param {boolean} [selectOnPress] For a textual field whose value is usually
- *   replaced rather than edited, like a browser's address bar: the first press
- *   after the field took the focus selects its whole text once released, with a
- *   mouse or a finger, and a second press places the caret. A focus that came
- *   without a press (a dialog opening, Tab, code) selects nothing; the first key
- *   that types selects first, so it replaces the text.
+ *   replaced, like a browser's address bar: the first press selects the whole
+ *   text, a second one places the caret. After a focus that came without a
+ *   press, the first key typed replaces the text.
  * @param {boolean} [enterSendsNothing] Enter in this textual field sends
- *   nothing. By default Enter sends the group around the field — the form, the
- *   picker whose popup holds it —, `standalone` or not, the way Enter submits
- *   an HTML form; this is for a field that only helps find the answer (a
- *   street before its suggestion filled the city) and whose Enter would send
- *   an answer still missing its other half. The browser's own Enter is kept (a
- *   datalist choice), except in a `<Form>`, where it is the submission.
+ *   nothing. By default it sends the form around it, or the picker whose popup
+ *   holds it, `standalone` or not: this is for a field that only helps find the
+ *   answer (docs/form_changed.md#a-control-that-answers-for-itself). The
+ *   browser's own Enter (a datalist choice) is kept, except in a `<Form>`.
  * @param {number|string} [pressHeight] How tall a press counts on a range, the
- *   thumb's height by default, so a thin line stays easy to hit. The press area
- *   only: nothing moves and nothing is drawn. It overflows the range, centered
- *   on its line, over whatever is next to it and takes the presses aimed there,
- *   so leave it the room it needs (`marginY`). Different for a mouse and a
- *   finger: `--press-height` in a `@media (pointer: coarse)` rule. On Safari for
- *   iOS a drag only starts close to the thumb, within three times its width; a
- *   tap further along the line moves the value.
+ *   thumb's height by default. The press area only, centered on the line: it
+ *   takes the presses aimed at what is next to it, so leave it room (`marginY`).
+ *   `--press-height` in a `@media (pointer: coarse)` rule sets it for a finger
+ *   alone. On iOS Safari a drag still has to start close to the thumb.
  */
 export const Input = (props) => {
   resolveInputProps(props);

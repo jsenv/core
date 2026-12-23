@@ -70,6 +70,7 @@ import {
   isArrival,
   keyOf,
   loadStore,
+  forgetAddressRewritten,
   positionByUrl,
   readShownUrl,
   writeLatest,
@@ -681,16 +682,24 @@ export const keepArrivalOffset = (url) => {
 // url as it travels, and the offset belongs to nobody until the row says where
 // its tab lands (see arriveAtScrollPosition). A position still being put back
 // is the url's already (see moveRestoration).
-export const stayInPlace = (url) => {
+//
+// `rewrittenFrom`: the address the page was shown under, when the page itself
+// wrote the new one over it (see forgetAddressRewritten).
+export const stayInPlace = (url, { rewrittenFrom } = {}) => {
   const href = keyOf(url);
   scrollersStayInPlace(href);
   if (pendingRestoration && pendingRestoration.url !== href) {
     moveRestoration(href);
   }
-  if (documentOffset === null || suspendCount || pendingRestoration) {
+  if (documentOffset === null || suspendCount) {
     return;
   }
-  writeLatest(positionByUrl, href, documentOffset);
+  if (!pendingRestoration) {
+    writeLatest(positionByUrl, href, documentOffset);
+  }
+  if (rewrittenFrom !== undefined && keyOf(rewrittenFrom) !== href) {
+    forgetAddressRewritten(rewrittenFrom);
+  }
 };
 // A reload or a return still waited for follows the address, as the
 // scrollers' return does (see moveReturn in named_scrollers.js): a param

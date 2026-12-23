@@ -1,396 +1,35 @@
 /**
- * `move`, `reorder`, `land`, `toss`, `leave` — one grab, and what letting go of
- * it means.
- *
- * All five are the same gesture: the element is picked up and carried. What
- * differs is the answer at the release, so one detector reads them all — it is one
- * press, and something has to arbitrate it.
- *
- *   interactions={{ reorder: moveBefore, toss: remove }}
- *   interactions={{ land: swapPlaces }}
- *   interactions={{ move: remember, leave: remove }}
- *
- * `toss` and `leave` each combine with `reorder` and with `land`: a task dragged
- * onto another changes places, the same task thrown far and fast is gotten rid
- * of, a marker let go of off its plan is removed. `leave` combines with `move` as
- * well. `move`, `reorder` and `land` do not combine with each other — an element
- * either goes where it is put, takes a place in a list, or comes down on a place,
- * and no two of those answers can both be true of one release.
- *
- * `move` carries the element ITSELF and leaves it where it was put; the others
- * carry a copy and put the original back. That is the same difference said in
- * layout terms: something moved has a new place of its own, something reordered
- * had its place taken by the list. Where that place is KEPT is the answer's:
- * an application that redraws the element from state while answering (a new
- * `left`/`top`) owns the position from then on, and the drag's own translate
- * goes; one that draws nothing leaves it to the element, where it is baked in.
- *
- * `reorder` VS `land`: both come down on an item, and what separates them is what
- * a place IS. A row of a list is a place BETWEEN two others — free by construction,
- * so the answer is an insertion, and putting a row back where it already was is a
- * no-op. A place of a board is a place of its own, which may already be taken — so
- * nothing is inserted, nothing is a no-op, and the answer is simply "this one came
- * down on that one". What that means is the application's: take the place, swap the
- * two, refuse.
- *
- *   interactions={{ land: (event) => {
- *     const { fromId, toId, x, y, syncCloneWithDropTarget } = event.detail;
- *     …
- *   }}}
- *
- * `toId` names an element and is never null: a copy over nothing is a release that meant
- * nothing, and the interaction does not happen at all — unless the element
- * declares `leave` (see below), which gives that release a meaning of its own.
- *
- * WHERE ON IT, in `x`, `y`, `width`, `height`: the box the copy came down in,
- * measured inside the place — its border and its scroll taken out. A place that is
- * a SURFACE — a plan, a map, a floor — has no element under the copy to name and
- * nothing to swap with: where it came down IS the answer, and `toId` says which
- * surface rather than which piece.
- *
- * `syncCloneWithDropTarget` takes an element here, which `reorder` has no use for:
- * a place of a board can be larger than what stands on it (a quarter of a court, a
- * square holding a smaller piece), and the copy has to come down where the piece
- * will be rather than filling the place. Left alone, it lands on the place itself —
- * so a surface either passes what the thing becomes or does not call it at all,
- * which leaves the copy where the hand put it, over the thing appearing there.
- *
- * WHICH ELEMENTS ARE PLACES: those marked `data-droppable`, and only those.
- * Declaring `land` says an element can be CARRIED, which on a board is a different
- * thing from being somewhere one can be put: a zone receives without ever being
- * carried, a piece is carried without ever receiving, and both at once is a third
- * case (dropped on a piece, the two swap). A list has no such distinction — every
- * row is both, which is why `reorder` needs no marker in the markup.
- *
- * WHERE THE PLACES ARE LOOKED FOR: inside the carried element's PARENT, so a place
- * and a piece are siblings — and `data-drop-container` on an ancestor says
- * otherwise. Two arrangements need it, and both are the same one: what is carried
- * does not stand among the places. A palette is a strip BESIDE the surface it
- * fills, a marker already placed is drawn INSIDE the surface it can be put back
- * on, and in each case the search must cover what holds both. It holds the places
- * rather than being one — a surface carrying it would never be found from inside
- * itself. It is also what lets the copy travel there: named, the area it may cross
- * is the page rather than the source's own scroll area.
- *
- *   <div data-drop-container>
- *     <aside>{shapes.map((shape) => <Shape interactions={{ land: add }} />)}</aside>
- *     <Plan id="plan" data-droppable>…</Plan>
- *   </div>
- *
- * LET GO OF AWAY FROM EVERY PLACE: `leave`. A throw is a GESTURE — far and fast,
- * the flick that gets rid of a row, judged before any landing. A release outside
- * is a PLACE — the hand let go with nothing under the thing, judged after a
- * landing was looked for. They share the outcome an application usually attaches
- * to them and nothing else, so each has its name: `toss` is the throw, `leave` is
- * the release outside, and neither reads the other's rules — there is no speed to
- * a release, and on a plan a fast drag that ends ON it has not asked for the
- * thing to go.
- *
- *   interactions={{
- *     move: (event) => remember(event.detail.x, event.detail.y),
- *     leave: () => remove(id),
- *   }}
- *
- * Beside `land` or `reorder`, "outside" is away from every place. Beside `move`
- * — the element itself travels, and nothing is a place — it is outside the
- * surface the element stands in: the nearest `data-droppable` ancestor, or,
- * without one, what can be seen of the scroll container. Either way it is judged
- * on the element's box no longer overlapping it, not on the pointer, which is
- * still well inside the frame when a 30px marker has just left it. The detail is
- * `toss`'s, `{ id, x, y }`, the distance travelled being what an exit is animated
- * with. A refused `leave` travels back, as a refused `move` does; picked up and
- * put straight back down stays a cancel — it has to have gone somewhere to be
- * away from anything.
- *
- * Nothing of the gesture is decided here. `startDragTo` owns all of it — the
- * copy carried above the page while the original keeps its place in the layout, the
- * drop hint, the drop targets found by intersection, the no-op drops filtered out,
- * the flight of a thrown copy and its return when the answer refuses. This says
- * which elements are the items, how they are named, and what a given release means.
- *
- * WHICH ELEMENTS, for `reorder`. Every element declaring it marks itself, so the
- * set of items IS the set of elements that declared it — no selector to pass, nothing to
- * keep in sync with the markup, and an item that must not move simply does not
- * declare it. An element that only declares `toss` marks nothing: it is not a place
- * anything lands.
- *
- * HOW THEY ARE NAMED: by `id`. A reorder is answered in terms of what moved and
- * what it landed before, and a DOM index cannot say it — a list draws fewer rows
- * than it has, and a search reorders them.
- *
- * WHAT COMES BACK, in the interaction's own detail:
- *
- *   interactions={{
- *     reorder: (event) => {
- *       const { fromId, toId, syncCloneWithDropTarget } = event.detail;
- *       return startViewTransition(() => {
- *         syncCloneWithDropTarget();
- *         setOrder(moveBefore(order, fromId, toId));
- *       }).finished;
- *     },
- *     toss: (event) => remove(event.detail.id),
- *   }}
- *
- * `toId` is null for a drop at the end. `syncCloneWithDropTarget` must be called
- * synchronously inside the transition callback, next to the state change, so the
- * copy is captured where it lands rather than where it was let go of.
- *
- * And the promise matters in both cases: the gesture holds its copy until the
- * answer settles. Returning the transition is what makes a landing continuous;
- * rejecting brings the copy back over the original, because the thing still
- * exists and the screen has to say so. That holds for every outcome that carries
- * a copy — `land` and `reorder` as much as `toss` and `leave` — so a place can be
- * asked about rather than taken: refuse, and the board is as it was. Another
- * `reorder` or `land` let go of meanwhile among the same places is answered after
- * it, its copy waiting where it came down (see answerInTurn).
- *
- * WHY IT WAS REFUSED is said on the element once it is back where it was, in an
- * error callout — what the person needs to know about a seat that was taken in
- * the meantime, and what a control says when its action fails. What the outcome
- * rejected with is read the way an `errorMapping` answer is: an error, a string
- * or an element is shown; `{ message, target }` is shown on that target;
- * rejecting with nothing (`return Promise.reject()`) refuses without a word. An
- * outcome answered by "request_action" is said by its control, not twice.
- *
- * Starting a document transition is the application's call and not navi's: a
- * `view-transition-name` must be unique per document, so only the application can
- * name what moves.
- *
- * WHILE IT IS BEING MOVED: `moving`.
- *
- *   interactions={{ moving: (event) => setHourFrom(event.detail) }}
- *
- * `move` says where the element ended up, once. That is the answer for something
- * whose position is its own — a marker put down on a plan, remembered as it lies.
- * It is not the answer for something whose position is STATE: a disc pushed along
- * the course of the sun sets the hour, the shadows turn with it, and the disc
- * itself may never leave its course by a pixel. What such a thing needs is the
- * gesture told all along, and to be the one drawing.
- *
- * `moving` is that, and declaring it says both: the element is told where the hand
- * has taken it on every frame, and NOTHING here moves it — no translate, nothing
- * to hand back at the release. The caller draws, from the numbers it is given.
- *
- * Its detail is `{ x, y, velocityX, velocityY }`: where it is now, counted from
- * the grab — the very numbers `move` ends with, said all along rather than once.
- * Not steps since the last frame (which is what `pan` gives, having no grab to
- * count from): a caller adding up steps drifts, and has nothing to re-read after
- * a frame it missed. The velocity is the hand's, signed, in px/ms, measured on
- * the events' own timestamps over the trailing window a throw is judged on — a
- * caller finishing a pull at the hand's speed reads it rather than timing the
- * frames it handled, which a busy main thread delays.
- *
- * Nothing travels back either: a `move` or a `leave` beside it whose answer
- * rejects normally sends the element home, and there is no home to send it to
- * when navi never moved it — the state the frames wrote is the caller's to put
- * back.
- *
- * Told, not asked, like `grab` and `release` — a draw that has to be awaited
- * before the next frame is a draw one frame late. It differs from them in being a
- * gesture of its own: `moving` alone is a complete declaration, and `move` beside
- * it is only worth writing when the release settles something the frames did not.
- * It is the element that is carried, so it goes with `move` and `leave` and not
- * with the three that carry a copy.
- *
- * WHILE A COPY IS CARRIED: `carrying`.
- *
- *   interactions={{
- *     land: book,
- *     carrying: (event) => drawGhostUnder(event.detail),
- *   }}
- *
- * What `moving` is for the element itself, said of the copy a `reorder`, a
- * `land` or a `toss` carries: something drawn by hand that follows it — a
- * ghost of the booking under the slot it hovers. The copy is navi's, so the
- * caller does not draw it: it is told where it is and where a release would
- * put it, and draws the rest.
- *
- * Its detail is `{ id, copy, x, y, rect, toId }`: the copy itself (the
- * `[navi-drag-clone]` element, for what is written on it as it goes), its box
- * and its centre, in the viewport — the point places are found at, so what is
- * drawn agrees with what lands — and the place a release now would answer
- * with, the `toId` the outcome would get (`null` for a `reorder` at the end,
- * `undefined` over no place). Told, not asked, on every frame.
- *
- * WHEN THE PRESS BECOMES A HOLD: `grab`.
- *
- *   interactions={{ toss: remove, grab: () => navigator.vibrate?.(10) }}
- *
- * The five above all answer the RELEASE, and between the press and the release
- * there is one instant that counts for the hand making the gesture: the one where
- * the object stops being pressed and starts being held. `grab` is that instant,
- * and it is the same one whichever way the drag was entered — a finger held still,
- * a mouse travelled a few pixels.
- *
- * It matters most where it is least visible. On a screen the held object is under
- * the thumb that hides it, so the only feedback available is the one that is felt;
- * without it the hand waits, doubts the press was heard, and lets go too early. A
- * vibration is the usual answer, but nothing here is about vibration — a sound, a
- * class, a measure are the same moment.
- *
- * It is told, not asked: `grab` reports, so what it returns is not waited on and
- * preventing its event does not call the gesture off. And it is not an interaction
- * on its own — declared without one of the five above there is no gesture for it
- * to be the beginning of.
- *
- * A `longpress` needs nothing of this: it already happens at the moment the hold
- * is acquired rather than at the release (see interaction_press.js).
- *
- * WHEN THE HOLD IS LET GO: `release`.
- *
- *   interactions={{
- *     grab: () => setCarrying(kind),
- *     land: (event) => add(kind, event.detail),
- *     release: () => setCarrying(null),
- *   }}
- *
- * The mirror of `grab`, and the only one always told. Each of the five above
- * answers ONE meaning, so a release that means none of them — let go of over
- * nothing, taken away by the system — reaches nobody, and whatever the grab set up
- * stays set up with nothing to take it down: a bank counting the chip in the hand
- * before it lands has no way to stop counting it when it lands nowhere.
- *
- * Its detail is `{ id, x, y, velocityX, velocityY, outcome }`. `outcome` is which
- * of the five is about to answer, or null when the release means none of them —
- * told BEFORE that answer runs, so what the grab put up can come down at the
- * moment the hand lets go while still knowing whether something is on its way.
- *
- * Told, not asked, like `grab`, and no more an interaction of its own: a moment of
- * a drag needs a drag to happen in.
- *
- * WHEN THE HAND PULLS AND NOTHING FOLLOWS: `refuse`.
- *
- *   interactions={{
- *     move: locked ? "refuse" : remember,
- *     refuse: () => shake(),
- *   }}
- *
- * Something that can be carried is not always free to be: a court whose place is
- * settled, a marker pinned by whoever owns the plan. Taking the interaction away
- * — `move: false` — makes the element deaf rather than locked: the press is then
- * nobody's, so whatever it stands on answers it (a surface pans under an object
- * that was aimed at), and the hand pulling is told nothing at all. A thing that
- * does not move and says nothing reads as a screen that is broken, and the hand
- * insists.
- *
- * So the interaction stays declared and says "refuse" in place of what it does.
- * The threshold is the same one — a mouse travelling a few pixels, a finger
- * holding still, or travelling those same few pixels inside a
- * `data-drag-on-contact` — and at the instant the grab would have been
- * acquired there is none: nothing translates, no copy is made, no release is
- * answered. `refuse` is that instant.
- *
- * It walks no axis, so it takes none: a box that travels and a surface that pans
- * both step over an element that is refusing, and a gesture starting on a locked
- * object is theirs. "This one cannot be carried" and "I want to look around" are
- * two sentences, and the second is the one the hand says nine times out of ten —
- * a thing that cannot be taken hold of is exactly the one a finger rests on
- * without thinking, and a plan with a dead zone the size of an object in the
- * middle of it is wrong every time.
- *
- * The press itself stays the element's, and the click it leaves behind is
- * swallowed as a real drag's is — it was answered, by the refusal. A surface
- * declaring `pan`/`zoom` is the one thing that takes even that: it holds the hand
- * in every direction, so it keeps the press whole and the refusal takes nothing
- * at all, told while the surface pans under it.
- *
- * One outcome refusing refuses the whole gesture — the five answer one carry, and
- * something that must not be carried has none of them.
- *
- * Told, not asked, like `grab` and `release`, and no more an interaction of its
- * own. Its detail is `{ pointerType }`: there is no `gestureInfo` because there
- * was no gesture, and what the feedback wants to know is which hand asked — a
- * vibration for a finger, nothing more for a mouse whose cursor has already said
- * it.
- *
- * Two more things refuse a carry the same way, at the same instant, without being
- * declared. A control around the element that a write would not get through —
- * disabled, read-only, busy — says why, as it answers a press: every outcome
- * goes through its gate, and a gate asked only at the release would let the hand
- * carry the thing across the board before saying it was never free to go. And
- * an outcome declaring what it writes (`reorder: { answer, verb: "PUT" }`, see
- * interaction_registry.js) is held by a network policy holding writes: the
- * policy's words are said, and `refuse` is told. A write that fails after the
- * gesture played is what the policy exists to avoid.
- *
- * ANSWERED AT ONCE: `optimistic`.
- *
- *   interactions={{
- *     land: {
- *       optimistic: true,
- *       answer: async (event) => {
- *         const { syncCloneWithDropTarget } = event.detail;
- *         await startViewTransition(() => {
- *           syncCloneWithDropTarget();
- *           applyMove(move);
- *         }).finished;
- *         try {
- *           await GAME.PATCH(move);
- *         } catch (error) {
- *           undoMove(move);
- *           throw error;
- *         }
- *       },
- *     },
- *   }}
- *
- * A `reorder` or a `land` whose answer is drawn at once and written after — a
- * player already stands where they were put, the card is the game — must not hold its
- * copy in the air for the length of the request. Declared `optimistic`, the carry
- * is over once the answer has DRAWN: when the transition it started (through the
- * function `ensureDocumentStartViewTransition()` returns, the one this can see)
- * has finished, or a couple of frames after it ran when it started none. The
- * answer's promise is the write: the element wears `data-optimistic` until it
- * settles, `settle` is told then, and a rejection is said on the element once it
- * stands visible again — the answer puts its own state back, as it would after
- * any refusal. Refused before the drawing is over, the copy goes home like any
- * refused carry. Nothing waits for a write still out: a second carry is answered
- * on its own.
- *
- * Only those two: a `move` hands its position over at the end of the answer, and
- * a throw has nothing to draw at once.
- *
- * `optimistic` may also be a function of the outcome's detail (what the answer
- * reads as `event.detail`), asked as the answer is about to run: one `land`
- * drawn at once on a seat holds its copy over a zone that asks a question first.
- *
- * WHEN IT IS ALL OVER: `settle`.
- *
- *   interactions={{ land: placeSeat, settle: () => setCarrying(false) }}
- *
- * `release` is told the instant the hand lets go, before the answer runs; the
- * carry goes on after that — the copy waits on the answer, comes down or flies
- * home, and the original stays hidden (`navi-drag-clone-source`) until it is
- * over. `settle` is when it is over: the copy gone and the original shown again,
- * or the element at rest where it stays. Its detail is `{ id, outcome, refused }`
- * — `outcome` as `release` says it, `refused` when the answer said no.
- *
- * Told, not asked, like the other moments, and no more an interaction of its
- * own. A copy taken back in hand on its way home has not settled: that carry
- * goes on, and its own end is told.
- *
- * WHEN THE PRESS WAS MADE ELSEWHERE: `--navi-grab`.
- *
- *   triggerNaviCommand(seatElement, "--navi-grab", openEvent);
- *
- * A hold opens a popup, and something in it is what the hand meant to take: the
- * finger is still down, and moving it should move that thing without lifting and
- * pressing again. The press cannot get there by itself — it landed on something
- * the popup now covers, before the element even existed — so it is handed over
- * with the event it set off, and read from that chain. Let go of in the
- * meantime, nothing is picked up. The carry is the element's own, outcomes and
- * refusal included, without the wait for intent (the hold was the proof), and
- * the copy is brought to the finger rather than following it from wherever the
- * element stands. Let go of there before it has travelled — the hold only meant
- * to open the popup — it goes back and nothing is answered, whatever it was
- * brought over. A copy or nothing: `move` and `moving` carry the thing itself,
- * which would leave its place just for being handed a press. When it starts is
- * navi's — after a popup still being lifted (see `--navi-grab` in commands.js).
- *
- * What the copy LOOKS like is the application's too. A copy of a transparent
- * element is invisible — a row usually gets its background from the list around it,
- * which the copy has left — so it is dressed through the attributes the gesture
- * writes: `navi-drag-clone` on the copy, `navi-drag-clone-source` on the original.
+ * The carrying interactions: `move`, `reorder`, `land`, `toss`, `leave` (what a
+ * release means), `moving` and `carrying` (told on every frame), `grab`,
+ * `release`, `settle` and `refuse` (the moments). What each means to an
+ * application, its `event.detail` and its attributes: docs/drag_interactions.md.
+ *
+ * One detector for all of them: it is one press and one carry, and something has
+ * to arbitrate what letting go of it means. The gesture itself is
+ * `startDragTo`'s, in @jsenv/dom (the copy, the drop hint, the places, the throw,
+ * the way back); this file says which elements are the items, how they are named,
+ * and what a release is answered with.
+ *
+ * Choices that are easy to undo by mistake:
+ *
+ * - The outcome is waited on, the moments are not. `moving` and `carrying` would
+ *   be a frame late if they were.
+ * - `refuse` walks no axis, so what travels or pans around a locked element still
+ *   answers a press on it: a dead zone the size of the object would be wrong most
+ *   of the time.
+ * - What would refuse the release (the control's gate, the network policy) is
+ *   asked where the grab would be acquired. Asked at the release, the hand
+ *   carries the thing across the board before being told it was never free to go.
+ * - A `reorder` or a `land` let go of while another is being answered among the
+ *   same places waits its turn (see answerInTurn), unless it is `optimistic`.
+ * - `optimistic` reads the transition the answer started off the funnel
+ *   `ensureDocumentStartViewTransition()` returns: the answer hands back its
+ *   write, not its transition.
+ * - Navi never starts the document transition: a `view-transition-name` is unique
+ *   per document, so only the application can name what moves.
+ * - `--navi-grab` hands over a press made elsewhere, and brings a copy or nothing:
+ *   `move` and `moving` carry the element itself, which would leave its place just
+ *   for being handed a press.
  */
 
 import {
@@ -442,7 +81,8 @@ const SETTLE = "settle";
 // What makes an element a place something can land, written by the detector itself.
 const REORDERABLE_ATTRIBUTE = "data-reorderable";
 // The same for `land`, except the markup is what writes it: a place of a board is
-// not the same thing as a piece of it (see the top of this file).
+// not the same thing as a piece of it (a zone receives
+// without ever being carried).
 const DROPPABLE_ATTRIBUTE = "data-droppable";
 // What holds the places, when the carried element does not stand among them.
 const DROP_CONTAINER_ATTRIBUTE = "data-drop-container";
@@ -696,7 +336,7 @@ defineInteractionDetector({
       // only then: until it has, where the element stands says nothing of where it
       // is going.
       let answerOut = null;
-      // A `reorder` or a `land` declared optimistic (see the top of this file):
+      // A `reorder` or a `land` declared optimistic:
       // the carry holds its copy for the drawing only, and the answer's
       // promise — the write — is followed on its own.
       // `onOwnPlace`: let go of where the element stands, which is told only while

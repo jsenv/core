@@ -480,209 +480,130 @@ const LinkPseudoClasses = [
 const LinkPseudoElements = ["::-navi-loader", "::-navi-indicator"];
 
 /**
- * An anchor (`<a>`) rendered as a navi control: it carries the full control
- * facade (name/value, pseudo-state, disabled/readOnly/loading, selection when
- * inside a `SelectionContext`) on top of the native link behavior, plus
- * navi-specific styling hooks and href-derived state.
+ * An anchor (`<a>`) rendered as a navi control: name/value, disabled/readOnly/
+ * loading, `command`/`action`, selection inside a `SelectionContext`.
  *
- * Href-derived behavior (all computed from `href`, recomputed on navigation):
- * - internal vs external target (`data-href-internal`/`data-href-external`),
- *   with `target`/`rel` auto-defaulted unless explicitly set: `_blank` for a
- *   page of another site (`http:`/`https:`), `noopener noreferrer` for any
- *   external address, nothing otherwise.
- * - "current page" detection (`data-href-current`, `aria-current="page"`).
- * - anchor links (`href` starting with `#`) get `data-href-anchor`.
- * - an automatic end icon for `tel:`/`sms:`/`mailto:`/`github.com`, external
- *   (blank-target) links, and anchor links — each overridable/suppressible,
- *   and none when the link is drawn as an icon (`variant="icon"`, or children
- *   that are one `Icon` or `svg`).
+ * Read from the address it leads to:
+ * - whether it is the page one is on (`data-href-current`,
+ *   `aria-current="page"`);
+ * - whether it leaves the site (`data-href-internal`/`data-href-external`):
+ *   `target` then defaults to `_blank` for an `http(s)` address, `rel` to
+ *   `noopener noreferrer`;
+ * - an end icon for `tel:`/`sms:`/`mailto:`/`github.com`, a blank-target link
+ *   and an anchor link, except when the link is drawn as an icon.
+ *
+ * What a tab row, a bar entry, a link inside a page need: docs/navigation.md,
+ * "Links and tab rows".
  *
  * @param {object} props
  * @param {string} [props.href] - Destination. Also the default `value`, and
  *   (when `hrefFallback`) the default visible text.
- * @param {object} [props.route] - Renders via `route`
- *   instead of a raw `href`: the URL is built from the route (see
- *   `routeParams`) and "current" is derived from whether the route matches.
+ * @param {object} [props.route] - The route to go to, in place of an `href`:
+ *   it builds the address (see `routeParams`) and says whether the link is
+ *   current.
  * @param {object} [props.routeParams] - Params passed to `route.buildUrl`.
  * @param {boolean} [props.amend] - The link changes something about the page
- *   one is on — a step, a filter, a sheet opened over it — rather than leading
- *   to a page: its address is the one the reader is at with `routeParams`
- *   changed, the visit's `weak` params and the pairs no route declares kept
- *   (`routeParams={{ step: "recap" }}`; `{ step: undefined }` takes one out).
- *   What writing those states would make, and it follows the address. Without
- *   it, the link is built as from anywhere else, and a `weak` param it does not
- *   name is left at its default: a bar entry, "start over".
+ *   one is on (a step, a filter): its address is the one the reader is at, with
+ *   `routeParams` changed (`{ step: undefined }` takes one out). Without it, a
+ *   `weak` param the link does not name is left at its default.
  * @param {string} [props.slide] - Makes this a tab for a slide rather than for
- *   a URL: the area of a `<SlideContainer>` it goes to. The container is the one
- *   the surrounding `<Nav slideContainer={id}>` names, and it is also what says
- *   whether this tab is the current one. Nothing is written to the URL — these
- *   are places within one screen, not pages of their own — so there is no href
- *   and the tab behaves like a button.
- * @param {string} [props.target] - Native anchor target; defaults from
- *   internal/external detection when omitted.
- * @param {string} [props.rel] - Native anchor rel; defaults to
- *   `"noopener noreferrer"` for external links when omitted.
- * @param {boolean} [props.anchor] - Marks this as an in-page anchor link:
- *   sets `data-anchor`, derives `id` from `href` (the part after `#`) when no
- *   `id` is given, drops the visited color, keeps a pointer cursor even when
- *   current, and defaults `hrefFallback` to `false` (no auto text). With no
- *   children it shows the anchor icon; give it children (e.g. `"#"`) to render
- *   those instead.
- * @param {string} [props.value] - Value emitted by the control facade
- *   (`navi_value`); defaults to `href`.
- * @param {boolean} [props.current] - Forces the "current" state: `true` on,
- *   `false` off. Left out, it is derived from the href/route.
- * @param {object|object[]} [props.currentExcept] -
- *   Route(s) inside this link's own that are NOT it: while one of them matches,
- *   the link is not current even though its route still is. A bar entry
- *   standing for a whole section, and one place under that section the entry
- *   does not stand for — settings reached from everywhere and shown over
- *   whatever the reader was on. Nothing about the routing changes: the url is
- *   in the section, only the link stops claiming "you are here".
- * @param {object|object[]} [props.currentAlso] -
- *   Route(s) other than this link's own that are it: the link is current while
- *   one of them matches, whatever its params. The other side of `currentExcept`
- *   — an entry standing for more than the one page it opens. `currentExcept`
- *   wins over it. A route link is current only while every param it names
- *   equals the address; one that stands for its route whatever the params (a
- *   tab opening the first video of a list, current on every video) names its
- *   own route here: `currentAlso={VIDEO_ROUTE}`.
- * @param {"text"|"icon"|"tab"} [props.variant] - Visual variant
- *   (`data-variant`); `"text"`/`"icon"` drop the link color/underline,
- *   `"tab"` renders a tab-like affordance.
+ *   a URL: the area it goes to in the `<SlideContainer>` the surrounding
+ *   `<Nav slideContainer={id}>` names. No href: it behaves like a button.
+ * @param {string} [props.target] - Native anchor target.
+ * @param {string} [props.rel] - Native anchor rel.
+ * @param {boolean} [props.anchor] - An in-page anchor link: takes its `id` from
+ *   the fragment of `href` when it has none, drops the visited color, and shows
+ *   the anchor icon when it has no children.
+ * @param {string} [props.value] - Value emitted by the control; defaults to
+ *   `href`.
+ * @param {boolean} [props.current] - Forces the "current" state on or off. Left
+ *   out, it is derived from the href/route.
+ * @param {object|object[]} [props.currentExcept] - With `route`: route(s) the
+ *   link does NOT stand for, though they are inside its own. Not current while
+ *   one of them matches. Wins over `currentAlso`.
+ * @param {object|object[]} [props.currentAlso] - With `route`: other route(s)
+ *   the link stands for, current while one of them matches, whatever its
+ *   params. A link naming `routeParams` is current for those only: one standing
+ *   for its route whatever the params names its own route here.
+ * @param {"text"|"icon"|"tab"} [props.variant] - `"text"`/`"icon"` drop the link
+ *   color and underline, `"tab"` draws a tab.
  * @param {string} [props.color] - The link's color (`"inherit"`: the one of its
- *   surroundings). It holds once the address was visited: navi's darker
- *   visited shade is for links in navi's own color. A visited shade of this
- *   color is `--link-color-visited`. A color set by a class through
- *   `--link-color` is not seen as given, and darkens once visited: that class
- *   sets `--link-color-visited` too.
+ *   surroundings), kept once visited; `--link-color-visited` gives it a visited
+ *   shade. A color set by a class through `--link-color` darkens once visited:
+ *   that class sets `--link-color-visited` too.
  * @param {boolean|"top"|"bottom"|"left"|"right"} [props.currentIndicator] - A
- *   bar drawn on the given edge (or bottom when `true`) while current.
+ *   bar drawn on that edge while current (`true`: bottom). For a row of tabs,
+ *   say it on `<Nav>`.
  * @param {boolean|"text-shadow"|"hold-space"} [props.currentEffectBold] - Bold
- *   the label while current, without its width changing — a row of tabs must
- *   not jump when one becomes current. Which is a choice of two:
- *   - `"text-shadow"` (what `true` means): the weight is PAINTED, the glyphs
- *     drawn a hair to each side of themselves
- *     (`--link-current-effect-bold-thickness`). The label stays one piece of
- *     text, so `textContent` and anything reading it still see it once.
- *   - `"hold-space"`: the real bold face, its width held by an invisible copy
- *     of the label rendered bold underneath. True bold — and the label then
- *     appears TWICE in `textContent`, which a test asserting on the element's
- *     text reads (see `holdSpaceForStyle` in `text.jsx`).
- * @param {boolean} [props.currentEffectShadow] - Inset-shadow effect while
- *   current (used with `variant="tab"`).
+ *   the label while current, without its width changing.
+ *   - `"text-shadow"` (`true`): the weight is painted
+ *     (`--link-current-effect-bold-thickness`).
+ *   - `"hold-space"`: the real bold face, its width held by an invisible copy:
+ *     the label then appears TWICE in `textContent`, which a test may read.
+ * @param {boolean} [props.currentEffectShadow] - Inset shadow while current,
+ *   with `variant="tab"`.
  * @param {boolean|import("preact").ComponentChild} [props.startIcon] - Icon
  *   placed before the text.
  * @param {boolean|import("preact").ComponentChild} [props.endIcon] - Icon
- *   placed after the text; when omitted, an icon may be auto-chosen from the
- *   href (see above).
+ *   placed after the text; when omitted, one may be chosen from the href.
  * @param {boolean|import("preact").ComponentChild} [props.blankTargetIcon] -
- *   Override/suppress the auto external-link icon.
+ *   Replaces, or `false` removes, the external-link icon.
  * @param {boolean|import("preact").ComponentChild} [props.anchorIcon] -
- *   Controls the auto anchor icon shown for a childless anchor link:
- *   `true`/`undefined` uses the default chain SVG, `false` suppresses it, any
- *   other node replaces it. To render a plain `#` instead, prefer writing it as
- *   the link's children (`<Link anchor href="#x">#</Link>`).
+ *   Replaces, or `false` removes, the icon of a childless anchor link.
  * @param {boolean|import("preact").ComponentChildren} [props.badge] - A mark
- *   across the top-right corner of the link saying something waits where it
- *   leads (a menu entry with a task to do). `true` draws a dot; anything else
- *   is drawn there as given. A `stretch` link marks the corner of its press
- *   area. On an icon the link holds, put `badge` on the `<Icon>`. Same mark and
- *   variables as Button's `badge`.
+ *   across the top-right corner (of the press area, with `stretch`) saying
+ *   something waits where the link leads: `true` for a dot, or what to draw. On
+ *   an icon the link holds, put `badge` on the `<Icon>`.
  * @param {string} [props.badgeLabel] - What the mark means, joined to the
- *   link's name (to its `aria-label` when it has one). Without it the mark is
- *   silent.
+ *   link's name. Without it the mark is silent.
  * @param {boolean} [props.revealOnInteraction] - Hide the link until its
- *   container is hovered/focused (`data-reveal-on-interaction`), floating it
- *   out of flow — the "#" anchor-on-hover pattern (e.g. inside a `Title`).
+ *   container is hovered or focused, out of the flow: the "#" beside a `Title`.
  * @param {boolean} [props.stretch] - The press area is the nearest positioned
- *   ancestor, not the link's own box (`data-stretch`): a row that leads
- *   somewhere as a whole while only its name is the link — a button next to the
- *   name cannot live inside an `<a>`. The ancestor to cover says so itself
- *   (`<List.Item relative>`, `<Box relative>`), and nothing in between may be
- *   positioned; navi's `Text` is not. A control in the row that keeps its own
- *   press sits above the area when it is positioned and comes after the link
- *   (navi's `Button` is positioned); one written before the link is raised
- *   with a `z-index`. The link is never positioned itself, in any state. The
- *   focus ring is drawn inside the press area and cannot read the ancestor's
- *   radius: a rounded ancestor repeats it on the link
- *   (`<Link stretch borderRadius="m">`).
+ *   ancestor, not the link's own box: a row that leads somewhere as a whole
+ *   while only its name is the link. That ancestor says so itself
+ *   (`<List.Item relative>`), and nothing in between may be positioned. A navi
+ *   control in the row keeps its press when it comes after the link; one before
+ *   it needs a `z-index`. A rounded ancestor repeats its radius on the link, for
+ *   the focus ring (`<Link stretch borderRadius="m">`).
  * @param {boolean} [props.hrefFallback] - Use `href` as the visible text when
  *   no children are given; defaults to `true` unless `anchor`, or the link is
  *   named by `aria-label`/`aria-labelledby`.
  * @param {string|{type?: string, duration?: number|string, direction?: "forward"|"back"}} [props.routeTransition] -
- *   What pressing THIS link asks of a route transition, for that one
- *   navigation: a type name (`"slide-x"`, `"none"`, …), or an object to also
- *   say the pace or which way it plays. It overrides field by field what
- *   `defineRouteTransition` wrote for the pair — `{ direction: "back" }` keeps
- *   the pair's movement and only turns it round, which is what the rare way
- *   round a pair usually needs. Said nowhere else, the relations answer as
- *   they always do. `"none"` is no movement between pages at all: the
- *   transition cuts, and a `<RouteTravel>` row the press moves lands on its
- *   page without its travel.
+ *   What this press asks of a route transition, for that one navigation, over
+ *   what the pair's relation says and field by field: `{ direction: "back" }`
+ *   turns the pair's movement round, `"none"` cuts and lands a `<RouteTravel>`
+ *   row without its travel. See docs/route_transitions.md.
  * @param {boolean} [props.pressableDuringRouteTransition] - Keep answering
- *   presses while a route transition plays. Everything a movement photographs
- *   goes deaf to the pointer for its whole length — a captured element is not
- *   painted where it stands, so nothing hit-tests to it — which is right for
- *   the pages and wrong for the door that opened them: a control in a bar the
- *   two states share is standing exactly where its picture is drawn, and a
- *   press on it is aimed at what the reader can see. A permission: navi hands
- *   the press over only when, for the movement playing, the control stands
- *   where it is drawn — in a bar both states share — never when its bar
- *   travels with a page (the same bar can do either, depending on the two
- *   pages), under a popup's picture, or out of reach of an open modal. The
- *   press is then lost rather than handed to what ends up under the finger.
- * @param {boolean} [props.replace] - Go to the destination by TAKING THE PLACE
- *   of the current history entry instead of stacking onto it: the link stays a
- *   link (an address, a middle click, the keyboard, `aria-current`), only the
- *   way there changes. What a row of tabs wants — the neighbour is a lateral
- *   move, not a step deeper, so the whole row weighs one entry and the back
- *   button leaves by where the reader came in.
+ *   presses while a route transition plays: for the door, in a fixed bar, of the
+ *   page that is opening. Works while that bar holds still, not while it travels
+ *   with a page.
+ * @param {boolean} [props.replace] - Take the place of the current history entry
+ *   rather than stacking on it: what a row of tabs wants.
  * @param {boolean} [props.asReturn] - The press is a return by meaning, though
- *   it stacks a new entry: the page lands where its address was last left —
- *   the document's offset, the positions its lists kept — as a back would
- *   bring it, instead of opening at its top. For an entry leading back to a
- *   screen whose address names where one was reading (a bar entry to a thread
- *   at `?at=<item>`). An address never left lands at the top as usual.
+ *   it stacks an entry: the page and its lists land where that address was last
+ *   left, not at the top. For a bar entry leading back to a thread.
  * @param {string|{id: string, type?: "push"|"replace"}} [props.open] - Lands
  *   with one of the destination's popups open, named the way its `navState`
- *   names it (`open={{ id: "results", type: "push" }}`): the page's entry,
- *   then the popup's own as its opening would write it, so closing it leaves
- *   the reader on the page and Back then leaves the page. A popup whose open
+ *   names it (`open={{ id: "results", type: "push" }}`). A popup whose open
  *   state is a url param needs none of this: it is in the address.
  * @param {boolean} [props.document] - The address is ANOTHER DOCUMENT of this
- *   origin — an admin panel, a status page, anything built as its own entry
- *   point — so the press is left to the browser and loads that page. Without
- *   it navi routes every same-origin address it can intercept, and one no
- *   route matches lands on the app's not-found screen. Said rather than
- *   guessed: "no route matches" is also what a typo in an in-app url looks
- *   like, and that one must show the not-found screen instead of silently
- *   reloading the app. The element stays a real link — an address in the
- *   status bar, a middle click, "open in new tab" — which is what navigating
- *   from an `action` costs; `target="_blank"` is a different thing, a new tab.
- *   Nothing is prefetched on the way there: the routes do not lead there.
- * @param {boolean} [props.prefetch=true] Fetch the code of where this leads when the
- *   pointer or the focus arrives, ahead of the press (see
- *   docs/dynamic_import.md): the route actions that ask nothing of the
- *   address — a page's code, a read without params — are prerun; one keyed by
- *   a param waits for the arrival. `false` for a destination not worth
- *   fetching on a hover.
- * @param {string} [props.command] - What the press asks of a control around
- *   the link — `"--navi-close"` on a link that leaves the sheet it is in.
- *   Triggered on the press, before the navigation. A popup it closes that
- *   keeps its open state in the history entry (`navState`) or in a `signal`
- *   is closed on the entry the navigation leads to: Back finds it open.
- * @param {Function} [props.action] - Work the press runs, before the
- *   navigation. Nothing waits for it — not the navigation, not `command`: what
- *   the next page must find has to be written synchronously (a draft in a
- *   signal), and a request goes on its own while the page changes. Work that
- *   decides the destination navigates itself, from a `<Button action>`.
+ *   origin (an admin panel, a status page): the browser loads it. Without it,
+ *   navi routes the address and lands on the not-found screen.
+ * @param {boolean} [props.prefetch=true] - Fetch the code of where this leads,
+ *   and the reads that ask nothing of the address, when the pointer or the focus
+ *   arrives (docs/dynamic_import.md).
+ * @param {string} [props.command] - What the press asks of a control around the
+ *   link, before the navigation: `"--navi-close"` on a link that leaves the
+ *   sheet it is in. Back then finds a popup kept by `navState` or `signal` open.
+ * @param {Function} [props.action] - Work the press runs, before the navigation
+ *   and without holding it: what the next page must find has to be written
+ *   synchronously. Work that decides the destination goes in a
+ *   `<Button action>`.
  * @param {boolean} [props.preventDefault] - Call `event.preventDefault()` on
  *   click (navigation suppressed; `onClick` still runs).
  * @param {(event: MouseEvent) => void} [props.onClick]
- * @param {import("preact").ComponentChildren} [props.children] - Link content;
- *   falls back to the route's relative URL / `href` per the rules above.
- * @param {string} [props.name] - Control facade name (links may be nameless).
+ * @param {import("preact").ComponentChildren} [props.children] - Link content.
+ * @param {string} [props.name] - Control name (links may be nameless).
  * @param {boolean} [props.disabled]
  * @param {boolean} [props.readOnly]
  */

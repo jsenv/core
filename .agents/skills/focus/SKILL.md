@@ -96,7 +96,7 @@ reader has to be able to tell a decision from an oversight.
 test — which also counts a proxy or a controlling element (`aria-controls`)
 holding the focus — is written on the element as that attribute, and navi's
 CSS keys on it. A native `:focus-visible` rule only ever gets the browser's
-meaning. _Reference: `definePseudoClass(":focus-visible", …)` in
+meaning. _Reference: `PSEUDO_CLASSES[":focus-visible"]` in
 `src/box/pseudo_styles.js`._
 
 ## Where it lives

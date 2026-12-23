@@ -1,67 +1,24 @@
 /**
- * The interactions an element takes for itself inside a zone that belongs to
- * another control.
+ * `selfInteractions` and `whenSelfInteractionsBlocked`: the interactions an element
+ * takes for itself inside a zone that belongs to another control (a chip's cross in
+ * a pressable row). When to use which, and `standalone` beside them:
+ * docs/interactions.md.
  *
- * A pressable row, a picker's façade, a slide that travels under the finger:
- * each of them answers a gesture that lands anywhere in its box. An affordance
- * an application draws in there — a chip's cross, an eye that opens a profile, a
- * diskette that saves a guest — is aimed AT, not merely inside.
+ * The claim is a list, and required: what is not named stays the zone's. Claiming
+ * every gesture at once would be a hole in a carried card, at the place one grabs.
  *
- * But aimed at for WHAT. A press is not a drag: a drag announces itself (a few
- * pixels of travel with a mouse, a long hold with a finger), a click is the
- * absence of both, and the DOM tells them apart without anyone guessing at
- * pointerdown. So an affordance drawn against the edge of a card can take the
- * click and leave the grab: the finger that carries the card is allowed to start
- * on it. A claim over every gesture at once would be a hole in the card, at
- * precisely the place one grabs.
+ * It stands for three guards on one press, which an application gets wrong by hand:
+ * the pointerdown where gestures are arbitrated, the mousedown where a picker opens,
+ * the click where it opens when a gesture disputed the press.
  *
- * Hence a list, and hence it is required: what is named belongs to this element,
- * what is not stays the zone's.
+ * Where the zone is disabled or read-only, the question is whether the affordance
+ * writes to the control it sits in: it does, and it goes (`"hide"`, the default) or
+ * stays and refuses in its own words (`"refuse"`); it does not, and it is let
+ * through (`"ignore"`).
  *
- *     selfInteractions="click"        the press is mine, the grab is the card's
- *     selfInteractions="click drag"   both — an affordance carried on its own
- *     selfInteractions="*"            everything; say it only when it is true
- *
- * Saying "the press is mine" by hand takes three guards, one per moment of the
- * same press: the pointerdown where gestures are arbitrated, the mousedown where
- * a picker opens, the click where it opens too when a gesture disputed the
- * press. All three are navi's own knowledge of navi's own event flow, and an
- * application that gets one wrong finds out by opening a popup it meant to keep
- * shut. `selfInteractions` is that knowledge, said once.
- *
- * The other half is `whenSelfInteractionsBlocked`: what becomes of the
- * affordance where the zone around it is disabled or read-only. The question
- * that settles it is **does this affordance write to the control it sits in?**
- *
- * - it does, and once the value cannot be changed it has nothing left to offer:
- *   it GOES (`"hide"`, the default). A remove cross that still removes is worse
- *   than no cross, and one that refuses politely still says "there is something
- *   to remove here" on a row that is only being read.
- * - it does, but its presence is information in itself: `"refuse"` keeps it and
- *   refuses in its own words, like every other navi control.
- * - it does NOT — a diskette saving a row into the reader's own address book, a
- *   badge explaining why a placement is odd. The block is about a value it never
- *   touches, so `"ignore"` lets it through: the affordance stays lit and stays
- *   pressable. It is on the caller to use it only for a gesture that genuinely
- *   writes nothing to the control around it.
- *
- * That question is scoped to the claimed interactions and to them alone — the
- * ones left to the zone were never this element's to block, and are arbitrated
- * by the zone's own state.
- *
- * Whichever mode, the affordance's own handler runs from inside its own gate
- * rather than from the DOM: a caller's `onClick` fires before any of this, and
- * would go off from a button drawn greyed.
- *
- * These two answer about the GESTURE. Whose VALUE an element carries is a third
- * question, and `standalone` is where it is answered (see useUIStateController).
- * They are said separately because they genuinely come apart: a door that holds
- * no value of its own can still write into the control around it — it is
- * `standalone` and must still shut when that control is read-only — and an
- * affordance can claim a press without ever being a field. Something that is
- * its own on all three counts says all three (a diskette filing a name into the
- * reader's own address book: `selfInteractions="click"`,
- * `whenSelfInteractionsBlocked="ignore"`, `standalone`).
+ * Whatever the mode, the affordance's own handler runs from inside its own gate
+ * rather than from the DOM: an `onClick` would otherwise go off from a button drawn
+ * greyed.
  */
 
 import { useContext } from "preact/hooks";

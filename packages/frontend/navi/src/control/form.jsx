@@ -25,101 +25,53 @@ import { dispatchRequestResetUIState } from "./ui_state_dom.js";
 
 /**
  * @param {object} props
- * @param {boolean} [props.standalone] - Its value is its own: the form does not
- *   register with the control group around it (a Picker, a ControlGroup), so
- *   what is typed in it never becomes part of that group's value, and nothing
- *   that group does — distributing a value, resetting, cascading validation —
- *   reaches it. For a form that lives INSIDE something else while answering a
- *   different question — "create the thing I am about to pick" inside a picker,
- *   say. Every control takes the same prop, for the same reason. A form inside
- *   another form is that by construction and does not need the prop: the group
- *   it would register into is a form, which never owns another form's fields.
- * @param {boolean} [props.canSendWhileUnchanged] - Send even when nothing changed. By
- *   default a form only acts on an answer that is actually new: submitting a
- *   form nobody touched — one just rendered, one reopened and left alone — runs
- *   no action (a field still showing its `defaultValue` is an answer: confirming
- *   a suggestion), and after the first submission it is that value the next
- *   one is compared against. A form holding no field at all always sends: the
- *   press is its whole answer. Everything around the action still happens either
- *   way: the constraints are checked, and what follows the send still follows
- *   it (the slide moves on, the popup closes) — the user is done regardless of
- *   whether there was anything to send. Set this for a form where sending the
- *   same thing twice is the point — the same message sent as a notification
- *   again, an action whose duplicates are fine. See also
- *   `readOnlyWhileFormUnchanged` on `Button`, for a submit that should say it
- *   is waiting rather than accept a press that sends nothing.
+ * @param {boolean} [props.standalone] - The form does not register with the
+ *   control group around it (a Picker, a ControlGroup): what is typed in it
+ *   stays out of that group's value, reset and validation. For a form answering
+ *   a different question than what holds it, "create the thing I am about to
+ *   pick" inside a picker. A form inside another form is that already.
+ * @param {boolean} [props.canSendWhileUnchanged] - Send even when nothing
+ *   changed. By default a form nobody touched runs no action, while what follows
+ *   the send still does (docs/form_changed.md). For a form whose send is the act
+ *   itself, or whose duplicates are fine.
  * @param {"POST"|"PUT"|"PATCH"|"DELETE"} [props.actionVerb] - What a plain
  *   function `action` does to the server. A write verb puts the form under the
- *   network policy: its fields and its submit held read-only up front, with the
- *   policy's message, instead of failing after the press
- *   (docs/network_policy.md). An action bound to a resource verb says it
- *   already. A form whose function writes one verb or another depending on what
- *   it holds says either: the policy only asks whether it writes.
+ *   network policy: its fields and submit read-only up front, with the policy's
+ *   message, instead of failing after the press (docs/network_policy.md). An
+ *   action bound to a resource verb says it already.
  * @param {boolean} [props.actionAbortable] - The person waiting may give up on
- *   the send: closing the popup this form holds calls the run off and goes
- *   through, instead of being refused, and a press on its busy submit answers
- *   « in progress » with a way to call it off. The form leaving the page while
- *   it sends calls it off too — removed, or parked by a suspension around it.
- *   For a send whose answer may never come —
- *   a request over a network that stops answering — where a sheet with no way
- *   out is worse than an answer lost. Aborting frees the client and nothing
- *   more: the write may already have landed on the other side (see
- *   docs/actions.md#aborting-saves-resources-it-does-not-undo), so say it only
- *   where the screen can be re-opened on what is actually there. Every control
- *   inside the form inherits it along with the wait itself.
- * @param {boolean} [props.optimistic] - The send is taken as done on the form's
- *   own word: no busy state, and what follows it (`command="--navi-close"`, a
- *   slide moving on) runs at once, the run going on behind. A failure then has
- *   no sheet to be read in: `resetOnError` puts the form back, and the error
- *   callout is drawn on what surrounds the closed sheet while the form is
- *   still mounted. A sheet that unmounts its content once closed
- *   (`mount="while-opened"`) leaves the failure to the report, and the form,
- *   gone, still puts back what it last had accepted: in its bound signal, and
- *   in the picker it is the popup of. For a write not worth being
- *   waited for — a score, a note — never for one whose refusal changes what the
- *   person does next (see
- *   docs/popup_open.md#closing-when-a-button-also-runs-an-action).
- * @param {any} [props.pristineKey] - What the form is measured against, taken
- *   again every time this changes. A form knows what it holds as soon as its
- *   fields have registered, which is the right moment for a form whose values
- *   are there on the first render — and never the right one for a screen that
- *   modifies something: the resource arrives a request later and fills the
- *   fields, and a form comparing against what it held BEFORE that opens already
- *   changed. Pass whatever says the filling is done (a boolean, the resource
- *   itself, a count of what has loaded) and what the fields carry at that
- *   moment becomes the reference — including the fields that settle in a render
- *   of their own, so there is no tick to wait for on the caller's side. Change
- *   it once, when the screen is ready: taken again after someone started
- *   typing, it would call what they wrote the reference.
+ *   the send: closing the popup aborts it instead of being refused, and a press
+ *   on the busy submit offers to call it off. So does the form leaving the page.
+ *   For a request that may never answer. The write may have landed all the same,
+ *   so use it only where the screen can be re-opened on the actual state
+ *   (docs/actions.md#aborting-saves-resources-it-does-not-undo).
+ * @param {boolean} [props.optimistic] - The send is taken as done: no busy
+ *   state, and what follows it runs at once, the run going on behind. A failure
+ *   is drawn on what surrounds the closed sheet, unless the sheet unmounted its
+ *   content (`mount="while-opened"`); either way the form goes back to what was
+ *   last accepted. For a write not worth waiting for, never for one whose
+ *   refusal changes what the person does next
+ *   (docs/popup_open.md#closing-when-a-button-also-runs-an-action).
+ * @param {any} [props.pristineKey] - When this changes, what the fields hold
+ *   becomes what the form is measured against. For a screen whose fields are
+ *   filled a request after it opened: change it once, when the filling is done,
+ *   before anyone types
+ *   (docs/form_changed.md#a-screen-filled-after-it-opened-pristinekey).
  * @param {object} [props.record] - The record this form edits in place, for a
- *   screen that stays open after Save (a settings block). Each named field
- *   starts on its key, and the form holds it: a Save with nothing touched sends
- *   nothing. A new record — compared by content, so the same one read again is
- *   no move — is taken key by key: a field nobody touched shows it, a field
- *   being typed in keeps what is typed (and the form reads changed), and the
- *   form is measured against the new record from then on. After a send that
- *   went through, its answer landing as the next record is what the form
- *   holds. Undefined while the record loads, so no `pristineKey` is needed.
- *   The action receives the record with the fields' answers in it, keys no
- *   field answers for included. Excludes `value` and `defaultValue`.
- * @param {string} [props.command] - What follows a submission that went
- *   through: the form has answered its question, and this says what the screen
- *   does about it. Nothing runs when the submission is refused — the form then
- *   stays in front of the user, showing what it is waiting for.
+ *   screen that stays open after Save. Each named field starts on its key; a new
+ *   record (compared by content) is taken by the fields nobody touched, and
+ *   becomes what the form is measured against. The action receives the record
+ *   with the fields' answers in it. May be undefined while it loads. Excludes
+ *   `value` and `defaultValue`. See
+ *   docs/create_and_edit.md#a-screen-that-stays-open-after-save.
+ * @param {string} [props.command] - What follows a send that went through,
+ *   whether or not there was anything to send: `"--navi-close"`, `"--navi-left"`
+ *   and the other slide directions, `"--navi-nav-to:/the/url"`, `"--navi-void"`
+ *   (stay as it is, in a popup that must stay open), `"--navi-reset"` (empty
+ *   itself and stay), any navi command.
  *
- *   `"--navi-close"` dismisses the popup the form is in,
- *   `"--navi-left"`/`"--navi-right"`/`"--navi-up"`/`"--navi-down"` move on the
- *   slide map it is in, `"--navi-nav-to:/the/url"` takes the user to a page,
- *   `"--navi-void"` stays put — the one for a form inside a popup that must
- *   stay open once it is sent (a side panel one keeps editing in),
- *   `"--navi-reset"` empties the form itself and stays.
- *   Any navi command, really: it is triggered from the form, so it finds its
- *   target the way that command always does — a command aimed at a control
- *   (`--navi-reset`, `--navi-clear`) is about the form itself.
- *
- *   Left out, the surface the form sits in decides (see resolveAfterSend in
- *   commands.js): a popup closes, a slide goes on to the next one — or back to
- *   the one it came from when there is no next — and a form on a page does
+ *   Left out, the surface the form sits in decides: a popup closes, a slide goes
+ *   on to the next one (or back when there is none), a form on a page does
  *   nothing.
  */
 export const Form = (props) => {

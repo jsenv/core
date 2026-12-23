@@ -189,116 +189,53 @@ const css = /* css */ `
 `;
 
 /**
+ * A drawer flush against one edge of its container. A `Popup` underneath: its other
+ * props (`signal`, `value`, `navState`, `ownSignals`, `defaultOpen`, `onOpen`,
+ * `onClose`, `closeQuestion`, `mount`, `backdrop`…) are forwarded and mean what
+ * they mean on `Dialog`/`Popover`. With none of them, a
+ * `<Button command="--navi-toggle" commandFor={id}>` is enough.
+ *
  * @param {object} props
- * @param {boolean} [props.open] - Controlled open state, forwarded as-is to
- *   `Popup`'s own `open`.
- * @param {import("@preact/signals").Signal<any>} [props.signal] - The open
- *   state said the way every navi control says it: the panel opens and closes
- *   to match the signal, and writes into it whenever it opens or closes on its
- *   own (Escape, swipe, a --navi-close command) — one binding to both drive
- *   the panel and know where it is. Forwarded as-is to `Popup`; excludes
- *   `open` (see `Dialog`/`Popover`'s own `signal`).
- * @param {any} [props.value] - What `signal` holds while this panel is
- *   open, for several panels sharing one signal that says which is open.
- *   Forwarded as-is to `Popup` (see `Dialog`/`Popover`'s own `value`).
- * @param {import("@preact/signals").Signal<any>[]} [props.ownSignals] - State
- *   that belongs to the panel alone, emptied by every close. Forwarded as-is
- *   to `Popup` (see `Dialog`'s own `ownSignals`).
- * @param {boolean} [props.defaultOpen] - Uncontrolled, mount-only initial
- *   open state, forwarded as-is to `Popup`. Neither this nor `open` is
- *   required at all for a purely command-driven panel (an `id` plus a
- *   `<Button command="--navi-toggle" commandFor={id}>` elsewhere, same as
- *   `Dialog`/`Popover` themselves — see either's own doc).
- * @param {boolean|string|{id?: string, type?: "push"|"replace"}} [props.navState] -
- *   Keeps the open state in the history entry, so a screen left and come back
- *   to finds its panel as it was: `true` uses the panel's own `id`, a string
- *   names the key, `{ id, type }` chooses between rewriting the entry
- *   ("replace", the default) and pushing one ("push"), where closing goes
- *   back — which is what makes the phone's back gesture close the panel.
- *   Forwarded as-is to `Popup`; source of truth, so it excludes `open` and
- *   `signal` (see `Dialog`/`Popover`'s own `navState`).
- * @param {(event: Event) => void} [props.onClose] - Called when the panel
- *   actually closes (see `Dialog`/`Popover`'s own `onClose`).
- * @param {string|Element|{current: Element}|(() => string|Element|{current: Element}|undefined)} [props.closeQuestion] -
- *   A popup asked before a close that keeps — pushed back, the cross, a
- *   press outside (see `Dialog`/`Popover`'s own `closeQuestion`).
- * @param {"left"|"right"|"top"|"bottom"} [props.side="right"] - Which
- *   viewport/container edge the panel is docked flush against.
- * @param {string|number} [props.width] - Explicit width — a bare number is
- *   treated as pixels. Relevant for a `left`/`right` panel (its docked
- *   axis); omitted by default, so the panel sizes to its own content there
- *   (still capped by the popup's own max-width, same as `Dialog`/
- *   `Popover`). For a `top`/`bottom` panel (where width is the
- *   perpendicular axis, normally filling the container) passing this
- *   overrides that fill instead — `side` isn't expected to change at
- *   runtime, so there's no need to guard against the "wrong axis" case.
- * @param {string|number} [props.height] - Same as `width`, for the other
- *   axis: docked (content-sized by default) for `top`/`bottom`,
- *   perpendicular (container-filling by default) for `left`/`right`.
- * @param {string|number} [props.minWidth] - Forwarded as-is to `Popup`'s
- *   own `minWidth`.
- * @param {string|number} [props.minHeight] - Forwarded as-is to `Popup`'s
- *   own `minHeight`.
- * @param {boolean} [props.expandX] - Forwarded as-is to `Popup`: the panel
- *   fills its width ceiling instead of sizing to its content. Meaningful
- *   for a `left`/`right` panel (its docked axis — the perpendicular one
- *   already fills); whichever renderer `Popup` picks, this is the same
- *   fill the `width` prop would give with the ceiling as its value.
- * @param {boolean} [props.expandY] - Same, vertically — the docked axis of
- *   a `top`/`bottom` panel. Give a panel whose content may grow past the
- *   screen this (or an explicit `height`): a definite height is what lets
- *   a scroller inside it engage instead of the whole panel overflowing.
- * @param {"top"|"local"} [props.layer="top"] - `"top"` (default): docks
- *   against the app's own screen — the viewport, narrowed to the app's
- *   rectangle when it declares `--navi-app-max-width` (real top-layer
- *   rendering, matches a fixed, always-on-screen drawer). `"local"`: docks
- *   against the panel's own
- *   positioned DOM ancestor instead, confined to (and clipped by) it — for
- *   a drawer that only takes over part of the page rather than the whole
- *   viewport.
- * @param {boolean|"fading"} [props.animation] - Off by default (unlike
- *   `Dialog`/`Popover` themselves) — SidePanel is commonly toggled instead
- *   of opened/closed as a one-off, where a slide transition is more often
- *   undesired noise than not. `true` slides in from `side`
- *   (`slide-from-<side>`); `"fading"` is the other common choice. Other
- *   values are forwarded as-is but not a documented/encouraged part of this
- *   component's own API.
- * @param {boolean} [props.closeByPressOutside=false] - `false` (default):
- *   maps to `pressOutside="ignore"` — in popover mode, no
- *   backdrop at all, outside clicks pass straight through; in dialog mode,
- *   the outside click is absorbed by the panel's own wall but changes
- *   nothing. Pass `backdrop={false}` (forwarded to `Popup`) for a panel with
- *   no wall in either mode, whose outside presses reach the page. `true`:
- *   closes the panel on an outside press instead, and also enables trapping
- *   Tab navigation inside the panel (`focusCapture`) — closing on outside
- *   interaction only makes sense paired with not letting focus silently
- *   leave the panel first. A box of the page whose press must not close the
- *   panel (a card that fills it) names the panel:
- *   `data-navi-popup-inside={id}`, read when the panel has no wall of its own
- *   (`backdrop={false}`, or inside a `<PopupGroup>`) — see
- *   docs/popup_backdrop.md.
- * @param {boolean} [props.closeByDrag=true] - Pushing the panel back
- *   towards the edge it is docked to closes it: the panel follows the
- *   pointer and finishes leaving (or comes back to rest) when it is
- *   released. Set to `false` for a panel that must only ever be dismissed
- *   deliberately. See `swipe_to_close.js` for when the gesture is claimed.
+ * @param {"left"|"right"|"top"|"bottom"} [props.side="right"] - The edge it is
+ *   docked against.
+ * @param {string|number} [props.width] - A number is px. By default, a
+ *   `left`/`right` panel is as wide as its content and a `top`/`bottom` one fills
+ *   its container.
+ * @param {string|number} [props.height] - The same, the other way round.
+ * @param {string|number} [props.minWidth]
+ * @param {string|number} [props.minHeight]
+ * @param {boolean} [props.expandX] - Fills the width allowed, for a `left`/`right`
+ *   panel.
+ * @param {boolean} [props.expandY] - Fills the height allowed, for a
+ *   `top`/`bottom` panel. Give it (or a `height`) to a panel whose content may
+ *   outgrow the screen: a scroller inside needs a definite height.
+ * @param {"top"|"local"} [props.layer="top"] - `"top"`: against the app's screen.
+ *   `"local"`: against the panel's positioned ancestor, which also clips it.
+ * @param {boolean|"fading"} [props.animation] - Off by default, unlike
+ *   `Dialog`/`Popover`. `true` slides in from `side`.
+ * @param {boolean} [props.closeByPressOutside=false] - `true`: a press outside
+ *   closes the panel, and Tab stays inside it. `false`: a press outside does not
+ *   close it; in dialog mode its wall still absorbs the press, unless
+ *   `backdrop={false}`. A card whose press must not close the panel says
+ *   `data-navi-popup-inside={id}` (see docs/popup_backdrop.md).
+ * @param {boolean} [props.closeByDrag=true] - Pushing the panel back towards its
+ *   edge closes it.
  * @param {"close"|"cancel"} [props.dragEffect="close"] - What that push means:
- *   `"close"` keeps, as the cross does; `"cancel"` closes the panel as a
- *   cancel, as Escape does.
- * @param {"dialog"|"popover"} [props.mode] - Forwarded to `Popup` — forces
- *   one underlying renderer instead of its automatic screen-size
- *   resolution. Note that if `Popup` ends up in dialog mode (small screen, or
- *   forced here), the panel is modal unless it says `backdrop={false}`:
- *   `closeByPressOutside`/`pressOutside` only say what a
- *   press on the wall does, not whether there is one (see `dialog.jsx`'s own
- *   doc).
- * @param {import("preact").ComponentChildren} props.children - No built-in
- *   title or close button — place them where the layout wants them, usually
- *   together in `SidePanel.Head`: `<Popup.Title>`, which names the panel, and
- *   `<Popup.Close />` (see `SidePanel.Head`) — or no cross, leaving Escape
- *   and `closeByPressOutside`.
- *   A form sent inside the panel closes it, as in any popup: a panel one
- *   keeps editing in says `command="--navi-void"` on that form (see
+ *   `"close"` keeps, `"cancel"` reverts, as Escape does.
+ * @param {"dialog"|"popover"} [props.mode] - Forces the renderer, picked from the
+ *   screen size otherwise. In dialog mode the panel is modal unless it says
+ *   `backdrop={false}`.
+ * @param {boolean} [props.open] - Controlled open state, one way. Prefer `signal`.
+ * @param {import("@preact/signals").Signal<any>} [props.signal] - Two-way binding
+ *   of the open state.
+ * @param {any} [props.value] - What `signal` holds while this panel is open, for
+ *   several sharing one signal.
+ * @param {boolean} [props.defaultOpen] - Mount-only initial state.
+ * @param {(event: Event) => void} [props.onClose]
+ * @param {import("preact").ComponentChildren} props.children - No built-in title or
+ *   cross: place `<Popup.Title>`, which names the panel, and `<Popup.Close />`,
+ *   usually in `SidePanel.Head`. A form sent inside closes the panel; one keeps
+ *   editing in it with `command="--navi-void"` on the form (see
  *   docs/form_changed.md).
  */
 export const SidePanel = ({

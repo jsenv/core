@@ -68,28 +68,16 @@ export const activeRouteActionsSignal = computed(() => {
 });
 
 /**
- * Calls back once the page on screen is at rest: every route action asking
- * something for it has answered, none running and none about to, every list on
- * screen reading its items has decided what to ask for and been answered (see
- * list_reads.js), every `<Box mount="after-paint">` has built what it holds,
- * no route transition is playing, no travel asked of a row either (a tab
- * pressed under a SlideContainer or a RouteTravel, see
- * row_travel_playing.js), and the browser has painted it. What is asked on
- * behalf of another page waits for that moment, and never competes with the
- * page's own reads or movement — `<RouteTravel prefetch>` asks its neighbours
- * then, and an app asks its other destinations the same way:
+ * Calls back once, when the page on screen is at rest: its route actions and the
+ * lists on screen have been answered, every `<Box mount="after-paint">` is built,
+ * no route transition nor row travel is playing, and the browser has painted.
+ * For what is asked on behalf of another page, which must not compete with this
+ * one's own reads:
  *
  *   whenPageAtRest(() => TOURNAMENTS_PAGE.preload({}));
  *
- * Called back once; a read, a transition or a travel starting before the paint
- * makes it wait again. A read reset under the page — a DELETE of what it reads —
- * is not waited for: nothing asks it again while the page stays. A list
- * scrolled is waited for as long as the scroll makes it ask, and a read that
- * failed is over. What a `<Box mount="near">` builds after the paint, within
- * reach of what its scroller shows, is not waited for: one never brought within
- * reach is never built. A row moving under a hand is not watched: it can pause
- * between two screens for as long as it likes, and `<RouteTravel>` checks its
- * own. Neither is the connection: whether it is worth spending is the caller's
+ * Not waited for: a `<Box mount="near">`, which may never be built, and a row
+ * moving under a hand. Whether the connection is worth spending is the caller's
  * decision.
  *
  * @param {() => void} callback
@@ -218,15 +206,13 @@ export const activeRouteReadsSignal = computed(() => {
 // then bindParams).
 const ROUTE_ACTION_BINDING_OPTIONS = new Set(["debounce", "inheritData"]);
 /**
- * Binds an action to a route: it runs when the route matches, with the params
- * the effect reads off the address, runs again on a `reload()`, and is aborted
- * when the route is left, unless something else still asks for the same read
- * with the same params: another route action, a mounted `useAsyncData` with
- * `run: true`. Its data, its wait and its failure are read by the page through
- * `useAsyncData`.
+ * Binds an action to a route: it runs when the route matches, runs again when
+ * its params change or on a `reload()`, and is aborted when the route is left,
+ * unless something else asks for the same read. The page reads its data, its wait
+ * and its failure through `useAsyncData`.
  *
- * A page's CODE is declared the same way — the import is one more thing the
- * address asks for, started with the data rather than after it:
+ * A page's CODE is declared the same way, and its callback runs once per
+ * document (docs/dynamic_import.md):
  *
  * ```js
  * const GAME_PAGE_CODE = routeAction(GAME_ROUTE, () =>
@@ -234,46 +220,28 @@ const ROUTE_ACTION_BINDING_OPTIONS = new Set(["debounce", "inheritData"]);
  * );
  * ```
  *
- * An answer that is code is held for the life of the document, and neither a
- * `reload()` nor `activeRouteReadsSignal` asks it again: the callback runs
- * once per document, unless the import fails (see docs/dynamic_import.md).
- *
  * @param {object | object[]} routeOrRoutes - the route, or the routes, this
  *   action belongs to.
  * @param {object | Function} action - an action, or a function made into one.
  * @param {() => any} [paramsEffect] - what the action runs with, read off
- *   signals (the route's params, a search param): re-read when they change.
- *   Return a falsy value to run nothing. Without it the action asks nothing of
- *   the address, which is also what makes it worth fetching AHEAD of the
- *   arrival: a link to the route preruns it when the pointer or the focus
- *   reaches the link (see docs/dynamic_import.md). An action whose params
- *   come from the address is not prefetched by a link — a link's prefetch has
- *   no address. It is by the press that opens a popup bound to a state these
- *   params read: that address is the current one with the state set to the
- *   popup's value (see `prefetch` on Button). And by `route.preload(params)`,
- *   which names the address: what a `<RouteTravel prefetch>` asks of the pages
- *   on each side of the one on screen.
+ *   signals: re-read when they change, a falsy value runs nothing. Without it the
+ *   action asks nothing of the address, so it is prerun when the pointer or the
+ *   focus reaches a link to the route: give it one, even constant, when running
+ *   ahead has an effect (a redirection).
  * @param {object} [options]
- * @param {() => any} [options.when] - a condition on app state the action
- *   asks under, read off signals like the params: falsy, it runs nothing.
- *   Unlike a params function it leaves the action asking nothing of the
- *   address, so a link to the route still prefetches an action without
- *   params when the condition holds at that moment — a page's code only some
- *   readers may download (`() => meIsAdminSignal.value`). A condition reading
- *   the address belongs in the params: a link reads `when` as it is, not as
- *   the address it leads to will make it. It is also what a reload's scroll
- *   position waits for: the page is not whole while a `when` says no, whereas
- *   params that say no ask nothing on this page (see scroll_restoration.js).
- * @param {boolean} [options.prefetch=true] - `false` keeps the action from
- *   being prerun ahead of what asks for it, when the read is not worth a
- *   hover or a press that may not end in an opening.
- * @param {number} [options.debounce] - milliseconds the params must hold
- *   still before the action runs on them: a search param a field writes as
- *   the person types asks once typing stops (see `bindParams` in
- *   docs/actions.md).
+ * @param {() => any} [options.when] - a condition on app state (`() =>
+ *   meIsAdminSignal.value`), read off signals: falsy, the action runs nothing.
+ *   Unlike a params function it keeps the prefetch, and holds a reload's scroll
+ *   position until it is true. A condition reading the address belongs in the
+ *   params.
+ * @param {boolean} [options.prefetch=true] - `false` keeps the action from being
+ *   prerun ahead: by a link, by the press opening a popup bound to a state its
+ *   params read, by `route.preload(params)`.
+ * @param {number} [options.debounce] - milliseconds the params must hold still
+ *   before the action runs on them: a search param a field writes.
  * @param {boolean} [options.inheritData] - whether the previous params' answer
- *   stands in until the next one lands, for this route action. By default what
- *   the action declares (see docs/actions.md, "While the next answer comes").
+ *   stands in until the next one lands. By default what the action declares (see
+ *   docs/actions.md, "While the next answer comes").
  */
 export const routeAction = (
   routeOrRoutes,

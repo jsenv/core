@@ -122,6 +122,43 @@ const RowIndexContext = createContext();
 const TableSectionContext = createContext();
 const useIsInTableHead = () => useContext(TableSectionContext) === "head";
 
+/**
+ * Table — a spreadsheet-like table: cells, rows and columns selected, columns
+ * reordered by drag, columns and rows resized, leading ones kept in view. Every
+ * piece of state is the caller's: a prop holds it, a callback says how it changes.
+ *
+ * Its children are a `<Colgroup>` holding one `<Col id>` per column, then `<Thead>`
+ * and `<Tbody>` holding `<Tr id>`s of `<TableCell>`s, as many as there are columns.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   id?: string,
+ *   selection?: string[],
+ *   onSelectionChange?: (selection: string[]) => void,
+ *   selectionColor?: string,
+ *   onColumnOrderChange?: (columnIds: string[]) => void,
+ *   onColumnSizeChange?: (width: number, columnIndex: number, column: object) => void,
+ *   onRowSizeChange?: (height: number, rowIndex: number, row: object) => void,
+ *   stickyLeftFrontierColumnIndex?: number,
+ *   onStickyLeftFrontierChange?: (columnIndex: number) => void,
+ *   stickyTopFrontierRowIndex?: number,
+ *   onStickyTopFrontierChange?: (rowIndex: number) => void,
+ *   borderCollapse?: boolean,
+ *   maxWidth?: number,
+ *   maxHeight?: number,
+ *   overflow?: string,
+ *   children?: import("preact").ComponentChildren,
+ * }>}
+ * @param {string[]} [props.selection]
+ *   What is selected, as the strings `stringifyTableSelectionValue()` makes. Read it
+ *   with `isCellSelected`, `isRowSelected`, `isColumnSelected`.
+ * @param {(columnIds: string[]) => void} [props.onColumnOrderChange]
+ *   Given, columns can be dragged by their header (see `useOrderedColumns` to keep
+ *   the order; `<Col immovable>` opts one out).
+ * @param {number} [props.stickyLeftFrontierColumnIndex=-1]
+ *   The last column that stays in view while the others scroll, -1 for none.
+ *   `stickyTopFrontierRowIndex` is the same for rows.
+ * @param {number} [props.maxWidth] In px, as `maxHeight`: past it the table scrolls.
+ */
 export const Table = (props) => {
   installTableCss();
   const tableDefaultRef = useRef();

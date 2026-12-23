@@ -53,9 +53,14 @@ import { isArrival } from "./scroll_store.js";
 // A replace said `inPlace` is the address following what the reader looks at
 // without going anywhere — a row the application slides itself, its address
 // written once the slide rests — and stays, whatever the path (see navTo).
+//
+// A replace a signal writes on the path shown is the page saying anew where it
+// is: the address it had was not left, and keeps no position to return to (see
+// forgetAddressRewritten). Asked to return to an address without one, the page
+// opens as an arrival, its lists included.
 export const prepareLanding = (
   url,
-  { navigationType, from, asReturn, inPlace, landing },
+  { navigationType, from, asReturn, inPlace, fromSignal, landing },
 ) => {
   const isReturn =
     navigationType === "traverse" ||
@@ -72,7 +77,7 @@ export const prepareLanding = (
         !isBroughtInByRow(url)));
   if (isReturn) {
     startReturn(url);
-  } else if (arrives && !asReturn) {
+  } else if (arrives) {
     forgetScrollersOnArrival(url, { from });
   }
   return () => {
@@ -82,7 +87,9 @@ export const prepareLanding = (
       whenRenderingResumes(() => startAtTop(url, { from }));
       landOnUrlTarget(url, { from });
     } else if (navigationType === "replace") {
-      stayInPlace(url);
+      const rewritten =
+        fromSignal && !isArrival(url, { from }) && !isBroughtInByRow(url);
+      stayInPlace(url, { rewrittenFrom: rewritten ? from : undefined });
     }
   };
 };

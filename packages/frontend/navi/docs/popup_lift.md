@@ -1,20 +1,12 @@
 # Lifting: a card that comes to the front
 
-`animation="lifting"` on a `Dialog` (and on a `Picker` in `mode="dialog"`) is
-for one situation: the thing the user pressed is the thing the popup shows,
-brought to the front to be looked at or written in. A card in a feed becomes its
-edit sheet; a drawing in a corner becomes the drawing full width. The page
-recedes behind a wall, the box leaves its place, travels and grows, and comes
-back into its place on close — or, with
-`animation={{ open: "scaling", close: "lifting" }}`, only lands somewhere on
-close, which a `Popover` does too (see
-[lifting on the way back only](#lifting-on-the-way-back-only)).
+`animation="lifting"` on a `Dialog`, or on a `Picker` in `mode="dialog"`, is for one
+situation: the thing pressed is the thing the popup shows, brought to the front to be
+looked at or written in. A card in a feed becomes its edit sheet. The box leaves its place,
+grows, and comes back into its place on close.
 
-It is not a way to open a dialog with a nicer entrance. A dialog that shows
-something else than what was pressed — a menu, a confirmation, a form the
-trigger only names — wants `"scaling"`, `"sliding"` or `"fading"`: those move
-the dialog on its own box. Lifting morphs the trigger's box into the popup's,
-and everything below follows from that one fact.
+A dialog that shows something else than what was pressed (a menu, a confirmation) wants
+`"scaling"`, `"sliding"` or `"fading"`.
 
 - [What is lifted is named](#what-is-lifted-is-named)
 - [The trigger's box is the card's box](#the-triggers-box-is-the-cards-box)
@@ -25,16 +17,12 @@ and everything below follows from that one fact.
 - [Lifting on the way back only](#lifting-on-the-way-back-only)
 - [What it costs, and where the time goes](#what-it-costs-and-where-the-time-goes)
 - [Less motion](#less-motion)
-- [The wall, and the frame before the movement](#the-wall-and-the-frame-before-the-movement)
 - [What the browser does around it](#what-the-browser-does-around-it)
 
 ## What is lifted is named
 
-`data-lift` marks the one node that IS the trigger once in front: a node inside
-the popup, or the popup itself when the whole dialog is that node. A dialog
-holding the lifted card plus a badge above and buttons below lifts the card; a
-dialog that is the card wears `data-lift` itself. The lift takes the first
-`data-lift` the popup holds.
+`data-lift` marks the one node that IS the trigger once in front: a node inside the popup, or
+the popup itself.
 
 ```jsx
 <Picker mode="dialog" animation="lifting" ui={<GameCard game={game} />} …>
@@ -44,107 +32,59 @@ dialog that is the card wears `data-lift` itself. The lift takes the first
 </Picker>
 ```
 
-That names one end. The other is the anchor — the box the opening came out of,
-and the box the closing goes back into unless `liftAnchor` names another (see
-[a row of cards](#a-row-of-cards-one-popup-that-walks)).
+The other end is the anchor: the box the opening came out of, where the closing returns
+unless `liftAnchor` names another.
 
-The opening waits for the lifted node: a movement started before it exists would
-carry the card into an empty box. The dialog is opened at once and held
-unpainted — its wall already fading in, the page's scroll already held — and the
-lift starts the moment `data-lift` is in the DOM. Past a second without it, the
-dialog is shown where it stands, with no movement, and dev warns.
-
-**Render the lifted node at once.** Waiting is a safety net, not the design: a
-sheet whose card only exists once its data has landed pays that latency on
-every opening. Render the card immediately from what the trigger already holds
-(a read-only copy, a skeleton with the card's box), and let the fields fill in
-inside it — and keep it built across closes unless it must be rebuilt on every
-opening (see [costs](#what-it-costs-and-where-the-time-goes)).
+**Render the lifted node at once**, from what the trigger already holds (a read-only copy, a
+skeleton with the card's box), and let the fields fill in inside it. The opening waits for
+that node, unpainted, for up to a second; past it, the dialog appears with no movement and
+dev warns.
 
 ## The trigger's box is the card's box
 
-The movement starts from the trigger's box — the `Picker`'s root, or a
-`Dialog`'s `anchor`. That box must be the card's: a trigger wider than the card
-it shows (a bare picker stretched by a column flex, an `expandX` whose `ui` does
-not fill it) starts the lift from a box the card does not fill. The painted box
-then wears the card's width from the first frame while the card sits in its
-corner, and the width never reads as changing.
-
-Check it once, at rest: the picker root's `getBoundingClientRect()` equals the
-card's. `variant="bare"` with a `ui` that is the card, in a container that does
-not stretch it (`alignX="start"` on a column, or the trigger inline), is the
-usual shape.
+The movement starts from the trigger's box: the `Picker`'s root, or a `Dialog`'s `anchor`. If
+it is wider than the card it shows (a bare picker stretched by a column), the movement
+starts from a box the card does not fill. Check it once, at rest: the picker root's
+`getBoundingClientRect()` equals the card's. The usual shape is `variant="bare"` with a `ui`
+that is the card, in a container that does not stretch it (`alignX="start"` on a column).
 
 ## Two kinds: a card, or a scene
 
-`lift="box"` (default) is one object at two sizes — each picture keeps its own
-size, and the box gains room; `lift="scene"` is one scene through two frames —
-both pictures are drawn at the box's width, at the height the band was cut
-from. Choose the kind by what
-grows: text and controls keep their scale (`box`), a drawing does not (`scene`).
+Choose `lift` by what grows:
 
-Two traps, both about the thumbnail:
+- `lift="box"` (default): one object at two sizes. Text and controls keep their scale, and the
+  box gains room.
+- `lift="scene"`: one drawing through two frames, scaled with the box. For an image, a map, an
+  SVG. Dev warns when a drawing is lifted under `box`.
 
-- **A scene under `lift="box"`** keeps the thumbnail at its own size in the
-  corner of a growing, empty box, then swaps. Dev warns when the lifted node is,
-  box for box, an `<svg>`, `<img>`, `<picture>`, `<canvas>` or `<video>` under
-  `box`.
-- **A thumbnail that is not the scene framed.** `scene` assumes the thumbnail is
-  either the whole drawing smaller, or a band cut from it as wide as it. Where
-  the band was cut is read off the anchor: the `object-position` of the `<img>`
-  or `<video>` that is the anchor's box with `object-fit: cover` — so a band the
-  app lets people reframe lands where it was cut. A band cut any other way
-  (`background-position`, an SVG `slice`) is taken as cut from the middle. A
-  thumbnail letterboxed inside a box of another aspect ratio (an SVG
-  `meet`-fitted into a 2:1 frame), or cut from the sides, cannot land on the
-  whole: the drawing seems to slide to one side, then reappear centred. Give the
-  trigger's frame the scene's own aspect ratio, and cut across its full width
-  if you cut.
+Under `scene`, the thumbnail must be the whole drawing smaller, or a band cut across its full
+width. A band is read off an `<img>` or `<video>` that is the anchor's box with
+`object-fit: cover`, at its `object-position`; cut any other way, it is taken as cut from the
+middle. A thumbnail letterboxed in a frame of another aspect ratio cannot land on the whole:
+give the trigger's frame the scene's own ratio.
 
 ## The lifted node paints itself
 
-The moving box wears the lifted node's background for the length of the
-movement, so where the box has grown past the picture it carries, it is the card
-that has grown. That paint is read off `data-lift` — and, when that node paints
-nothing, off the first descendant that has its box and paints. So a transparent
-wrapper around the card is fine, and a card whose colour lives on a nested
-element of a different size is not: publish the colour on the box that is the
-card (a gradient or an image travels as well). A shadow or a halo is in the
-picture but cut at the box's edge, except when the two boxes are the same size
-(`box`) or the same aspect ratio (`scene`): both pictures then fit the box the
-whole way, and the ink travels with it.
+The moving box wears the background of the `data-lift` node, or of its first descendant with
+the same box. So a transparent wrapper around the card is fine, but a card whose colour
+lives on an element of a different size is not: put the colour on the box that is the card.
 
-Corners are not paint: they are written per box, on purpose — the same card at
-two sizes does not want the same round. The moving box leaves with the corners
-of the box it leaves and arrives with those of the box it arrives on, each read
-as the first round found going down through the nodes that are that box — so a
-bare trigger carrying its corners itself, or on the card inside it, reads the
-same.
+A shadow or a halo is cut at the box's edge during the movement, unless the two boxes have
+the same size (`box`) or the same ratio (`scene`). Corners go from one box's to the other's.
 
 ## Same width, or a wider box
 
-On a `Picker`, `dialogSizeFromAnchor` alone makes the trigger's width both the
-dialog's floor and its ceiling (a `dialogMaxWidth` of the caller's still wins
-over the ceiling): the same card, brought forward — the box travels and may grow
-in height, never in width. On a `Dialog`, `sizeFromAnchor` is only the floor,
-and `maxWidth="var(--anchor-width)"` adds the ceiling. Left out, the sheet can
-take the room it has (`dialogExpandX`), and the width change is animated — the
-card keeps its scale inside a box gaining room on the right, then the wider
-layout arrives.
+- **Same width**: `dialogSizeFromAnchor` on a `Picker`. On a `Dialog`, `sizeFromAnchor` is only
+  the floor: add `maxWidth="var(--anchor-width)"`.
+- **Wider**: leave it out, with `dialogExpandX` for all the room there is.
 
-Both read well; what does not is a box that is neither: a card whose width the
-sheet changes by a few pixels for no reason the eye can name. Decide.
+Both read well. What does not is a card whose width changes by a few pixels.
 
 ## A row of cards: one popup that walks
 
-A row of small drawings — trophies on a profile, photos, badges — where pressing
-one brings it to the front, big, and from there the next one is reached without
-going back to the row. The popup is then about the whole row, and the press only
-says where it opens: one `Dialog` for the row, lifting, holding a
-`SlideContainer` the walk moves through. A picker per drawing is the first thing
-one writes, and a dead end — each would have to hold the whole row to be
-walkable (the third case of
-[a shared popup](./popup_open.md#when-a-shared-popup-is-still-the-right-answer)).
+A row of small drawings (trophies, photos) where pressing one brings it to the front, and the
+next is reached from there: one `Dialog` for the row, holding a `SlideContainer`. Not a picker
+per drawing, which would each have to hold the whole row.
 
 ```jsx
 const currentKeySignal = useSignal(undefined);
@@ -186,58 +126,24 @@ const currentKeySignal = useSignal(undefined);
 </Dialog>
 ```
 
-The drawing it opens on is the command's `value`
-([opening it ON something](./popup_open.md#opening-it-on-something)), and
-`onOpen` writes it into the container's own signal: the press seeds the walk,
-and from then on the chevrons, the arrows and a thumb write the same signal.
-
-**`data-lift` moves with the walk, and has to be right on the first frame.** The
-lifted node is the current slide's drawing — a condition on the signal — and the
-lift takes the first `data-lift` on the frame the popup opens.
-`mount="while-opened"` is what makes that the drawing the open named, the
-content being built after `onOpen`: content kept across openings still carries
-the mark of the drawing the walk was left on. The closing reads it the same way,
-and a mark left on a slide the walk moved off is a picture taken off screen: the
-box flies in from outside the surface.
-
-**The button is the drawing and nothing else**: its box is what travels (see
-[above](#the-triggers-box-is-the-cards-box)), so a count floating in a corner or
-a level written underneath belongs outside the button, positioned against the
-tile. **No `anchor` prop** either: the button pressed is the anchor
-([the anchor](./popup_open.md#the-anchor), third rule), and an `anchor` prop
-wins over the press.
-
-**The arrows reach the walk from anywhere on the surface.** The chevrons pinned
-to the edges of a full-screen surface are outside the `SlideContainer` — only
-slides go in it — so the keyboard, once it lands on one of them, walks nothing.
-`data-slide-container-follows={SLIDES_ID}` on the `Dialog`, the outermost
-element and what holds the keyboard when nothing in it does, makes the whole
-surface a follower.
-
-**Where it comes back to is named too.** A walk that moved on has something else
-in front by the time it closes: left alone, the silver cup flies home into the
-gold cup's tile. `liftAnchor` says the other end, read at the close — an id
-built from the walk's signal, the tiles carrying the matching ids. When that
-signal is the address's (the popup's `signal`, see
-[popup_open.md](./popup_open.md#signal--the-app-holds-it-both-ways)), a close
-through the address, the back button, empties it before the popup knows it is
-closing, and a name built from it at that render names no tile. Give a function
-instead: it is called at the close with what the popup was open on, and a popup
-bound to the walk's signal is open on each key the walk moves to, never on the
-emptiness the close writes — ``liftAnchor={(key) => `cup_tile_${key}`}``.
-
-**A press on the surface that dismisses is `data-navi-popup-outside`** (see
-[popup_backdrop.md](./popup_backdrop.md#where-the-outside-begins)). The row
-travels, so the marker answers the press's click rather than its mousedown: a
-swipe that starts on the free space walks, and only a press that stayed one
-closes.
+- **`data-lift` moves with the walk** and must be right on the first frame.
+  `mount="while-opened"` ensures it: kept content would still carry the mark of the drawing
+  the last walk ended on.
+- **`liftAnchor` names where it comes back to**, or the silver cup flies home into the gold
+  cup's tile. When the signal is the address's (the popup's own `signal`), Back empties it
+  before the close: give a function, called with what the popup was open on,
+  ``liftAnchor={(key) => `cup_tile_${key}`}``.
+- **The button is the drawing and nothing else**: a count or a caption goes outside it. No
+  `anchor` prop either, which would win over the button pressed.
+- **`data-slide-container-follows` on the `Dialog`** keeps the arrow keys walking when the focus
+  is on a chevron, outside the `SlideContainer`.
+- **Free space that dismisses** carries `data-navi-popup-outside` (see
+  [popup_backdrop.md](./popup_backdrop.md#where-the-outside-begins)).
 
 ## Lifting on the way back only
 
-Sometimes the opening is not a lift and the closing is. A banner opens a
-full-screen reveal, the crest big in a halo; collecting it sends the crest down
-into its place on the rank plate that replaces the banner — a box that did not
-exist when the reveal opened.
+A banner opens a full-screen reveal, and collecting it sends the crest into its place on the
+plate that replaces the banner: a box that did not exist when the reveal opened.
 
 ```jsx
 <Dialog
@@ -258,126 +164,36 @@ exist when the reveal opened.
 </Dialog>
 ```
 
-**The opening is whatever `open` says** (`"auto"` included): no wait for
-`data-lift`, no opaque wall, and `data-lift` is read at the close alone. Nor
-does the opening's own exit play: while a closing lift runs, the dialog's
-transitions are off, or `scaling`'s exit would keep the dialog painted into the
-picture of the state it closes into.
-
-**A popover lands the same way.** A `Popover` — a `Popup` or a `Picker` in
-popover mode — takes the same `animation={{ open, close: "lifting" }}` and
-`liftAnchor`: an invitation shown out of the top bar, whose "Later" puts the
-app's tile away in the settings wheel, flies the tile into the wheel as it
-closes. Left without `liftAnchor`, the lifted node goes back into the anchor the
-popover was placed against. The popover itself leaves with the page's picture,
-fading as the node travels; its own exit is off for the same reason as the
-dialog's. Only the close lifts: a popover opens placed against its anchor,
-never out of it, so a plain `"lifting"` gives it no movement either way.
-
-**The box it lands in is rendered by the close.** `liftAnchor` is read once the
-close has been made, `onClose` included, inside the transition: a state written
-in `onClose` has rendered by the time the landing is looked up. It is also the
-one place that state can be written — before the close, the reveal would
-disappear from the picture being left; after it, the picture of the arrival is
-already taken — and not by unmounting the dialog with the component that holds
-it, which takes it off screen without a close, and without a lift. The dialog
-may go away with the state it writes: the picture of the reveal was taken
-before. The id goes on the element that is exactly the small crest, not on the
-plate around it, for the reason
-[the trigger's box is the card's box](#the-triggers-box-is-the-cards-box).
-
-**It is waited for, briefly.** When `liftAnchor` names nothing yet, navi waits
-up to 300 ms for it to appear, the screen frozen on the reveal meanwhile — a
-render, not a fetch: the landing must be drawable from what the page already
-holds. Past the wait, the dialog closes without landing (its picture fades out)
-and dev warns.
-
-**Tell the collecting close from the others.** Escape, the back button and a
-press on the wall close the dialog too, and usually mean "not now" rather than
-"collect". A `Dialog`'s, a `Popover`'s or a `Picker`'s `onClose` receives who
-asked (`e.detail.requester`, the button of a `--navi-close`), and only the
-close that collects writes the state.
-The others land nowhere: the fixed `liftAnchor` names nothing, so they wait out
-those 300 ms, fade out, and dev warns.
+- **`onClose` is the one place to write the state that renders the landing box.** Before the
+  close, the reveal would vanish from the picture; unmounting the dialog instead closes
+  nothing and lifts nothing.
+- **The landing is waited for 300 ms**, the screen frozen: a render, not a fetch. Past that the
+  dialog fades out and dev warns.
+- **Tell the collecting close from the others** (Escape, Back, the wall) with
+  `e.detail.requester`, as above.
+- A **`Popover`** lands the same way (into the anchor it was placed against, without
+  `liftAnchor`). It never lifts on opening: a plain `"lifting"` gives it no movement.
 
 ## What it costs, and where the time goes
 
-Navi's own share of an opening — showing the dialog, placing it, the two
-pictures — is the smaller part. The rest is the content: preact and the
-components of the sheet, spread thin with no single hot spot, plus `showModal()`
-and one layout. So the lever is the content:
+The cost of an opening is mostly building the content of the sheet.
 
-- **Build less, or earlier.** A sheet that is the same across openings keeps
-  `mount="from-first-open"`. A sheet that must be rebuilt (`while-opened`) pays
-  its build on every tap; keep it as light as the page allows. A popup whose
-  lifted node changes from one opening to the next has no choice, and
-  [a row of cards](#a-row-of-cards-one-popup-that-walks) rebuilds every slide
-  on every opening.
-- **Do not rebuild by accident.** A sheet whose code or data is tied to the
-  address (`?edit=<id>` driving a route action) is thrown away when the address
-  clears and rebuilt through a `null` render on the next opening —
-  `from-first-open` then rebuilds anyway. Keep the code loaded across closes,
+- **Keep it built**: `mount="from-first-open"`, the default, unless it must be fresh every time.
+- **Do not rebuild by accident**: a sheet whose code or data hangs on the address
+  (`?edit=<id>`) is thrown away when the address clears. Keep the code loaded across closes,
   and seed the sheet from what the trigger holds.
-- **Warm what a first opening creates.** Intl formatters (a day spin's labels)
-  are created on the first opening and cached; a page that will lift a card can
-  render one such label at idle.
-
-The movement itself is the browser's: once it starts, the content's cost is
-over.
 
 ## Less motion
 
-Under `prefers-reduced-motion: reduce` nothing lifts: the popup opens or closes
-where it stands. Only the movement is gone — the close is the same close,
-`onClose` and `liftAnchor` are read as before, the wall still fades in. Not a
-cross-fade in its place: that is still a view transition, and the page stays
-frozen under its pictures for as long as it plays.
-
-A popup's own opening and closing answer the setting too: `scaling` and
-`expand-*` keep their fade and lose their growth, a `slide-from-*` lands at
-once, `fading` is unchanged. So `{ open: "scaling", close: "lifting" }` closes
-with a fade.
-
-## The wall, and the frame before the movement
-
-The frame the dialog opens on is the picture the movement starts from. On it the
-card is still an element of the page, under the wall, and the movement then
-draws it on its own, sharp, above the wall — so any wall on that frame is worn
-by the card for the length of the build, then taken off at once when the
-movement starts: a flash. The wall arrives from nothing, over the movement.
-
-What that frame does not do is say a tap was taken. That answer belongs to the
-trigger, which is what the movement starts from anyway: a hold has the finger
-still on it, and a `Picker`'s trigger wears `aria-expanded="true"` from the open
-on, for an app that wants it pressed in while the sheet builds. The wall's own
-paint is
-[popup_backdrop.md](./popup_backdrop.md#the-one-animation-that-decides-its-own-backdrop)'s.
+Under `prefers-reduced-motion: reduce` nothing lifts: the popup opens and closes where it stands,
+with the same `onClose`. `scaling` and `expand-*` keep their fade, a `slide-from-*` lands at once.
 
 ## What the browser does around it
 
-- **The page is photographed too**, deliberately: the dialog and its wall live
-  in the top layer, which the browser paints during a transition only as part of
-  the root's picture (see
+- **The page is frozen and unpressable while the movement plays**, on the closing too: it is a
+  view transition (see
   [view_transitions.md](./view_transitions.md#the-top-layer-is-painted-through-the-roots-picture)).
-  The price is a page frozen and unpressable while the movement plays: under a
-  modal wall at the opening, and for the popup's animation duration at the
-  closing.
-- **Fixed bars stay in the page's picture**, under the wall like everything
-  else. The popup is placed in the room between them. The moving box, drawn on
-  its own above everything, is clipped at each end to where its box shows
-  there: between the bars for a box under them, and inside every box it is
-  scrolled or clipped in, the popup holding it included. A card half under the
-  bottom bar leaves from under it and comes back under it; a crest scrolled
-  half under a dialog's header lands under it; an avatar in the top bar leaves
-  from the bar, whole. Naming the bars to draw them
-  over the box was tried: a bar photographed on its own has no wall over it.
-- **The page is held still for the movement.** Its picture is frozen for the
-  length of the transition while the browser keeps following the live anchor,
-  so a scroll would carry the arriving box along under a page that does not
-  move. Scroll gestures on the background are cancelled until the movement is
-  over, the way `scrollCapture` cancels them while a dialog is open.
-- **The closing is photographed whole**, the picture of the popup taken before
-  the close takes it off screen: Escape, the wall, `--navi-close` and `navBack`
-  all go through it.
-- **One lift at a time.** A document has one view transition; a lift started
-  while another plays replaces it, and the replaced one is released cleanly.
+- **One lift at a time**: a document has one view transition, and a second one replaces it.
+- **The first frame shows the page untouched**: the wall fades in over the movement. To show the
+  tap was taken while the sheet builds, style the trigger: a `Picker`'s wears
+  `aria-expanded="true"` from the open on.

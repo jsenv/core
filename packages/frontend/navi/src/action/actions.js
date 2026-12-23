@@ -995,64 +995,32 @@ const OPTIONS_CREATE_ACTION_HINTS = {
 };
 const actionWeakMap = new WeakMap();
 /**
- * Wraps an async callback into an action: a question, its answer, and the
- * signals saying where that answer is.
+ * Wraps an async callback into an action: a question, its answer, and the signals saying
+ * where that answer is. See docs/actions.md. One action per callback: called again with the
+ * same function, it returns the first action and ignores the new options.
  *
- * @param {Function} callback
+ * @param {Function} callback - `(params, { reason, event, signal, isPrerun, action }) => data`;
+ *   `signal` is aborted when the run is called off.
  * @param {object} [rootOptions]
  * @param {(params: any, action: object) => any} [rootOptions.provisionalValue] -
- *   a value the action holds while a run is in flight and it has none of its
- *   own, so a screen already knowing the answer draws it as a refresh rather
- *   than a first load (data_states.md). Called at the start of every run whose
- *   value is undefined; the answer replaces it as usual, and `undefined` means
- *   "nothing known". A resource `GET` uses it to draw the row its store holds.
- * @param {boolean} [rootOptions.inheritData=false] - `true`: a binding moving
- *   to new params starts the new instance holding the previous params' answer
- *   until its own lands (see createActionProxyFromSignal). For an answer that
- *   stands in while the next one comes (a list of search results), not for one
- *   that would say something false about the new params (a profile, drawn under
- *   the next person's name). A resource declares it for each of its reads:
- *   docs/resource.md, "What a read shows while its params move".
+ *   what the action holds while it runs without an answer of its own, for a screen that
+ *   already knows one; `undefined` means nothing known.
+ * @param {boolean} [rootOptions.inheritData=false] - `true`: a binding moving to new params
+ *   keeps the previous params' answer until its own lands. For results refined by a search,
+ *   not for an answer that would say something false about the new params.
  * @param {{ ms?: number, max?: number, standIn?: boolean }} [rootOptions.keep] -
- *   how long an answer stays good once it has landed. Without it an answer
- *   lives exactly as long as something references it: the screen that asked
- *   goes away, and coming back asks the same question again at a moment
- *   nothing in the code decides.
- *
- *   `ms` counts from the moment the answer landed; `max` caps how many answers
- *   are held at once, the least recently looked-at going first. Age is read
- *   when someone looks, never on a timer — a screen nobody is on must not talk
- *   to the network. An expired answer stands in: the next `run()` or
- *   `prerun()` asks again as `rerun()` does, `data` still drawn while `loading`,
- *   and a failure leaves it there beside `error`. `standIn: false` is for an
- *   answer worth nothing once old (a signed URL): it is `reset()` as soon as
- *   someone looks it up, so a screen that only reads it never draws it.
- *
- *   It is declared here rather than on each binding because the answer to "how
- *   long is this still true?" belongs to the question: a court list is good for
- *   the session, a count of people watching grows on its own and is worth a few
- *   minutes, a payment status is worth nothing at all.
- *   A resource declares it for its reads: `resource()`'s `keep`.
+ *   how long an answer stays good. `ms` counts from the moment it landed, `max` caps how many
+ *   are held, the least recently used going first. Past `ms` the next `run()` asks again,
+ *   the old answer drawn meanwhile; `standIn: false` drops it instead (a signed URL). Without
+ *   `keep`, an answer stays warm until the garbage collector takes it.
  * @param {Array<Object | { resource: Object, on: string[] }> | (() => Array<Object | { resource: Object, on: string[] }>)} [rootOptions.dependencies] -
- *   the resources whose writes make the answer out of date — a count, a
- *   summary, anything read that is no row of a resource. After a listed write
- *   the instances that answered, or are still asking, ask again. Read as a
- *   resource's `dependencies` are: a resource listed bare counts every write,
- *   `{ resource, on: ["POST", "DELETE"] }` only the callbacks it names (a
- *   write named in that resource's `writes` included), and a function
- *   returning that list is called before the first request of any resource
- *   leaves; while a name it reads is not declared yet (a `run()` at the top of
- *   a module, above that declaration), it is read again before the next
- *   request. `reads` throws: an action is one question, asked again whole.
- * @param {Object<string, Object>} [rootOptions.carries] - which objects of the
- *   answer are rows of a resource, by path: `{ "clubs[].place": PLACE }` (a
- *   property, `[]` for each entry of an array, `.` between; `"[]"` alone for an
- *   answer that is a list of rows). Each answer writes them into that resource's
- *   store as a `.one()` child of it would be: a screen opening one of them draws
- *   the row at once (docs/resource.md, "An answer carrying rows of a resource").
- *   The answer keeps them as it came, plain objects. `null` or `undefined` on
- *   the way is skipped; an object without the resource's `idKey` is skipped with
- *   a warning. Writing those rows later reruns nothing: `dependencies` does.
+ *   the resources whose writes ask this action again: a count, a summary, a read that is no
+ *   row of a resource. Bare, every write counts; `on` names the callbacks that do. A function
+ *   names resources declared further down.
+ * @param {Object<string, Object>} [rootOptions.carries] - which objects of the answer are
+ *   rows of a resource, by path: `{ "clubs[].place": PLACE }` (`"[]"` alone for an answer that
+ *   is a list of rows). They are written into that resource's store; the answer keeps them as
+ *   plain objects (docs/resource.md, "An answer carrying rows of a resource").
  * @param {{ verb?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" }} [rootOptions.meta] -
  *   `verb` puts the action under the network policy (docs/network_policy.md).
  */
@@ -1135,19 +1103,9 @@ export const createAction = (callback, rootOptions = {}) => {
       return dispatchSingleAction(action, "prerun", options);
     };
     /**
-     * Requests the action's data, and resolves with it.
-     *
-     * An action that is already RUNNING or COMPLETED already has it, so the
-     * request starts nothing — it JOINS: the caller waits for the run that is
-     * already carrying the question and reads the same answer. Which is what
-     * makes `await action.run()` say one thing to every caller, whether it is
-     * the one that asked first or the one that arrived while the request was
-     * out. Use `rerun()` to force a fresh run ("refresh", "check now", any
-     * explicit user intent to go back to the network).
-     *
-     * An asynchronous callback answers with a promise, joined or not:
-     * `ACTION.run().catch(…)` holds in every state. A synchronous one answers
-     * synchronously, and throws its failure.
+     * Requests the action's data, and resolves with it. Running or completed, it JOINS what
+     * is there and starts nothing: use `rerun()` for a refresh. Answers the way the callback
+     * does: a promise when it is asynchronous, the data (or the throw) when it is not.
      *
      * @param {{ reason?: string, event?: Event }} [options] - options, never
      *   params: the params are bound first, `ACTION.bindParams({ id }).run()`.
@@ -1162,25 +1120,18 @@ export const createAction = (callback, rootOptions = {}) => {
       return dispatchSingleAction(action, "rerun", options);
     };
     /**
-     * Asks again every `every` ms until the answer is the one awaited, and
-     * resolves with it: what code awaits when the server moves on its own — a
-     * link made in another app, after the sheet that started it closed. The
-     * rules are `useAsyncData`'s `poll`: no tick while the document is hidden
-     * (one at once when it shows again), paused while a network policy answers
-     * reads from the store, and each tick is a revalidation for the readers.
-     * An action nobody ran is asked at once.
+     * Asks again every `every` ms until the answer is the one awaited, and resolves with it,
+     * under the rules of `useAsyncData`'s `poll`. For code that awaits what the server moves on
+     * its own. An action nobody ran is asked at once.
      *
-     * Resolves with the data `until` accepted, or the data held when `for` ran
-     * out; rejects with the error of a run that fails, and with the abort
-     * reason when `signal` aborts or a newer `poll()` of this instance replaces
-     * this one.
+     * Resolves with the data `until` accepted, or the data held when `for` ran out. Rejects with
+     * the error of a run that fails, or when `signal` aborts or a newer `poll()` of this
+     * instance replaces this one.
      *
      * @param {object} options
-     * @param {number} options.every - milliseconds between the end of a run
-     *   and the next ask.
+     * @param {number} options.every - milliseconds between the end of a run and the next ask.
      * @param {(data: any) => boolean} [options.until] - the answer awaited.
-     * @param {number} [options.for] - milliseconds after which the poll gives
-     *   up, resolving with what it holds.
+     * @param {number} [options.for] - milliseconds after which the poll gives up.
      * @param {AbortSignal} [options.signal]
      * @returns {Promise<any>}
      */
@@ -1331,31 +1282,17 @@ export const createAction = (callback, rootOptions = {}) => {
       });
     };
     /**
-     * The action instance for these params.
+     * The action instance for these params; equal params give the same one.
      *
-     * @param {any} newParamsOrSignal - params, or a signal holding them (the
-     *   result then retargets itself as the signal changes), or an object whose
-     *   values may be signals. A signal with nothing to ask yet — a question
-     *   computed from a form still missing a field — holds `undefined` or
-     *   `null`: the instance then has no params, which is what
-     *   `useAsyncData(action, { run: true })` reads to start nothing.
+     * @param {any} newParamsOrSignal - params, a signal holding them, or an object whose
+     *   values may be signals: the result then follows the signals. `undefined` or `null` as
+     *   a whole is "nothing to ask".
      * @param {object} [options]
-     * @param {number} [options.debounce] - milliseconds the params must stay
-     *   stable before the instance follows them. What it buys is a screen that
-     *   owns its params — a search box, a picker — asking one question instead
-     *   of one per keystroke, without an effect: the binding IS the delay.
-     *   Only for a signal; params that cannot change have nothing to settle.
-     *   During the delay the instance is still the previous one, holding the
-     *   previous answer — `paramsSettlingSignal` is what says a newer one is
-     *   coming, and `useAsyncData(action, { loading: true })` reads it.
-     *   The instance follows where the signal settles, never a value it only
-     *   passed through: a signal back where it started before the delay elapses
-     *   asks nothing.
-     * @param {boolean} [options.inheritData] - `inheritData` of createAction,
-     *   said for this binding, which it overrides: one action can serve a search
-     *   (the previous results stand in) and a page naming someone (they would be
-     *   someone else's). Only for a signal; params that cannot change hand over
-     *   nothing.
+     * @param {number} [options.debounce] - milliseconds the params must stay stable before
+     *   the instance follows them. Meanwhile it holds the previous answer, and `useAsyncData`
+     *   with `loading: true` says a newer one is coming. Only for signals.
+     * @param {boolean} [options.inheritData] - `inheritData` of createAction, overridden for
+     *   this binding. Only for signals.
      */
     const bindParams = (newParamsOrSignal, options = {}) => {
       if (newParamsOrSignal === null) {

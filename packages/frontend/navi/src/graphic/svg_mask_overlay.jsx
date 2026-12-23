@@ -12,25 +12,9 @@ const css = /* css */ `
 `;
 
 /**
- * SVGMaskOverlay
+ * Draws independent SVGs over one another, each overlay cutting its shape out
+ * of what is under it. Each keeps its own viewBox and styling.
  *
- * Creates composite SVGs by combining independent SVG elements with masking.
- *
- * This component solves the challenge of combining independently created SVGs into
- * a single visual composition. Each SVG can have its own coordinate system, viewBox,
- * and styling, allowing for maximum reusability of individual icons or graphics.
- *
- * When overlaying SVGs, each subsequent overlay "cuts out" its portion from the base SVG,
- * creating a seamless integration where SVGs appear to interact with each other visually.
- *
- * Key benefits:
- * - Maintains each SVG's independence - use them individually elsewhere
- * - Handles different viewBox dimensions automatically
- * - Works with any SVG components regardless of internal implementation
- * - Supports unlimited overlay elements
- * - Creates proper masking between elements for visual integration
- *
- * Usage example combining two independent icon components:
  * ```jsx
  * <SVGMaskOverlay viewBox="0 0 24 24">
  *   <DatabaseSvg />

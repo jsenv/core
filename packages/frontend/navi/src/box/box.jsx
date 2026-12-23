@@ -432,14 +432,11 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   flex direction: `justify-content` or `align-items` is picked from it
  *   (`text-align` outside flex and grid).
  * @param {string} [alignY] Vertical alignment, the same way.
- * @param {boolean|number|"content"} [expandX] Takes the room left along x. In
- *   a flex row, a share of the free space beside its siblings (`expandX={2}`
- *   claims two); elsewhere the width its container offers, its margins kept
- *   inside it. Siblings share what is left once each one's padding is counted,
- *   so two of them come out equal only with equal padding. In a row whose
- *   width comes from its content (a popover) the shares are equal and the
- *   longer content wraps: `"content"` grows from the content's own size
- *   instead, and lets a sibling of a `flexWrap` row go to the next line.
+ * @param {boolean|number|"content"} [expandX] Takes the room left along x: a
+ *   share of the free space in a flex row (`expandX={2}` claims two), the width
+ *   its container offers elsewhere. Two siblings come out equal only with equal
+ *   padding. `"content"` grows from the content's own size instead: for a row
+ *   whose width comes from its content (a popover), or a `flexWrap` one.
  *   `expand` is both axes.
  * @param {boolean|number|"content"} [expandY] The same along y; in a flex row
  *   it stretches the item across the row. Outside a flex column or row it is
@@ -454,14 +451,12 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   their own: `style={{ color: "blue", ":hover": { color: "red" } }}`
  *   (`":-navi-pressed"`, `"::before"`…). A pseudo class used there is tracked
  *   on the element; nothing re-renders when it changes.
- * @param {string} [overflow] `"auto"`/`"scroll"` (`overflowX`/`overflowY`
- *   too) makes the box a scrolling area, which is what gives `header`/`body`/
- *   `footer` their meaning; such a box is also `isolation: isolate` and gets a
- *   `scroll-padding` (see docs/scroll.md). `overflowX` or `overflowY` alone
- *   scrolls along that axis only: the other one is `hidden`, and what sticks
- *   out of the box there is cut. `overflow` scrolls along both. Given an `id`,
- *   the box comes back where it was left, in pixels, when its page is come back
- *   to or reloaded; the `id` then names one scroller of the app.
+ * @param {string} [overflow] `"auto"`/`"scroll"` makes the box a scrolling
+ *   area, which is what gives `header`/`body`/`footer` their meaning (see
+ *   docs/scroll.md). `overflowX` or `overflowY` alone scrolls along that axis
+ *   and cuts what sticks out along the other. Given an `id`, the box comes back
+ *   where it was left, in pixels, when its page is come back to or reloaded; the
+ *   `id` then names one scroller of the app.
  * @param {boolean} [scrollResetOnNavigation=false] For a scrolling box with an
  *   `id`: opens at its start on every return, keeping nothing.
  * @param {boolean} [header] A part that stays put at the top of the scrolling
@@ -488,26 +483,13 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   nothing with `action` (that is a control's prop), so a click on it is
  *   declared here like any other interaction: `interactions={{ click: fn }}`.
  * @param {"always"|"after-paint"|"near"} [mount="always"] When `children` are
- *   built. The other two leave the box empty in the render that first mounts
- *   it, build its children later, then keep them.
- *   `"after-paint"` builds them right after the first frame that shows the
- *   page: for the sections of a page that lie below its first screen. navi
- *   measures where the box stands before that frame, and one the frame would
- *   show (or where the document is put back, on a return) is built before the
- *   paint all the same.
- *   `"near"` builds them once the box that scrolls this one shows it, or has
- *   it less than half its own size past an edge: for the columns of a grid that
- *   scrolls sideways, where what is never scrolled to is never built. What the
- *   first frame shows is built before it paints; a fling past that margin may
- *   show the box empty for a frame. The box is laid out before its children:
- *   it holds its room without them (a grid track, a size of its own), or what
- *   follows it moves when they come. Its own attributes are there from the
- *   start (`data-droppable`, say); what must be there unbuilt goes beside it.
- *   Until built, what is inside is not in the document: no id there is found,
- *   no named control there is there to hear its own `signal` (see
- *   docs/control_object.md), the keyboard walks past it (Tab, the arrows of a
- *   radio group) and a screen reader does not read it. Only for content
- *   nothing reaches before the first frame (see docs/scroll.md).
+ *   built. `"after-paint"`: right after the first frame that shows the page, for
+ *   the sections below its first screen; one that frame would show is built before
+ *   the paint all the same. `"near"`: once the box that scrolls this one brings it
+ *   within half its size, for the columns of a grid scrolling sideways; this box
+ *   must hold its room without its children. Built once, children stay. Until
+ *   then, no id nor named control inside is in the document (see
+ *   docs/scroll.md).
  */
 export const Box = (props) => {
   const { ref, children, separator, interactions, mount, ...computeProps } =

@@ -727,96 +727,49 @@ const areaHeldOn = (slideElement) => {
 };
 
 /**
- * The slide shown can be driven from outside (a `signal`, or `current` +
- * `onCurrentChange`) or left to the container, which then answers the
- * --navi-left/--navi-right/--navi-up/--navi-down commands sent from anything
- * inside it.
+ * Slides that replace one another in one box. What drives it: a `signal`, or
+ * `current` + `onCurrentChange`, or nothing, and it then answers the
+ * `--navi-left`/`--navi-right`/`--navi-up`/`--navi-down` commands sent from inside.
  *
- * Which slides there are is read from the DOM, not from the children: a slide
- * is whatever <Slide> put there, wherever it came from — a fragment, a .map(),
- * a component of your own wrapping one. Nothing here assumes the children ARE
- * the slides, so nothing breaks when they are not.
- *
- * Only slides go in it, so everything drawn AROUND the travel is written around
- * the box and reaches it by id: a chevron pinned to the edge of a full-screen
- * viewer, a "3 / 8" counter under it, a tab bar. Two things are said to such an
- * element, and both are needed for it to feel part of the same thing:
- * `commandFor={id}` on a button, which is how it asks for a travel
- * (--navi-left/--navi-right/--navi-first/…), and
- * `data-slide-container-follows={id}` on whatever holds them, which makes it a
- * follower: the travel's progress is painted onto it to draw with, and the
- * arrows walk the slides wherever the focus is inside it — otherwise they stop
- * working the moment one Tabs onto the chevron that walks them. Say it on the
- * outermost element of the surface — the <Dialog> itself rather than a box
- * inside it — since that is what holds the keyboard when nothing in it does.
- * <Nav slideContainer={id}> is a tab bar built out of exactly that. See the
- * full-screen section of the demo.
+ * A slide is whatever `<Slide>` renders, wherever it comes from. Only slides go in
+ * the box: a chevron, a counter, a tab bar are written around it and reach it by id.
+ * - `commandFor={id}` on a button asks for a travel (`--navi-right`,
+ *   `--navi-first`…).
+ * - `data-slide-container-follows={id}` on the outermost element of the surface
+ *   (the `<Dialog>` itself) keeps the arrow keys walking wherever the focus is in
+ *   it, and paints the travel's progress on it.
+ * `<Nav slideContainer={id}>` is a tab bar built from the two.
  *
  * @param {object} props
- * @param {"row"|"column"|string[]} [props.layout="row"] - where the slides are.
- *   A word for a line — "row" to the right, "column" downwards, both in DOM
- *   order — or a map of named areas, one string per row: `["pick edit",
- *   "create"]`. Spelled like grid-template-areas ("." is a hole, a name
- *   repeated spans), except that a row needs no trailing hole: what is not
- *   written is simply not there.
- *   A map is read as a map: a step landing on a hole is not offered. So rows
- *   of different lengths, each walked on its own and changed as a whole (a
- *   column of levels, a row of titles in each), are not a map but a container
- *   in each slide of a column, all bound to one signal — see `signal`.
- * @param {string} [props.current] - area (or id) of the slide being shown; omit
- *   to keep it here and drive it by command. An area named from outside is a
- *   REQUEST rather than a placement — see `signal` for what that means.
- * @param {import("@preact/signals").Signal<string>} [props.signal] - where the
- *   area lives, said the way every navi control says it: the container shows
- *   the area the signal holds, and writes into it the area it travels to. One
- *   binding instead of `current` + `onCurrentChange`, and the state stays where
- *   the app put it — which is what lets something else read where the slides
- *   are (a field carrying the current tab into a form, see
- *   docs/control_object.md#a-settings-sheet) or move them by writing it.
- *   Excludes `current`; `onCurrentChange` still fires, for the `cause` and for
- *   the right to refuse.
- *   An area written from outside is WALKED to, not jumped to — the first one
- *   included, which is the one an address arrives as: every slide between here
- *   and there is asked to let go the way a key going that way would ask it, and
- *   the first one that holds (`preventNav`, a `required` step still unanswered)
- *   is where one stops — after which the signal is written with the area
- *   actually shown, so it says where one IS and never where one asked to be.
- *   The walk starts from where the state itself opens (see `defaultCurrent`).
- *   An area no slide carries yet is left as asked, and walked to by the render
- *   that brings its slide (content arriving a request later).
- *   PUTTING THE AREA IN THE URL is that binding and nothing more: hand it a
- *   `stateSignal` a route declares as a search param, and `?step=<area>` is
- *   written on every travel, read on a load, a bookmark, a link, a traversal —
- *   through the walk above, so an address cannot open a slide the walk may not
- *   reach.
+ * @param {"row"|"column"|string[]} [props.layout="row"] - Where the slides are:
+ *   side by side, stacked, or a map of named areas, one string per row
+ *   (`["pick edit", "create"]`, `"."` for a hole). A travel towards a hole is not
+ *   offered. Rows of different lengths are not a map but a container in each slide
+ *   of a column, sharing one signal (see `signal`).
+ * @param {string} [props.current] - Area (or id) of the slide shown, held by the
+ *   caller. A request rather than a placement, as for `signal`.
+ * @param {import("@preact/signals").Signal<string>} [props.signal] - Two-way binding
+ *   of the area shown. Excludes `current`. An area written from outside is WALKED
+ *   to: a slide on the way that holds (`preventNav`, an unanswered `required`)
+ *   stops it there, and the signal is written with the area actually shown. An area
+ *   no slide carries yet is reached once its slide renders.
+ *
+ *   In the url, it is a `stateSignal` declared as a search param by a route: see
+ *   docs/navigation.md, "A `SlideContainer` in the URL".
  *   ```js
  *   const stepSignal = stateSignal("when", { id: "step", weak: true });
  *   route("/alerts/:id/edit", { searchParams: { step: stepSignal } });
  *   ```
- *   ```jsx
- *   <SlideContainer signal={stepSignal}>
- *   ```
- *   Where it opens is the state's own default (`stateSignal`'s first argument,
- *   or the route's own `{ signal, default }` where the same state starts
- *   elsewhere depending on the page), and the param stays out of the address
- *   while the area IS that default. `weak` keeps the step from being inherited
- *   by links built to that route. Written by replacement unless the state says
- *   `history: "push"`, and even then a slide reached by DRAGGING replaces, and
- *   a slide pressed for that the entry right behind shows is a BACK to it —
- *   see docs/navigation.md.
- *   ONE STATE FOR CONTAINERS INSIDE ONE ANOTHER: a container in a slide,
- *   bound to the SAME signal as the container holding it, shares that state.
- *   For screens where one place is said at two levels — a column of
- *   tournament levels with a row of titles in each, the address saying which
- *   title (`?cup=P100:2`): the level is not a second state, it is read from
- *   the title.
- *   ```jsx
- *   const cupSignal = stateSignal(undefined, { id: "cup" });
  *
+ *   A container inside a slide, bound to the SAME signal, shares the state: it holds
+ *   an area of the inner container, and the outer one shows the slide holding it. A
+ *   row left keeps its place. The four arrows then walk both from the outer box and
+ *   what follows it. An outer slide whose content is not built (`mount="near"`)
+ *   holds nothing the state can name.
+ *   ```jsx
  *   <SlideContainer layout="column" signal={cupSignal}>
  *     {levels.map((level) => (
  *       <Slide area={level.name}>
- *         <LevelHeader level={level} />
  *         <SlideContainer signal={cupSignal} defaultCurrent={level.entryKey}>
  *           {level.titles.map((title) => (
  *             <Slide area={title.key}>…</Slide>
@@ -826,136 +779,41 @@ const areaHeldOn = (slideElement) => {
  *     ))}
  *   </SlideContainer>
  *   ```
- *   - The state holds an area of an INNER container. The outer one shows the
- *     slide holding it, the inner ones that do not have it stay where they
- *     are.
- *   - A travel of the outer one writes the area the inner one stands on in the
- *     slide it arrives at: a row left keeps its place for when one comes back,
- *     and a row not seen yet opens on its `defaultCurrent`.
- *   - A value written from outside (an address, a traversal) is walked to by
- *     both, each on its own axis.
- *   - The arrows of the inner one on screen are heard on the outer box and on
- *     what follows it (`data-slide-container-follows`), so a surface follows
- *     the OUTER one and all four arrows walk it.
- *   - `onCurrentChange` still tells each one its own area: the level to the
- *     outer one, the title to the inner one.
- *   What an outer slide holds is read in the DOM: one whose content is not
- *   built (`mount="near"`) holds nothing the state can name.
- *   Neither `current` + `onCurrentChange` on each, ignoring `cause: "state"`
- *   and remembering by hand where each row was left — that is a second copy of
- *   the state (see docs/state_binding.md) — nor one map with rows of different
- *   lengths (see `layout`).
- * @param {string} [props.defaultCurrent] - which slide to open on, for a
- *   container that owns its position. Mount-only, like every other `default*`:
- *   it says where one starts, not where one is — say `current` for that.
- *   Without it the first slide is the one shown, the way a stack of pages opens
- *   on its first page.
- *   A container bound to a `signal` does not own its position, and where it
- *   opens is that state's own default (`stateSignal`'s first argument) rather
- *   than this: one place says where the area starts, and it is the place a
- *   reset goes back to. This still answers for a signal holding nothing at
- *   all. And for a container sharing the state of the one holding it (see
- *   `signal`), it is where it opens while the state names a place elsewhere.
+ * @param {string} [props.defaultCurrent] - Mount-only: the slide to open on, the
+ *   first one by default. With a `signal`, the signal's own default says it, except
+ *   for a container sharing the state of the one around it.
  * @param {(area: string, detail: {cause: "drag"|"keyboard"|"command"|"code"|"state", event: Event}) => void|false|Promise<void|false>} [props.onCurrentChange]
- *   - the slide being shown has changed. `cause` says what asked for it, which
- *   is what tells a place browsed past from a place aimed at — a slide dragged
- *   to rather than pressed for. `cause: "state"` is the bound state asking (a
- *   write from the application, a load on a link, a traversal) rather than
- *   anything done inside the box, and its `event` is null.
- *   Answer `false` to REFUSE the change and the slide goes back where it came
- *   from — a guard that says no, a session that is gone. A promise refuses it
- *   late, once whatever it had to ask has answered; the travel plays meanwhile
- *   and is undone if the answer is no.
- *   Asked BEFORE the bound `signal` is written: it still holds the slide being
- *   left, and a refused travel writes nothing — no history entry stacked, none
- *   rewritten. A promise holds the write until it answers. For
- *   `cause: "state"` the state already holds what was asked, and a refusal
- *   writes the slide on screen back over it.
- *   It is not where the area is REMEMBERED: `signal` does that in both
- *   directions and is written by every way of travelling, while a callback
- *   assigning it catches only the ones it was written for — see
- *   docs/state_binding.md. What is left here is the `cause` and the refusal.
- * @param {"now"|"rest"} [props.commit="now"] - when the change is told.
- *   "rest" waits for the travel to be over, and lets the container hold the
- *   slide it is going to meanwhile: the picture moves with the finger and the
- *   caller is told once, at the end. For a change that costs something or shows
- *   somewhere — the URL, a server — and cannot be asked for per frame.
- * @param {boolean} [props.loop] - the slides are a window over something
- *   endless (days, months, a carousel) rather than places one stays at. A
- *   travel plays as usual and then the window comes back to the slide it rests
- *   on, without a travel of its own — so the content is expected to have moved
- *   one step meanwhile, which is what `onLoop` is for. Travelling off one end
- *   comes back on the other, since a window has no end.
+ *   - The slide shown has changed. `cause` says what asked; `"state"` is the bound
+ *   state, with a null `event`. Answer `false`, or a promise of it, to REFUSE: the
+ *   slide goes back. Called before `signal` is written, so a refused travel writes
+ *   nothing. Do not remember the area here: that is `signal`'s job.
+ * @param {"now"|"rest"} [props.commit="now"] - `"rest"` tells the change once the
+ *   travel is over, for one that costs something.
+ * @param {boolean} [props.loop] - The slides are a window over something endless
+ *   (days, months). After each travel the window comes back to the slide it rests
+ *   on, and `onLoop` moves the content by one step.
  * @param {(detail: {area: string, dx: number, dy: number, event: Event}) => void} [props.onLoop]
- *   - the window has rolled one step this way and is back at rest: move the
- *   content by one step, here, so the picture that lands in the middle is the
- *   one that just travelled there. Called once the travel is over, and in the
- *   same render as the return to rest — anything later shows the old content
- *   for a frame.
- * Each way of travelling can be shut off, or narrowed to one axis: `true`
- * (every axis the map has), `false`, `"x"`, `"y"`, `"xy"`.
- *
- * @param {boolean|"x"|"y"|"xy"} [props.travelByKeyboard=true] - whether the
- *   arrows (and Home/End) walk the map. On by default: a map one can see is a
- *   map one expects to walk. Off when the arrows mean something else where
- *   these slides are — a list of choices one moves through, a picker whose
- *   screens are steps rather than places — so the keys keep the meaning the
- *   content gives them, and travelling stays something one asks for (a button,
- *   a command).
- *   WHERE they are heard is a separate question, and it is not answered here: a
- *   key only ever reaches what has the focus, so this box hears the ones pressed
- *   inside it — and every follower of it hears the rest. A chevron pinned to the
- *   edge of a full-screen surface is outside the box by necessity (only slides
- *   go in it), so the surface says `data-slide-container-follows={id}` and the
- *   arrows keep walking wherever the keyboard is in it. See the paragraph above
- *   about what is drawn AROUND the travel.
- * @param {boolean|"x"|"y"|"xy"} [props.travelByDrag=true] - whether a finger or
- *   a pen pushing the slides travels: the browser pans them, a mouse does not.
- *   Off where the gesture belongs to the content (a canvas one draws on, a map
- *   one pans), or where the slides are steps of a form rather than a row one
- *   browses.
- * @param {boolean|"x"|"y"|"xy"} [props.travelByScroll="x"] - whether a wheel or a
- *   trackpad pushing the box travels. Sideways only by default, because a page is
- *   hardly ever scrollable that way: a sideways scroll over the box can only have
- *   been meant for the box. Down the page it is the page's OWN gesture, handed on
- *   to what scrolls around the box, so a map that travels vertically has to be
- *   told (`travelByScroll` / `"y"` / `"xy"`) before a wheel moves it.
- * @param {string|number} [props.duration="300ms"] - how long a slide change
- *   asked for takes ("300ms", "0.3s", or a number of milliseconds): a tab, a key,
- *   a command, a state. A hand goes at its own pace.
- * @param {"largest"|"frozen"} [props.sizing="largest"] - what decides the size
- *   of the box. "largest": the largest slide, at every moment — the box follows
- *   whatever the slides do. "frozen": the box is measured once and kept at that
- *   size, and what no longer fits (or no longer fills it) is the scroll's
- *   business. For slides one ACTS on rather than merely reads: a row marked as
- *   read leaves one panel for the other, the tallest slide is not the same one
- *   anymore, and with "largest" the box resizes under the finger aiming at the
- *   next row. The measure is taken at the first render where this says
- *   "frozen", so a container opening on skeletons says
- *   `sizing={loading ? "largest" : "frozen"}` and is measured once the real
- *   content is there. The freeze holds against what happens INSIDE the box, not
- *   against the room it is given: a window resize measures again.
- * @param {"always"|"near"} [props.mount="always"] - when a slide's CONTENT is
- *   rendered. The <Slide> element always is, so areas, tabs following the box
- *   and `aria-labelledby` are the same either way. "always": every slide's,
- *   from the start. "near": once a travel can show it — the slide on screen,
- *   the one a travel is going to, and at rest the ones a hand dragging the box
- *   would bring alongside (neighbours on the map, along the axes
- *   `travelByDrag` opens, the other end of a `loop` included) — and kept from
- *   then on. For slides that are costly to build (a grid of a few hundred
- *   items each): opening builds the slide shown and its neighbours rather
- *   than all of them, and a jump to a far slide builds that one and none of
- *   those in between, which a travel never shows. The box is then as large as
- *   the largest slide BUILT so far (see `sizing`), so it grows as a larger one
- *   is reached: give it a size of its own when the slides differ.
- *   `<Slide mount>` says it for one slide — a heavy one among light ones.
- *   A slide not built has no controls, and a group around the container keeps
- *   their keys for them: what it was handed reaches them once built. What is
- *   shared between slides is written through that group (its `signal`, a
- *   `--navi-update` aimed at it), never into one control's own `signal`, which
- *   nobody reads while that control is not built; and nothing validates a
- *   field before its slide is built. See docs/control_object.md, "A control
- *   that is not there".
+ *   - The window rolled one step this way: move the content by one step here,
+ *   synchronously, or the old content shows for a frame.
+ * @param {boolean|"x"|"y"|"xy"} [props.travelByKeyboard=true] - Whether the arrows
+ *   and Home/End walk the slides, on every axis or one. Off when the arrows mean
+ *   something else in the content.
+ * @param {boolean|"x"|"y"|"xy"} [props.travelByDrag=true] - Whether a finger or a pen
+ *   pushes the slides; a mouse does not. Off where the gesture belongs to the
+ *   content (a canvas, a map).
+ * @param {boolean|"x"|"y"|"xy"} [props.travelByScroll="x"] - Whether a wheel or a
+ *   trackpad travels. Sideways only by default: down is the page's own gesture.
+ * @param {string|number} [props.duration="300ms"] - How long a travel asked for
+ *   takes; a number is ms.
+ * @param {"largest"|"frozen"} [props.sizing="largest"] - `"largest"`: the box is as
+ *   big as its largest slide at every moment. `"frozen"`: measured once and held,
+ *   for slides one acts on. On skeletons:
+ *   `sizing={loading ? "largest" : "frozen"}`. A window resize measures again.
+ * @param {"always"|"near"} [props.mount="always"] - When a slide's CONTENT is
+ *   rendered. `"near"`: once a travel can show it (the slide shown, its neighbours,
+ *   the one travelled to), then kept. The box grows as larger slides are built:
+ *   give it a size when they differ. Controls of a slide not built do not exist
+ *   yet: see docs/control_object.md, "A control that is not there".
  */
 export const SlideContainer = ({
   layout = "row",
@@ -3325,34 +3183,19 @@ const warnOnNonStringArea = (area) => {
 };
 
 /**
- * One slide, and its own place on the map: it renders the element the container
- * moves, so anything can put one there — a fragment, a .map(), a component of
- * your own — without the container having to recognise it.
- *
- * It is both SlideContainer.Item and an export of its own: <Slide> where the
- * container is far above, SlideContainer.Item where the two sit side by side.
+ * One slide of a `<SlideContainer>`, also reached as `SlideContainer.Item`.
  *
  * @param {object} props
- * @param {string} [props.area] - which area of the map it is. Defaults to its
- *   id, so a slide that is already named is not named twice.
- * @param {boolean} [props.required] - this step has to be answered before the
- *   ones after it can be reached: it holds the user until something inside it
- *   says it is done (`--navi-done`, which a Form triggers on a successful
- *   send), and lets go afterwards. What makes a slide reachable ONLY by
- *   answering the one before it — an arrow key or a "next" button cannot skip
- *   ahead to a screen that has nothing to show yet. Answering a step
- *   un-answers the ones after it, since what they were answered about has just
- *   changed.
- *   A container remembers nothing across a load, and cannot: a step the app
- *   knows is already answered when the page opens says so itself
- *   (`required={!alreadyFilled}`), which is what lets an address naming a later
- *   step be walked to.
- * @param {boolean} [props.preventNav] - hold the user here, whichever way they
- *   try to leave.
- * @param {boolean} [props.preventNavNext] - hold them from going right or down.
- * @param {boolean} [props.preventNavPrevious] - …left or up.
- * @param {"always"|"near"} [props.mount] - when this slide's content is
- *   rendered; the container's `mount` when not said (see there).
+ * @param {string} [props.area] - Which area of the map it is. Defaults to its `id`.
+ * @param {boolean} [props.required] - Holds the user until something inside says it
+ *   is done (`--navi-done`, which a Form triggers on a successful send). Answering a
+ *   step un-answers the ones after it. Nothing is remembered across a load: a step
+ *   already answered says so itself (`required={!alreadyFilled}`).
+ * @param {boolean} [props.preventNav] - Holds the user here, whichever way they try
+ *   to leave.
+ * @param {boolean} [props.preventNavNext] - Holds them from going right or down.
+ * @param {boolean} [props.preventNavPrevious] - Holds them from going left or up.
+ * @param {"always"|"near"} [props.mount] - The container's `mount` when not said.
  */
 export const Slide = ({
   area,

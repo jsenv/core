@@ -130,22 +130,12 @@ const useBadgeRegistry = (children, enabled) => {
 /**
  * A row of badges that wraps.
  *
- * Four shapes behind one name, because what the list has to do at runtime is
- * not the same in each. Nothing is set up for a case that cannot happen: a
- * plain list is one element holding its children as-is — no registry, no
- * effect —, a capped one collects its badges but measures nothing, and only
- * shrinkWrap on its own builds the measurement ghost: under maxLines the list
- * is measured in place, once the rows are known.
- *
  * @param {import("preact").ComponentChildren} [fallback]
  *   Rendered in place of the badges when there is none. Without it an empty
  *   list renders nothing at all. In a <Picker> this is the only placeholder
  *   the user gets — a picker given a `ui` does not draw its own — so pass the
- *   placeholder text: `fallback="Select skills…"`. Plain text is the right
- *   choice there: it reads at the picker's size, in the normal text color (a
- *   caller's `ui` is never greyed as a placeholder), and the box stays the same
- *   height. A transparent <Badge> matches the slot to the pixel instead, at the
- *   price of badge-sized text. See docs/typography.md#badgelist.
+ *   placeholder text: `fallback="Select skills…"`, drawn in the normal text
+ *   color. See docs/typography.md#badgelist.
  * @param {boolean} [shrinkWrap]
  *   Narrows the list down to its widest row so the last row isn't ragged.
  *   Defaults to true inside a <Picker> — the trigger draws a border around the

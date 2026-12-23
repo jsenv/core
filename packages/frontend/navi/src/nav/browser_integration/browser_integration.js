@@ -316,37 +316,22 @@ export const whenBackLanded = (callback) =>
 export const carryByLinkNavigation = (event, pressWrite) =>
   getBrowserIntegration().carryByLinkNavigation(event, pressWrite);
 /**
- * Go to `target` the way closing something pushed over the screen goes there
- * — a card over a map, a layer whose open state is a `history: "push"` param:
- * by undoing the push, so that the close and the back button are one gesture
- * and the history does not grow by an entry per opening, while the screen
- * keeps what was changed on it in the meantime.
+ * Go to `target` the way closing something pushed over the screen goes there (a
+ * card over a map, a layer whose open state is a `history: "push"` param).
  *
- * - The entry behind is the place `target` names — the same page, every
- *   `history: "push"` state holding the same value: back to it, landing on
- *   `target`. A tab switched or a day picked while the layer was open stays
- *   as it is, where a plain `navBack()` brings back what that entry held.
- * - Anything else behind (another page, another layer), nothing of this
- *   document behind (a url opened cold), or an entry it has not seen (one
- *   from before a reload): `target` takes the place of the current entry,
- *   rather than taking over an entry nobody has read. Where the browser hides
- *   its stack, the entries this document wrote or landed on are known all
- *   the same (see document_back_and_forward.js). Another page lands where
- *   that address was last left, as a back would bring it, and at its top
- *   when it never was (see `asReturn`).
+ * - The entry behind is the place `target` names (the same page, with the same
+ *   `history: "push"` states): back to it, landing on `target`. A tab switched
+ *   while the layer was open stays as it is, where a plain `navBack()` brings
+ *   back what that entry held.
+ * - Anything else behind, nothing of this document behind, or an entry from
+ *   before a reload: `target` takes the place of the current entry.
  *
- * The back arrow promises the screen the reader came from (navBack), this the
- * screen without the layer: the two only meet when nothing else changed while
- * the layer was open.
- *
- * @param {string} target - Where closing leads, resolved against the address
- *   the document is at: that address without the layer, the rest as it stands
- *   (`ROUTE.buildUrl({ photo: undefined }, { amend: true })`).
+ * @param {string} target - Where closing leads: the address one is at, without
+ *   the layer (`ROUTE.buildUrl({ photo: undefined }, { amend: true })`).
  * @param {object} [options]
- * @param {boolean} [options.cancel] - The close is a cancel (Escape, a
- *   modal's back gesture): back to the entry behind as it was, so what was
- *   changed while the layer was open goes back with it. Where there is no
- *   going back, `target` still takes the current entry's place.
+ * @param {boolean} [options.cancel] - The close is a cancel (Escape): back to the
+ *   entry behind as it was, so what was changed while the layer was open goes
+ *   back with it.
  * @returns {Promise<boolean>|undefined} What navBack returns: a promise when
  *   it goes back, `undefined` when `target` took the current entry's place.
  */

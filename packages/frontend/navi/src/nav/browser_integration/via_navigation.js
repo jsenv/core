@@ -293,6 +293,7 @@ export const setupBrowserIntegrationViaNavigation = ({
       pressWrites,
       asReturn,
       inPlace,
+      fromSignal,
     },
   ) => {
     const redirectionUrl = resolveRouteRedirection(url);
@@ -335,6 +336,7 @@ export const setupBrowserIntegrationViaNavigation = ({
       from: urlLeft,
       asReturn,
       inPlace,
+      fromSignal,
       landing,
     });
     // Every caller drops what the routing returns — the handler below waits on
@@ -410,6 +412,7 @@ export const setupBrowserIntegrationViaNavigation = ({
         urlLeft,
         stateLeft,
         landing,
+        fromSignal: Boolean(info && info.fromSignal),
       });
     });
   };
@@ -831,6 +834,7 @@ export const setupBrowserIntegrationViaNavigation = ({
             ),
             // Said by the navTo() call (see prepareLanding).
             inPlace: Boolean(event.info?.inPlace),
+            fromSignal: Boolean(event.info?.fromSignal),
           });
           // The handler's promise IS the navigation for the browser (its
           // loading UI follows it) — but a routing that fails is displayed by
@@ -975,7 +979,7 @@ export const setupBrowserIntegrationViaNavigation = ({
     } = {},
   ) => {
     if (replace && debounce && state === undefined) {
-      replaceAddressWhenSettled(url, debounce);
+      replaceAddressWhenSettled(url, debounce, { info: { fromSignal } });
       return;
     }
     if (!replace) {

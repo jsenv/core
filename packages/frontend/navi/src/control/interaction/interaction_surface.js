@@ -1,78 +1,16 @@
 /**
- * `pan`, `zoom` — a surface under the hand.
+ * `pan` and `zoom`: a surface under the hand. What an application is told, and
+ * `data-pan-after-hold`, `data-zoom-on-contact`, `[data-grabbed]`: docs/pan_zoom.md.
  *
- *   <Box
- *     interactions={{
- *       pan: (event) => moveCenterBy(event.detail),    // { x, y } since the last one
- *       zoom: (event) => zoomBy(event.detail),         // { factor, x, y }
- *     }}
- *   />
+ * The gesture is `installPanZoom`'s, in @jsenv/dom: the pointers, the capture, the
+ * wheel burst, the click left behind, and the pan stepping back for what is
+ * carried across the surface. This file says which names the element answers with,
+ * hands the numbers over, and says in a callout which key zooms when a bare wheel
+ * went to the page.
  *
- * Neither is an outcome: both are a stream, reported on every frame while the
- * hand is still moving. What earns them a name is not the number but what has to
- * be settled BEFORE the press, which is what `interactions` exists for:
- * `touch-action` on the surface, said from a stylesheet since a browser decides
- * what a touch may do when it lands; the pan stepping back for what is carried
- * ACROSS the surface (a marker declaring `move` or `moving`, a handle) and for
- * what answers the pointer on its own; the pinch not beginning as a pan under
- * its first finger; the wheel and the pinch writing one `zoom`. What is carried
- * rather than looked around has the same arbitration settled for it by the drag
- * detector, and is told the same way there (`moving`, in interaction_drag.js).
- *
- * `pan`'s detail is the movement since the previous `pan`, in px. `zoom`'s is
- * the factor (above 1 is in) and the point of the surface it is around,
- * measured inside its border — the point between the fingers, or under the
- * wheel. What a pixel of pan means in the application's coordinates, and
- * whether the zoom is continuous or stepped, is the application's.
- *
- * Declared alone, `zoom` leaves one pointer to whatever else reads it and takes
- * only two fingers and the wheel; `pan` alone leaves the wheel to the page.
- *
- * `data-pan-after-hold` is for the surface that stands in something that
- * scrolls — a plan shown as a thumbnail on a page: a finger there means to
- * scroll nine times out of ten, and it keeps the page until it has said
- * otherwise by standing still, the way a finger says it means to carry a drag
- * source. Read off the element or any ancestor, since what it knows is about the
- * place rather than about this box.
- *
- * `data-pan-after-hold="kept"` asks for that wait once rather than before every
- * pan: the surface a finger has given the hand keeps it — panning on contact,
- * like the same plan opened full screen — and asks again after a press has
- * landed away from it, which is the hand saying it has moved on. A mouse never
- * owed the wait, so it neither spends it nor marks it. What answers "away" is the same
- * thing that closes a popup, and the surface is the one that watches for it, so
- * an application never keeps a `pointerdown` listener on the window to know.
- * `[data-hand-kept]` is on the element for as long as it holds the hand that
- * way, so the paid wait can be drawn — a page darkened around a plan that
- * answers on contact now. `[data-grabbed]` stays the narrower one: a hand on it
- * at this instant.
- *
- * The WHEEL is the same question asked of a mouse, and it is not asked of the
- * caller at all: a wheel event is read rather than settled beforehand, so
- * whether anything around the surface scrolls is simply looked up when it
- * arrives (`installPanZoom`). A bare wheel zooms where nothing would have
- * scrolled and goes to the page where something would, `ctrl`/`meta` zooms
- * either way, and navi says which — a callout, in navi's own words, since a
- * gesture that does nothing has to say why. `data-zoom-on-contact` takes the
- * bare wheel back for a surface that owns it whatever stands around it, and is
- * read the same way, off the element or any ancestor.
- *
- * `grab` and `release` are the same two words a carried element says, said of the
- * other thing that holds a hand: the surface has it, the surface has let go. They
- * are the one moment of the gesture that is not a stream, and the one thing an
- * application cannot see for itself — the capture taken at that instant is
- * announced by the browser only before the NEXT pointer event, so a finger held
- * still is announced nothing and a finger that moves is told while the surface is
- * already moving under it. A visual needs neither: `[data-grabbed]` is on the
- * element for as long as the hand is on it, and a stylesheet is enough. What the
- * pair adds is what a stylesheet cannot do — a vibration on the touch that took
- * it, a state kept elsewhere. Declared without `pan` or `zoom` they are not the
- * surface's: they go back to being a drag's, which is what says so (see
- * interaction_drag.js).
- *
- * Nothing of the gesture is decided here — `installPanZoom` in @jsenv/dom owns
- * the pointers, the capture, the wheel burst and the click left behind. This
- * says which names the element answers with, and hands the numbers over.
+ * `grab` and `release` are the words a carried element uses too. Declared without
+ * `pan` or `zoom` they are a drag's, and the drag detector is the one that warns
+ * (see interaction_drag.js).
  */
 
 import { installPanZoom } from "@jsenv/dom";

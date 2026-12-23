@@ -1,16 +1,13 @@
 # Who holds a control's value
 
-Nobody, a signal, or you. Every control answers one of those three, and which
-one it is decides what happens when the value moves — from a gesture, or from
-somewhere else in the app.
+Nobody, a signal, or you. Which one it is decides what happens when the value
+moves, from a gesture or from somewhere else in the app.
 
 - [The three answers](#the-three-answers)
 - [A bound signal works in both directions](#a-bound-signal-works-in-both-directions)
+- [When a picker sends](#when-a-picker-sends)
 - [A picker fills its popup: the control inside already knows](#a-picker-fills-its-popup-the-control-inside-already-knows)
 - [A button that proposes a value is `--navi-update`](#a-button-that-proposes-a-value-is---navi-update)
-  - [The shortcut matching what the control holds is drawn applied](#the-shortcut-matching-what-the-control-holds-is-drawn-applied)
-  - [`--navi-update:toggle`: a preset over a multiple list](#--navi-updatetoggle-a-preset-over-a-multiple-list)
-  - [`--navi-update:smooth`: the control is seen answering](#--navi-updatesmooth-the-control-is-seen-answering)
 - [`signal` + `defaultValue`: the answer and where it starts](#signal--defaultvalue-the-answer-and-where-it-starts)
 - [A `defaultValue` follows what it was read from](#a-defaultvalue-follows-what-it-was-read-from)
 - [Drawing what a control holds](#drawing-what-a-control-holds)
@@ -22,7 +19,6 @@ somewhere else in the app.
 - [A yes/no shown as two rows](#a-yesno-shown-as-two-rows)
 - [A choice that can be given back](#a-choice-that-can-be-given-back)
 - [Clearing, resetting, and what is shown meanwhile](#clearing-resetting-and-what-is-shown-meanwhile)
-- [`value` and `signal` exclude each other](#value-and-signal-exclude-each-other)
 - [A `stateSignal` brings more than a value](#a-statesignal-brings-more-than-a-value)
 - [What a `stateSignal` keeps between visits](#what-a-statesignal-keeps-between-visits)
 - [A time of day: typed, or turned](#a-time-of-day-typed-or-turned)
@@ -32,19 +28,21 @@ somewhere else in the app.
 | what you pass          | who holds the value | when the user acts                                                                         |
 | ---------------------- | ------------------- | ------------------------------------------------------------------------------------------ |
 | nothing                | the control         | it keeps it; `uiAction` tells you                                                          |
-| `defaultValue`         | the control         | same — the default is where it starts, and a new one is taken while nothing is edited      |
+| `defaultValue`         | the control         | same: the default is where it starts, and a new one is taken while nothing is edited       |
 | `signal`               | the signal          | the control writes it back, both ways                                                      |
 | `value` (or `checked`) | you                 | it holds what you hand down: the press shows its change, a failed `action` puts yours back |
 
-A control given `value` and nothing to listen to it (`uiAction`, `action`, a
-`signal`, a `command`, a form or group collecting it) is read-only, and says so
-in dev: it is showing something nobody can change. A `<Details>` around it
-collects nothing, and a `standalone` control is collected by nobody.
+A control given `value` with nothing listening to it (no `uiAction`, `action`,
+`signal` or `command`, no form or group collecting it) is read-only, and says so
+in dev.
+
+`value` and `signal` exclude each other. Given both, the signal wins, the other
+prop is ignored, and navi says so in dev.
 
 ## A bound signal works in both directions
 
-`signal` is not a seed. The control writes every change into it, **and follows
-it when something else writes it**:
+The control writes every change into its `signal`, **and follows it when
+something else writes it**:
 
 ```jsx
 const minutesSignal = useSignal(0);
@@ -57,71 +55,56 @@ const minutesSignal = useSignal(0);
   ))}
 </Wheel>;
 
-// elsewhere — the wheel rolls to 30, no re-render of your own needed
+// elsewhere: the wheel rolls to 30, no re-render of your own needed
 minutesSignal.value = 30;
 ```
 
-A control moved by a gesture writes each value the gesture passes through: a
-wheel dragged, flung or turned by the mouse wheel writes every row it crosses,
-and its `action` runs once, on the row it settles on. Whatever reads the signal
-re-renders at that rate, so read it in the smallest component that shows it, or
-through a `computed` of what it needs.
-
-"Every change" includes the ones the control did not decide: a group placing
-its children, a picker filling its popup at open, and the same picker putting
-back what it held when Escape cancels. So the signal always says where the
-control actually is — which is what lets a settings sheet reopen on the tab it
-was left on ([control_object.md](./control_object.md#a-settings-sheet)). A
-picker's own signal follows its popup the same way, gesture by gesture, and so
-does its `uiAction`. What waits for the close is the picker's `action` — and a
-suggestion nobody touched, which becomes the answer when the popup closes on it.
-A `command` beside that `action` waits one step more: it is what the answer
-leads to, and runs once the action has succeeded (see
-[popup_open.md](./popup_open.md#a-pickers-command-waits-for-its-action)).
-
-A change made while the popup is **closed** has no close to wait for, so it is
-sent at once: the clear cross, a `Picker.Chip`'s cross, a paste or a cut on the
-trigger, a file chosen, a
-[`--navi-update`](#a-button-that-proposes-a-value-is---navi-update) aimed at it
-— each runs the picker's `action` on the spot, its `command` follows once that
-action succeeded, and a failure puts the value back. That is what lets a picker
-whose every gesture saves stand alone, with no "Save" button around it. Three
-things send nothing:
-
-- a value written from elsewhere (its signal, a rollback): the picker is told,
-  nobody acted;
-- a button with an `action` of its own, whose command clears or updates the
-  picker: that action already made the request, and the command only brings
-  the picker in line with it;
-- a picker that picks nothing (`type="confirm"`): its `action` is the yes of its
-  question, never something its trigger can say.
-
-The write-back replaces the `uiAction` that copies the value into a signal:
+So there is no `uiAction` copying the value into a signal:
 
 ```jsx
-// ✗ the control is told what it now holds, and the app writes it back down
+// ✗
 <Picker value={side} uiAction={(value) => (sideSignal.value = value)} />
 // ✓
 <Picker signal={sideSignal} />
 ```
 
-The follow goes all the way up: a bound control inside a group — two wheels in
-a `WheelGroup`, a field in a `ControlGroup` — makes that group re-aggregate when
-its signal is written, and the form above sees the new value: the wheels roll,
-and the submit lights up. Which is why a **button** offering such a value is not
-a hand-written signal write — see
-[below](#a-button-that-proposes-a-value-is---navi-update).
+The signal always says where the control is, including when a group places its
+children, a picker fills its popup, or Escape puts the previous value back. A
+bound control inside a group also carries the write up: the group re-aggregates
+and the form above sees the new value.
+
+**A control moved by a gesture writes each value it passes through.** A wheel
+dragged, flung or turned writes every row it crosses, and whatever reads the
+signal re-renders at that rate. Read it in the smallest component that shows it,
+or through a `computed`. The wheel's `action` runs once, on the row it settles
+on.
+
+## When a picker sends
+
+A picker's `signal` and `uiAction` follow its popup gesture by gesture. Its
+`action` waits for the close, and its `command` for that action's success
+([popup_open.md](./popup_open.md#a-pickers-command-waits-for-its-action)).
+
+A change made while the popup is **closed** has no close to wait for, so it is
+sent at once: the clear cross, a `Picker.Chip`'s cross, a paste or a cut on the
+trigger, a file chosen, a `--navi-update` aimed at it. A picker whose every
+gesture saves therefore needs no "Save" button around it.
+
+Three things send nothing:
+
+- a value written from elsewhere (its signal, a rollback): nobody acted;
+- a button with an `action` of its own whose command clears or updates the
+  picker: that action already made the request;
+- a picker that picks nothing (`type="confirm"`): its `action` is the yes of its
+  question.
 
 ## A picker fills its popup: the control inside already knows
 
-A picker mirrors the control in its popup, both ways
-([popup_open.md](./popup_open.md#composing-a-value-or-doing-work)), and the
-first half happens **at open**: the picker fills the control with the value it
-holds, before anything is shown.
+At open, the picker fills the control in its popup with the value it holds,
+before anything is shown:
 
 ```jsx
-// the row matching the picker's value is already selected, painted and
-// announced — nothing here says which one it is
+// the row matching the picker's value is already selected and announced
 <Picker id="channel" signal={channelSignal}>
   <List selectable>
     {CHANNELS.map((channel) => (
@@ -133,18 +116,15 @@ holds, before anything is shown.
 </Picker>
 ```
 
-So a `current`, a `selected` per row, or a `value` computed from what the picker
-holds is not "being explicit": it is a second answer to a question already
-answered, and the one that goes stale — the picker's value moves on a cancel, a
-`--navi-update`, a signal written elsewhere, and none of those pass through that
-prop. The list marks the selected item itself (`data-selected`); anything extra
-hangs off that marker in CSS.
+Don't add a `current`, a `selected` per row, or a `value` computed from what the
+picker holds: it is a second answer, and it goes stale as soon as the picker
+moves by another way (a cancel, a `--navi-update`, a write to its signal). To
+draw the selected row differently, style its `data-selected` in CSS.
 
 ## A button that proposes a value is `--navi-update`
 
-A shortcut beside a control — "Tous niveaux" next to a list of levels, "1h /
-1h30 / 2h" next to a pair of wheels, a suggestion under a field — is a value
-offered to that control. It is not an action, and not a signal to write by hand:
+A shortcut beside a control ("1h30" next to a pair of wheels, a suggestion under
+a field) offers a value to that control:
 
 ```jsx
 <WheelGroup id="duration" signal={durationSignal}>
@@ -161,57 +141,35 @@ offered to that control. It is not an action, and not a signal to write by hand:
 </Button>
 ```
 
-- the **value** is the button's own `value`, whatever its shape — a string, an
-  array of levels, an object of two wheels;
-- the **target** is `commandFor`, naming the control's id — left out, the
-  nearest control around the button, which is what a button placed inside the
-  control it proposes to wants;
-- a closed picker with an `action` sends the value at once, as it does for any
-  change made to it while closed (see
-  [above](#a-bound-signal-works-in-both-directions));
-- the press goes through the same gate as every other interaction, so a
-  read-only, disabled or busy control **refuses it and says why**.
+The button's `value` is what is proposed, whatever its shape. `commandFor` names
+the control's id; left out, it is the nearest control around the button. The id
+goes on the control or the group (`ControlGroup`, `Form`, `WheelGroup`,
+`List selectable`), not on a layout box around it: navi warns in dev.
 
-That last point is the reason, and the counter-example is what everybody writes
-first:
+**Don't write the signal from an `onClick` instead.** The command goes through
+the control's gate, so a read-only, disabled or busy control refuses it and says
+why. A hand-written write rewrites a value nobody is allowed to change:
 
 ```jsx
-// ✗ not gated — plain DOM. On a read-only sheet the button greys out and fires
-//   all the same, rewriting a value nobody is allowed to change.
+// ✗ fires on a read-only sheet too
 <Button onClick={() => (durationSignal.value = { hours: 1, minutes: 30 })}>
   1h30
 </Button>
 ```
 
-Writing a signal from an `onClick` is only right where nothing is being proposed
-to a control: moving something else on screen, seeding state before anything is
-drawn.
-
-The id goes **on the control**, and a group is one — `ControlGroup`, `Form`,
-`WheelGroup`, `List selectable`. Put on a layout box around the control, the
-command finds an element that holds no value, and navi says so in dev rather
-than letting the press do nothing; an id that matches nothing is a dev warning
-too, naming the id it looked for.
-
 ### The shortcut matching what the control holds is drawn applied
 
-A shortcut whose value is the one its control holds — its suggestion included —
-would change nothing if pressed, and says so: the button wears
-`aria-pressed="true"` and `[data-applied]` (`:-navi-applied` in `style`, the
-`--button-*-applied` variables), followed live from the control. Nothing is
-painted by default; the app says how its shortcuts show it:
+While the control holds the button's value, the button wears
+`aria-pressed="true"` and `[data-applied]`. Nothing is painted by default; the
+app says how it shows, with `:-navi-applied` in `style` or the
+`--button-*-applied` variables:
 
 ```jsx
 <Button
   command="--navi-update"
   commandFor="date"
   value={today}
-  style={{
-    ":-navi-applied": {
-      backgroundColor:
-        "color-mix(in srgb, var(--navi-accent-color) 12%, transparent)",
-    },
-  }}
+  style={{ ":-navi-applied": { backgroundColor: "var(--my-tint)" } }}
 >
   aujourd'hui
 </Button>
@@ -221,7 +179,7 @@ painted by default; the app says how its shortcuts show it:
 
 `:toggle` takes the value back out when it is already there. Over a multiple
 list, the button's items join it when they are not all held, and all leave it
-when they are; the button is applied when all are held:
+when they are. On a single control it writes the value, or empties the control.
 
 ```jsx
 <Button command="--navi-update:toggle" commandFor="days" value={WEEK_DAYS}>
@@ -229,110 +187,71 @@ when they are; the button is applied when all are held:
 </Button>
 ```
 
-On a single control, it writes the value, or empties the control when the value
-is already the one held. It combines with `:smooth`
-(`--navi-update:toggle:smooth`).
+It combines with `:smooth` (`--navi-update:toggle:smooth`).
 
 ### `--navi-update:smooth`: the control is seen answering
 
-On a phone the thumb covers the shortcut while the eye is on the control, and a
-value swapped at once shows neither which control changed nor by how much.
-`:smooth` asks for the control to be seen moving to the value, the way it moves
-under a finger:
+On a phone the thumb covers the shortcut while the eye is on the control.
+`:smooth` moves the control to the value the way a finger would: a wheel glides
+to the row, a spin plays one travel. Controls that have no movement (an
+`editable` spin, a field) take the value at once, as does everything under
+`prefers-reduced-motion`.
 
-```jsx
-<Button command="--navi-update:smooth" commandFor={hoursId} value={evening}>
-  soir
-</Button>
-```
-
-- **The control decides how it moves, and when the value lands.** A wheel takes
-  the value at once — whoever reads the control right after the press (a form,
-  `--navi-send`, a signal) gets it — and glides to the row, the short way round
-  when it loops. A spin plays the one travel a chevron would play, whatever the
-  distance, and the value lands with the slides (`duration`, 250 ms by
-  default); a value past `min`/`max` is refused the way that chevron refuses
-  it, and left alone. An `editable` spin (a `NumberSpin`, so a `TimeSpin`) is a
-  field, and nothing travels around a field: the value is swapped in place. A
-  control that does not know the argument answers like a plain `--navi-update`.
-- **A gesture on the control itself is never fought.** A wheel being dragged or
-  flung keeps reporting its own rows, and goes to the requested value once the
-  finger's movement is over. A value a wheel merely caught up with is not a
-  choice: it fires no settle, no `action`. A spin's landing IS the answer being
-  given, so it tells `uiAction`, with the press that asked for it.
-- **`prefers-reduced-motion` keeps the instant swap**: whoever asked to see less
-  motion is answered first.
+- A wheel holds the value from the press on; a spin holds it when its travel
+  lands (`duration`, 250 ms by default).
+- A wheel being dragged or flung is not interrupted: it goes to the value once
+  that movement is over.
 
 From JS, for what is not a button:
-`dispatchRequestSetUIState(el, value, { behavior: "smooth" })` — sent to a
-group such as `TimeRangeWheel`, it reaches each of its wheels.
+`dispatchRequestSetUIState(el, value, { behavior: "smooth" })`.
 
 ## `signal` + `defaultValue`: the answer and where it starts
 
-They are not competing, they answer two different questions:
-
-- the **signal** is the answer, when it holds one;
-- `defaultValue` is where the control starts, and where a reset goes back to.
+The **signal** is the answer, when it holds one. `defaultValue` is where the
+control starts, and where a reset goes back to.
 
 ```jsx
-// "which levels" is what my account usually answers, unless this game says
-// otherwise — no `??` to write, and no first render showing the wrong one
+// what my account usually answers, unless this game says otherwise
 <List selectable multiple signal={gameLevelsSignal} defaultValue={me.levels}>
 ```
 
-An emptied signal (`signal.value = undefined`) puts the control back on its
-default rather than leaving it blank — which is what makes "nothing decided
-here, use the usual answer" expressible at all. Without a `defaultValue`, an
-emptied signal empties the control.
+Emptying the signal (`signal.value = undefined`) puts the control back on its
+default. Without a `defaultValue`, it empties the control.
 
 ## A `defaultValue` follows what it was read from
 
-A field editing a record starts on that record, `defaultValue={user.first_name}`,
-and the record moves after mount: the save comes back normalized (a trailing
-space trimmed), another screen or device changed it, a refresh arrived. The
-control takes the new default **while it holds no edit** — nothing typed, picked
-or toggled since the value the outside last accepted. An edit is never undone:
-the default waits, and lands once that edit is accepted (the action succeeded)
-or taken back (the action failed, the popup was cancelled). An edit a form is
-sending is no longer one: the record arriving while the send is out is the
-answer it waits for, and lands at once — " Bob " saved, "Bob" shown.
+A field editing a record starts on it, `defaultValue={user.first_name}`, and the
+record may move after mount: the save comes back normalized, another device
+changed it, a refresh arrived. The control takes the new default **while it holds
+no edit**. An edit is never undone: the default lands once the edit is accepted
+(or being sent), or taken back. A `ControlGroup` or a `Form` takes a new default
+key by key, so a field being edited keeps its edit while its neighbours follow.
 
-This holds for a control, for a group given a `defaultValue` (a selectable list,
-a `ControlGroup`), and for everything inside a picker's popup, which stays
-mounted while closed. An object — a `ControlGroup`, a `Form` — takes it key by
-key: a field holding an edit keeps it, measured against its key of the new
-default, while the fields around it follow.
+So never put a `key` on the control or its popup to follow a record: it destroys
+what is being typed when the answer to another field arrives.
 
-Where the record goes depends on who sends it. A control that saves itself —
-its own `action`, nothing around it to press — takes it as `defaultValue`
-(`defaultChecked`). A picker whose `action` sends what its popup holds takes it
-as its own `value`, the controls in the popup carrying only their `name`: a
-default is a suggestion the picker does not hold, and closing on one untouched
-confirms it ([form_changed.md](./form_changed.md#what-counts-as-already-held)),
-so a popup opened and closed with defaults in it sends the record back. The
-picker asks its popup part by part, as a form asks its fields: one named part
-still on its suggestion — a day shown because nobody chose one, beside an hour
-that is chosen — leaves the answer open, and a keeping close confirms that part
-with the rest; a part showing nothing has nothing to confirm. A picker given a
-`value` holds all of it, holes included. Inside, a group holding nothing of its
-own is one part, holding an answer as soon as one of its controls does. A form
-editing a record has the same trap, and its own way out
-([create_and_edit.md](./create_and_edit.md#the-edit-screen-opens-before-its-values)).
+Which prop takes the record depends on who sends it:
 
-Either way, no `key` to remount the popup when the record changes: a key also
-destroys whatever is being typed when the answer to ANOTHER field arrives. A
-picker's cancel follows the same line: it undoes the person's edits
-([popup_open.md](./popup_open.md#what-cancel-actually-undoes)), and what the
-outside moved during the opening stays moved.
+- **a control that saves itself** (its own `action`): `defaultValue`, or
+  `defaultChecked`;
+- **a picker whose `action` sends what its popup holds**: the picker's own
+  `value`, the controls inside carrying only their `name`. A default is a
+  suggestion, and closing on an untouched suggestion confirms it: with defaults
+  in the popup, opening and closing it would send the record back;
+- **a form editing a record**: `<Form record>`
+  ([create_and_edit.md](./create_and_edit.md#a-screen-that-stays-open-after-save)).
+
+The same rule holds part by part: a popup with one part still on its suggestion
+(a day nobody chose, beside a chosen hour) sends on a close that keeps.
 
 ## Drawing what a control holds
 
-A picker's trigger usually shows the choice (a label for a code, a summary of
-an object). Read it from the picker rather than keeping a copy:
+A picker's trigger usually shows the choice (a label for a code, a summary of an
+object). Read it from the picker:
 
 ```jsx
 // a `ui` component is handed `value`, `loading` and `interactive`;
-// a `ui` element reads the same three with usePickerState()
+// a `ui` element reads the same with usePickerState()
 const VisibilityLabel = ({ value }) => <Text>{labelOf(value)}</Text>;
 
 <Picker name="visibility" defaultValue={user.visibility} ui={VisibilityLabel}>
@@ -340,37 +259,28 @@ const VisibilityLabel = ({ value }) => <Text>{labelOf(value)}</Text>;
 </Picker>;
 ```
 
-What not to write: `const s = useSignal(defaultValue)` bound as `signal={s}`,
-just to have something to read. `useSignal` reads its argument once, so the
-signal never hears the record move, and a bound signal takes precedence over the
-control's own `defaultValue`: the field is stuck on its first value. A signal is
-for a value the app owns and writes itself (a url param, state shared between
-screens), not a mirror kept for drawing.
+Don't bind a `useSignal(defaultValue)` just to have something to read.
+`useSignal` reads its argument once, and a bound signal wins over
+`defaultValue`, so the field stays stuck on its first value. A signal is for a
+value the app owns and writes itself.
 
 ## What a signal holds, control by control
 
-The signal holds what the control is ABOUT, which is not always its `value`
-attribute:
+| control                                                       | what the signal holds            |
+| ------------------------------------------------------------- | -------------------------------- |
+| text/number/date `Input`, `Wheel`, `Spin`, `Picker`, `Select` | the value itself                 |
+| checkbox, radio                                               | a boolean: whether it is checked |
+| `List selectable`                                             | the selected value               |
+| `List selectable multiple`, checkbox group                    | the array of selected values     |
+| `Form`, `ControlGroup`                                        | the object of its named children |
 
-| control                                                       | what the signal holds             |
-| ------------------------------------------------------------- | --------------------------------- |
-| text/number/date `Input`, `Wheel`, `Spin`, `Picker`, `Select` | the value itself                  |
-| checkbox, radio                                               | a boolean — whether it is checked |
-| `List selectable`                                             | the selected value                |
-| `List selectable multiple`, checkbox group                    | the array of selected values      |
-
-A group (a selectable list, a checkbox group) writes its whole selection into
-the signal, which its children put together between them. A `<Form>` (or a
-`<ControlGroup>`) takes one the same way, holding the whole object: its named
-children are filled from it, move when something else writes it, and write back
-what they change. One signal for a screen whose values arrive together and where
-no field needs a url of its own — the fields then take nothing but their `name`
+One signal on the form is enough for a screen whose values arrive together and
+where no field needs a url of its own: the fields then take only their `name`
 (see [create_and_edit.md](./create_and_edit.md#two-screens-two-states)).
 
 ## Empty keeps the shape of the question
 
-What a control is worth when it holds nothing has the type of what it holds when
-it holds something. A list of days nobody picked is `[]`, not `""`:
+A control holding nothing is worth an empty of the same type as its value:
 
 | control                                                            | empty is    |
 | ------------------------------------------------------------------ | ----------- |
@@ -380,17 +290,14 @@ it holds something. A list of days nobody picked is `[]`, not `""`:
 | `Input type="checkbox" boolean`                                    | `false`     |
 | radio, `List selectable`, any other checkbox                       | `undefined` |
 
-This is what a clear (`--navi-clear`, a row's cross) leaves behind and what the
-object around it carries, so `value.days || []` is not needed.
+So `value.days || []` is not needed.
 
-A value written for a group follows the same rule: its empties are written, never
-left out. To a group, a key missing from the object is not empty, it is "not
-mine to touch": the control of that name keeps what it shows and writes it back
-into the object. Only `{}` as a whole empties every control.
+**A value written for a group writes its empties too.** To a group, a missing key
+means "not mine to touch": the control of that name keeps what it shows and
+writes it back into the object. Only `{}` as a whole empties every control.
 
 ```js
-// ✗ with no reason, the list keeps the one it showed — and a picker's cancel,
-//   putting this back, cannot take the list back to nothing either
+// ✗ with no reason, the list keeps the one it showed
 recordSignal.value = { ...(declared ? { reason } : null), until };
 // ✓ the key is there, holding nothing: the list empties
 recordSignal.value = { reason: declared ? reason : undefined, until };
@@ -408,26 +315,17 @@ unchecked it carries nothing. `boolean` makes it a yes/no instead:
 | `value={true}` | `true`   | `undefined` |
 | `boolean`      | `true`   | `false`     |
 
-That is what it hands everywhere: to its own `action` and `uiAction`, and to
-the form or group around it. Only a bound `signal` differs: it holds whether the
-box is checked, a boolean in every row above.
+That is what its `action`, its `uiAction` and the form around it receive. A bound
+`signal` always holds a boolean.
 
-Choose by what the box asks:
+- **A yes/no** (a setting, a consent, a favourite) is `boolean`. Otherwise
+  unchecked is `{ favourite: undefined }`, sent as `{}`: the server changes
+  nothing, and the box shows a "no" nobody accepted.
+- **A member of a set** (several checkboxes sharing a `name`) takes its own
+  `value`, and the group gathers the checked ones into an array.
 
-- **A yes/no** (a setting, a consent, a favourite) is `boolean`. Unchecked has
-  to say "no", and `undefined` says nothing: `{ favourite: undefined }` is sent
-  as `{}`, the server changes nothing, and the box shows a "no" nobody
-  accepted.
-- **A member of a set** (several checkboxes sharing a `name`, each adding its
-  value) takes its own `value`, or none for `"on"`. Unchecked carries nothing,
-  so the group gathers only the checked ones into an array.
-
-A button that stays pressed — a mode ("Edit" / "Done"), show/hide, a setting —
-is a checkbox too, drawn as a button: `<Input type="checkbox" variant="button"
-boolean signal={editingSignal}>`, its children its words and its name. A
-`<Button aria-pressed>` whose press writes the signal back is the binding done
-by hand: the state it shows is the app's to keep in step, where the checkbox
-announces it as checked and follows the signal whoever writes it.
+**A button that stays pressed is a checkbox too** (a mode, show/hide, a
+setting), drawn as a button:
 
 ```jsx
 // ✗ a button wired to remember a state
@@ -442,45 +340,32 @@ announces it as checked and follows the signal whoever writes it.
 
 ## Which controls take a `signal`
 
-All of them: `Input` (every type), `Picker`, `Select`, `Wheel`, `Spin`,
-`List selectable` (single and multiple), and control groups in general — they
-go through the same state controller. `SlideContainer` takes one too, for the
-area it shows (see
+All of them, groups included. `SlideContainer` takes one too, for the area it
+shows (see
 [navigation.md](./navigation.md#a-slidecontainer-in-the-url-a-position-that-is-not-a-place-one-came-from)).
 
-Inside a `List selectable` you can bind the list, or give each `List.Item` its
-own `selected` — but not expect the two to arbitrate. An item that declares
-`selected` is answering for itself, and the list's signal does not reposition
-it: a list where clicking does nothing. navi says it in dev the moment the two
-claims meet — bind one end or the other, not both.
+Inside a `List selectable`, bind the list or give each `List.Item` its own
+`selected`, never both: an item that declares `selected` answers for itself, and
+clicking the list then does nothing. navi says it in dev.
 
 ## The PROP is what controls, not its value
 
-`value` (and `checked`, and a row's `selected`) makes a control controlled by
-being **there**. Its value is a separate question: `value={undefined}` says "I
-hold this one, and right now it holds nothing" — the control shows nothing, and
-nothing else can fill it. That is a real state and it is the one asked for.
-
-The trap is the shorthand for an optional prop:
+`value` (and `checked`, and a row's `selected`) controls by being **there**.
+`value={undefined}` says "I hold this one, and it holds nothing": the control
+shows nothing, and the group above can never fill it. The trap is the shorthand
+for an optional prop:
 
 ```jsx
-// WRONG — the key is always there, so the control is always controlled,
-// and the group above it can never fill it
+// ✗ the key is always there, so the control is always controlled
 <Input checked={bound ? undefined : checked} />
 
-// RIGHT — the prop is there only when you are the one answering
+// ✓ the prop is there only when you are the one answering
 <Input {...(bound ? {} : { checked })} />
 ```
 
-Passing a prop the code knows will always be `undefined` is the same mistake
-written once instead of twice: leave it out. navi says so in dev when a group
-tries to place a child that has claimed itself this way.
-
 ## A yes/no shown as two rows
 
-A checkbox is one way to ask a yes/no; two rows one can compare — "Publique" and
-"Privée", each with the sentence that tells them apart — is another, and it is
-the same value:
+A yes/no can be asked with two rows to compare, and the row holds the boolean:
 
 ```jsx
 <Picker name="visibility" signal={isPublicSignal}>
@@ -491,122 +376,82 @@ the same value:
 </Picker>
 ```
 
-Nothing translates: the row holds the boolean, the form carries the boolean.
-What cannot be done is give a row `undefined` to mean "no value" — `undefined`
-is what UNCHECKED means, here as in HTML, so such a row can never be ticked.
-"Nothing chosen" is the absence of a row, not a row.
+No row can be worth `undefined`: that is what unchecked means, so such a row can
+never be ticked. "Nothing chosen" is the absence of a row.
 
 ## A choice that can be given back
 
-A single choice that may also be no choice at all — left, right, or neither — is
-`<List selectable deselectable>`: the selected row, pressed again, lets go, and
-the list holds nothing (absent). Without `deselectable` it is a radio group: a
-choice moves to another row but never goes away.
-
-```jsx
-<List selectable deselectable name="side" defaultValue={me.side}>
-  <List.Item value="left">Gauche</List.Item>
-  <List.Item value="right">Droite</List.Item>
-  <List.Item value="both">Les deux</List.Item>
-</List>
-```
+A single choice that may also be no choice at all is
+`<List selectable deselectable>`: the selected row, pressed again, lets go.
+Without `deselectable` it is a radio group, where a choice moves but never goes
+away.
 
 An answer that is the others together ("both") is an item of its own, not two
-items held at once; what it lights in the others hangs off `data-selected` in
-CSS.
+items held at once.
 
 ## Clearing, resetting, and what is shown meanwhile
 
-Things that look alike and are not:
-
 | gesture / prop                                                          | what it does                                                                              |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `--navi-clear`, the cross                                               | the control holds its own empty — `""`, `[]`, `{}`, unchecked                             |
+| `--navi-clear`, the cross                                               | the control holds its own empty (see above)                                               |
 | `--navi-reset`                                                          | the control goes back to its `defaultValue` (a bound `stateSignal`'s default), else empty |
 | a run refused or called off (`resetOnError`), Escape cancelling an edit | the control goes back to the last value the outside accepted                              |
-| `defaultValue`                                                          | where it starts, and where a reset goes back to — a real value, sent like any other       |
+| `defaultValue`                                                          | where it starts: a real value, sent like any other                                        |
 | `placeholder`                                                           | what is SHOWN while it holds nothing, and never a value                                   |
 
-A reset and a rollback part ways once a value was accepted: a checkbox saved
-checked, then unchecked and refused, goes back to checked — while a reset puts
-it back to its default.
-
-So a row whose cross means "back to the one from my profile" needs nothing of
-its own: clearing empties it, and `placeholder` is where that sentence is
-written. The app then reads `undefined` (or the empty of the row's type), which
-is what "nothing chosen here, use the usual answer" means everywhere else.
+So a row whose cross means "back to the one from my profile" clears, and writes
+that sentence in its `placeholder`. The app reads the empty value as "use the
+usual answer":
 
 ```jsx
 <Picker clearable placeholder="Celui de mon profil" signal={sideSignal} />
 ```
 
-A control that cannot show emptiness — a pair of wheels has no blank row to land
-on — takes the same `placeholder` as a POSITION instead of a word (see
-`TimeWheel`): shown, and still not an answer. A clear, or a value written as
-`undefined`, puts it back on that position and back to answering nothing.
-
-## `value` and `signal` exclude each other
-
-`value` (or `checked`) says "you hold it", `signal` says "the signal holds it".
-Passing both is a call site to fix: **the signal wins and the other prop is
-ignored** — on a leaf control as on a group (a selectable list, a checkbox
-group) — and navi says so in dev. What is left for a `uiAction` once the signal
-is bound: [state_binding.md](./state_binding.md#what-is-left-for-the-callback).
+A pair of wheels has no blank row to land on: `TimeWheel` takes its `placeholder`
+as a position, shown without being an answer.
 
 ## A `stateSignal` brings more than a value
 
-A plain signal (`useSignal`, `signal()`) is enough to bind a control, both ways.
-A `stateSignal` also carries its own `options`, and a control reads them so it
-does not have to be told twice: `type` (which decides the input type and the
-validation messages), `min`, `max`, `step`, and its **default**, which seeds
-`defaultValue`/`defaultChecked` — so a reset goes back to the signal's original
-default rather than to whatever it happened to hold at the last render.
+A plain signal is enough to bind a control. A `stateSignal` also carries
+`options` the control reads, so they are not said twice: `type` (which decides
+the input type and the validation messages), `min`, `max`, `step`, and its
+**default**, which seeds `defaultValue`/`defaultChecked`.
 
 ## What a `stateSignal` keeps between visits
 
 `persists: true` keeps the value in localStorage under the state's `id`, which
-it then needs, and the next visit starts from it rather than from the default.
-Only a value of its own is kept:
+it then needs. What is kept depends on the default:
 
-- **A static default** is never kept: a state written back to it removes its
-  copy, so a default changed in the code reaches everyone who had not chosen.
+- **A static default** is never kept: writing it back removes the copy, so a
+  default changed in the code reaches everyone who had not chosen.
 - **A default read from another signal** (`stateSignal(profileSignal, …)`) is
-  followed while the state holds nothing of its own, and stays out of storage.
-  A value written is kept, even one equal to the default of the moment, since
-  the default may move away from it. That includes a write that changes nothing
-  — a picker confirmed as it was, a group placing a value into a bound child,
-  `s.value = s.peek()`: from then on, the default no longer reaches the state.
-  Writing `undefined` gives it back to its default.
+  followed while the state holds nothing of its own. Any value written is kept
+  and stops the following, even one equal to the default of the moment: a picker
+  confirmed as it was is such a write. Writing `undefined` gives the state back
+  to its default.
 
-`version` names the copy: a new version reads none of the old ones, and removes
-them. `owner` keeps one copy per owner, a signal naming whose it is (the
-signed-in user): when it changes, the state starts again as at creation — what
-the address names, else that owner's copy, else the default — and
+`version` names the copy: a new version ignores and removes the old ones.
+`owner` (a signal, such as the signed-in user's id) keeps one copy per owner;
 `forgetOwner(owner)` removes the copies of an owner gone for good.
 
-A value kept on the device under a key the app builds — a choice per place, a
-flag kept across a redirect — needs none of this:
-`localStorageSignal(key, { type })` is that value typed, read back by the same
-rules, and moved by a write from another tab.
+For a value kept on the device under a key the app builds (a choice per place, a
+flag kept across a redirect), use `localStorageSignal(key, { type })`.
 
 ## A time of day: typed, or turned
 
-`TimeSpin`/`TimeRangeSpin` are fields one types in, `TimeWheel`/`TimeRangeWheel`
-are wheels one turns; both carry a single `"HH:MM"` (or `{ start, end }` for a
-span), so a form holds one field either way. Prefer the wheels whenever a
-half-written value would be nonsense: a time typed digit by digit goes through
-states that are not times ("1" on its way to "18"), while a wheel only ever
-shows values that exist. Only the wheels push the bounds of a span apart as they
-turn (`minDuration`, which the spins check at send) and take a `placeholder` as
-a position. Their props are in their JSDoc
-(`src/control/picker/preset/spin_time.jsx`, `src/control/wheel/wheel_time.jsx`).
+`TimeSpin`/`TimeRangeSpin` are typed in, `TimeWheel`/`TimeRangeWheel` are turned.
+Both carry a single `"HH:MM"` (or `{ start, end }`), so a form holds one field
+either way. Prefer the wheels whenever a half-written value would be nonsense: a
+time typed digit by digit goes through states that are not times, a wheel only
+shows values that exist.
 
 ## See also
 
-- [state_binding.md](./state_binding.md) — the same rule beyond controls
-- [form_changed.md](./form_changed.md) — which fields a form counts as already
-  answered, and when it sends nothing
-- [control_object.md](./control_object.md) — several controls answering one
+- [state_binding.md](./state_binding.md): the same rule beyond controls, and
+  what is left for a `uiAction`
+- [form_changed.md](./form_changed.md): what a form counts as already answered,
+  and when it sends nothing
+- [control_object.md](./control_object.md): several controls answering one
   object
-- [group.md](./group.md) — several controls drawn as one frame
-- [actions.md](./actions.md#action-or-uiaction) — `action` or `uiAction`
+- [group.md](./group.md): several controls drawn as one frame
+- [actions.md](./actions.md#action-or-uiaction): `action` or `uiAction`

@@ -48,117 +48,46 @@ import { usePromiseAsyncData } from "./use_promise_async_data.js";
 /**
  * Reads the current state of an action and returns `[data, loading, error, dismissError]`.
  *
- * By default (`loading` and `error` not set) the component suspends on load
- * and throws on failure, delegating both states to the nearest `<Loading>` and
- * `<ErrorBoundary>` ancestors. Pass `loading: true` or `error: true` to handle
- * either state directly inside the component instead.
+ * By default the component suspends while there is no answer and throws on failure,
+ * leaving both to the nearest `<Loading>` and `<ErrorBoundary>`: `data` is then always
+ * defined. `loading: true` or `error: true` hands either over as a value instead, and the
+ * component stays mounted.
  *
- * Return value: `[data, loading, error, dismissError]`
- * - `data`    — the action's last successful data, or `undefined` if it has never completed
- * - `loading` — `true` while the action is running (only when `loading: true` is passed)
- * - `error`   — the Error thrown by the action (only when `error: true` is passed)
- * - `dismissError` — takes that error out of what this hook returns, nothing else (only when `error: true` is passed)
+ * Reading does not run the action: a `routeAction`, a control's `action`, or
+ * `{ run: true }` does.
  *
- * Stale data is always returned: the previous `data` remains available while
- * the action re-runs and after a run has failed, so a screen that had something
- * to show never has it taken away. What is drawn over it — a loading indicator,
- * the error, nothing — is entirely up to the component. A binding moving to other
- * params is another question: what it holds until its answer lands is what
- * `inheritData` says (createAction, docs/actions.md).
+ * The data an action already has stays available while it runs again and after a failure.
+ * What a binding moving to other params holds is `inheritData` (docs/actions.md). A
+ * skeleton reads both `data === undefined` and `loading`, or it claims a load nobody
+ * started (docs/data_states.md).
  *
- * `loading` covers the delay of a debounced binding
- * (`bindParams(paramsSignal, { debounce })`, `actionRunEffect({ debounce })`)
- * as well as the run itself: from the moment the params move, what is on screen
- * is the previous answer, and a screen showing "searching…" while someone types
- * needs to know it. Suspending has nothing to wait on during that delay, so
- * only `loading: true` reads it — the default keeps showing the previous answer
- * until the run really starts.
- *
- * When `loading` is not set (default), the component suspends until data is
- * ready, so `data` is always defined when the component renders and `loading`
- * is always `false`. Ready means an answer of its own: a rerun of what the
- * action already answered for these params keeps drawing that answer, a first
- * load and new params suspend. With `loading: true` the component never
- * suspends: every state — running, settling, params nobody has started yet, a
- * failure whose message was dismissed — comes back as a value, so the subtree
- * it draws is never parked under the boundary above (see docs/data_states.md).
- *
- * When `error` is not set (default), any action failure causes the component
- * to throw, so `error` is always `undefined` when the component renders. With
- * `error: true` the failure arrives beside the data the action already had — a
- * message on the content, not one in place of it. `dismissError()` removes the
- * message and nothing else: nothing is asked again, and what comes back is the
- * same state minus the error — the same data, or none at all when nothing ever
- * came back.
- *
- * `data === undefined` says there is nothing to show and `loading` says whether
- * anything is on its way: a skeleton reads both, or it claims a load nobody
- * started (see docs/data_states.md).
+ * - `data`    — the last answer, `undefined` when there is none
+ * - `loading` — `true` while the action runs, and during the delay of a debounced binding
+ *   (only with `loading: true`)
+ * - `error`   — the failure, beside the data (only with `error: true`)
+ * - `dismissError` — removes that error from what this hook returns, asking nothing again
  *
  * @param {object | (() => Promise<any>) | Promise<any>} promiseOrAction -
- *   an action, or the request this component owns written as a function:
- *   made into an action once, on the first render, and kept for the life of
- *   the instance — so it may be written inline — with what it resolves to as
- *   the data and `run` implied. Code loaded on demand reads this way
- *   (`() => import("./plan.jsx").then((m) => m.Plan)`, see
- *   docs/dynamic_import.md), as does anything else asked for once per mount.
- * @param {{ loading?: true, error?: true, run?: true, prerun?: true, onLoad?: (data: any, context: {params: any}) => void, poll?: { every: number, until?: (data: any) => boolean, for?: number } }} [options]
- * @param {true} [options.run] - The fallback for data nothing else can ask for:
- *   this component owns the request and starts it, from the render that reads
- *   it. `loading` and `error` keep their meaning — delegated by default,
- *   handled inline when asked for — so a run started here suspends into
- *   `<Loading>` like any other.
- *
- *   A failure is shown, not asked again: a render that retried it would retry
- *   it in a loop while the network is down — that is `rerun()`'s job. Except a
- *   failure a prerun left (a `prerun: true` head start, a press that preran
- *   it): nothing on screen asked for that run, so this asks again, once.
- *
- *   While mounted, it asks for that instance as a route action does: a route
- *   action reading the same thing with the same params does not call the run
- *   off under it when its route is left. A run called off that way before
- *   this component was there to ask is asked again.
- *
- *   Prefer a `routeAction` wherever the parameter is one the address holds (a
- *   path param, a search param bound to a `stateSignal`), popup included: it is
- *   asked for when the address changes, with everything else that address
- *   needs, whereas this one cannot start before the component that draws it
- *   exists — one render late, and behind whatever gesture mounted it. What is
- *   left for `run` is the parameter chosen inside the component and dying with
- *   it — and any run that WRITES, whatever its parameter: an address asks again
- *   on every arrival, which is right for a read and wrong for a write (see
- *   docs/actions.md and docs/popup_open.md).
- * @param {true} [options.prerun] - A head start: this component starts a
- *   read that another one, mounted later, owns with `run: true` — the read
- *   leaves as soon as its params are known instead of once the owner exists.
- *   Started from the render like `run`, as a prerun: it draws none of it, so
- *   nothing suspends (no `<Loading>` needed) and a failure is neither thrown
- *   nor reported — the owner asks again. A head start still running when the
- *   owner reads it is the owner's wait.
- * @param {(data: any, context: {params: any}) => void} [options.onLoad] - what
- *   this screen does with the data ONCE, when it becomes known: seed the fields
- *   someone is about to edit, remember where a list was, focus something.
- *
- *   Fired once per set of params — never again for a rerun that brings the same
- *   thing back. That is the whole point of it: a save, a refresh, a poll all
- *   hand the data over again, and copying it a second time would overwrite what
- *   the person is in the middle of writing. The action knows what it ran with,
- *   so nobody has to guess the dependency.
- *
- *   Called from a layout effect, so what it writes belongs to the same tick as
- *   the render that got the data — a `<Form pristineKey>` taking its reference
- *   then sees the filled fields rather than the empty ones.
+ *   an action, or a function making the request this component owns: called once, for the
+ *   life of the instance, with `run` implied. May be written inline
+ *   (`() => import("./plan.jsx").then((m) => m.Plan)`, docs/dynamic_import.md).
+ * @param {{ loading?: boolean, error?: boolean, run?: boolean, prerun?: boolean, onLoad?: (data: any, context: {params: any}) => void, poll?: { every: number, until?: (data: any) => boolean, for?: number } }} [options]
+ * @param {boolean} [options.run] - This component starts the request, from the render that
+ *   reads it. The fallback for a parameter chosen inside the component, and the way for a
+ *   run that WRITES; when the address holds the parameter, use a `routeAction`, popup
+ *   included (docs/actions.md, "Reading an action"). A failure is shown, not asked again:
+ *   that is `rerun()`.
+ * @param {boolean} [options.prerun] - A head start on a read that another component,
+ *   mounted later, owns with `run: true`. Nothing suspends here, and a failure is neither
+ *   thrown nor reported: the owner asks again.
+ * @param {(data: any, context: {params: any}) => void} [options.onLoad] - What the screen
+ *   does with the data ONCE, when it becomes known: seed fields about to be edited, focus
+ *   something. Fired once per set of params, never for a rerun, from a layout effect.
  * @param {{ every: number, until?: (data: any) => boolean, for?: number }} [options.poll] -
- *   Asks the question again every `every` milliseconds once it has an answer,
- *   for a state the server moves on its own (an email that may bounce, an
- *   account being linked elsewhere, a job's log). Only while this component is
- *   mounted and the document visible — once at once when it shows again — and
- *   never while a network policy answers reads from the store. Each tick is a
- *   revalidation, not a load: the answer held stays drawn and `loading` stays
- *   false until the new one lands. It stops for good when `until(data)` says
- *   so, when `for` milliseconds have passed, or on a failure — shown like any
- *   failed refresh, and asked again by `rerun()`, not by a timer. Code that
- *   awaits the answer, with no component mounted, calls `action.poll()`.
+ *   Asks again every `every` milliseconds, for a state the server moves on its own. Only
+ *   while mounted, the document visible, and no network policy answering reads from the
+ *   store; `loading` stays false. Ends when `until(data)` says so, after `for`
+ *   milliseconds, or on a failure. Without a component: `action.poll()`.
  * @returns {[data: unknown, loading: boolean, error: Error | undefined, dismissError: (() => void) | undefined]}
  *
  * @example <caption>Default — delegate both states (least code)</caption>
@@ -850,23 +779,10 @@ const LoadingFallback = ({ loadingRef, park, fallback }) => {
 
 // ─── ErrorBoundary ────────────────────────────────────────────────────────────
 /**
- * Displays what its subtree throws — an action failure delegated by
- * `useAsyncData`, or any render error under it.
- *
- * Two things it gets right that a hand-written boundary rarely does, both
- * explained in docs/error_handling.md:
- *
- * - It marks the error as displayed ONLY when it actually displays it. The
- *   jsenv overlay skips an error carrying `__handled_by__`, so a mark set before
- *   knowing whether anything is rendered mutes an error that then continues up:
- *   a TypeError in a component becomes a blank page AND a silent one. Without a
- *   `fallback` there is nothing to display, so the error is left alone and
- *   continues up.
- *
- * - It resets on navigation, not only on rerun. Rerunning the failed action is
- *   one way out; going somewhere else is the common one. Without a reset on the
- *   document URL, the error stays in place of every page after it, including the
- *   ones that would render fine.
+ * Displays what its subtree throws: an action failure delegated by `useAsyncData`, or
+ * any render error under it. It marks the error as displayed only when it renders a
+ * fallback, and resets when the document URL changes. Before writing one of your own:
+ * docs/error_handling.md, "Writing your own boundary".
  *
  * @param {object} props
  * @param {Function|import("preact").VNode} [props.fallback] - what is displayed

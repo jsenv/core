@@ -541,75 +541,51 @@ const TRAVELS_NONE = [];
  *   it should move. Say `signal` for a two-way binding instead, or
  *   `defaultValue` to let the spin hold the value itself.
  * @param {(value: any, count: number) => any} [valueAtStep] What is `count`
- *   steps away from `value` — the whole of what a spin has to know about what
- *   it steps through. Called with -1 and +1 (times `step`) for the two ways
- *   out. `undefined` says there is nothing that way: the chevron is refused
- *   like one at `max`.
- * @param {any[]} [options] The values one steps through, in order — three
- *   ways to frame a picture, the sizes a shirt comes in. Says `valueAtStep`
- *   and `compareValues` (a value's place in the list), and the two ends are
- *   the first and the last. Values are told apart with `===`.
+ *   steps away from `value`, called with -1 and +1 (times `step`). `undefined`
+ *   says there is nothing that way, and the chevron is refused as at `max`.
+ * @param {any[]} [options] The values one steps through, in order, told apart
+ *   with `===`: says `valueAtStep` and `compareValues`, the ends being the first
+ *   and the last.
  * @param {boolean} [loop] With `options`: the list goes round, the step after
  *   the last value is the first.
- * @param {(a: any, b: any) => number} [compareValues] Which of two values comes
- *   first, the way a sort comparator answers. Only `min`/`max` need it, and the
- *   default compares them as they compare with `<` — which is what an ISO date
- *   wants and what a number does not.
- * @param {"muted"|"hidden"} [wayOutAtEnd="muted"] What the chevron at an end
- *   becomes. "muted" draws it pale and keeps it pressable, to say why nothing
- *   happens; "hidden" leaves it out, its room kept — for a short list where a
- *   pale chevron would still read as a way to go.
- * @param {any} [fallbackValue] What is shown when nobody said anything. The
- *   first of `options` when there are some; `DaySpin` and `NumberSpin` have
- *   theirs. Without one, a spin holding nothing shows nothing, and both ways out
- *   lead nowhere until a value arrives.
+ * @param {(a: any, b: any) => number} [compareValues] Which of two values
+ *   comes first, as a sort comparator. Only `min`/`max` need it; the default
+ *   uses `<`, right for an ISO date.
+ * @param {"muted"|"hidden"} [wayOutAtEnd="muted"] The chevron at an end:
+ *   `"muted"` draws it pale and still answers a press with the reason,
+ *   `"hidden"` leaves it out, its room kept.
+ * @param {any} [fallbackValue] What is shown while the spin holds nothing: the
+ *   first of `options` by default; `DaySpin` and `NumberSpin` have theirs.
+ *   Without one, both chevrons lead nowhere until a value arrives.
  * @param {string} [type="text"] What kind of value it is, handed to the control
  *   holding it — a picker's `type` ("date", "time"…) or an input's.
- * @param {boolean} [editable] The middle is typed into rather than pressed:
- *   the field IS the middle, and nothing travels. Without it the value is
- *   picked — a headless picker behind three slides that travel one step at a
- *   press.
+ * @param {boolean} [editable] The middle is a field one types into, and
+ *   nothing travels. Without it the middle is pressed to pick a value.
  * @param {object} [controlProps] Anything else the control in the middle takes
  *   (`inputMode`, `maxLength`, `placeholder`…).
- * @param {boolean} [standalone] The spin answers for itself: it registers
- *   with no form, group or picker around it — a month header in a calendar
- *   whose answer is the day list below it.
+ * @param {boolean} [standalone] The spin answers for itself: it registers with
+ *   no form, group or picker around it.
  * @param {number} [step=1] How many steps a press covers.
  * @param {number} [duration=250] How long a travel takes, in milliseconds.
- * @param {any} [min] The first value one can reach; `max` is the last. Beyond
- *   them the travel simply does not happen and the chevron that way says so,
- *   in the words the control in the middle uses for a value past that end ("La
- *   date doit être au plus tard le 2 avril 2027", "Max 5"). A value the control
- *   has no such sentence for — what a plain `Spin` steps through — is "nothing
- *   after this one".
- * @param {any} [maxMessage] What is said at `max` instead: by the chevron
- *   refused there, by a travel asked past it, and by the control in the middle
- *   for a value past it (picked in the calendar, typed). `minMessage` is its
- *   twin at `min`.
- * @param {string} [padding] The room around the value, `paddingX`/`paddingY`
- *   and the four sides included. It goes on what is inside the box rather than
- *   on the box: above and below it is taken by the value AND by the two
- *   chevrons, which is what makes the three the same height; sideways it is the
- *   room between the value and the chevron beside it. Left unsaid it is the
- *   padding every picker takes (`--navi-picker-padding-x-default` and its `-y`
- *   twin), so a theme that spaces its fields spaces this one with them.
- * @param {number} [maxLines] How many lines the value may take before it is cut
- *   with an ellipsis — `maxLines={1}` keeps it on one line. Without it a value
- *   too long for the box wraps, and the box grows. Words `renderValue` returns
- *   are cut here; an element it returns is handed `maxLines` to honour.
+ * @param {any} [min] The first value one can reach; `max` is the last. The
+ *   chevron at a bound says so when pressed.
+ * @param {any} [maxMessage] What is said for a value past `max`, stepped,
+ *   typed or picked; `minMessage` is its twin.
+ * @param {string} [padding] The room around the value, applied inside the box
+ *   (`paddingX`/`paddingY` and the four sides included). A picker's own padding
+ *   by default.
+ * @param {number} [maxLines] How many lines the value may take before it is
+ *   cut with an ellipsis; without it, it wraps. An element returned by
+ *   `renderValue` receives `maxLines` to honour it.
  * @param {boolean} [vertical] The same control standing up: the ways out above
  *   and below rather than left and right.
- * @param {boolean} [growsUpward] Which end of a standing spin holds the value
- *   one steps up to. Off by default — what one walks through comes from below,
- *   the way the next line of a list does. On for a quantity: pressing ▲ has to
- *   mean a bigger number. Nothing to say about a spin lying down, where the way
- *   on is always to the right.
- * Everything a box takes is taken here too — `width`, `borderWidth`,
- * `borderRadius`, `backgroundColor`: this IS a box, and its corners are passed
- * on to the chevrons sitting in them. And everything a control takes:
- * `standalone`, `action`, `required` and the other rules with their messages
- * go to the control in the middle. `id`, `data-testid` and `aria-label` stay
- * on the box; `controlProps` says them to the control.
+ * @param {boolean} [growsUpward] Under `vertical`: the way up is the next
+ *   value. Set it for a quantity, where ▲ has to mean a bigger number.
+ *
+ * Box props (`width`, `borderRadius`…) apply to the whole spin, as do `id`,
+ * `data-testid` and `aria-label`. Control props (`action`, `required` and the other
+ * rules with their messages) go to the control in the middle, and `controlProps`
+ * says it anything else.
  */
 export const Spin = ({
   value,

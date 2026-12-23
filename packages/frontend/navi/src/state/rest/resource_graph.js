@@ -173,135 +173,69 @@ const SCOPED_MANY_OPTIONS = new Set([
   "DELETE_MANY",
 ]);
 /**
- * Creates a reactive REST resource backed by a shared signal store.
- * Returns a `stateFacade` exposing one action per REST callback provided
- * (`USER.GET`, `USER.GET_MANY`, `USER.POST`, …) plus `.withParams()` and the
- * relationship methods `.one()`, `.many()`, `.scopedOne()`, `.scopedMany()`.
+ * Creates a reactive REST resource backed by a shared signal store: one action per
+ * REST callback (`USER.GET`, `USER.GET_MANY`, …), `withParams()`, and the
+ * relationship methods `one()`, `many()`, `scopedOne()`, `scopedMany()`.
  *
- * Each REST callback receives the params passed to the action call and must return
- * the data that will be upserted into the store:
+ * Each callback receives the params of the action call and returns the data to
+ * upsert into the store:
  * - GET / POST / PUT / PATCH → the full item object, e.g. `{ id, name }`; renaming its id,
  *   `[oldId, props]` or `[property, value, props]` (the row whose `property` is `value`)
  * - DELETE                   → the id or `{ id }` of the removed item
  * - GET_MANY / POST_MANY / … → an array of item objects
- * - GET_RANGE                 → `{ items, start, count }`, one slice of the collection
+ * - GET_RANGE                → `{ items, start, count }`, one slice of the collection: a
+ *   reader for `<List.Items itemsAction>` rather than an action
  *
  * An action's `data` is `undefined` until its callback has answered once, plural verbs
- * included; `[]` is what an empty answer looks like (see docs/data_states.md).
- *
- * `GET_RANGE` is a reader rather than an action: it keeps no value and has nothing to
- * rerun, so a `<List.Items>` can feed on it slice by slice
- * (`itemsAction={USER.GET_RANGE.bindParams({ team })}`). A mutation listed in
- * `rerunOn.GET_RANGE` (`["POST", "DELETE"]` by default) tells it the collection moved,
- * and whoever holds slices reads them again.
+ * included.
  *
  * A sub-resource of the backend (`/games/:id/candidates`) must be modelled with a
- * relationship method, never as an `op`/`type` discriminator dispatched inside one
- * verb's callback.
- *
- * Bound to a signal, a read of one item starts new params on nothing and a list on
- * the previous list; a binding overrides it with `inheritData` (docs/resource.md,
- * "What a read shows while its params move").
+ * relationship method, never as an `op`/`type` discriminator inside one verb's callback.
  *
  * @param {string} name - resource name, used in action names and error messages
  * @param {Object} restCallbacks - `{ idKey, uniqueKeys, rerunOn, keep, dependencies, persist, carries, writes, GET, GET_MANY, GET_RANGE, POST, POST_MANY, PUT, PUT_MANY, PATCH, PATCH_MANY, DELETE, DELETE_MANY }`
- * @param {string} [restCallbacks.idKey] - primary key property, defaults to `"id"`
+ * @param {string} [restCallbacks.idKey="id"] - primary key property
  * @param {string[]} [restCallbacks.uniqueKeys] - alternate keys the store can find an item by (e.g. `"username"`)
  * @param {{ GET?: false | Array<"POST" | "PUT" | "PATCH" | "DELETE" | "*">, GET_MANY?: false | Array<"POST" | "PUT" | "PATCH" | "DELETE" | "*">, GET_RANGE?: false | Array<"POST" | "PUT" | "PATCH" | "DELETE" | "*"> }} [restCallbacks.rerunOn] -
- *   which of this resource's own writes ask its reads again, read by read.
- *   A key left out keeps its default: `GET` none (a write's answer updates
- *   the store, and a `DELETE` resets the `GET` instead), `GET_MANY` `["POST"]`
- *   (only the server knows whether a new item belongs to a list), `GET_RANGE`
- *   `["POST", "DELETE"]` (a list read by slices holds places, which an insert
- *   or a removal shifts). `"*"` is every write; `false`, none. A read never
- *   asks another read again. Why each default: docs/list_refresh.md.
+ *   which of this resource's own writes ask its reads again. Defaults, per key left
+ *   out: `GET` none, `GET_MANY` `["POST"]`, `GET_RANGE` `["POST", "DELETE"]`. `"*"` is
+ *   every write; `false`, none. See docs/list_refresh.md.
  * @param {Array<Object | { resource: Object, on?: string[], reads?: Array<"GET" | "GET_MANY" | "GET_RANGE"> }> | (() => Array<Object | { resource: Object, on?: string[], reads?: Array<"GET" | "GET_MANY" | "GET_RANGE"> }>)} [restCallbacks.dependencies] -
- *   resources whose writes rerun this one's reads: one listed bare counts every
- *   write, `{ resource, on: ["PATCH_MANY", "DELETE"] }` only the callbacks it
- *   names (`PATCH` is not `PATCH_MANY`), a write named in its `writes`
- *   included. A heard write reruns every `GET` and `GET_MANY` that has run —
- *   completed, still running (its answer would predate the write) or failed —
- *   and invalidates the `GET_RANGE` readers; `reads: ["GET_RANGE"]` narrows that to
- *   the reads it names (with no `on`, after every write). A function returning
- *   that list names resources declared after this one (two resources depending
- *   on each other): it is called before the first request of any resource
- *   leaves, and again before the next one while a resource it names is not
- *   initialized yet (a `run()` at the top level, above that declaration)
+ *   resources whose writes rerun this one's reads. `on` names the callbacks that count
+ *   (`PATCH` is not `PATCH_MANY`; a write of `writes` goes by its name), `reads` the reads
+ *   they rerun; left out, all of them. A function names resources declared further down.
  * @param {Record<string, { verb: "POST" | "POST_MANY" | "PUT" | "PUT_MANY" | "PATCH" | "PATCH_MANY" | "DELETE" | "DELETE_MANY", callback: Function, optimistic?: (params: object) => any, rerunOn?: { GET?: boolean, GET_MANY?: boolean, GET_RANGE?: boolean } }>} [restCallbacks.writes] -
- *   the writes on an item that are not its sub-objects — cancel, archive, mark
- *   as seen — one action each, exposed under its name (`ORDER.cancel`) beside
- *   the verbs. Each answers as its `verb` does (a `PATCH` returns the item and
- *   it is upserted, a `DELETE` its id and it is dropped, a `PUT_MANY` an array of
- *   items — a reorder, a bulk archive), is held by the network
- *   policy as that verb, and is a write of its own for a dependent:
- *   `{ resource: ORDER, on: ["cancel"] }`. Its `rerunOn` says which reads of
- *   this resource it reruns (`{ GET_RANGE: true }`); a read it leaves out
- *   follows `rerunOn` for its verb. Its `optimistic` (verbs `PUT`, `PATCH` and
- *   their plurals) returns from the params what the callback will answer, or the
- *   fields of it that change: the items held show it as soon as the write is
- *   called, and go back if it is refused (docs/resource.md, "Shown before the
- *   answer: `optimistic`"). A verb's name in any case (`post`,
- *   `get_many`…), or one the resource already exposes (`withParams`, `store`…),
- *   throws. A `.scopedOne()` or
- *   `.scopedMany()` takes `writes` too, `.scopedOne()` without the plural verbs.
- * @param {{ GET?: { ms?: number, max?: number }, GET_MANY?: { ms?: number, max?: number } }} [restCallbacks.keep] -
- *   how long an answer of a read is trusted, coming back to the same params
- *   within `ms` asking nothing. Left out, the answer is kept warm until the
- *   garbage collector takes its instance: coming back finds it and asks
- *   nothing until then, and asks again after (see docs/actions.md, "Nothing
- *   to ask, and coming back"). Worth declaring
- *   for what barely moves (a description, a finished tournament), and with a
- *   short `ms` for what must be asked at each visit (a count of
- *   registrations). The store keeps the rows either way, and a `GET` draws the row
- *   it holds while its request is out, so a kept answer and a fresh one look
- *   alike: what `keep` saves is the request. Keyed by read, so a list can be
- *   trusted for less time than an item. The rules are createAction's `keep`:
- *   `ms` counts from the moment the answer landed, `max` caps the answers held
- *   at once (the least recently looked-at going first), and past either the
- *   read is asked again. A write that reruns the read (`rerunOn`,
- *   `dependencies`) reruns a kept answer too, and the new one counts its `ms`
- *   again. A `withParams()` scope keeps as its resource does, `max` counted per
- *   scope; the reads of a relation are questions of their own and keep
- *   nothing. `GET_RANGE` throws: a range reader holds no answer to keep.
+ *   the writes on an item that are not its sub-objects (cancel, archive, mark as seen):
+ *   one action each, under its name (`ORDER.cancel`). Each answers as its `verb` does and
+ *   is held by the network policy as that verb. `rerunOn` says which reads of this
+ *   resource it reruns; a read left out follows the resource's `rerunOn` for that verb.
+ *   `optimistic` (`PUT`, `PATCH` and their plurals) returns from the params what the
+ *   callback will answer, or the fields that change, shown until the answer. A name
+ *   that is a verb or a member of the resource throws.
+ * @param {{ GET?: { ms?: number, max?: number, standIn?: boolean }, GET_MANY?: { ms?: number, max?: number, standIn?: boolean } }} [restCallbacks.keep] -
+ *   how long the answer of a read is trusted: coming back to the same params within `ms`
+ *   asks nothing. Same rules as `keep` of `createAction`. Left out, answers stay warm until
+ *   the garbage collector takes them. `GET_RANGE` throws, and the reads of a relation keep
+ *   nothing.
  * @param {{ signal: import("@preact/signals").Signal, when?: () => boolean }} [restCallbacks.persist] -
- *   mirrors the rows `GET` lands with into `signal` — a `stateSignal` with
- *   `persists: true` and `type: "object"` keeps them across a reload, whose
- *   first `GET` run then draws the last known row while the request is out (a
- *   refresh, not a first load — see docs/data_states.md); the request goes out
- *   as usual and its answer replaces the row. The copy follows the store: a
- *   `PUT`, a list upserting a child, a relation changing rewrite it. Put
- *   whatever makes a stored copy unusable in the signal's `id` (the deployed
- *   version, say): a new id starts clean. `when` is read whenever the copy is
- *   about to be read or written: `false` neither reads it nor writes it, and
- *   empties the signal. Writing `undefined` into the signal (sign-out) forgets
- *   the copy until a `GET` lands again. One row is kept per params the GET was
- *   asked with, so it is meant for a singleton or a handful of rows, not for a
- *   resource whose GET is asked for every id.
- * @param {Object<string, Object>} [restCallbacks.carries] - which objects inside
- *   each row are rows of another resource, by path from the row:
- *   `{ "my_profile.clubs[].place": PLACE }` (a property, `[]` for each entry of an
- *   array, `.` between). Every write of a row writes them into that resource's
- *   store and holds them there while the row carries them, as `.one()` holds its
- *   child; the row keeps them as plain objects. A property of the row that is
- *   itself a row is a relation (`.one()`), not a path here (docs/resource.md, "An
- *   answer carrying rows of a resource").
+ *   keeps the rows `GET` lands with in `signal` (a `stateSignal` with `persists: true`,
+ *   `type: "object"` and the deployed `version`), so a reload draws the last known row while
+ *   the request is out. `when` returning `false` neither reads nor writes the copy, and
+ *   empties the signal. Writing `undefined` into the signal (sign-out) forgets it. For a
+ *   singleton or a handful of rows.
+ * @param {Object<string, Object>} [restCallbacks.carries] - which objects inside each row
+ *   are rows of another resource, by path: `{ "my_profile.clubs[].place": PLACE }`. A
+ *   property that is itself a row is a relation (`.one()`), not a path.
  * @see docs/resource.md — relationships, callback return contracts, decision table
  *
  * @example
- * const USER = resource("user", {
- *   GET: ({ id }) => fetchJson(`/users/${id}`),
- *   GET_MANY: () => fetchJson(`/users`),
- *   POST: (user) => fetchJson(`/users`, { method: "POST", body: user }),
- *   DELETE: ({ id }) => fetchJson(`/users/${id}`, { method: "DELETE" }),
- * });
- *
- * @example
  * const ORDER = resource("order", {
- *   GET,
+ *   GET: ({ id }) => fetchJson(`/orders/${id}`),
+ *   GET_MANY: () => fetchJson(`/orders`),
+ *   POST: (order) => fetchJson(`/orders`, { method: "POST", body: order }),
+ *   DELETE: ({ id }) => fetchJson(`/orders/${id}`, { method: "DELETE" }),
  *   writes: {
  *     cancel: { verb: "PATCH", callback: ({ id }) => post(`/orders/${id}/cancel`) },
- *     archive: { verb: "PATCH", callback: archiveOrder, rerunOn: { GET_RANGE: true } },
- *     star: { verb: "PATCH", callback: starOrder, optimistic: ({ id, starred }) => ({ id, starred }) },
  *   },
  * });
  * <Button action={ORDER.cancel.bindParams({ id })}>Cancel</Button>
@@ -631,34 +565,22 @@ const createResource = (
   /**
    * The resource with `params` bound into every action, and a rerun scope of its own: a
    * write through it reruns its own reads and none of the resource's or of another scope,
-   * and the other way round. The scope is the object returned, not its params: two calls
-   * with equal params make two scopes. The store stays shared, so a row updated through one
-   * is updated everywhere (docs/resource.md, "`withParams()`").
+   * and the other way round. The store stays shared.
    *
-   * The actions are the resource's own kind: on a relation they keep its callback return
-   * contract and write where it writes (`TABLE_COLUMNS.withParams(…).GET_MANY` returns
-   * `[ownerId, items]` and replaces that owner's collection).
+   * The scope is the object returned, not its params: two calls with equal params make two
+   * scopes, so declare each once. On a relation, the actions keep its return contract.
    *
-   * @param {Object} params - Parameters to bind to all actions of this resource (required)
-   * @param {{ rerunOn?: Object, dependencies?: Object[] }} [options] - reruns of that scope; a `rerunOn` key left out keeps the resource's value, and `dependencies` left out are the resource's
-   * @returns {Object} A new resource instance with parameter-bound actions and isolated lifecycle
-   * @see docs/resource.md — what a scope isolates, and `dependencies`
+   * @param {Object} params - params bound to every action (required, not empty)
+   * @param {{ rerunOn?: Object, dependencies?: Object[] }} [options] - reruns of that scope; what is left out is the resource's
+   * @returns {Object}
+   * @see docs/resource.md
    *
    * @example
-   * const ROLE = resource("role", { GET: (params) => fetchRole(params) });
-   * const adminRoles = ROLE.withParams({ canlogin: true });
-   * const guestRoles = ROLE.withParams({ canlogin: false });
-   * // adminRoles and guestRoles have isolated autorerun behavior
-   *
-   * @example
-   * // Cross-resource dependencies
-   * const role = resource("role");
-   * const database = resource("database");
-   * const tables = resource("tables");
-   * const ROLE_WITH_OWNERSHIP = role.withParams({ owners: true }, {
-   *   dependencies: [role, database, tables],
-   * });
-   * // ROLE_WITH_OWNERSHIP.GET_MANY reruns after any write (POST/PUT/PATCH/DELETE) on a role, a database or a table
+   * const ADMIN_ROLE = ROLE.withParams({ canlogin: true });
+   * const ROLE_WITH_OWNERS = ROLE.withParams(
+   *   { owners: true },
+   *   { dependencies: [DATABASE, TABLE] },
+   * );
    */
   const withParams = (
     paramsToInject,
@@ -696,43 +618,26 @@ const createResource = (
   stateFacade.withParams = withParams;
 
   /**
-   * Links a property on each item to a single item in an independent child store.
-   * The property is reactive: updating the child item anywhere propagates immediately.
-   * The child resource exists independently — it is not owned by, nor deleted with, the parent.
-   *
-   * The other way round is declared with `onDelete`. Left out, a parent outlives its
-   * child: once the child leaves its store, the property reads an empty object (truthy,
-   * `valueOf()` is `null`, no fields) until the parent is read again — a game whose
-   * organizer is deleted is still a game. `onDelete: "cascade"` is for a parent that is
-   * nothing without its child (an address-book row, the person in it): when the child
-   * leaves its store, the parents pointing at it leave theirs in the same write, and
-   * with them every list holding them. Which one a relation needs is decided in
-   * docs/resource.md, "When the child is deleted".
-   *
-   * Use it when the child is a first-class entity with its own store, shared across
-   * parents (a user referenced by many games). When the child only exists inside its
-   * owner, use `.scopedOne()` instead.
+   * Links a property on each item to a single item of another resource's store. The child
+   * is an entity of its own, shared across parents (a user referenced by many games); when
+   * it only exists inside its owner, use `.scopedOne()`.
    *
    * Callback return contracts:
-   * - GET / PUT → the parent object with the relationship nested inside:
-   *   `async ({ id }) => ({ id, session: { id: 10, token: "abc" } })`; `null` for no relationship
+   * - GET / PUT → the parent object with the child nested inside:
+   *   `async ({ id }) => ({ id, session: { id: 10, token: "abc" } })`; `null` for none
    * - DELETE → the parent id, or `{ id }`; the property is set to `null`
    *
-   * The backend may also embed the child inline in a parent GET/POST response — the
-   * setter on the property upserts the nested object into the child store.
+   * A parent GET/POST embedding the child inline feeds it too.
    *
-   * Returns the relationship resource, itself chainable. Its items are the child
-   * resource's own, shared by every parent: `USER_SESSION.one("device", DEVICE)`
-   * adds a reactive `.device` property to every session, as
-   * `SESSION.one("device", DEVICE)` would.
+   * Returns the relationship resource, itself chainable.
    *
    * @param {string} propertyName - property holding the child on each parent item
    * @param {Object} childResource - the independent resource created by `resource()`
    * @param {Object} [restCallbacks] - `{ rerunOn, dependencies, onDelete, GET, PUT, DELETE }`
-   * @param {"cascade"} [restCallbacks.onDelete] - `"cascade"`: a parent leaves its store
-   *   when its child leaves the child's (the child's `DELETE`, `DELETE_MANY`, a write
-   *   named with verb `DELETE`, a cascade of its own). Not the relation's own `DELETE`,
-   *   which unlinks: the property becomes `null` and the parent stays. Throws on a
+   * @param {"cascade"} [restCallbacks.onDelete] - `"cascade"`: when the child leaves its
+   *   store, the parents pointing at it leave theirs, for a parent that is nothing without
+   *   its child. Left out, the parent stays and the property reads an empty object (truthy,
+   *   no fields: test its id). This relation's own `DELETE` only unlinks. Throws on a
    *   relation declared on a scoped child.
    * @see docs/resource.md
    */
@@ -961,36 +866,25 @@ ${relationLabel} source location: ${declarationSite}`,
   };
 
   /**
-   * Links a property on each item to an array of items in an independent child store.
-   * Items in the array are full entries in the shared child store — if the same item is
-   * referenced by several parents, a single update propagates to all of them.
-   *
-   * Use it when children are first-class entities shared across parents (a game's players,
-   * who are users). When the children only exist inside their owner, or when the relation
-   * itself carries fields (`seen_at`, `slot`), use `.scopedMany()` instead.
+   * Links a property on each item to an array of items of another resource's store. The
+   * children are entities shared across parents (a game's players, who are users); when they
+   * only exist inside their owner, or when the relation carries fields of its own
+   * (`seen_at`, `slot`), use `.scopedMany()`.
    *
    * Callback return contracts:
    * - GET_MANY → the parent object with the array nested inside:
-   *   `async ({ id }) => ({ id, friends: [{ id: 2 }, { id: 3 }] })` — a full-parent
-   *   response is absorbed as-is; the array replaces the relationship
-   * - GET / POST / PUT / PATCH → the child object; it is upserted into the child store
-   *   but does NOT join the parent's array
-   * - POST → also `[parentId, child]`: the child is upserted AND appended to the
-   *   parent's array, once (putting someone in a group). A POST creates, so an array
-   *   never renames there, as it does for GET / PUT / PATCH (`[oldId, props]`)
-   * - POST_MANY / PUT_MANY / PATCH_MANY → an array of child objects, upserted only; or
-   *   `[parentId, [child, …]]`, which also replaces the parent's array, as GET_MANY's
-   *   parent does (a route answering the whole membership). A child is an object, never
-   *   an array, so the two cannot be confused
+   *   `async ({ id }) => ({ id, friends: [{ id: 2 }, { id: 3 }] })`
+   * - GET / POST / PUT / PATCH → the child object: upserted, but NOT joining the parent's array
+   * - POST → also `[parentId, child]`, which appends the child to the parent's array
+   * - POST_MANY / PUT_MANY / PATCH_MANY → an array of children, upserted only; or
+   *   `[parentId, [child, …]]`, which also replaces the parent's array
    * - DELETE → `[parentId, childId]`
    * - DELETE_MANY → `[parentId, [childId, childId, …]]`
    *
-   * A parent the store does not hold is left alone: its array comes with its next read.
-   * Declared on a scoped child, the forms naming the parent throw: a scoped item's id
-   * does not say which owner holds it.
+   * A parent the store does not hold is left alone. Declared on a scoped child, the forms
+   * naming the parent throw.
    *
-   * Returns the relationship resource, itself chainable; its items are the child
-   * resource's own, as for `.one()`.
+   * Returns the relationship resource, itself chainable.
    *
    * @param {string} propertyName - property holding the child array on each parent item
    * @param {Object} childResource - the independent resource created by `resource()`
@@ -1368,38 +1262,24 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
   };
 
   /**
-   * Attaches a single private sub-object to each item. The child has no identity outside
-   * its owner and is not shared across items; each owner gets its own private signal.
-   *
-   * Use it for a sub-resource the backend exposes under the parent (`/users/:id/profile`)
-   * whose content is meaningless without that parent.
+   * Attaches a single private sub-object to each item, for a sub-resource whose content is
+   * meaningless without its parent (`/users/:id/profile`).
    *
    * All callbacks must return `[ownerId, props | null]`:
    * - `GET:    async ({ id }) => [id, { bio: "Hello", avatar: "alice.png" }]`
-   * - `PATCH:  async ({ id, bio }) => [id, { bio, avatar: "alice.png" }]`
+   * - `PATCH:  async ({ id, bio }) => [id, { bio }]`
    * - `DELETE: async ({ id }) => [id, null]`
    *
-   * `ownerId` may also be `{ [uniqueKey]: value }` when the owner is known by an alternate key.
-   * The property is `undefined` until an answer speaks for the owner (its row, or a
-   * callback), `null` when that answer holds none; setting it to `null` clears it, and the
-   * next child starts from what it receives alone. An owner answer embedding the property
-   * is the whole child (a field it lacks becomes `undefined`); a callback's answer, or an
-   * app write through the owner, merges into it. A changed child is a new object.
-   * Mutations apply directly to the owner's signal, so the parent GET is never rerun; an
-   * owner the store does not hold yet is left alone, its child comes with its next read.
-   * An action's data is that child, read on its owner (`user.profile`): it follows every
-   * later write, as another relation's data follows the store.
+   * `ownerId` may also be `{ [uniqueKey]: value }`. The property is `undefined` until an
+   * answer speaks for the owner, `null` when that answer holds none. An owner answer
+   * embedding the property is the whole child (a field it lacks becomes `undefined`); a
+   * callback's answer merges into it. The owner's GET is never rerun, and an owner the store
+   * does not hold is left alone.
    *
-   * Returns the child relationship resource, itself chainable:
-   * `USER_PROFILE.one("theme", THEME)` adds a reactive `.theme` property on each profile,
-   * fed by what this resource's callbacks embed (`[id, { bio, theme: { id: 3 } }]`). A
-   * profile exists only inside its user, so the chained relation declares none of the
-   * callbacks whose result names a profile (`.one()` GET/PUT/DELETE, `.many()`
-   * GET_MANY/DELETE/DELETE_MANY, any `.scopedOne()`/`.scopedMany()` callback): such a
-   * result cannot say which user holds it, and the declaration throws.
-   *
-   * Writes named in `writes` take the root's rules (see `resource()`): one action each
-   * under its name, answering `[ownerId, props | null]` as its `verb` does.
+   * Returns the relationship resource, itself chainable: `USER_PROFILE.one("theme", THEME)`,
+   * fed by what these callbacks embed (`[id, { bio, theme: { id: 3 } }]`). Such a chained
+   * relation throws on the callbacks whose result names a profile: it cannot say which user
+   * holds it.
    *
    * @param {string} propertyName - property holding the sub-object on each owner item
    * @param {Object} [restCallbacks] - `{ idKey, rerunOn, dependencies, writes, GET, POST, PUT, PATCH, DELETE }`
@@ -1674,60 +1554,38 @@ ${name}.many("${propertyName}") source location: ${declarationSite}`,
   };
 
   /**
-   * Attaches a private ordered collection of sub-objects to each item. The child objects
-   * have no identity outside their owner — two owners can hold items with the same id that
-   * are completely independent. Each owner gets its own private arraySignalStore.
-   *
-   * This is the shape for a backend sub-route (`/games/:id/candidates`,
-   * `…/candidates/:userId/accept`) and for a relation carrying its own fields
-   * (`candidate_since`, `seen_at`): those fields belong to the pair, not to a shared child
-   * store where they would corrupt the entity for every other reader.
+   * Attaches a private ordered collection of sub-objects to each item. The children have no
+   * identity outside their owner: two owners can hold items with the same id. This is the
+   * shape for a backend sub-route (`/games/:id/candidates`) and for a relation carrying its
+   * own fields (`candidate_since`, `seen_at`).
    *
    * All callbacks must return `[ownerId, ...rest]`:
-   * - `GET_MANY: async ({ id }) => [id, [{ name: "id", type: "int" }, …]]` — replaces the collection
+   * - `GET_MANY: async ({ id }) => [id, [{ name: "id", type: "int" }, …]]`
    * - `POST:     async ({ id, name, type }) => [id, { name, type }]`
    * - `PUT:      async ({ id, oldName, name, type }) => [id, oldName, { name, type }]` (id rename)
    * - `DELETE:   async ({ id, name }) => [id, name]`
-   * - `*_MANY:   [ownerId, itemArray]` — any plural verb replaces the whole collection,
-   *   which is how a backend answering a sub-route with the refreshed parent is absorbed
+   * - `*_MANY:   [ownerId, itemArray]` replaces the whole collection, which is how a backend
+   *   answering with the refreshed parent is absorbed; `DELETE_MANY: [ownerId, [childId, …]]`
    *
-   * `ownerId` may also be `{ [uniqueKey]: value }` when the owner is known by an alternate key.
-   * The owner's property is `undefined` until its row carries it or a `*_MANY` answers for
-   * it, and `[]` when that answer holds none: a row from a list that does not embed it is
-   * « not read yet », never « nothing ».
-   * A singular POST upserts the child but does not append it to the collection; ordering is
-   * the backend's, so the owner's GET is rerun instead (only when its last response embedded
-   * `propertyName`), and the child's own GET_MANY reruns per its `rerunOn`. A `*_MANY`
-   * answer is the collection: the owner's GET is not rerun.
+   * `ownerId` may also be `{ [uniqueKey]: value }`. The property is `undefined` until the
+   * owner's row carries it or a `*_MANY` answers for it, `[]` when that answer holds none.
+   * Where the collection arrives, each child is set to what it received (a field it lacks
+   * becomes `undefined`); a singular answer merges into the child.
    *
-   * What the collection arrives in — a `*_MANY` answer, an owner answer embedding
-   * `propertyName` — sets each child to what it received: a field the held child has and
-   * the answer lacks becomes `undefined` (a seat changing hands keeps nothing of whoever sat
-   * there), a relation chained on the child is left alone. A singular answer
-   * (`[ownerId, props]`) merges into the child, as it may carry a part of it.
+   * A singular POST does not append to the collection, whose order is the backend's: it
+   * reruns the owner's GET, when its last answer embedded the property.
    *
-   * A sub-collection with several writes (add, move, remove a seat) names them in
-   * `writes`, with the root's rules (see `resource()`): one action each under its name,
-   * answered as its `verb` is — the plural verbs included, so a write whose route answers
-   * the whole owner returns `[ownerId, items]` and replaces the collection without
-   * rerunning anything:
-   * `writes: { add: { verb: "POST_MANY", callback: async (body) => [ownerId, items] } }`.
-   * The `optimistic` of one returns `[ownerId, props]`, or for a plural verb
-   * `[ownerId, items]` where an id stands for the child held: a reorder is
-   * `optimistic: ({ id, ids }) => [id, ids]`.
+   * A `writes` entry of a plural verb returns `[ownerId, items]`; its `optimistic` may name a
+   * child held by its id: `optimistic: ({ id, ids }) => [id, ids]`.
    *
-   * Returns the child relationship resource, itself chainable:
-   * `TABLE_COLUMNS.one("dataType", DATA_TYPE)` adds a reactive `.dataType` property on each column,
-   * fed by what this resource's callbacks embed (`[id, [{ name, dataType: { id: 2 } }]]`). A
-   * column exists only inside its table — two tables can each have an `email` — so the chained
-   * relation declares none of the callbacks whose result names a column (`.one()`
-   * GET/PUT/DELETE, `.many()` GET_MANY/DELETE/DELETE_MANY, any `.scopedOne()`/`.scopedMany()`
-   * callback): such a result cannot say which table holds it, and the declaration throws.
-   * A `.scopedMany()` chained on it keeps one collection per column: `users.email` and
-   * `admins.email` never share one.
+   * Returns the relationship resource, itself chainable:
+   * `TABLE_COLUMNS.one("dataType", DATA_TYPE)`, fed by what these callbacks embed. Such a
+   * chained relation throws on the callbacks whose result names a column: two tables can
+   * each have an `email`.
    *
    * @param {string} propertyName - property holding the collection on each owner item
    * @param {Object} [restCallbacks] - `{ idKey, rerunOn, dependencies, writes, GET, GET_MANY, POST, POST_MANY, PUT, PUT_MANY, PATCH, PATCH_MANY, DELETE, DELETE_MANY }`
+   * @param {string} [restCallbacks.idKey="id"] - the child's own key inside its owner
    * @see docs/resource.md
    */
   stateFacade.scopedMany = (propertyName, scopedManyOptions = {}) => {

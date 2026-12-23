@@ -250,6 +250,7 @@ export const setupBrowserIntegrationViaHistory = ({
       pressWrites,
       asReturn,
       inPlace,
+      fromSignal,
     } = options;
     let { state } = options;
 
@@ -324,6 +325,7 @@ export const setupBrowserIntegrationViaHistory = ({
       from: urlLeft,
       asReturn,
       inPlace,
+      fromSignal,
     });
     const { requestedResult } = applyRouting(url, {
       globalAbortSignal: globalAbortController.signal,
@@ -656,7 +658,8 @@ export const setupBrowserIntegrationViaHistory = ({
       navigationType: replace ? "replace" : "push",
       state,
       // Made by a signal written into the url (see route.js writeValueInUrl):
-      // such a push is never turned into a traversal (see handleRoutingTask).
+      // such a push is never turned into a traversal (see handleRoutingTask),
+      // such a replace is the page rewriting its address (see prepareLanding).
       fromSignal,
       // A push that lands where its address was last left (see
       // link_return.js).

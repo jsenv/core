@@ -7560,12 +7560,8 @@ const LIST_ITEM_STYLE_CSS_VARS = {
 /**
  * ListItem — one item of a list.
  *
- * Must be used inside <List>. Declared one by one, its place is where it is
- * declared; drawn by a <List.Items>, the run gives it its place and its id.
- * Either way the item registers itself with the list, which is what makes what
- * it says about itself (its value, whether it is selected) the one description
- * of it. Props not listed here are forwarded to the rendered <li> (Box layout
- * props included).
+ * Must be used inside <List>. Props not listed here are forwarded to the rendered
+ * <li> (Box layout props included).
  *
  * Its paint is navi's rule, fed by `--list-item-*` variables: `backgroundColor`,
  * `color`, `fontWeight`, `padding*`, `borderWidth`, `borderStyle`,
@@ -7582,95 +7578,68 @@ const LIST_ITEM_STYLE_CSS_VARS = {
  *   defaultSelected?: boolean,
  *   pointed?: boolean,
  *   selectableArea?: "all" | "manual",
+ *   header?: boolean,
+ *   footer?: boolean,
  *   skeleton?: boolean,
  *   error?: boolean | import("preact").ComponentChildren,
  *   onErrorDismiss?: (event: Event) => void,
  *   loading?: boolean | "adding" | "removing" | "updating",
  *   readOnly?: boolean,
+ *   readOnlyMessage?: string,
+ *   busyMessage?: string,
  *   filtered?: boolean,
  *   hidden?: boolean,
- *   matchInfo?: {match: boolean, matchScore?: number, matchRanges?: Array<[number, number]>},
+ *   matchInfo?: {match: boolean, matchScore?: number, matchRanges?: Array<[number, number]> | {[domSelector: string]: Array<[number, number]>}},
  *   children?: import("preact").ComponentChildren,
  *   [key: string]: any,
  * }>}
  * @param {string} [props.id]
- *   The element's id, and the item's name in the list — unless a
- *   `<List.Items>` run draws it: a run names its items itself (their `id`,
- *   what its `itemId` answers, or the key its source names them by), whatever
- *   DOM id they wear. The name is what the list's own commands take as their
- *   value — `--navi-select` and `--navi-unselect` (an item drawn: the control
- *   it carries exists only while it is), `--navi-scroll` (any item, drawn or
- *   not) — and what the keyboard's current item is kept by. Compared as text:
- *   `42` and `"42"` name the same item. A command aimed at an element
- *   (`commandFor`) names its DOM id. Auto-generated if omitted.
+ *   The element's id, and the item's name in the list: what `--navi-select`,
+ *   `--navi-unselect` and `--navi-scroll` take as their value. In a `<List.Items>`
+ *   the name is the one its data gives, whatever this says. Compared as text.
  * @param {boolean} [props.selectable]
- *   The item participates in selection (radio or checkbox depending on whether
- *   the parent List has `multiple`). Requires `value` and typically a
- *   <SelectableInput /> child. Inherited from `<List selectable>` — pass
- *   `false` for an item that is only there to be read, and nothing otherwise.
+ *   The item can be chosen, a radio or a checkbox as the list is `multiple`. Takes a
+ *   `value`, and usually a <SelectableInput /> child. Inherited from
+ *   `<List selectable>`; `false` for an item only there to be read.
  * @param {any} [props.value]
- *   The JS value emitted by the list's action/uiAction when this item is
- *   selected. Can be any type (string, number, object…), compared by `===`:
- *   an object value must be the same object at every render — a store item,
- *   not a copy rebuilt from the JSON.
+ *   What the list holds when this item is selected. Any type, compared by `===`: an
+ *   object must be the same one at every render (a store item, not a copy).
  * @param {boolean} [props.selected]
- *   Controlled selected state. Pass `selected === value` (single) or
- *   `selected.includes(value)` (multiple) from parent state. `defaultSelected`
- *   is the uncontrolled form.
+ *   Controlled selected state. `defaultSelected` is the uncontrolled form.
  * @param {boolean} [props.pointed]
- *   Controlled "pointed" state (the :-navi-pointed pseudo state): the item a
- *   connected control designates without selecting it.
+ *   Controlled "pointed" state (`:-navi-pointed`): the item a connected control
+ *   designates without selecting it.
  * @param {"all"|"manual"} [props.selectableArea="all"]
- *   Where a press selects the item. "all" is the whole item: its content is
- *   see-through to the pointer, so a press on a word, on the padding, or
- *   between two cells selects — everywhere except on what answers a press for
- *   itself (a link, a button, a control, a popup opened from the item), which
- *   keeps its own press. "manual" gives the press back to the content
- *   entirely: only the <SelectableInput /> the item draws selects.
+ *   Where a press selects the item. `"all"`: anywhere, except on what answers a
+ *   press for itself (a link, a button, a control). `"manual"`: only on the
+ *   <SelectableInput /> it draws.
+ * @param {boolean} [props.header]
+ *   A title before every item, stuck to the top of the list. One per list: a title
+ *   over some items is a `<List.Group>`. `footer` is the same at the bottom.
  * @param {boolean} [props.skeleton]
- *   Render a non-interactive placeholder item (a shimmering bar) instead of a
- *   real item. This is what a `renderSkeleton` returns for an item on its way;
- *   Box layout props (padding…) pass through so the placeholder can match the
- *   real items' metrics.
+ *   A non-interactive placeholder instead of a real item. Give it the layout props
+ *   of the real one (padding…) so both take the same room.
  * @param {boolean|import("preact").ComponentChildren} [props.error]
- *   What this item stood for failed: the message replaces its content, styled
- *   like the list's own error. `true` shows a generic sentence. When
- *   `onErrorDismiss` is given, a dismiss button is drawn next to the message
- *   and calls it.
+ *   What this item stood for failed: the message replaces its content (`true`: a
+ *   generic one), with a dismiss button when `onErrorDismiss` is given.
  * @param {boolean|"adding"|"removing"|"updating"} [props.loading]
- *   The item is waiting on something: it draws a loading outline and, like
- *   readOnly, takes no order. Works on any item, not only a selectable
- *   one — a list is edited item by item. Rather than true, say WHAT it is
- *   waiting for, which is what a press on it then answers: "adding" (joining
- *   the list), "removing" (leaving it), "updating" (being saved where it is).
- *
- *   All three are about the item as a thing the LIST holds, never about the
- *   selection: a selectable item taken while its list sends says so on its own
- *   ("le choix est en cours d'enregistrement", "la sélection…" in a `multiple`
- *   list), and needs no `loading` for that.
+ *   The ITEM is waiting: joining the list, leaving it, being saved where it is.
+ *   Say which, a press on it answers with it. It draws a loading outline and takes
+ *   no order. Not for a button's run inside it, nor for a selection being sent
+ *   (see docs/list_action.md).
  * @param {boolean} [props.readOnly]
- *   The item cannot be acted on: dimmed, a press on it is swallowed and
- *   answered by the item, and the navi controls it holds (a Button, a Link, a
- *   field) are read-only too, so the keyboard reaching one — Enter, Space —
- *   is refused by that control, in the item's words (`readOnlyMessage`, or
- *   `busyMessage` while loading): its `action` and `command` do not run, and
- *   an `onClick` of the app's own runs as on any read-only control. Markup of
- *   your own (a plain `<a>`, a `<button>`) is held for the pointer only.
+ *   The item is dimmed and cannot be acted on. The navi controls it holds are
+ *   read-only too, and a press answers with `readOnlyMessage`. Markup of your own (a
+ *   plain `<button>`) is held for the pointer only.
  * @param {boolean} [props.filtered]
- *   Excluded from the visible count and removed from the DOM entirely.
+ *   Out of the DOM and of the visible count.
  * @param {boolean} [props.hidden]
- *   Excluded from the visible count but kept in the DOM, invisible and inert:
- *   it keeps its place and is measured like any item — layout is preserved.
- * @param {{match: boolean, matchScore?: number, matchRanges?: Array<[number, number]>}} [props.matchInfo]
- *   Participation in a matching system (search, filter…): the object
- *   useSearchText's getItemMatchInfo(item) returns, or any object shaped the
- *   same way. There is no standalone match/matchScore/highlight prop —
- *   matchInfo is the only way to wire this up. `match: false` is interpreted
- *   per the List's own searchNoMatchMode ("remove" -> filtered,
- *   "invisible_and_inert" -> hidden, "muted" -> muted). `matchScore` is the
- *   item's search relevance (higher = more relevant), only read for the
- *   search-driven scroll-to-top-match behavior. `matchRanges` are [start, end]
- *   ranges highlighted via the CSS Highlight API.
+ *   Out of the visible count but still in its place, invisible and inert.
+ * @param {{match: boolean, matchScore?: number, matchRanges?: Array<[number, number]> | {[domSelector: string]: Array<[number, number]>}}} [props.matchInfo]
+ *   What a search says of this item: hand over what `useSearchText`'s
+ *   `getItemMatchInfo(item)` returns. `match: false` is handled by the list's
+ *   `searchNoMatchMode`, `matchScore` by its scroll to the best matches, and
+ *   `matchRanges` are highlighted.
  */
 export const ListItem = /*#__PURE__*/ createComponentResolver(
   [
@@ -7747,53 +7716,19 @@ const VISIBILITY_HIDDEN_STYLE = { visibility: "hidden" };
 /**
  * List.Items — a run of items given as data rather than as one component each.
  *
- * The list renders `renderItem` only for the items inside its render window; the
- * others cost nothing but their place. A run that stands for more items than it
- * holds draws the rest as skeletons the moment they enter the window, and asks
- * for them — which is what makes an infinitely scrolled list nothing more than
- * a list that says how many items it has.
+ * Only the items inside the list's render window are drawn. The collection is
+ * either held in memory (`items={users}`), or read a slice at a time
+ * (`itemsAction`): the run then asks for what it is about to draw, and draws
+ * skeletons meanwhile.
  *
- * A collection held in memory is given whole: `items={users}`. The run holds all
- * of them from the first render and never asks for anything — it is still the
- * render window that decides how many are drawn.
+ * `renderItem` returns a `<List.Item>` carrying its own props (`selectable`,
+ * `value`…). Several runs can live in one list, next to plain `<List.Item>`
+ * children and inside `<List.Group>`s.
  *
- * A collection read a slice at a time comes from `itemsAction(range)`: the run
- * asks for what it is about to draw and keeps what it gets. The range says the
- * same thing three ways, so a source can read it however it paginates —
- * `{ start, end }` (places in the collection, `end` included as in
- * `Range: items=0-99`; a negative `start` counting back from the end like
- * `Range: items=-25`, which is what a list opening on its last items asks for
- * before it knows how many there are), `limit` (how many items:
- * `end - start + 1` — an API whose end is excluded is called with
- * `start + limit`), and
- * `before`/`after`/`around` (the id of an item to count from, for a source
- * paginating by cursor). Answer with the items (an array — that is all of
- * them), or with a range the way a Content-Range does: `{ items, start, count }`
- * — these items, at this place, out of that many. May be async. The range also
- * carries a `signal`, aborted when the list stops wanting those items (the
- * window has moved on) — pass it to fetch to call the request off.
- *
- * A resource answers through its range reader:
- * `itemsAction={GAME.GET_RANGE.bindParams({ radar })}` — the items are upserted
- * into the store on their way in, so the list draws store items rather than
- * copies of the JSON. The list holds the slices, the store holds the objects
- * (see docs/resource.md).
- *
- * A collection that changes as a whole (a search reordering it) is a different
- * collection, and the run draws it from its first item: with `items`, another
- * array is another collection; with `itemsAction`, another reader is — a
+ * Another collection is drawn from its first item: another `items` array, or a
  * reader bound to other params (`bindParams({ q })` with another `q`). A param
- * held in a signal changes what the reader reads without changing the reader:
- * give the run a `key` that follows it. So does a plain function given as
- * `itemsAction`: another function is not another collection.
- *
- * An item says what it is where it is drawn: `renderItem` returns a
- * `<List.Item>` carrying its own props (`selectable`, `value`, `selected`…),
- * and the item registers itself with the list from there — there is no second
- * place describing the same item.
- *
- * Several runs can live in one list, next to plain `<List.Item>` children and
- * inside `<List.Group>`s; each takes its place in declaration order.
+ * held in a signal, or another plain function as `itemsAction`, does not change
+ * the collection: give the run a `key` that follows it.
  *
  * @type {import("preact").FunctionComponent<{
  *   renderItem: (item: any, index: number, state: {refreshing: boolean, refreshError: any}) => import("preact").ComponentChildren,
@@ -7818,175 +7753,91 @@ const VISIBILITY_HIDDEN_STYLE = { visibility: "hidden" };
  *   onCountChange?: (count: number|undefined) => void,
  * }>}
  * @param {(item: any, index: number, state: {refreshing: boolean, refreshError: any}) => any} props.renderItem
- *   What is drawn for one item, given its data and where it sits — its place in the list,
- *   which is its rank in the collection plus whatever items are declared before
- *   the run. `state.refreshing` says the items drawn are the ones from before
- *   while the run reads the collection again — the list carries
- *   `navi-refreshing` for the same reason. `state.refreshError` is what the
- *   last reading again failed with, `null` once one answers: the items stay
- *   as they were. What it returns is kept for each
- *   item drawn and handed back as long as the function, the item, its index
- *   and its state are the same: an inline `renderItem` in a component that
- *   re-renders redraws every item. What changes inside an item is read in
- *   the item's own component, or listed in `useCallback`'s deps. Kept while
- *   the item is drawn and not after: an item coming back into the render
- *   window is drawn anew.
+ *   What is drawn for one item. `index` is its place in the list, items declared
+ *   before the run included. `refreshing`: the items are the ones from before while
+ *   the run reads them again; `refreshError`: what that reading failed with, or
+ *   `null`. Keep the function stable: written inline in a component that
+ *   re-renders, it redraws every item.
  * @param {(item: any, index: number) => string} [props.findText]
- *   The text of an item as the browser's find in page (Cmd/Ctrl + F) sees it
- *   while the item is not drawn — without it, find reaches only the items in the
- *   render window. The items held off screen then carry that text where they
- *   stand, hidden until the browser finds it there: it scrolls to the place,
- *   and the list draws the item. One line per item. An item the run does not hold
- *   yet has nothing to be found by.
+ *   One line of text by which the browser's find in page (Cmd/Ctrl + F) finds the
+ *   item while it is not drawn. Called for every item outside the window at each
+ *   render of the run (see docs/scroll.md).
  * @param {any[]} [props.items]
- *   The collection, when it is held in memory: all of it, in order. Nothing is
- *   ever asked for — `itemsAction`, `count`, `pageSize` and `memoryBudget` have
- *   no part to play, and no item is ever a skeleton. Every item takes its
- *   room, whether the run draws it or holds it in a filler: a search that
- *   is to remove items (`searchNoMatchMode="remove"`) is applied to the array
- *   itself — `useSearchText(…, { noMatch: "remove" })` — not to the items it
- *   draws.
- *   Every item carries an `id`, or `itemId` says what stands for it.
+ *   The collection held in memory: all of it, in order, each item with an `id` (or
+ *   see `itemId`). Every item takes its room: a search removing items is applied to
+ *   the array itself, `useSearchText(…, { noMatch: "remove" })`.
  * @param {(item: any) => string | number} [props.itemId]
  *   The id of an item whose data does not hold it under `id`:
- *   `(route) => route.properties.route_id`, or `(name) => name` for a
- *   collection of distinct strings. Unique in the list: it is what the list
- *   calls the item by, drawn or not, and so what tells another item at the
- *   same place from the same one. Read from the item alone, never made from
- *   its place. Dev warns about an item with no id; the `id` given to the
- *   `<List.Item>` of `renderItem` names the element only. No part to play with
- *   a resource's range reader, whose `idKey` says it already.
+ *   `(route) => route.properties.route_id`. Unique in the list, and never made
+ *   from the item's place. A resource's range reader has its `idKey` for this.
  * @param {(range: object) => any} [props.itemsAction]
- *   Where the items come from when the collection is read a slice at a time:
- *   a resource's range reader (`RESOURCE.GET_RANGE.bindParams(...)`). Its
- *   items are called by the resource's `idKey`; those a plain function answers
- *   carry an `id`, or `itemId` says what stands for it, as in `items`.
+ *   Where the items come from, a slice at a time: a resource's range reader
+ *   (`GAME.GET_RANGE.bindParams({ radar })`, see docs/resource.md), or a function,
+ *   async or not. The range says the same thing several ways, for each kind of
+ *   source:
+ *   - `start`, `end`: places in the collection, `end` INCLUDED, a negative `start`
+ *     counting back from the end (`Range: items=-25`);
+ *   - `limit`: how many items;
+ *   - `before`, `after`, `around`: the id of an item to count from;
+ *   - `signal`: aborted when the list stops wanting those items.
+ *
+ *   Answer `{ items, start, count }` (these items, at this place, out of that
+ *   many), or an array when that is all of them.
  * @param {number} [props.count]
- *   How many items the collection holds, when the app knows it before the
- *   first answer: a total shown elsewhere, a profile saying how many there are.
- *   The list is then as long as the collection from its first frame: it opens
- *   where it is held, the scrollbar right, and asks for that window. Without
- *   it, the run stands for skeletons up to the item the list opens on and a
- *   page past it, until the first answer says how many there are. Not worth a
- *   request of its own, since the first answer gives it (see docs/scroll.md,
- *   "What a run knows when it opens").
+ *   How many items the collection holds, when the app already knows it: the
+ *   scrollbar is right from the first frame. Not worth a request of its own, the
+ *   first answer gives it.
  * @param {number} [props.debounce]
- *   Milliseconds the reader must hold still before the run draws the
- *   collection it reads: params following a field as the user types
- *   (`bindParams({ q })`) ask once typing stops, not once per key. Meanwhile
- *   the run keeps drawing the collection from before, `refreshing`. The
- *   first collection is drawn at once.
+ *   Milliseconds the reader must hold still before the run draws the collection it
+ *   reads: params following a field ask once typing stops.
  * @param {(item: any, index: number) => any} [props.groupBy]
- *   What tells items that belong together apart from the others — the day of a
- *   message, the month of a game. Consecutive items sharing it are wrapped in a
- *   `<List.Group>` whose label (`renderGroupLabel`) stays on screen for as long
- *   as one of them is. The groups are found in the data as it arrives, which is
- *   the only way a list that discovers its items page by page can have any.
- *   In a list whose items run along y, a group the render window cuts is laid
- *   out by the list, its label over its first items, so that the label — held
- *   in the room of the item opening the group — takes no room twice; the
- *   group's own start (a margin, a border, a padding `groupProps` gives it)
- *   is held there too, and is not drawn while it lies above the window.
- *   Along x the label of a cut group takes its room, as in a group drawn
- *   whole.
+ *   What items that belong together share: the day of a message. Consecutive items
+ *   sharing it are wrapped in a `<List.Group>`, whose label (`renderGroupLabel`)
+ *   stays on screen as long as one of them is.
  * @param {(index: number) => any} [props.groupOfMissing]
- *   The group of an item the run does not hold yet, when the app knows it
- *   before the item arrives (the spans of a thread: past, today, the days
- *   ahead). Its skeleton is then drawn in that group, label included, so
- *   nothing moves when the page lands. It must answer what `groupBy` will for
- *   that item — the group is otherwise replaced at landing, which dev warns
- *   about. `undefined`: navi's own rule, an item not held between two items of
- *   one group is in that group, one at a group's edge in none. A group opened
- *   by an item not held calls `renderGroupLabel`, `groupLabelProps` and
- *   `groupProps` with `item` undefined: they read the index or the group key.
+ *   The group of an item not received yet, when the app knows it: its skeleton is
+ *   drawn in that group and nothing moves when the page lands. Must answer what
+ *   `groupBy` will. `renderGroupLabel`, `groupLabelProps` and `groupProps` are then
+ *   called with `item` undefined.
  * @param {(item: any, index: number, groupKey: any) => any} [props.renderGroupLabel]
- *   The label of the group an item opens, given that item and the group's key.
+ *   The label of a group, given the item opening it and the group's key.
  * @param {(item: any, index: number, groupKey: any) => object} [props.groupLabelProps]
- *   The props the label of the group an item opens carries — `class`,
- *   `data-*`, anything a `<span>` takes. For a label that says something about
- *   its group (a day behind us, today, one ahead) rather than just naming it:
- *   the state then sits on the element the CSS styles, instead of being read
- *   back from a child.
+ *   Props for that label's `<span>`: `className`, `data-*`…
  * @param {(item: any, index: number, groupKey: any) => object} [props.groupProps]
- *   The props the group element carries — `className`, `data-*` — for what
- *   belongs to the whole group: a frame around today's games, a background
- *   behind a section. Asked of the item opening the group as drawn, which is
- *   its first item the window holds when the window cuts the group: say
- *   something every item of the group shares, the group key at best, or the
- *   props change as the window slides. A paint is fine, and so are a frame (a
- *   border) and air (a margin, a padding) in a list along y: a group begun
- *   above the window drops their start, off screen (see `groupBy`).
+ *   Props for the group element: a frame around today's games. The item given is
+ *   the first one drawn, which changes as the window slides: read what every item
+ *   of the group shares, the group key at best.
  * @param {boolean} [props.groupLabelSticky=true]
- *   `false`: the label stays in the flow, a boundary scrolled past with its
- *   group instead of riding the top of the screen — a thread of days whose
- *   cards must not slide under a band, a "past" line in a list the page
- *   scrolls. It paints nothing of its own then: its display and background
- *   are defaults a `groupLabelProps` class takes back.
+ *   `false`: the label scrolls away with its group, and paints no background.
  * @param {number} [props.pageSize=100]
- *   The least an ask covers. A turn of the wheel opens a hole three items wide;
- *   asking for exactly that would ask again at the next turn, so a hole
- *   narrower than a page grows to one, away from the items already held. A
- *   hole wider than a page is asked for whole.
+ *   The least one ask covers. A wider hole is asked for whole.
  * @param {number} [props.memoryBudget=1000]
- *   How many items the run keeps in memory. Past that, the ones far from what is
- *   on screen are dropped (and asked for again if the user goes back) — the
- *   same trade the render window makes with the DOM, one order of magnitude
- *   further out. `Infinity` keeps every item the run ever received; `0` keeps
- *   only the ones around the window. Read through a resource's range reader,
- *   an item dropped leaves the resource's store as well, a second or two later,
- *   unless something else holds it: another list, the ranks the reader keeps
- *   for the list's next mount (trimmed by the same budget), a render reading
- *   it by id (`useById`), a row pointing at it through a relation. A row an
- *   action, a pushed message or the app wrote stays for as long as the store.
+ *   How many items the run keeps; past that, the ones far from the screen are
+ *   dropped, and asked for again if the user goes back. `Infinity` keeps them all.
+ *   Read through a resource's range reader, an item dropped also leaves the store,
+ *   unless something else holds it (another list, a `useById`, a relation) or a
+ *   write put it there.
  * @param {false|(index: number) => any} [props.renderSkeleton]
- *   What to draw for an item the run does not hold, at the room that item will
- *   take: a screen of skeletons alone has no item for the list to hold still,
- *   and when the page lands, what is below a skeleton of the wrong size moves
- *   by the difference (see docs/scroll.md). Defaults to List's own
- *   `renderSkeleton`, then to a bare `<List.Item skeleton>`; `false` leaves the
- *   item empty (its room is still held, or the list would jump as it loads).
+ *   What stands for an item not received yet, at the size the item will take, or
+ *   the screen moves when it lands. Defaults to List's own `renderSkeleton`, then
+ *   to a bare `<List.Item skeleton>`; `false` leaves its room empty.
  * @param {(index: number) => number} [props.itemSize]
- *   The room the item at an index takes along the scroll axis, in px, known
- *   before the item arrives: from where the item before it ends to where it
- *   ends — what stands between the two is its own (the gap, a separator, the
- *   label of the group it opens; the first item of the list has no gap before
- *   it). The fillers then hold every item the list has not drawn at its own
- *   room instead of List's `virtualItemSize`, and an item drawn above the
- *   screen takes exactly the room held for it: nothing on screen moves. It is
- *   the only way the screen holds still during a fling on iOS, where writing
- *   the scroll to correct it would stop the fling. The same index
- *   `renderSkeleton` is given — the two draw on the same knowledge. A room
- *   measured on an item drawn wins over it, and in development one that
- *   differs from it is reported. Items side by side in a grid (`columns`)
- *   share a line, which keeps `virtualItemSize`. A lookup, never a layout or
- *   style read: the rooms of the whole run are summed once per function (what
- *   the fillers hold is then read from the sums at each window slide), and it
- *   is asked again for the items drawn or held. So a function defined once,
- *   not inline at each render: a new one sums the run again.
+ *   The room of each item along the scroll axis, in px, when the app knows it
+ *   before the item arrives: from the end of the item before it to its own end
+ *   (gap, separator, label of the group it opens included). Nothing moves on screen
+ *   then, not even during a fling on iOS. In development, a drawn item that differs
+ *   is reported. Define it once, not inline: a new function sums the whole run
+ *   again. No effect in a grid (`columns`). See docs/scroll.md.
  * @param {(failure: {error: any, retry: () => void, start: number, end: number}) => any} [props.renderError]
- *   What to draw where items were asked for and never came: given the `error`,
- *   a `retry` to call, and the `start`/`end` of the range that failed — the
- *   collection's own ranks, as `itemsAction` was asked for them. Defaults to an
- *   inline message with a retry button, drawn on the item the user is looking
- *   at.
+ *   What to draw where items were asked for and never came. Defaults to a message
+ *   with a retry button.
  * @param {(state: {busy: boolean, refreshing: boolean, refreshError: any, range: {start: number, end: number}|null}) => void} [props.onRequestStateChange]
- *   Called when the run starts or stops asking for items — for the screen around
- *   the list to say that it is looking (the items themselves have skeletons and
- *   `refreshing` already). `busy` covers every ask, first slice and holes
- *   opened by scrolling included; `refreshing` is the subset where items already
- *   held are being read again; `refreshError` is what the last such reading
- *   failed with — the items stay drawn as they were — and `null` once one
- *   answers; `range` is what is being asked for, in the
- *   collection's own ranks as `itemsAction` sees them, `null` once nothing is.
- *   A range called off and asked again right away stays one `busy`, and a list
- *   unmounted while asking says `busy: false` once, on its way out: a request
- *   of its landing after that says nothing.
+ *   Called when the run starts or stops asking, for the screen around the list.
+ *   `busy` covers every ask, `refreshing` the ones reading again items already
+ *   held, `range` is what is being asked for.
  * @param {(count: number|undefined) => void} [props.onCountChange]
- *   Called with how many items the collection holds when that changes — for
- *   the screen around the list to say it ("5 of 83 books"): the `count` the
- *   source answers with each slice, or the one given to the run.
- *   `undefined` until it is known; a run drawing another collection says it
- *   again, so the number always belongs to the collection on screen.
+ *   Called with how many items the collection holds when that changes ("83
+ *   books"), `undefined` until it is known.
  */
 export const ListItems = ({ itemsAction, debounce, ...props }) => {
   // Read so that this component renders in the pass of the List moving its
@@ -10172,16 +10023,12 @@ const useItemStore = ({
  * Props:
  *   label            — group label content
  *   labelProps       — props forwarded to the label <span>
- *   hiddenWhileEmpty — the group leaves the flow (`display: none`) while it
- *                      holds no real item — a search that emptied it, items not
- *                      arrived yet
- *   labelSticky      — `false` keeps the label in the flow: it leaves with
- *                      what stands above the group (default `true`, it sticks
- *                      while its group is on screen)
+ *   hiddenWhileEmpty — hides the group while it holds no real item (a search
+ *                      that emptied it, items not arrived yet)
+ *   labelSticky      — `true` by default: the label sticks while its group is
+ *                      on screen. `false`: it scrolls away with it
  *   continued        — set by a run of items, not by callers: the group began
- *                      before the first item drawn ("above" the render window,
- *                      or in a "hole" of items not held), and what stands
- *                      before that item takes no room (see data-continued)
+ *                      before the first item drawn (see data-continued)
  *   ...rest          — forwarded to the outer <li role="presentation">
  */
 export const ListItemGroup = ({
@@ -10305,8 +10152,9 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
 // side effect it has to keep — and with it List, its items and everything they
 // import, in a bundle that never renders a list. See Picker for the same shape.
 /**
- * List — generic virtualized scroll container.
- * Items must use <List.Item> to participate in tracking.
+ * List — a collection of items: selectable, searchable, grouped, loaded by
+ * slices. Items are <List.Item> children when they are few, a <List.Items> when
+ * they are not (see docs/scroll.md).
  *
  * @type {import("preact").FunctionComponent<{
  *   selectable?: boolean,
@@ -10317,6 +10165,9 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   maxLengthGuard?: number,
  *   parallelGuard?: number,
  *   standalone?: boolean,
+ *   signal?: import("@preact/signals").Signal<any>,
+ *   value?: any,
+ *   defaultValue?: any,
  *   action?: (value: any) => void,
  *   uiAction?: (value: any) => void,
  *   popover?: boolean,
@@ -10360,358 +10211,179 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   [key: string]: any,
  * }>}
  * @param {string} [props.columns]
- *   The list's own columns: a `grid-template-columns` value the ITEMS are laid
- *   into — a sheet of icons (`repeat(auto-fill, minmax(2.5rem, 1fr))`), a row of
- *   choices (`repeat(3, minmax(0, 1fr))`), a feed of covers
- *   (`repeat(auto-fill, minmax(150px, 1fr))` over a `<List.Items>`). Each item
- *   takes one cell, and an item meant to take a whole line says so for itself
- *   (`style={{ gridColumn: "1 / -1" }}`). A `<List.Items>` run is drawn in whole
- *   lines — as many items to a line as the template resolves to, read again
- *   when the list's width changes: its window starts and ends on a line, so an
- *   item is always in the column its place says, and the fillers hold the room
- *   of the lines it does not draw (`virtualItemSize` is then a line's size).
- *   That count holds only while every item of the run takes one cell: an item
- *   spanning a line, or a `groupBy`, puts the ones after it in other columns,
- *   and so do items declared before the run that do not fill whole lines —
- *   a filler spans a whole line, so the run's items move to other columns as
- *   one is drawn before them or not.
+ *   Lays the ITEMS into columns, a `grid-template-columns` value: a sheet of
+ *   icons (`repeat(auto-fill, minmax(2.5rem, 1fr))`), a feed of covers. Each item
+ *   takes one cell; one meant to take a whole line says
+ *   `style={{ gridColumn: "1 / -1" }}`. In a `<List.Items>` run every item must
+ *   take one cell: an item spanning a line, a `groupBy`, or items declared before
+ *   the run that do not fill whole lines put the next ones in other columns as
+ *   the window slides. `virtualItemSize` is then a line's size.
  * @param {string} [props.itemColumns]
- *   The columns inside an ITEM: a `grid-template-columns` value each item fills
- *   with its own children, a table whose cells line up down the list. Every item
- *   becomes a subgrid row spanning all the columns, so a column is as wide as
- *   the widest cell in it among the items actually in the DOM — real column
- *   sizing that stays right as the window moves. Rows of a table, then, where
- *   `columns` above is a grid of items; the two cannot both be set.
+ *   The columns inside an ITEM, a `grid-template-columns` value each item fills
+ *   with its own children: a table whose cells line up down the list. A column is
+ *   as wide as its widest cell among the items in the DOM. Not with `columns`.
  * @param {string} [props.alignX]
- *   Where the items sit across the track — `alignX="center"` centres a
- *   horizontal list's row of items inside a list wider than they are. Together
- *   with `alignY`, `align` and `flexWrap`, this reaches the `<ul>` holding the
- *   items rather than the frame drawn around it: the frame's only child is the
- *   scroll box, which fills it and has nothing to arrange.
+ *   Where the items sit across the list: `alignX="center"` centres a row of items
+ *   narrower than it. `alignX`, `alignY`, `align` and `flexWrap` reach the `<ul>`.
  * @param {boolean} [props.flexWrap]
- *   Lets a horizontal list's items fall to the next line instead of running
- *   past the edge — a row of choices under a `maxWidth`, say. A wrapped line
- *   holding several items is not virtualizable: a long collection laid several
- *   to a line goes in `columns`.
+ *   Lets a horizontal list's items fall to the next line. Not virtualizable: a
+ *   long collection laid several to a line goes in `columns`.
  * @param {"start"|"center"|"end"} [props.snap]
- *   Where an item lands in the list's scroll box once the hand lets go: a row of
- *   cards whose card at the edge is never left cut in half (`<List horizontal
- *   snap="start">`). Lands past the list's padding and its sticky header or
- *   footer, where the list puts an item it scrolls to itself (`scrolled`,
- *   `--navi-scroll`, the keyboard), so a place asked for with the same
- *   alignment is one the snap keeps. Asked for while a finger that lifted
- *   still has the list snapping, it ends that snap first, and the list moves
- *   three frames later. Along the axis the list scrolls, on its
- *   own scroll box only (`scroller="self"`). A run's fillers stand for each item
- *   they hold the room of, so a fling crossing items not drawn lands on one:
- *   a cost per item left out, made for rows of tens or hundreds of items rather
- *   than for a long feed.
+ *   Where an item lands in the list's own scroll box once the hand lets go, so
+ *   that no card rests cut in half (`<List horizontal snap="start">`). Only with
+ *   `scroller="self"`. Costs one element per item left out of the render window:
+ *   for tens or hundreds of items, not a long feed (see docs/scroll.md).
  * @param {string} [props.overflow]
- *   `"visible"` lets the items paint outside the list — a check in an item's
- *   corner, a badge crossing the edge. A list's scroll box clips by default,
- *   square (the frame's rounded corners clip nothing), and scrolling needs
- *   that clip: asking for visible gives it up.
- *
- *   A horizontal list whose items stand on one line scrolls along x only: an
- *   item taller than the list is cut. `"auto"` lets it scroll along both axes.
+ *   `"visible"` lets the items paint outside the list (a badge crossing the
+ *   edge), and gives up scrolling. A horizontal list scrolls along x only and
+ *   cuts an item taller than it; `"auto"` scrolls along both axes.
  * @param {boolean|import("preact").ComponentChildren|((gapIndex: number) => any)} [props.separator]
  *   What is drawn between two items: `true` for the default line, a node, or a
  *   function given the gap's index (0 for the first one).
+ * @param {any} [props.fallback]
+ *   What an empty list shows, a default sentence when omitted. A falsy value
+ *   shows nothing: the whole list, border included, is then hidden while empty.
+ * @param {any} [props.searchFallback]
+ *   The same when a search matches nothing.
+ * @param {string} [props.searchText]
+ *   The search the items were matched against (see `useSearchText`). The list
+ *   needs it to scroll to the best matches, go back where it was once the search
+ *   is emptied, and tell "no match" from "empty".
+ * @param {"remove"|"invisible_and_inert"|"muted"} [props.searchNoMatchMode="remove"]
+ *   What becomes of an item whose `matchInfo.match` is false: out of the DOM, kept
+ *   in place unseen, or dimmed and still usable. A `<List.Items>` cannot remove its
+ *   items: hand it the matching ones (`useSearchText(…, { noMatch: "remove" })`).
+ * @param {boolean} [props.lockSize]
+ *   Keeps the size the list first had as its minimum, so a search leaving few
+ *   items does not collapse it.
+ * @param {boolean|import("preact").ComponentChildren} [props.error]
+ *   The load failed: this message replaces the items (`true`: a generic one).
+ * @param {(visibleItems: any[]) => void} [props.onListVisibleItemsChange]
+ *   Called when the items drawn change, those a search or `hidden` took out left
+ *   aside. Not the items on screen: see `onScrolledChange` for these.
  * @param {boolean} [props.itemTransition]
- *   Names each item, so a change the application wraps in a view transition
- *   (started with `ensureDocumentStartViewTransition()`, which also swallows the
- *   rejection of a skipped one) is seen item by item — items moving to their new
- *   place, an arriving item appearing where it lands — instead of the list
- *   cross-fading as a block. The items are drawn inside the list's own picture,
- *   so one coming from outside the visible part of the list is cut at the list's
- *   edge like any other overflow. What hides part of the list in the page (the
- *   box it scrolls in, a `FixedBar`) hides it there too: that takes the function
- *   above, a bare `document.startViewTransition()` draws the list whole. An
- *   element of the application's standing over the list (a floating button) is
- *   covered by the items, unless it has a `view-transition-name` of its own.
- *   Requires nested view transition groups
- *   (Chrome/Edge 140+): elsewhere the items are left unnamed and the change
- *   simply happens — but the browser still names the document root, so the page
- *   cross-fades as a whole unless the application says otherwise, which is its
- *   call and not the list's:
+ *   Names each item, so a change wrapped in a view transition moves item by item
+ *   instead of cross-fading the list as a block. Start it with
+ *   `ensureDocumentStartViewTransition()`: a bare
+ *   `document.startViewTransition()` draws the list over what hides part of it in
+ *   the page. An element of yours floating over the list needs a
+ *   `view-transition-name`, or the items cover it. Chrome/Edge 140+; elsewhere the
+ *   items are not named and the page cross-fades, unless the app says:
  *   ```css
  *   @supports not (view-transition-group: contain) {
  *     :root { view-transition-name: none; }
  *   }
  *   ```
- * @param {false|((index: number) => any)} [props.renderSkeleton]
- *   What an item on its way looks like — an item of the shape the real ones will
- *   have, so nothing moves when they arrive. Used for the items a `<List.Items>`
- *   stands for and does not hold yet, and for the placeholder items drawn while
- *   the whole list is `loading`. Defaults to a bare `<List.Item skeleton>`.
+ * @param {boolean} [props.loading]
+ *   There is nothing to show yet: placeholders replace the items. Not for a
+ *   refresh, which keeps its items on screen (see docs/list_refresh.md).
  * @param {"skeleton"|"loader"|import("preact").ComponentChildren} [props.loadingFallback="skeleton"]
- *   What to display in place of the items while `loading` — that is, while
- *   there is nothing to show at all: `"skeleton"` renders
- *   `loadingSkeletonCount` placeholder items (look:
- *   `renderSkeleton`), `"loader"` a single centered spinner, and
- *   anything else is rendered as-is in an item of its own. A falsy value draws
- *   no placeholder: the list is taken as empty while it loads, and shows its
- *   empty `fallback`, as `loadingSkeletonCount={0}` does. A list read a slice at a time has no use for this — see
- *   `<List.Items count>`, whose not-yet-loaded items are drawn as skeletons in
- *   place, one per item, virtualized like the rest.
+ *   What stands in for the items while `loading`: `loadingSkeletonCount`
+ *   placeholder items, one centered spinner, or your own content. A falsy value
+ *   draws the empty `fallback`.
  * @param {number} [props.loadingSkeletonCount=3]
- *   How many items `loadingFallback="skeleton"` stands for — the number the
- *   answer will hold, so nothing moves when it arrives. Drawn under
- *   `renderBudget` like the items they stand for: the ones the window frames
- *   are skeletons, the others hold their room. `0` says the list is already
- *   known to be empty: the empty `fallback` shows right away rather than an
- *   empty frame.
+ *   How many items the answer will hold, so nothing moves when it arrives. `0`
+ *   says the list is known to be empty: `fallback` shows right away.
+ * @param {false|((index: number) => any)} [props.renderSkeleton]
+ *   What an item on its way looks like, at the size of the real one so nothing
+ *   moves when it arrives. For the placeholders of `loading` and the items a
+ *   `<List.Items>` does not hold yet. Defaults to a bare `<List.Item skeleton>`.
  * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number, atStart?: boolean}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.defaultScrolled="start"]
- *   Where the list opens, after which the user owns the scroll — unless it is
- *   being come back to (see `scrollResetOnNavigation`). `"end"` is a
- *   thread read backwards — the last items are the ones to show, and the ones
- *   asked for first. `"scroller-start"` is the start of the box that scrolls
- *   the list, with what stands before the list in it: the head of a page whose
- *   document scrolls the list. A number opens on that item of the collection. `{id,
- *   offset}` — what `onScrolledChange` hands out — opens on a NAMED item,
- *   `offset` pixels below where the item would land on its own: the item is asked
- *   for by name (see the range's own `around`), then put back by MEASURING it,
- *   so it lands where it was even if items were inserted before it, and whatever
- *   the screen it was saved on. `offset: 0` is where a `scrollIntoView()` puts
- *   it — in front of the fixed bar the scroller gives room for, below the
- *   sticky header and the group label the item lives under — so nothing of that
- *   room has to be restated as a number by whoever asks. The `index`,
- *   `visibleCount` and `visibleCountBefore` it also hands out say where to aim
- *   before the item is found, and how many items to draw before the first paint
- *   (see `renderBudget`). With `atStart`, handed out while the box that scrolls
- *   the list is at its start, it is the place `"scroller-start"` is, whatever
- *   items stand there by then.
- *   Without an `id`, `{index, offset, align}` is the number form placed the
- *   same way: whatever item stands at that index, never asked for by name.
- *   `align: "center"` puts the item in the middle of the view instead (`"end"`:
- *   at its far edge) — the chosen level of a horizontal scale opening on it —
- *   and keeps it there while the box around it grows, until the user scrolls.
- *   A value that changes before anyone has moved the list is followed (a place
- *   read from a count that answered again): it is compared by value, so it can
- *   be computed at every render.
+ *   Where the list opens; the user owns the scroll afterwards. Compared by value,
+ *   and followed when it changes before anyone moved the list. A list with an
+ *   `id` that is come back to opens where it was left instead (see
+ *   `scrollResetOnNavigation`).
+ *   - `"end"`: the last items, asked for first (a thread).
+ *   - `"scroller-start"`: the start of the box that scrolls the list, with what
+ *     stands before the list in it.
+ *   - a number, or `{ index, offset, align }`: whatever item stands there.
+ *   - `{ id, offset, align }`: a NAMED item, asked for by name and measured, so it
+ *     lands right even if items were inserted before it. Hand back whole what
+ *     `onScrolledChange` gave.
+ *
+ *   `offset` is in pixels below the place a `scrollIntoView()` gives the item (past
+ *   fixed bars, sticky header and group label). `align: "center"` puts the item in
+ *   the middle of the view, `"end"` at its far edge.
  * @param {"start"|"end"|"scroller-start"|number|{id: string, index?: number, offset?: number, align?: "start"|"center"|"end", visibleCount?: number, visibleCountBefore?: number, atStart?: boolean}|{index: number, offset?: number, align?: "start"|"center"|"end"}} [props.scrolled]
- *   The same, but held: the list goes back there every time this changes, even
- *   after the user has scrolled — the caller owns where the list is (see
- *   `defaultScrolled` for the uncontrolled form, and `open`/`defaultOpen`
- *   elsewhere in navi for the same pair). Compared by value, as
- *   `defaultScrolled` is: a place written inline stays the same place at every
- *   render, and asking again for the place the list already holds, once the
- *   user moved it away, is a press's (`--navi-scroll`, below). When the named
- *   item turns out not to exist — a message deleted since — the list is held
- *   at `defaultScrolled` instead, placed there like any place; for the default
- *   `"start"`, back at its start when its `index` had placed it elsewhere.
+ *   The same, held by the caller: the list goes there each time this changes (by
+ *   value), even after the user scrolled. It stays until something else scrolls it.
+ *   A named item that does not exist sends it to `defaultScrolled`.
  *
- *   In every form the list holds itself there while it is still finding out
- *   how many items there are and how tall one is, and lets go the moment
- *   anything else scrolls it: the user — reaching for it without moving it, a
- *   press or a key, ends nothing, except a glide on its way — a script, find in
- *   page, the status bar tap on iOS. The list moving on its own account ends it
- *   too: the best matches of a search changing, the keyboard moving to an
- *   item.
- *
- *   A press sends the list to a place the same way, held the same way:
- *   `<Button command="--navi-scroll" commandFor="feed" value={{ id }}>` (or
- *   `triggerNaviCommand(el, "--navi-scroll", event, { value })`), the value
- *   being anything `scrolled` takes, or an item's id. The same place can be
- *   asked for again after the user moved away from it. `--navi-scroll:smooth`
- *   glides there — instantly for someone who asked for less motion — and
- *   every other placement follows the scroller's `scroll-behavior`.
+ *   To send the list somewhere on a press, the same place asked again included:
+ *   `<Button command="--navi-scroll" commandFor="feed" value={{ id }}>`, or
+ *   `--navi-scroll:smooth` to glide (see docs/scroll.md).
  * @param {(scrolled: {id: string, index: number, offset: number, visibleCount: number, visibleCountBefore: number, atStart: boolean}) => void} [props.onScrolledChange]
- *   Where the list is, as the user scrolls: the item at the top of the view and
- *   how far below the place an item lands on its own (see `defaultScrolled`) it
- *   starts, how many items are on screen from that one on (`visibleCount`) and
- *   how many show before it (`visibleCountBefore`). Said again for
- *   the same scroll when the screen reads differently once the items it
- *   brought are drawn, or once items landing change what it shows: the last
- *   one said is the one to keep. Keep it whole to come back to it later
- *   through `scrolled`/`defaultScrolled` — an index alone would not do, since
- *   items get inserted while a list is being read.
+ *   Where the list is, as the user scrolls: the item at the top of the view, how
+ *   far it starts below its place, and how many items show from it on and before
+ *   it. Keep it whole and hand it back to `scrolled`/`defaultScrolled`.
  * @param {number|string|{initial?: number|string, after?: number|string}} [props.renderBudget={ initial: "100%", after: "150%" }]
- *   How much of a `<List.Items>` run is in the DOM at once: the render window,
- *   which slides as the user scrolls while fillers hold the room of the items
- *   outside it. By default the screen at the first paint, then half a screen
- *   more: a run is a window whatever its count, and a run shorter than that is
- *   drawn whole. A count (`"100item"`, or `100`) draws that many items of a run
- *   before the first paint, every one of a run that fits it. A size: `"300px"`,
- *   or `"150%"` of the viewport of the box that scrolls the list (see
- *   `scroller`). A size holds whatever number of items it takes — a few cards,
- *   a few dozen one-line items — which is what a list mixing items of very
- *   different sizes wants: a count right for the small ones draws screens of
- *   the big ones nobody scrolls to, and a count right for the big ones leaves
- *   blank screens when a fling crosses the small ones. Items declared one by
- *   one as `<List.Item>` children are all drawn, whatever this says — a list
- *   with more than a few dozen items gives them to a run (see docs/scroll.md,
- *   "Many items"). The window keeps three quarters of what the screen leaves of
- *   it ahead of the scroll, and moves once what is left ahead has dropped by a
- *   screen, or by half of that lookahead when that is less — at "150%", once a
- *   fifth of a screen is left ahead. A move draws that much: about a screen of
- *   items at most, whatever the budget, so one commit never mounts the whole
- *   lookahead. It has to hold more than the screen shows, with room for that
- *   lookahead — the list warns when it holds no more than the screen. How much
- *   more is measured: fling the list on the slowest device it runs on.
- *
- *   `{ initial, after }` for a list whose first picture is taken as it is
- *   built — drawn in the click that opens a popup, or in the update callback
- *   of a route transition bringing its page back: `initial` for the picture
- *   the browser paints first, counted from the item the list opens on, and
- *   `after` from the paint on, around it. `initial: "100%"` is the screen and
- *   nothing more, whatever the items weigh: a few are drawn to be measured and
- *   the window is sized on them before the browser paints. A count
- *   (`initial: 6`) is drawn as it is, blind. A budget given as one value has
- *   no `initial`: the whole window is built before the first paint. Opening
- *   on a position that says how many items were on screen (`visibleCount`, see
- *   `onScrolledChange`) draws those first, whatever `initial` says. A first window narrower than a
- *   page asks its source for a page (see `<List.Items pageSize>`), so the
- *   first picture costs no second request; a wider one is asked for whole.
+ *   How much of a `<List.Items>` run is in the DOM at once: a size (`"300px"`,
+ *   `"150%"` of the viewport of the box that scrolls the list) or a count (`100`,
+ *   `"100item"`). It must hold more than the screen, with room for the lookahead.
+ *   Prefer a size when items differ in height. `initial` is what is built before
+ *   the first paint; a budget given as one value has none, and the whole window is
+ *   built first. `<List.Item>` children are all drawn, whatever this says (see
+ *   docs/scroll.md, "Many items").
  * @param {number} [props.virtualItemSize]
- *   The room an item never drawn is held at, in px along the scroll axis: what
- *   the fillers hold for it outside the render window, what a scroll position
- *   inside them is read with, and the least room an item on its way takes
- *   (see `renderSkeleton`) — a room counts what stands before the item, a
- *   gap or a separator, so the item's own box takes the rest of it. An item the list has drawn is held at the room it took
- *   then, and an item whose run says its room (`<List.Items itemSize>`) at
- *   that room. Left out, it is the average of the rooms the items of the runs
- *   took, each item counted once, at the room it last took — measured when
- *   the list mounts, again when a popup around it opens, and at each render
- *   of the list while items are held off screen. An item declared one by one,
- *   a skeleton and the failure band are never measured: no filler stands for
- *   the first, and the others are held at this very size. Given, it is the
- *   worst case: the size
- *   every item has, or, in a list whose items differ, the smallest an item can
- *   be (a thread of one-line items and cards: the one-line size) — an item
- *   guessed too small builds one more, an item guessed too big leaves a blank
- *   (see docs/scroll.md, "What the list knows, and what it guesses"). The items
- *   drawn are measured either way: the render window is sized on them. In a
- *   grid (`columns`), the size is a line's: a card's, which the items side by
- *   side on it share, and the lines drawn are held at it too.
+ *   The room, in px along the scroll axis, an item never drawn is held at: its box
+ *   plus the gap or separator before it. Left out, the average of the items
+ *   measured. Given, the SMALLEST an item can be: one guessed too small builds one
+ *   more, one guessed too big leaves a blank. In a grid (`columns`), a line's size.
+ *   When each item's room is known beforehand, see `<List.Items itemSize>`.
  * @param {"self"|"parent"|"document"|Element|{current: Element}} [props.scroller="self"]
- *   Which box scrolls — and with it, which box the render window follows and
- *   which box a scroll position is read from (`onScrolledChange`). `"self"`
- *   gives the list a scroll box of its own; `"parent"` makes it virtualize
- *   against the scrollable ancestor it lives in (the page, a panel) — no scroll
- *   box nested inside another one, no height to compute.
- *
- *   `"self"` asks for a height to scroll in: a `maxHeight`, an `expandY` in a
- *   bounded parent. Given none, the list is exactly as tall as its items and its
- *   box scrolls nothing — what shows the list is then the box around it, and
- *   that is what the window follows (the measured walk below), rather than a
- *   window standing still over a list ending on blank space. In dev the list
- *   warns when nothing scrolls it at all.
- *
- *   `"parent"` finds that ancestor by measuring: the nearest one whose content
- *   actually overflows it. Declaring `overflow` is not enough to be picked over
- *   it (a box with `overflow-x: auto` that grows with its content computes
- *   `overflow-y: auto` without ever scrolling); while no ancestor overflows
- *   yet, the nearest one declaring an overflow stands in — the box that will
- *   scroll once it fills up — and the page when there is none. The answer is
- *   taken again as the geometry moves, so an ancestor that starts to scroll
- *   once it fills up is picked up then. A row of pages (`RouteTravel`,
- *   `SlideContainer`) is never that ancestor: it scrolls between pages, not
- *   inside one. When that is still not the box
- *   you mean, say so: `"document"`, or the element itself (a ref works) —
- *   nothing is guessed then.
+ *   Which box scrolls the list, and so which one the render window and the scroll
+ *   position follow. `"self"` is a scroll box of the list's own and needs a height
+ *   (`maxHeight`, or `expandY` in a bounded parent). `"parent"` is for a list
+ *   already inside a box that scrolls: the nearest ancestor that really overflows,
+ *   measured, the page when there is none. When that is not the box you mean, give
+ *   `"document"`, the element, or a ref.
  * @param {boolean} [props.hoverWhileScrolling=false]
- *   Whether the items still answer the pointer while the scroller they live in
- *   is moving. They do not by default: a scroll slides the items under a
- *   motionless pointer, so the browser reports a hover on each of them, and
- *   the user asked to scroll, not to hover. The cost of taking them at face
- *   value is paid by whatever hover triggers — a highlight elsewhere in the
- *   tree, a prefetch, a map — at the worst moment, mid-scroll.
- *
- *   Pass `true` for a list whose items must stay live under the pointer while
- *   it scrolls. The trade of the default is the mirror one: right after a
- *   scroll, the item under the pointer lights up only once the pointer moves.
+ *   By default items ignore the pointer while they are scrolled, so hover work
+ *   does not run mid-scroll. The item under the pointer then lights up only once
+ *   the pointer moves. `true` keeps them live.
  * @param {boolean} [props.scrollResetOnNavigation=false]
- *   A list that opens the same way every time. Without it the list comes back
- *   where it was when its screen is left and come back to — the way the page
- *   does, and for a list that scrolls itself the page's own restoration cannot
- *   see. The position is kept under the list's `id` and the page's url, for
- *   the session (a reload comes back too); a list without an `id` of its own
- *   has nothing to be remembered by, and two lists mounted at once under one
- *   `id` — a popup over the page, the page a route transition is leaving —
- *   overwrite each other (see docs/scroll.md). A fresh arrival at the page
- *   opens at `defaultScrolled` either way, and so does a list the caller holds
- *   through `scrolled`.
+ *   By default a list with an `id` comes back where it was when its screen is come
+ *   back to or reloaded. The `id` must name one list of the app: two mounted at
+ *   once under one `id` overwrite each other. `true` opts out.
  * @param {any} [props.scrollResetKey]
- *   What the list shows, said as a value: another order, another filter. When
- *   it changes after mount (compared by value: `[order, filter]` can be written
- *   at every render) the list goes back to its start before the paint, in
- *   whichever box `scroller` names, and is held there until the user reaches
- *   for it. A list whose start is in view in a box that also shows what stands
- *   above it does not move, unless it opens at the start of that box
- *   (`defaultScrolled="scroller-start"`): it goes back there, what stands above
- *   it with it. A `scrolled` changing in the same render wins. The
- *   position remembered under the `id` for the address shown is dropped; see
- *   docs/scroll.md.
+ *   What the list shows, as a value: `[order, filter]`, compared by value. When it
+ *   changes, the list goes back to its start before the paint. One whose start is
+ *   already in view does not move, unless `defaultScrolled="scroller-start"`. A
+ *   `scrolled` changing in the same render wins.
  * @param {boolean} [props.selectable]
- *   The items are choices: a group of radios, or of checkboxes with
- *   `multiple`, each carried by a visually hidden input in its item (a
- *   `<SelectableInput />` draws a visible mark of it). Tab enters the list on
- *   that input and the arrows walk the items; a field naming the list
- *   (`<Input navi-list={id}>`) drives it while the focus stays in the field.
- *   The keys walk the whole collection, the items a window does not draw
- *   included, and an item scrolled out of the window while it holds the focus
- *   hands it to the list until it is drawn again. Items are addressed by their
- *   name (see `List.Item`'s `id`). The list opens on its selected item when
- *   that item is among the first drawn: it knows an item's value only once it
- *   is drawn, so a run whose selected item may stand further down says where
- *   to open — `defaultScrolled={{ id, align: "center" }}`. The items are set
- *   in the control font and line (`--navi-control-font-size`, as an `Input` or
- *   a `Picker` is), to stand in a row with them: not the page's text size. A
- *   `size` on the item, and on its skeleton, sets another (see
- *   docs/typography.md).
+ *   The items are choices: radios, or checkboxes with `multiple`. Tab enters the
+ *   list and the arrows walk the whole collection; a field naming the list
+ *   (`<Input navi-list={id}>`) drives it while the focus stays in the field. The
+ *   list opens on its selected item only when that one is among the first drawn:
+ *   otherwise say `defaultScrolled={{ id, align: "center" }}`. Items are set in
+ *   the control font size, not the page's (see docs/typography.md).
  * @param {boolean} [props.deselectable]
- *   A single-select list allowed to hold nothing: the selected item, pressed
- *   again, lets go. Without it the list is a radio group — a choice, once
- *   made, moves to another item but never goes away. A `multiple` list toggles
- *   its items already.
+ *   Lets the selected item of a single-select list go when pressed again.
+ *   Without it the choice only moves to another item.
  * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
- *   For a `selectable` list: a choice made in it plays as a view transition of
- *   the document. The items drawn selected, what reads the list's `signal`,
- *   what its `uiAction` wrote, are seen going from where they were to where
- *   the new value puts them. navi starts the transition and names nothing:
- *   name what moves in CSS under `:root[data-navi-control-transition]`, worn
- *   until the movement is over and valued with the string given here. A
- *   function is called with the transition as it starts, the state being left
- *   still on screen. Nothing plays under reduced motion
- *   (docs/view_transitions.md).
+ *   For a `selectable` list: a choice made in it plays as a view transition. navi
+ *   names nothing: name what moves in CSS under
+ *   `:root[data-navi-control-transition]`, whose value is the string given here. A
+ *   function receives the transition as it starts. Nothing plays under reduced
+ *   motion (see docs/view_transitions.md).
  * @param {any[]} [props.placeholder]
- *   The values a `selectable` list that holds nothing means — an alert with no
- *   level chosen means the person's own level, nobody chosen as organizer means
- *   me. While the list holds nothing, the items whose value is in it are drawn
- *   marked (`[data-placeholder]`, `:-navi-placeholder` in `style`,
- *   `--list-item-background-color-placeholder` and its `-color` / `-border-color`
- *   siblings; `useListItemState().placeholder` inside the item) and the
- *   keyboard starts on the first of them. Nothing is selected: holding nothing
- *   still sends nothing, assistive tech hears no selection, and a press on one
- *   of them is a real choice. An emptiness that means several items lists them
- *   all. Unlike `defaultValue`, it never becomes the answer.
+ *   The values a `selectable` list holding nothing means ("nobody chosen as
+ *   organizer means me"). Their items are drawn marked (`[data-placeholder]`,
+ *   `:-navi-placeholder`, `--list-item-background-color-placeholder`…) and the
+ *   keyboard starts there. Nothing is selected nor sent, unlike `defaultValue`.
  * @param {number} [props.maxLength]
- *   How many items a `selectable multiple` list accepts — the same word, and
- *   the same behaviour, as `maxLength` on a text field: a rule the list is
- *   judged against, not a wall. A longer selection is allowed to exist and is
- *   reported as invalid, which is what lets a value coming from elsewhere (an
- *   API, a URL) be shown and then corrected.
+ *   How many items a `selectable multiple` list accepts. A longer selection can
+ *   exist and is reported as invalid, as on a text field.
  * @param {number} [props.maxLengthGuard]
- *   The same limit, enforced as the selection is made: while the list holds as
- *   many items as it accepts, the ones not selected go read-only — still
- *   pointable, focusable and pressable, answering `"[max] max."` instead of
- *   taking — and `uiAction` is not called. The selected ones stay takeable
- *   back, so a selection that arrived too long can always be brought back
- *   under the limit. Implies `maxLength` for validity.
+ *   The same limit, enforced as the selection is made: once reached, the items not
+ *   selected go read-only and say why when pressed.
  * @param {number} [props.parallelGuard=4]
- *   How many runs the items may have in flight at once, for a list whose items
- *   carry their own `action` (a button per item). While that many are out, every
- *   control that would start another run goes read-only and says how many it is
- *   waiting on; the next press is possible again as soon as one comes back.
- *   `Infinity` lifts it. Counts runs, not values — `maxLengthGuard` above is
- *   the one that says how many things the selection may hold.
+ *   How many runs the items may have in flight at once, when they carry their own
+ *   `action`. Past that, every control that would start another goes read-only
+ *   until one comes back. `Infinity` lifts it (see docs/list_action.md).
  * @param {boolean} [props.standalone]
- *   This list answers for itself: it does not register with the control group
- *   or picker around it, so its selection stays out of that value and nothing
- *   coming down — a distributed value, a reset — reaches it. What a popup whose
- *   one answer is spread over several lists says, so that none of them is taken
- *   for the answer itself.
+ *   Keeps this list out of the control group or picker around it: its selection
+ *   does not join that value, and no value or reset coming down reaches it.
  */
 export const List = /*#__PURE__*/ Object.assign(ListResolved, {
   Item: ListItem,

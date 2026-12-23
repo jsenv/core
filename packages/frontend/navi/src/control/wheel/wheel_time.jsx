@@ -73,9 +73,11 @@ const END_OF_DAY = END_OF_DAY_HOUR * MINUTES_PER_HOUR;
  *   defaultValue?: string,
  *   signal?: import("@preact/signals").Signal<string>,
  *   minuteStep?: number,
+ *   hours?: { min?: number, max?: number } | number[],
  *   min?: string,
  *   max?: string,
  *   loop?: boolean,
+ *   placeholder?: string,
  *   separator?: import("preact").ComponentChildren,
  *   hourLabel?: string,
  *   minuteLabel?: string,
@@ -90,28 +92,20 @@ const END_OF_DAY = END_OF_DAY_HOUR * MINUTES_PER_HOUR;
  *   hour: there is no minute wheel at all, the value stays "HH:MM" ("08:00"),
  *   and a value arriving with minutes is shown on its hour.
  * @param {{min?: number, max?: number}|number[]} [hours] Which hours the wheel
- *   offers: `{ min: 7, max: 21 }` for a day that starts and ends somewhere, or
- *   the list itself. 0 to 23 by default. Rows nobody will ever land on are rows
- *   in the way. 24 is the end of the day ("24:00", midnight at the end of a
- *   span) and has no minutes: turned onto it, the minute wheel goes back to 0.
+ *   offers: a range, or the list itself. 0 to 23 by default. 24 is the end of
+ *   the day ("24:00") and has no minutes.
  * @param {string} [min] The earliest time one can turn to, as "HH:MM"; `max`
- *   is the latest ("21:00" at the latest). The hours beyond are not offered,
- *   and on the hour of a bound the minutes past it are drawn pale: landing on
- *   one, the minute wheel glides back to the bound. Rounded to `minuteStep`,
- *   inwards — a bound the wheels cannot show is one they cannot land on.
- * @param {boolean} [loop=true] The wheels go round: 23h then 0h, 59 minutes
- *   then 0. What a clock does. Say `loop={false}` for two ends one cannot turn
- *   past.
+ *   is the latest. Hours beyond are not offered, minutes beyond are drawn pale
+ *   and the wheel glides back to the bound. Rounded to `minuteStep`, inwards.
+ * @param {boolean} [loop=true] The wheels go round, 23h then 0h. `false` for
+ *   two ends one cannot turn past.
  * @param {import("preact").ComponentChildren} [separator] What is written
  *   between the hours and the minutes. "h" in French, ":" elsewhere. In a time
  *   of whole hours it follows each hour on its row instead ("8h"), and nothing
  *   is written by default outside French.
- * @param {string} [placeholder] What the wheels show while the time holds
- *   nothing, as "HH:MM". Wheels have no blank row to land on, so their
- *   placeholder is a position rather than a grey word — shown, but not an
- *   answer: the value stays `undefined` until a wheel is turned or a real value
- *   arrives. `defaultValue` is the other half of the pair — a time that IS the
- *   answer, and where a reset goes back to.
+ * @param {string} [placeholder] The position the wheels show while the time
+ *   holds nothing, as "HH:MM". Not an answer: the value stays `undefined` until
+ *   a wheel is turned. For a time that is the answer, use `defaultValue`.
  * @param {object} [wheelProps] Anything a `Wheel` takes, said once for both of
  *   them — `visibleCount`, `itemWidth`, `glideSpeed`.
  */
@@ -277,13 +271,17 @@ export const TimeWheel = ({
  *   defaultValue?: { start?: string, end?: string },
  *   signal?: import("@preact/signals").Signal<{ start?: string, end?: string }>,
  *   minuteStep?: number,
+ *   hours?: { min?: number, max?: number } | number[],
  *   minDuration?: number,
  *   loop?: boolean,
+ *   placeholder?: { start?: string, end?: string },
  *   size?: string,
  *   startLabel?: import("preact").ComponentChildren,
  *   endLabel?: import("preact").ComponentChildren,
  *   labelPosition?: "before" | "above",
  *   timeProps?: object,
+ *   startTimeProps?: object,
+ *   endTimeProps?: object,
  *   [key: string]: any,
  * }>}
  * @param {{ start?: string, end?: string }} [value] The span shown, as two
@@ -291,29 +289,21 @@ export const TimeWheel = ({
  * @param {import("preact").ComponentChildren} [startLabel] What is written
  *   before the first time ("De"), and `endLabel` between the two ("à"). Say
  *   `null` for neither.
- * @param {"before"|"above"} [labelPosition="before"] Where each label stands.
- *   Before its wheels, the span reads as one sentence ("De 9h00 à 18h00").
- *   Above them, each bound is a column — "Début" over its wheels, "Fin" over
- *   the other — two answers side by side, whose wheels land at the same place
- *   whatever the width of the words. Labels that are nouns rather than
- *   prepositions belong there; the group is still a row, and takes `flexWrap`
- *   for screens too narrow to hold both columns.
+ * @param {"before"|"above"} [labelPosition="before"] `"before"` its wheels,
+ *   the span reads as a sentence ("De 9h00 à 18h00"); `"above"`, each bound is a
+ *   column under its noun ("Début", "Fin"). Give `flexWrap` for screens too
+ *   narrow for both columns.
  * @param {number} [minuteStep=1] How many minutes apart the values on both
  *   minute wheels are. 60 for a span of whole hours ("de 8h à 12h").
  * @param {{min?: number, max?: number}|number[]} [hours] Which hours both
  *   wheels offer — see `TimeWheel`. A 24 is offered to the end alone: a span
  *   can run until midnight ("24:00"), it cannot start there.
  * @param {number} [minDuration=0] How long the span must last at least, in
- *   minutes, rounded up to the step — the wheels have nothing in between. Zero by default: a span of no length is a span all the same, only
- *   one that goes backwards is not. It is what the bounds keep between them as
- *   they turn — turn the start into the end and the end moves along, keeping
- *   that much room.
- * @param {{ start?: string, end?: string }} [placeholder] What the two wheels
- *   show while the span holds nothing — a position, since wheels have no blank
- *   row to land on, and not an answer: the value stays `undefined` until one of
- *   them is turned. One turn settles both, the untouched bound included, left
- *   where the placeholder put it. For a span that is optional ("any time of
- *   day") and still has to show hours.
+ *   minutes, rounded up to the step. Turning one bound into the other moves the
+ *   other along, keeping that much room.
+ * @param {{ start?: string, end?: string }} [placeholder] The position the
+ *   wheels show while the span holds nothing. Not an answer: the value stays
+ *   `undefined` until one wheel is turned, which settles both bounds.
  * @param {object} [timeProps] Anything a `TimeWheel` takes, said once for both
  *   of them. `startTimeProps`/`endTimeProps` say it to one of the two, and win
  *   over this one.

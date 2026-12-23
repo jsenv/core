@@ -485,6 +485,12 @@ const positionOfCurrentIndicator = (currentIndicator, vertical) => {
 };
 
 /**
+ * A row of links or tabs, and the bar that marks the current one. See
+ * docs/navigation.md, "Links and tab rows".
+ *
+ * A row that scrolls (`overflowX`) brings its current tab into sight when it
+ * changes, never on a plain render.
+ *
  * @type {import("preact").FunctionComponent<{
  *   currentIndicator?: boolean|"top"|"bottom"|"left"|"right",
  *   currentIndicatorSlides?: boolean,
@@ -492,45 +498,18 @@ const positionOfCurrentIndicator = (currentIndicator, vertical) => {
  *   panelPosition?: "before"|"after",
  * }>}
  * @param {boolean|"top"|"bottom"|"left"|"right"} [props.currentIndicator] - the
- *   bar that says which tab one is on, said once here rather than on every
- *   `<Link>`. A link may still say otherwise for itself. `true` is
- *   `"bottom"`, or `"left"` for a `vertical` row. Resolved here once, with `currentIndicatorSize`, for every bar the row
- *   draws: the one under each tab and the one drawn for the whole row while it
- *   follows a hand.
- *   Its colour belongs to the tab it is under: `currentIndicatorColor` here is
- *   what every tab inherits, and a tab declaring
- *   `--nav-current-indicator-color` for itself is arrived at in its own colour
- *   — the bar changes colour as it travels rather than once it lands.
- * @param {boolean} [props.currentIndicatorSlides=true] - whether that bar
- *   travels from the tab it was under to the tab it is under now, instead of
- *   jumping. For a nav made of routes:
- *   - under a hand moving a `RouteTravel` row, the bar follows the hand between
- *     the tabs of the two pages the row stands between — a tab is a page when
- *     its address is that page's, search params it names included, the reading
- *     RouteTravel itself makes of a pressed link;
- *   - for a change played as a route transition, the bar is NAMED, which is all
- *     the browser needs to move it on the same clock as everything else. It
- *     keeps the name only for a movement between two tabs of a row that is on
- *     both sides: outside any route, or in a page the movement keeps on screen.
- *     A row each page renders for itself is another row on the other side, and
- *     its bar leaves with its page. One tab wears the name, the first current
- *     one: two current tabs (a frame tab whose route covers the address of its
- *     child) draw two bars, of which only the first glides, and are warned
- *     about in dev. Any other view transition finds that bar named, a picture
- *     of its own.
- *   `false`: none of this, the bar jumps. For a nav made of slides
- *   (`slideContainer`) the bar is one element for the whole row and always
- *   reads the travel the container publishes: this prop does not apply.
- *
- *   A row that scrolls (`overflowX`) brings its current tab into sight when it
- *   changes — a press, Back, a hand on a `RouteTravel` — and when the row
- *   changes size, never on a plain render: a row pushed by hand to read the
- *   other tabs stays where it was pushed.
- * @param {string} [props.slideContainer] - the id of a `<SlideContainer>` these
- *   tabs are about: each one says which slide it is (`<Link slide="…">`), the
- *   container says which one is on screen, and pressing a tab travels there.
- *   Tabs that are places in the same screen rather than pages of their own —
- *   nothing is written to the URL and nothing is a link.
+ *   bar under the current tab, said once for the row; a `<Link>` may say
+ *   otherwise for itself. `true` is `"bottom"`, or `"left"` for a `vertical` row.
+ *   `currentIndicatorColor` colours it for every tab, and a tab may have its own
+ *   with `--nav-current-indicator-color`.
+ * @param {boolean} [props.currentIndicatorSlides=true] - whether that bar follows
+ *   a hand moving a `RouteTravel` row, and glides when the change between two tabs
+ *   of this row plays as a route transition. `false`: it jumps. Does not apply to
+ *   a row of slides. Only one bar glides: two tabs current at once (a frame and
+ *   its child) are warned about.
+ * @param {string} [props.slideContainer] - the id of the `<SlideContainer>` these
+ *   tabs are about, each one saying its slide (`<Link slide="…">`). Nothing is
+ *   written to the URL.
  * @param {"before"|"after"} [props.panelPosition] - turns the row into folder
  *   tabs: the current tab and the panel it opens share one surface, and this
  *   says which side of the row the panel sits on.

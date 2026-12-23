@@ -566,324 +566,158 @@ const css = /* css */ `
 `;
 
 /**
- * An anchored (or container-docked) popup — via the native Popover API by
- * default (`layer="top"`, real top-layer stacking), or a plain positioned
- * div confined to a local container via `layer="local"`. See this file's
- * own top comment for the full architecture (positionArea grammar, anchor
- * resolution, backdrop mechanics, animation resolution).
+ * A popup placed against an anchor, or docked in its container when it has none.
+ * In the browser's top layer by default, or confined to a local container via
+ * `layer="local"`. Never modal. Its opening and closing are in docs/popup_open.md.
  *
  * @param {object} props
- * @param {"top"|"local"} [props.layer="top"] - `"top"`: rendered via the
- *   native Popover API (`popover="manual"` + `showPopover()`), in the
- *   browser's own top layer. `"local"`: a plain `position: absolute` div,
- *   positioned relative to its own nearest positioned ancestor and clipped
- *   by it — genuinely confined to (and by) that container instead of the
- *   whole viewport. A real `anchor` works with either.
- * @param {string} [props.positionArea="bottom"] - Where to place the popover
- *   relative to its `anchor` (or its container, if there is none). Same
- *   grammar as `Dialog`'s own `positionArea` (see `parsePositionArea` in
- *   @jsenv/dom): a single compass token — `top`/`top-start`/
- *   `top-end`/`top-left`/`top-right`, `right`/`right-start`/`right-end`,
- *   `bottom`/`bottom-start`/`bottom-end`/`bottom-left`/`bottom-right`,
- *   `left`/`left-start`/`left-end`, or `center`. A bare token means no
- *   overlap with the anchor; wrap it in `inset(...)` (e.g. `inset(top)`,
- *   `inset(top-left)`) to overlap the anchor instead (edges touching or
- *   inside it).
+ * @param {"top"|"local"} [props.layer="top"] - `"top"`: in the browser's top
+ *   layer. `"local"`: positioned in its positioned ancestor and clipped by it. An
+ *   `anchor` works with either.
+ * @param {string} [props.positionArea="bottom"] - Where it sits relative to its
+ *   anchor, or in its container without one. `top`, `right`, `bottom`, `left`,
+ *   each with `-start`/`-end`, the corners (`top-left`…), or `center`. Wrapped in
+ *   `inset(...)` (`inset(top)`), it overlaps the anchor.
  * @param {boolean|Array<"top"|"right"|"bottom"|"left">} [props.closeByDrag=false] -
- *   Pushing the popover out of its container closes it: it follows the pointer
- *   and, when released, finishes leaving or comes back to rest. `true` pushes
- *   it back through the edge it is docked to, the word `positionArea` leads
- *   with (`"bottom"`, `"bottom-start"`: pushed down; `"left-end"`: pushed
- *   left); a centred popover rests on no edge and is not pushed (warned in
- *   dev). A list names the sides it may leave by, and it leaves the way it was
- *   pushed: `["bottom", "left", "right"]` for a toast pushed back down behind
- *   the bar or thrown sideways. A popover placed against an anchor at its
- *   opening is not pushed either way (warned in dev). It is pushed from its
- *   whole surface, so it suits a popover holding little else: a button inside
- *   keeps its tap, and a press that turns into a push swallows the click it
- *   would have left. `<Popover.Grip />` draws the bar that says so. The close
- *   keeps, as a cross's does, unless `dragEffect` says otherwise. See
- *   docs/interactions.md for a swipe on the popover's own
- *   element, which does not move it.
- * @param {"close"|"cancel"} [props.dragEffect="close"] - What a push out by
- *   `closeByDrag` means: `"close"` keeps, as the cross does; `"cancel"` closes
- *   it as a cancel, as Escape does — for a popover whose only way out that
- *   keeps is a button of its own. A cancel is never asked about by
- *   `closeQuestion`.
- * @param {string} [props.positionAreaFixed] - Overrides `positionArea` once
- *   the popover has actually been positioned once, so a live reposition
- *   (e.g. anchor moved) doesn't jump to a different side.
- * @param {string} [props.positionAreaWhenAnchorIsInvalid="center"] - `positionArea`
- *   used instead, as a plain no-anchor dock, whenever a real anchor is too
- *   big to bother anchoring to (`isAnchorTooBig`, always checked — see
- *   `pickPositionRelativeTo`'s own doc in visible_rect.js).
- * @param {string|number} [props.marginWithContainer=0] - Extra spacing kept
- *   between the popover and the edges of its container: a number of px, a
- *   spacing word (`"s"`, read at the page's font size), a viewport length
+ *   Pushing it out of its container closes it: `true` through the edge it rests
+ *   on, a list through the sides named (`["bottom", "left", "right"]` for a
+ *   toast). Only for a popover docked in its container, never against an anchor
+ *   (warned in dev). It is held by its whole surface, so it suits one holding
+ *   little; a button inside keeps its tap. `<Popover.Grip />` is the bar that says
+ *   so.
+ * @param {"close"|"cancel"} [props.dragEffect="close"] - What that push means:
+ *   `"close"` keeps, `"cancel"` reverts, as Escape does.
+ * @param {string} [props.positionAreaFixed] - Used instead of `positionArea` once
+ *   it has been placed, so following its anchor does not flip it to another side.
+ * @param {string} [props.positionAreaWhenAnchorIsInvalid="center"] - Used, with no
+ *   anchor, when the anchor is too big to be placed against.
+ * @param {string|number} [props.marginWithContainer=0] - Gap kept with the edges
+ *   of the container: a number of px, a spacing word (`"s"`), a viewport length
  *   (`"3appw"`) or a container length (`"3cqw"`).
- * @param {string|number} [props.marginWithAnchor=0] - Extra spacing kept
- *   between the popover and the edges of its anchor, written the same way.
+ * @param {string|number} [props.marginWithAnchor=0] - Gap kept with the anchor,
+ *   written the same way.
  * @param {"app"|"safe-area"} [props.container="app"] - The rectangle a
- *   `layer="top"` popover is placed in: docked against with no anchor,
- *   flipped and clamped within with one. `"app"`: the app's own screen, its
- *   fixed bars included — the popover covers them. `"safe-area"`: that screen
- *   less the bars and the device's own bands (`--navi-safe-area-inset-*`), for
- *   something docked over the page that must leave the bars uncovered, a
- *   toast. Followed live as a bar comes or goes. Still in the top layer, so
- *   above what the page holds. See docs/safe_area.md.
- * @param {boolean} [props.aboveModals] - Seen and usable over whatever modal
- *   is open, for a surface that says what just happened wherever the user is:
- *   a toast. A modal leaves everything outside it inert, a popover drawn above
- *   it included, so while one is open this popover lives in the topmost one, in
- *   the DOM too (it inherits from it), and goes back where it is declared once
- *   no modal is left — whether it opened before the modal or during it. Its
- *   content is not remounted by the move. Over a modal, `container="safe-area"`
- *   leaves the bars out: they are behind the wall. `layer="top"` only. See
- *   docs/z_index.md.
- * @param {boolean} [props.backdrop=true] - Whether anything is laid between
- *   the popover and the page at all — asked before what an outside press does
- *   and before how the backdrop is painted. `false` leaves the page
- *   reachable: a press outside closes the popover (per
- *   `pressOutside`) *and* is answered by whatever it landed
- *   on, in the same gesture — one press where a wall would have cost two. It
- *   is a `Popover`-level answer only for `"close"`/`"cancel"`; `"capture"` has
- *   nothing left to absorb without a wall, and `"ignore"` renders no wall anyway.
- *   See docs/popup_backdrop.md.
+ *   `layer="top"` popover is placed in. `"app"`: the app's screen, fixed bars
+ *   included, which it covers. `"safe-area"`: that screen less the bars and the
+ *   device's bands, for a toast. See docs/safe_area.md.
+ * @param {boolean} [props.aboveModals] - Stays seen and usable over whatever modal
+ *   is open, for a toast: it lives in the topmost modal meanwhile, in the DOM
+ *   too, without being remounted. `layer="top"` only. See docs/z_index.md.
+ * @param {boolean} [props.backdrop=true] - Whether there is a wall between the
+ *   popover and the page. `false`: a press outside both closes it (per
+ *   `pressOutside`) and reaches what it landed on. See docs/popup_backdrop.md.
  * @param {"close"|"cancel"|"capture"|"ignore"} [props.pressOutside="ignore"]
- *   - `"ignore"` (default): no backdrop at all, outside presses pass straight
- *   through. `"close"` closes the popover on an outside press, `"cancel"`
- *   closes it as a cancel (what it holds reverts, as on Escape). `"capture"`
- *   absorbs the press (blurred glass) without closing. Note this
- *   default differs from `Dialog`'s own (`"close"`) — a popover is
- *   typically a lightweight, non-modal affordance. "Outside" is the popover's
- *   own border box; a see-through popover whose box is bigger than what it
- *   paints marks the difference with `data-navi-popup-outside` (see
- *   docs/popup_backdrop.md).
+ *   - `"ignore"`: no backdrop, the press reaches the page (`Dialog`'s default is
+ *   `"close"`). `"close"` closes, `"cancel"` closes as a cancel, as Escape does,
+ *   `"capture"` absorbs the press without closing. See-through boxes of the
+ *   popover that must count as outside carry `data-navi-popup-outside`.
  * @param {"auto"|"lift"|"discrete"|"invisible"} [props.backdropVariant="auto"]
- *   - How visible the backdrop is, independently of what it does. `"auto"`:
- *   the paint `pressOutside` implies (dimmed for
- *   `"close"`/`"cancel"`, blurred glass for `"capture"`). `"lift"`: the
- *   opaque, blurred wall (`--navi-backdrop-lift-*`) a lifted popup brings,
- *   for content that is the thing to look at rather than a surface shown over
- *   a page still being read. `"discrete"`: a barely-there dim. `"invisible"`:
- *   fully transparent — a wall that is not seen, still rendered and still
- *   catching every outside click. This only
- *   changes how much the popover insists on being the thing you deal with;
- *   whether there is a wall to paint at all is `backdrop` above. Ignored when
- *   there is none (`pressOutside="ignore"`, or
- *   `backdrop={false}`).
- * @param {string} [props.backdropColor] - The wash painted over what is
- *   behind, for this popup alone: any CSS color (`"rgb(6 10 20 / 88%)"`).
- *   Wins over `backdropVariant` and over the theme tokens
- *   (`--navi-backdrop-*-background`), which is where the same choice goes
- *   when it is the whole app's.
- * @param {string} [props.backdropFilter] - What that same wash does to the
- *   picture underneath: `"blur(4px)"` to keep the page behind recognisable
- *   while it stops being readable. A `backdrop-filter` value, so
- *   `saturate()`/`grayscale()` work too. How far what is behind withdraws is
- *   a question of paint, not of what an outside click does — a backdrop that
- *   closes can blur.
- * @param {"auto"|string|false} [props.themeColor] - The colour the browser
- *   paints above the page (`<meta name="theme-color">`: Chrome's address bar
- *   on Android, an installed app's status bar) while this popover is open.
- *   `"auto"` is the backdrop laid over the colour the page asked for
- *   (`<Head>`), and the page's colour when there is no backdrop. A colour
- *   forces it; `false` leaves the page's colour alone. Left out, the
- *   `--navi-popup-theme-color` token decides, `"auto"` unless the app says
- *   otherwise. `layer="top"` only.
- * @param {boolean} [props.scrollCapture] - Traps scroll gestures inside the
- *   popover so the page/container behind it can't scroll while it's open.
- * @param {boolean} [props.focusCapture] - Traps Tab navigation inside the
- *   popover (see `focus_trap.js`).
+ *   - How visible the backdrop is, whatever it does. `"auto"`: what
+ *   `pressOutside` implies. `"lift"`: an opaque, blurred wall. `"discrete"`: a
+ *   barely-there dim. `"invisible"`: not painted, still a wall.
+ * @param {string} [props.backdropColor] - The wash painted over what is behind:
+ *   any CSS color. Wins over `backdropVariant` and over the theme tokens
+ *   (`--navi-backdrop-*-background`), where the app's own choice goes.
+ * @param {string} [props.backdropFilter] - What the wash does to the picture
+ *   underneath: a `backdrop-filter` value (`"blur(4px)"`).
+ * @param {"auto"|string|false} [props.themeColor] - The colour the browser paints
+ *   above the page (`<meta name="theme-color">`) while the popover is open.
+ *   `"auto"` computes it from the backdrop; a colour forces it; `false` leaves the
+ *   page's. Left out, `--navi-popup-theme-color` decides. `layer="top"` only.
+ * @param {boolean} [props.scrollCapture] - Keeps the page behind from scrolling
+ *   while it is open.
+ * @param {boolean} [props.focusCapture] - Keeps Tab inside the popover.
  * @param {boolean|"auto"|"fading"|"scaling"|"sliding"|`slide-from-${string}`|"expanding"|`expand-${string}`|{open: boolean|"auto"|"fading"|"scaling"|"sliding"|`slide-from-${string}`|"expanding"|`expand-${string}`, close: "lifting"}} [props.animation]
- *   - `true`/`"auto"` resolves to `"scaling"` for a real anchor or a centered
- *   `positionArea`, and to a concrete `"slide-from-*"` direction otherwise.
- *   `"expanding"`/`"expand-*"` grow out of a real anchor (see popup_css.js).
- *   Any other explicit value is used as-is.
- *   - `{ open, close: "lifting" }`: opens with `open`, and the close lifts —
- *   the popover's `data-lift` node travels into `liftAnchor` (or back into
- *   the anchor the popover was placed against) while the popover fades out
- *   with the page, its own exit off. For a popover whose content is put away
- *   somewhere: "Later" on an invitation flies its icon into the settings
- *   wheel it can be found in again. Same movement as `Dialog`'s closing lift,
- *   see docs/popup_lift.md.
- * @param {"box"|"scene"} [props.lift="box"] - Under a closing lift, what the
- *   lifted node and the box it lands in are to each other (see `Dialog`'s own).
+ *   - `true`/`"auto"`: `"scaling"` against an anchor or when centered, a slide
+ *   from its edge otherwise. `"expanding"`/`"expand-*"` grow out of the anchor.
+ *   `{ open, close: "lifting" }`: on close, its `data-lift` node travels into
+ *   `liftAnchor`, or back into the anchor. See docs/popup_lift.md.
+ * @param {"box"|"scene"} [props.lift="box"] - Under a closing lift, what lifts
+ *   (see `Dialog`).
  * @param {Element|{current: Element}|string|((popupValue: any) => Element|{current: Element}|string)} [props.liftAnchor] -
- *   Under a closing lift, where the lifted node lands: read once the close is
- *   made — after `onClose` — and waited for a moment when the close itself
- *   renders it. A function is called with what the popover was open on. Left
- *   out, the anchor the popover was placed against.
- * @param {string} [props.animationDuration] - Maps to
- *   `--popup-animation-duration`.
- * @param {Element|{current: Element}|string} [props.anchor] - The element the
- *   popover is positioned relative to when the open itself names none — an
- *   anchor carried by the opening event (`e.detail.anchor`, what
- *   `triggerNaviCommand`'s own `anchor` option puts there) is about that one
- *   opening and comes first. Left out, the element that asked is used
- *   (`e.detail.source`), and with no anchor at all the popover docks to its
- *   container instead (viewport for `layer="top"`, positioned ancestor for
- *   `layer="local"`). A string is resolved via `document.getElementById` when
- *   the popover opens — mainly useful for `defaultOpen` (there's no triggering
- *   event/ref to read a real element from yet at that point, only an id known
- *   up front).
+ *   Where a closing lift lands. Read after `onClose`, and waited for a moment, so
+ *   the close itself may render it. A function is called with what the popover
+ *   was open on.
+ * @param {string} [props.animationDuration] - Any CSS duration.
+ * @param {Element|{current: Element}|string} [props.anchor] - What it is placed
+ *   against: an element, a ref or an id. An anchor given by the opening itself
+ *   (`triggerNaviCommand`'s `anchor`) comes first. Left out, whatever opened it;
+ *   with neither, it docks in its container.
  * @param {"override"|"ignore"} [props.anchorCustomEventDetail="override"] -
- *   Whether the opening event is read at all: `"override"` (default) applies
- *   the order above, `"ignore"` leaves the `anchor` prop alone with it — a
- *   popover that must always open in the same place, whoever opened it.
- * @param {string} [props.minWidth] - Maps to `--popover-min-width`; clamped
- *   so it can never push the popover past `--popover-maxmax-width` (the
- *   viewport/container-spacing ceiling) regardless of how large a value is
- *   passed.
- * @param {string} [props.maxWidth] - Maps to `--popover-max-width`.
- * @param {string} [props.minHeight] - Maps to `--popover-min-height`, same
- *   clamping as `minWidth`.
- * @param {string} [props.maxHeight] - Maps to `--popover-max-height`.
- * @param {boolean} [props.expand] - Shorthand for both `expandX`/`expandY`
- *   below.
- * @param {boolean} [props.expandX] - Stretches the popover to
- *   `--x-popover-max-width` (`data-expand-x`) — the full width its own
- *   ceiling and the placement leave available — instead of its content
- *   width. Same meaning as `Dialog`'s own `expandX`.
- * @param {boolean} [props.expandY] - Same, vertically
- *   (`--x-popover-max-height`, `data-expand-y`).
- * @param {"auto"|"frozen"} [props.sizing="auto"] - `"auto"`: the popover
- *   follows its content for as long as it stays open. `"frozen"`: it is
- *   measured once and held at that size until it closes — what no longer fits
- *   (or no longer fills it) is the scroll's business. For a surface acted upon
- *   while it is open: emptying a list, swapping between two panels of
- *   different heights — the row being aimed at must not move under the
- *   pointer. The measure is taken at the first render where this says
- *   `"frozen"`, so a popover opening on skeletons can say
- *   `sizing={loading ? "auto" : "frozen"}` and be measured once the real
- *   content is there. The freeze writes a `height`/`width`, never a `min-*`:
- *   `maxHeight`/`maxWidth` and the container ceiling keep winning. Closing
- *   releases it — the next opening measures again.
- * @param {number} [props.tabIndex=-1] - Set on the popover element itself
- *   so `autoFocus="last-resort"` below has somewhere to land when the popover
- *   has no other focusable descendant of its own.
+ *   `"ignore"`: only the `anchor` prop counts, never what opened the popover.
+ * @param {string} [props.minWidth] - Never past the container.
+ * @param {string} [props.maxWidth]
+ * @param {string} [props.minHeight] - Never past the container.
+ * @param {string} [props.maxHeight]
+ * @param {boolean} [props.expand] - Both `expandX` and `expandY`.
+ * @param {boolean} [props.expandX] - As wide as its placement allows.
+ * @param {boolean} [props.expandY] - As tall as its placement allows.
+ * @param {"auto"|"frozen"} [props.sizing="auto"] - `"auto"`: follows its
+ *   content while open. `"frozen"`: measured once and held until it closes, for
+ *   a surface acted upon while it is open. The measure is taken at the first
+ *   render saying `"frozen"`: `sizing={loading ? "auto" : "frozen"}`.
+ * @param {number} [props.tabIndex=-1] - Makes the popover itself focusable, for
+ *   `autoFocus`.
  * @param {boolean|"last-resort"|"restore"} [props.autoFocus="last-resort"] -
- *   Where the keyboard goes when this popover opens — one rung of the ladder in
- *   `docs/autofocus.md`, which is what to read for the whole of it.
- *   - `true` — the popover element itself takes the keyboard rather than the
- *     first focusable it holds; something inside that asks by name
- *     (`autoFocus`) still comes first. For a popover whose content is READ
- *     before it is filled: the focus starts at the top of the reading
- *     order and no virtual keyboard rises over it.
- *   - `"last-resort"` — the popover takes the keyboard only if it holds nothing
- *     focusable of its own.
- *   - `"restore"` — the popover stays out of the opening focus chain unless it
- *     held focus when it closed.
- *   - `false` — no focus transfer at all: whoever had the keyboard keeps it, at
- *     the opening, at the press on the wall that closes it, and at a press on
- *     the popover's own surface while a field outside is being typed in —
- *     suggestions under an input, a menu beside a message field. A control
- *     pressed inside still takes it; closing with the focus inside gives it
- *     back to the field that had it at the opening. The popover hears no key
- *     (Escape included): see "A popup opening beside a field being typed in"
- *     in `docs/autofocus.md`.
- *   Wherever the keyboard is a virtual one (a touch device), the surface is
- *   already what one arrives on: a popup is read before it is reached there, so
- *   the focus only leaves it for something that asked by name (`autoFocus` on
- *   that element, which outranks whatever the popover says).
- * @param {boolean} [props.open] - Controlled open state.
- * @param {import("@preact/signals").Signal<any>} [props.signal] - The open
- *   state said the way every navi control says it: the popover opens and closes
- *   to match the signal, and writes into it whenever it opens or closes on its
- *   own (Escape, light dismiss, a --navi-close command) — one binding to both
- *   drive the popover and know where it is, and the state stays where the app
- *   put it. Excludes `open`; `onOpen`/`onClose` still fire. A signal holding
- *   `true` at mount behaves like `defaultOpen`: the popover was already open,
- *   no entrance plays. A signal holding an id (one popover showing whichever card
- *   the address names) reads as open. The popover writes that id itself when
- *   what opens it carries one (`<Button value={id} command="--navi-open">`),
- *   unless `onOpen` wrote the signal or the signal holds a boolean.
- * @param {any} [props.value] - What `signal` holds while THIS popover is
- *   open, for several of them sharing one signal that says which is open
- *   (`?seat=<gameId>` over a list of cards): open while `signal.value` is this
- *   value, closed otherwise; opening writes it, closing writes `undefined`
- *   (a state signal's default). Without it the signal holds a boolean, or the
- *   id the popover is open on (see `signal`).
+ *   Where the keyboard goes at the opening (docs/autofocus.md):
+ *   - `true`: the popover itself takes the keyboard, for content that is READ
+ *     before it is filled; an `autoFocus` inside still comes first.
+ *   - `"last-resort"`: only if it holds nothing focusable.
+ *   - `"restore"`: only if it held the focus when it closed.
+ *   - `false`: whoever has the keyboard keeps it, for suggestions under a field
+ *     being typed in. The popover then hears no key, Escape included.
+ * @param {boolean} [props.open] - Controlled open state, one way: when a close is
+ *   refused, the caller is not told. Prefer `signal`.
+ * @param {import("@preact/signals").Signal<any>} [props.signal] - Two-way
+ *   binding of the open state. Excludes `open`. A signal already open at mount
+ *   plays no entrance. It may also hold the id the popover is open on: opening
+ *   writes the value of the press (`<Button value={id} command="--navi-open">`),
+ *   unless `onOpen` wrote the signal or the signal holds a boolean. See
+ *   docs/popup_open.md.
+ * @param {any} [props.value] - What `signal` holds while THIS popover is open,
+ *   for several sharing one signal that says which is open. Closing writes
+ *   `undefined`.
  * @param {import("@preact/signals").Signal<any>[]} [props.ownSignals] - State
- *   that belongs to this popover alone, emptied (written `undefined`) by every
- *   close, whatever closes it (see `Dialog`'s own `ownSignals`).
- * @param {boolean|"interaction"} [props.defaultOpen] - Uncontrolled, mount-only
- *   initial open state. `true` plays no entrance animation: the popover was
- *   already open when the page appeared, and nothing was ever shown as "closed"
- *   for the user to see it transition away from. `"interaction"` says the
- *   opposite — this popover is mounted *because* the user just asked for it, so
- *   the mount is the opening and the entrance plays like any other.
+ *   that means nothing once the popover is closed (what is chosen inside it):
+ *   every close writes `undefined` into them.
+ * @param {boolean|"interaction"} [props.defaultOpen] - Mount-only initial
+ *   state. `true` plays no entrance; `"interaction"` does, for a popover
+ *   mounted because the user just asked for it.
  * @param {(openEvent: CustomEvent) => void} [props.onOpen] - Called when it
- *   opens, BEFORE its content is built, positioned or shown. What it opens ON
- *   is in `openEvent.detail.value` — the value of whatever asked
- *   (`<Button value={radar.id} command="--navi-open" commandfor="…">`), or the
- *   `value` given to `triggerNaviCommand`. That order is the point: a popover that
- *   is "new" or "edit X" depending on the press must know which one it is
- *   before what it holds is rendered.
- * @param {(event: Event) => void} [props.onClose] - Called when the popover
- *   actually closes — not preventable: it is the close happening, not a
- *   request. What refuses a close is navi's: a control inside still
- *   running its action (see popup_busy.js for the runs that let it through),
- *   and the `closeQuestion` below while it is on screen.
- *   `event.detail.isCancel` says the close meant "revert", and
- *   `event.detail.isConfirm` that a `--navi-confirm` said yes, and
- *   `event.detail.isSend` that a send aimed at the popover itself closed it
- *   (a row's `--navi-send`). To await that answer from where the opening is
- *   decided, open it with `askPopup` instead.
+ *   opens, BEFORE its content is built, positioned or shown.
+ *   `openEvent.detail.value` is what it opens ON: the value of the button that
+ *   asked, or the one given to `triggerNaviCommand`.
+ * @param {(event: Event) => void} [props.onClose] - Called when it actually
+ *   closes; it cannot be prevented. In `event.detail`: `isCancel` (the close
+ *   means "revert"), `isConfirm` (a `--navi-confirm`), `isSend` (a send aimed at
+ *   the popover itself), `requester` (the button that asked). To await the
+ *   answer where the opening is decided, use `askPopup`.
  * @param {string|Element|{current: Element}|(() => string|Element|{current: Element}|undefined)} [props.closeQuestion] -
- *   A popup asked before a close that keeps — the cross, a press outside,
- *   a push through its edge — for a popover holding what only one of its
- *   buttons writes (a draft its footer applies). The popover stays on screen
- *   behind the question and the request is refused until it is answered: a
- *   yes in it (`--navi-confirm`, a send) closes the popover with `isConfirm`,
- *   a `--navi-cancel` in it closes the popover with `isCancel`, and any other
- *   way out of the question (Escape, a press outside it, its cross) returns
- *   to the popover. A cancel, a confirm, a send and a link's press are never
- *   asked about: they already say what they mean. A press outside a popover
- *   with `backdrop={false}` goes on to the page whatever the popover answers,
- *   so while there is a question to ask it leaves the popover open without
- *   asking. An id, an element or a ref; a function is called at each close
- *   request, for a popover that only knows then whether anything changed.
- *   Naming nothing: no question.
+ *   A popup asked before a close that keeps (the cross, a press outside, a push
+ *   through its edge), for a popover holding a draft. A yes in it closes with
+ *   `isConfirm`, a `--navi-cancel` with `isCancel`, any other way out returns to
+ *   the popover. A function is called at each close request; naming nothing
+ *   asks nothing. See docs/popup_open.md.
  * @param {boolean|string|{id?: string, type?: "push"|"replace"}} [props.navState] -
- *   Keeps the open state in the history entry, so a screen left and come back
- *   to finds this popup as it was — open, and without an entrance playing: it
- *   was already open when the page reappeared. `true` stores it under the
- *   popup's own `id`; a string names the key instead.
- *   `{ type: "push" }` also makes the opening a history entry of its own, so
- *   the back button closes the popup rather than leaving the screen — and a
- *   cancel (Escape) goes back, taking whatever was written to the url while it
- *   was open with it. The state belongs to the entry that wrote it: a
- *   navigation that stacks a new entry does not carry it along.
- * @param {object} [props.openController] - Advanced: an externally-owned
- *   open controller (see `open_controller.js`) for a caller that wants to
- *   drive open/close itself instead of `open`/`defaultOpen`/`onClose` (used
- *   by `picker_custom.jsx`).
- * @param {"always"|"idle"|"from-first-open"|"while-opened"} [props.mount] - When
- *   `children` are built and thrown away (see popup_content_mount.js).
- *   `"from-first-open"` (the default) builds them on the first open and keeps
- *   them afterwards — and the popover itself is built then too: until its first
- *   request (an open, a press on what opens it, its signal saying open) it is
- *   a bare `<div>` holding its id (see docs/popup_open.md). `"always"` builds them right away, for content something
- *   depends on while the popup is still closed: a value read off it, fields a
- *   surrounding form collects on submit, a size measured from outside.
- *   `"idle"` builds them in a browser idle moment after load — "always" minus
- *   the cost on the critical render. `"while-opened"` throws them away once
- *   the popup has finished closing, for content whose fresh state is its
- *   initial state: an edit left unsent at the close does not come back at
- *   the next opening (an untouched field needs none of this to show a new
- *   `defaultValue` — it follows one). Intent on the anchor (pointer
- *   entering it, focus landing in it) builds the content ahead of the click;
- *   under `"while-opened"`, only a press on what opens the popup does (a
- *   `--navi-open` button, a picker's trigger), never with an `onOpen`, and a
- *   press that does not open the popup throws it away.
- * @param {string} [props.openerAriaLabelledBy] - The id(s) naming what opened
- *   the popover: its accessible name when neither `aria-label`/`aria-labelledby`
- *   nor a `<Popover.Title>` names it. A Picker passes its trigger's.
- * @param {string} [props.openerAriaLabel] - The same, as a string. A popover
- *   something names — these, `aria-label`/`aria-labelledby`, a
- *   `<Popover.Title>` — is a `dialog`, unless given another `role`: a name on
- *   an element with no role is read by nobody.
+ *   Keeps the open state in the history entry: a screen left and come back to,
+ *   or reloaded, finds the popover as it was. `true` stores it under its `id`; a
+ *   string names the key. `{ type: "push" }` makes the opening an entry of its
+ *   own, so Back closes the popover. A push to another path does not carry the
+ *   state along; one that keeps the path does. Excludes `open`/`signal`.
+ * @param {object} [props.openController] - Advanced: an open controller owned by
+ *   the caller (see `open_controller.js`), in place of the props above.
+ * @param {"always"|"idle"|"from-first-open"|"while-opened"} [props.mount="from-first-open"] -
+ *   When `children` are built and thrown away. `"from-first-open"`: at the first
+ *   opening, then kept. `"always"`: right away, for content something depends on
+ *   while closed. `"idle"`: in an idle moment after load. `"while-opened"`:
+ *   rebuilt at every opening, which also throws away an unsent edit. A press on
+ *   what opens it, or a pointer or the focus on its anchor, may build it a little
+ *   ahead. See docs/popup_open.md.
+ * @param {string} [props.openerAriaLabelledBy] - The id(s) naming what opened the
+ *   popover: its name when neither `aria-label`/`aria-labelledby` nor a
+ *   `<Popover.Title>` gives one. A Picker passes its trigger's.
+ * @param {string} [props.openerAriaLabel] - The same, as a string. A popover that
+ *   has a name is a `dialog`, unless given another `role`.
  * @param {import("preact").ComponentChildren} props.children
  */
 export const Popover = (props) => {

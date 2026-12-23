@@ -1,73 +1,19 @@
 /**
- * `interactions`: which interactions a control answers, and with what.
+ * `interactions`: which interactions an element answers, and with what. The prop,
+ * its four values and `{ answer, verb, optimistic }`: docs/interactions.md.
  *
- * `action` stays what it always was — the work, wired to whatever asking for it
- * naturally means for that control (a click on a button, a change on a field).
- * `interactions` is the other half: the interactions that are NOT that natural
- * one, named, each said to do one of four things.
+ * This module holds the registry and no detector of its own: navi registers its
+ * own through `defineInteractionDetector`, the way an application does (see
+ * interactions.js).
  *
- *   interactions={{
- *     swipe_left: "request_action",       // ask for the action prop
- *     swipe_right: "request_ui_action",   // ask for a ui action
- *     longpress: (event) => openMenu(event),
- *     move: "refuse",                     // it would move, and it does not
- *     "keyboard:ctrl+backspace": "request_action",
- *   }}
- *
- * The last one is the odd one: the three others say what the interaction DOES,
- * and "refuse" says it does not happen — the element goes on owning the press it
- * would have taken, so nothing else answers it, and whoever reads the interaction
- * says a refusal in its place (see `isRefused` below, and "refuse" in
- * interaction_drag.js). It is the answer to something that would be a bug read
- * from outside: a thing that stays put under the hand, silently.
- *
- * A value can also be declared with what it is besides what it does, as
- * `{ answer, verb, optimistic }` — `answer` one of the four above:
- *
- *   interactions={{
- *     reorder: { answer: saveOrder, verb: "PUT" },
- *     toss: { answer: remove, verb: "DELETE" },
- *   }}
- *
- * `verb` says the answer is a write, which a callback cannot say about itself:
- * under a network policy holding writes it does not run, and the policy's words
- * are said where the hand made it — before anything moves, for a gesture whose
- * detector asks (isHeldByNetworkPolicy below), the way a control bound to a
- * write is held before the press. `optimistic` is the drag's (see
- * interaction_drag.js).
- *
- * An interaction that asks for the action does not say WHICH work: the action is
- * one, and it reads which interaction asked from the event it already receives.
- *
- *   action={(value, { event }) => {
- *     const swipe = findEvent(event, "swipe_left");
- *     if (swipe) { … }
- *   }}
- *
- * Everything goes through the interaction gate, so a disabled, read-only or busy
- * control answers a swipe the way it answers a click: it says why, where the
- * interaction happened, and nothing runs.
- *
- * WHAT AN INTERACTION IS, HERE
- *
- * A name, and something that knows when it happened. Some names are the browser's
- * own events (`click`, `mousedown`, `contextmenu`); the rest are interactions the
- * browser has no event for, and something has to read them from lower-level ones.
- * That something is a DETECTOR, and this module holds no detector of its own —
- * navi registers its own through `defineInteractionDetector` exactly like an
- * application does (see interaction_native.js, interaction_press.js,
- * interaction_keyboard.js). So an application that needs an interaction navi does
- * not have registers it the same way, and its name then works in `interactions`
- * like any other.
- *
- * A detector claims a SET of names rather than one, because interactions that
- * share an input have to be arbitrated together: a swipe, a long press and a
- * click dispute the same press, and read apart they walk over each other.
- *
- * An interaction navi makes is DISPATCHED as an event of its own name — bubbling
- * and cancelable, like any other. That is what puts it in the event chain the
- * action receives, what lets anything around the control listen for one, and what
- * gives a caller the usual way to say "not this time" (`preventDefault`).
+ * - A detector claims a SET of names, because interactions that share an input
+ *   have to be arbitrated together: a swipe, a hold and a click dispute the same
+ *   press.
+ * - An interaction navi makes is DISPATCHED as an event of its own name, bubbling
+ *   and cancelable, chained to the event it was read from. That is what puts it in
+ *   the event an action receives, and what lets an ancestor say "not this time"
+ *   with `preventDefault`.
+ * - Everything goes through the gate of the nearest control, a callback included.
  */
 
 import { chainEvent } from "@jsenv/dom";
@@ -91,22 +37,17 @@ import { sayHeldByNetworkPolicy } from "./interaction_refusal.js";
 const detectors = [];
 
 /**
- * Registers something that knows when an interaction happened.
+ * Registers something that knows when an interaction happened, so that its names
+ * work in `interactions` like navi's own.
  *
  * @param {object} definition
- * @param {string} definition.name For debugging and for the message a name
- *   nothing claims produces.
+ * @param {string} definition.name For debugging and dev warnings.
  * @param {(type: string) => boolean} definition.claims Whether this detector
  *   reads that interaction name.
  * @param {(claimedTypes: string[], interactions: object) => object|null} [definition.implies]
- *   Interactions that come with the ones declared, for a detector whose gesture
- *   only makes sense alongside another. What the caller declared explicitly always
- *   wins.
+ *   Interactions that come with the ones declared. What the caller declared wins.
  * @param {(element: Element, trigger: Function, context: object) => (void|Function)} definition.setup
- *   Called ONCE per element, with the element itself, and returns how to undo
- *   whatever it did. Listeners, attributes, anything — it is a plain setup and
- *   teardown, so a detector counts what it needs in its own closure and nothing
- *   here has to hold state on its behalf.
+ *   Called ONCE per element, not per render. Returns how to undo it.
  *
  *     setup: (element, trigger) => {
  *       const onClick = (event) => trigger(event);
@@ -116,49 +57,31 @@ const detectors = [];
  *       };
  *     }
  *
- *   `trigger(type, originalEvent, detail)` says the interaction happened. Called
- *   with a single event — `trigger(event)` — the type is the detector's own, which
- *   only works when exactly one of its names is declared here.
+ *   `trigger(type, originalEvent, detail)` says the interaction happened;
+ *   `trigger(event)` is enough when a single name of the detector is declared. An
+ *   event that already bears the interaction's name is not dispatched again.
  *
  *   It returns null when NOTHING RAN (the gate refused, no control to ask, the
- *   interaction event was prevented), and otherwise a promise: resolved once the
- *   effect worked, rejected when it did not. Those two answers are different and a
- *   detector usually treats them differently — a row pulled out comes back either
- *   way, something thrown off the screen only comes back if the throw failed.
- *   What a caller's callback rejects with is an error nothing has displayed: it is
- *   reported (see action_error_report.js) unless the detector claims it — see
- *   `claimsRefusals` — and rejecting with nothing at all is a refusal that says
- *   nothing on purpose, never reported.
+ *   event was prevented), else a promise that settles as the effect does. A
+ *   rejection is reported as an unhandled error unless `claimsRefusals`; rejecting
+ *   with nothing is a silent refusal.
  *
- *   The third argument carries `{ types, readConfig, isRefused, isDeclared,
- *   isHeldByNetworkPolicy, isOptimistic }`: the claimed names actually declared,
- *   a number read off the element or any ancestor carrying that attribute (so a
- *   whole list is tuned in one place), whether an interaction is currently
- *   declared "refuse", whether a name is declared at all — including one this
- *   detector does not claim, which is how a word two gestures share ("grab" and
- *   "release", told by a drag and by a surface) finds out which of them it
- *   belongs to here —, whether its `verb` is a write the network policy holds
- *   right now, and whether it is declared `optimistic` (given the outcome's
- *   detail, a function declared there is asked about it). All but the first two
- *   are asked at the moment they matter and never at setup: what an interaction
- *   does is the caller's latest render, and something is locked and unlocked
- *   while its listeners stay where they are. A detector reading a gesture asks
- *   isHeldByNetworkPolicy before anything moves; one that does not ask is still
- *   held when the interaction happens, nothing running and the policy's words
- *   said on the element.
+ *   `context` holds:
+ *   - `types`: the claimed names declared on this element;
+ *   - `readConfig(attribute, defaultValue)`: a number read off the element or the
+ *     nearest ancestor carrying the attribute;
+ *   - `isRefused(type)`, `isDeclared(type)`, `isHeldByNetworkPolicy(type)`,
+ *     `isOptimistic(type, detail)`: read from the latest render, so ask them when
+ *     they matter, never at setup. `isDeclared` answers for any name, claimed or
+ *     not. A gesture asks `isHeldByNetworkPolicy` before anything moves; one that
+ *     does not ask is still held when the interaction happens.
  * @param {(type: string) => boolean} [definition.claimsRefusals] Whether this
- *   detector says, itself, what that interaction's callback rejected with — a
- *   drag outcome refused, said on the element once it is back (see
- *   interaction_drag.js). Those rejections are then not reported.
+ *   detector says itself what that interaction's callback rejected with.
  * @param {(type: string) => boolean} [definition.refusable] Whether that
- *   interaction can be declared "refuse" — a detector that answers a refusal has
- *   to say so, or "refuse" reads as an effect nothing runs and the dev warning
- *   below says it.
- * @param {boolean} [definition.disputesPress] Whether this detector's interactions
- *   are still deciding what a press IS while the finger/button is down — the press
- *   belongs to the gesture until it resolves. Said here so that anything acting on
- *   the press itself can step back and wait for the click instead (see
- *   interactionsDisputeThePress).
+ *   interaction can be declared `"refuse"`, which the detector then answers.
+ * @param {boolean} [definition.disputesPress] Whether its interactions are still
+ *   deciding what a press is while the finger is down. A control acting on the
+ *   press then waits for the click.
  */
 export const defineInteractionDetector = (definition) => {
   detectors.push(definition);
@@ -258,20 +181,10 @@ export const resolveInteractions = (interactions) => {
 };
 
 /**
- * Whether the declared interactions are still deciding what the press is.
- *
- * A control that acts on `mousedown` — a picker opening its popup, a button
- * whose action is asked for on the press — answers before anyone knows what the
- * press will become. That is right when nothing else disputes it: the press has
- * only one meaning, so reading it early is only reading it sooner. It is wrong
- * the moment a gesture is declared on the same element: the finger going down is
- * then the beginning of something that may be a drag, a swipe or a hold, and
- * whoever answers on the spot both takes an answer the user never gave and
- * prevents the gesture from ever forming.
- *
- * So this says "the press is disputed, do not read it yet" — and what such a
- * control does then is wait for the `click`, which the browser only delivers if
- * the press stayed a press (the gestures swallow the one they leave behind).
+ * Whether the declared interactions are still deciding what the press is. A control
+ * that acts on `mousedown` then waits for the `click`, which the browser only
+ * delivers if the press stayed a press: answered on the spot, it would both take an
+ * answer the user never gave and prevent the gesture from forming.
  */
 export const interactionsDisputeThePress = (interactions) => {
   if (!interactions) {
@@ -295,18 +208,10 @@ export const interactionsDisputeThePress = (interactions) => {
  * Installs the detectors for the interactions declared on an element, and takes
  * them down when they change or when it goes away.
  *
- * The control is not passed in: it is found from the element, which is what lets
- * `interactions` live on a Box rather than on the control itself. A Box that IS a
- * control (a Button) is its own; a Box inside one, or wrapping exactly one,
- * reaches it; a Box with no control anywhere near it — or laying out several,
- * which belongs to none of them — still answers with a callback of the caller's,
- * and only the two requests ("request_action", "request_ui_action") have
- * nothing to ask.
- *
- * Set up once per element rather than on every render, which is what lets a
- * detector be a plain `setup`/teardown pair. So the interactions themselves are
- * read through a ref: what a swipe DOES is the caller's latest render, while WHEN
- * it happens was wired at mount.
+ * The control is found from the element (itself, an ancestor, or the one control it
+ * wraps), which is what lets `interactions` live on a Box. Set up once per element:
+ * WHEN an interaction happens is wired at mount, what it DOES is read through the
+ * ref, so it is always the caller's latest render.
  *
  * @param {{current: Element}} ref The element the interactions are read on, and
  *   the one that moves under a swipe.

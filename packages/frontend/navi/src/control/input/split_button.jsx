@@ -142,57 +142,37 @@ const css = /* css */ `
  *   press being its `event`. Awaited: the whole split button is busy until it
  *   settles.
  * @param {string} [command] What a press on the button does once its `action`
- *   is done, as on a `<Button>` (with `commandFor`, and `command-value` when
- *   what the command is about is not the entry the button stands for). A
- *   split button whose button opens a popup says it here rather than from its
- *   `action`: the press is then read as an opening before it runs, and asks
- *   ahead for what the popup's opening reads (see `prefetch` on Button).
+ *   is done, as on a `<Button>` (with `commandFor`, and `command-value` when the
+ *   command is about something else than the entry). To open a popup, say it
+ *   here rather than from `action`: what the popup reads is then asked for ahead
+ *   (see `prefetch` on Button).
  * @param {"select"|"run"} [chooseEffect="select"] What choosing an entry does.
- *   "select" hands the button that entry, to be run by a press on it — for
- *   something one does again and again, where the last choice is the likely
- *   next one. "run" does it there and then and leaves the button alone — for a
+ *   `"select"` hands it to the button, to be run by a press: for something done
+ *   again and again. `"run"` does it at once and leaves the button alone: for a
  *   menu of one-offs around a primary action.
  * @param {string} [menuLabel] What the chevron half is called, for a screen
  *   reader and for the tooltip a long press raises.
  * @param {import("preact").ComponentChildren} [menuIcon] What the chevron half
- *   draws, in place of the chevron. It is the whole of what that half says, so
- *   pass something that still reads as "there is more here" — and say what,
- *   through `menuLabel`.
+ *   draws in place of the chevron; it must still read as "there is more here".
  * @param {number|string} [menuIconSize] How big that icon is drawn. Defaults to
  *   the button's own font size.
  * @param {string} [menuTestId] The `data-testid` of the chevron half, which
  *   navi builds and the caller has no other way to name.
- * @param {"popover"|"dialog"} [mode="popover"] What the menu is drawn as. A
- *   picker left to itself turns into a dialog on a small screen; a split
- *   button's menu stays hung off the button there, so this says popover unless
- *   the caller asks for the dialog back.
- * @param {string} [positionArea="bottom-end"] Where the menu goes — relative to
- *   the whole split button in popover mode, relative to the viewport in dialog
- *   mode. Same grammar as Picker/Popover. The default only applies to a
- *   popover; a dialog keeps Dialog's own "center".
+ * @param {"popover"|"dialog"} [mode="popover"] What the menu is drawn as.
+ *   Unlike a Picker's, it stays a popover on a small screen unless told
+ *   otherwise.
+ * @param {string} [positionArea="bottom-end"] Where the menu goes, relative to
+ *   the whole split button. The default only applies to a popover.
  * @param {string} [seamColor] The line folding the two halves when they draw no
  *   border (Group's `seamColor`); `seamWidth` its thickness, 1px by default.
  *
- * Every other prop the Picker's popup answers to is forwarded as-is —
- * `dockedOnSmallTouchScreen`, `keyboardInBottomSheet`, `dialogExpand*`,
- * `dialogMinWidth`/`Height`, `dialogMaxWidth`/`Height`,
- * `marginWithContainer`, `popoverMode`, `popoverSpacing`, `popupLayer`,
- * `popupAutoFocus`, `popupTestId`, `popupWidthFitContent`,
- * `popoverMaxHeight`, `backdrop`,
- * `backdropVariant`, `backdropColor`, `backdropFilter`,
- * `pressOutside`, `escapeEffect`, `closeOnFocusOut`,
- * `scrollCapture`, `focusCapture`, `popupBackgroundColor`,
- * `popupBorderRadius`, `animation`. See picker.jsx for what each one says.
- * An `aria-*` attribute describes the button and reaches the main half
- * (`aria-describedby`, `aria-label`), `aria-hidden` excepted, which hides the
- * whole control. A mode one toggles is a checkbox drawn as a button
- * (`<Input type="checkbox" variant="button">`), not a main half wearing
- * `aria-pressed`. How the words are
- * written (`size`, `bold`, `lineHeight`, `noWrap`…) reaches both halves, and so
- * does vertical padding (`paddingY`, `paddingTop`, `paddingBottom`); the rest
- * of the padding is the main half's — the chevron half keeps its own, which
- * gives it its width. Anything else (`className`, `width`, margins, `data-*`)
- * lands on the split button's own box.
+ * The popup props of a Picker (`popover*`, `dialog*`, `popup*`, `backdrop*`,
+ * `pressOutside`, `escapeEffect`, `animation`…) are forwarded as-is, see Picker.
+ * `aria-label` and the other `aria-*` reach the main half, `aria-hidden` the whole
+ * control. Text props (`size`, `bold`…) and vertical padding reach both halves,
+ * horizontal padding the main half. Anything else lands on the split button's box.
+ * A mode one toggles is a checkbox drawn as a button, not a main half wearing
+ * `aria-pressed`.
  */
 export const SplitButton = (props) => {
   import.meta.css = css;

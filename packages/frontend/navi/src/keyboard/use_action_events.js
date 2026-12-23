@@ -45,8 +45,8 @@ export const useActionEvents = (
   {
     actionOrigin = "action_prop",
     /**
-     * @param {Event} e - L'événement original
-     * @param {"form_reset" | "blur_invalid" | "escape_key"} reason - Raison du cancel
+     * @param {Event} e
+     * @param {string} reason
      */
     onCancel,
     onRequested,

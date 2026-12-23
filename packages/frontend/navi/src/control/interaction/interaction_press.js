@@ -1,105 +1,32 @@
 /**
- * What a press can turn out to be: a swipe, a hold, or one of two taps.
+ * What a press can turn out to be: a swipe, a hold, or one of two taps. What an
+ * application is told about them: docs/interactions.md.
  *
- * One detector for all of them, because they dispute the SAME press and something
- * has to arbitrate them in one place — read apart, a hold that drifts three pixels
- * both opens the menu and starts putting the row away. A finger lands; it leaves
- * sideways (a swipe), it stays still (a hold), it lifts at once and comes back (a
- * double click), it lifts at once and stays away (a single click).
+ * One detector for all of them, because they dispute the SAME press: read apart,
+ * a hold that drifts three pixels both opens the menu and starts putting the row
+ * away.
  *
- * Naming the interactions in `interactions` rather than letting one callback read
- * the pointer is what lets this know, BEFORE the first pixel, which of them the
- * element takes. Two things depend on knowing that early:
+ * The interactions are named in the prop, so this knows before the first pixel
+ * which of them the element takes. Two things depend on it, and both are written
+ * at render time, since a browser decides what a touch may do when it BEGINS:
  *
- * - **The arbitration between nested boxes.** A row swiped sideways lives inside a
- *   container that travels sideways too, and the innermost box must take the axis
- *   it walks — read from the DOM at the press, and only from there (see axesLeftBy
- *   in @jsenv/dom). The axis comes from the name (`swipe_left` and `swipe_right`
- *   say `x`), so the attribute is written at render time. Written during the
- *   gesture it would arrive too late: a browser decides what a touch may do when
- *   the touch BEGINS. Same for `touch-action` and iOS's callout below, which is
- *   why they are a stylesheet and not a line of JS in the pointerdown.
+ * - the axis a swipe walks, read from the DOM at the press by the boxes that
+ *   travel around it (see axesLeftBy in @jsenv/dom);
+ * - `touch-action`, the iOS callout and the selection, which are a stylesheet.
  *
- * - **The click a gesture leaves behind.** A hold ends with a `pointerup`, so the
- *   browser follows it with a `click` on whatever the finger was over — a link,
- *   and the page navigates as well as opening the menu.
+ * Choices that are easy to undo by mistake:
  *
- * A swipe makes the element follow the finger — there is nothing to decide about
- * that — and says where it is up to, for the caller to draw the rest with:
- *
- * - `--swipe-pulled`: how far it has come, signed, in px.
- * - `--swipe-progress`: the same as a fraction of the element, signed.
- *
- * Both inherit, so anything inside the element can read them.
- * - `[data-swiping="left|right|up|down"]`: which way, while a finger holds it.
- * - `[data-swipe-past-threshold]`: letting go now would go through with it.
- *
- * WHAT is revealed behind is the caller's: navi does not know what putting a row
- * away looks like. A trail is usually a child of the swiped element sized off
- * `--swipe-pulled`, which is what makes those values reachable from CSS at all — a
- * sibling could not read them.
- *
- * A swipe is its own gesture, not the drag-to-travel of a slide container: it
- * borrows the same reader (`startDragToTravel`, whose axis lock, resistance, flick
- * and click-swallowing are exactly what a swipe needs) with its own settings, and
- * it is those settings that differ — a third of a row rather than half a
- * screen, tuned per element with `data-swipe-threshold`.
- *
- * A hold does NOT take the context menu with it. Declaring one says what a held
- * FINGER does — a finger held down being the system's own context-menu gesture,
- * which is why that one is refused for the length of the press (see
- * waitForPressHeld). A
- * right click is not that press: it comes from the other button and it is the
- * user asking for the browser's menu, so it keeps opening it. An element that
- * wants the right click to do what the hold does says so, with `contextmenu`
- * beside it.
- *
- * It DOES take the selection, and so does a swipe: nothing under either is text
- * to select, because the browser answers that same press by selecting the word
- * under the thumb and leaves it selected once its menu is gone. What never
- * answered the press keeps its text — a field, a popover, a dialog (see the
- * stylesheet below).
-
- * And what never answered the press does not give up the GESTURE either. A
- * popup is painted above the page while staying a DOM descendant of what it was
- * opened from, so its presses bubble through boxes they were never aimed at:
- * none of the three gestures is read from one (see isPressOnLayerOver).
- *
- * A hold CAN open a popup while the finger is still down — a menu appearing under
- * a waiting finger, which is the native gesture. navi's Popover is `popover="manual"`
- * and owns its own dismissal, so the `pointerup` that ends the press is not read as
- * an interaction outside it (the browser's light dismiss, which would close it on
- * that very event, only applies to `popover="auto"`).
- *
- * A DOUBLE CLICK IS COUNTED FROM THE POINTER, which is the whole reason it is here
- * rather than in interaction_native.js beside the browser's own events. At the
- * finger there is no `dblclick`, and there is no second `click` either: two taps
- * in the same place are a gesture the browser keeps for itself (its own zoom), so
- * it withholds them. Counting presses is the only reading that means the same
- * thing under a finger and under a mouse — one name, `double_click`, for what a
- * hand does twice, whichever hand it is.
- *
- * The rhythm is ONE window, opened by the first press and lasting
- * `data-double-click-delay`: the second press has to land inside it, and within
- * `data-double-click-slop` of the first. So a press slow enough to be a hold
- * cannot start a double click, and a hold answered on the second press takes it
- * back — the two dispute that press and the hold, being the later answer, is the
- * one that has to say so.
- *
- * `single_click` is the same window read the other way: the tap that STAYED alone,
- * said once the window has closed on it. It is what an element declares when its
- * two answers are exclusive — a plan opening on the double must not also do
- * whatever a lone tap does on the way there — and it costs that wait, which is why
- * it is a name a caller picks rather than something a declared `double_click`
- * imposes on `click`. Declaring it hands the element's click over: the click each
- * tap leaves behind is swallowed, and `single_click` is what says it happened, so
- * a control wanting its action on a lone click asks for it there
- * (`single_click: "request_action"`). A click no press made — a keyboard
- * activation — is not held: nothing can double it.
- *
- * Neither has a keyboard equivalent, since there is no key meaning "twice". An
- * element only reachable that way needs something else offering the same thing: a
- * `"keyboard:…"` shortcut, a `contextmenu`, the control's own action.
+ * - A swipe borrows the reader of the travels (`startDragToTravel`) with settings
+ *   of its own: a third of the element rather than half a screen.
+ * - A hold refuses the context menu of a held finger (see waitForPressHeld), never
+ *   the right click, which is the user asking for the browser's menu.
+ * - A press in a popup bubbles through the box the popup was opened from, and is
+ *   not that box's (see isPressOnLayerOver).
+ * - A double click is counted from the pointer: at the finger there is neither a
+ *   `dblclick` nor a second `click`. The window is opened by the first press and is
+ *   shorter than the hold, so a press slow enough to be a hold cannot start one.
+ * - `single_click` swallows the click each tap leaves behind and says it itself,
+ *   except for a click no press made (the keyboard), which nothing can double.
  */
 
 import {

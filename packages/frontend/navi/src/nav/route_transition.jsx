@@ -1049,22 +1049,16 @@ const css = /* css */ `
 `;
 
 /**
- * The region the pages live in — where the movements play.
+ * The region the pages live in, where the movements play.
  *
- * Wrap the `<Route>` tree with it in an application that has fixed furniture
- * (a top bar, a tab bar): the movements then play on THIS element's pictures,
- * clipped at its bounds, and the bars never move. Without it the document
- * itself travels, which is right only when the pages are the whole viewport —
- * with bars around, the moving root picture drags a blank band across the
- * screen where they stand.
+ * Wrap the `<Route>` tree with it in an application that has fixed bars: the
+ * movements are then clipped to THIS element and the bars never move. Without
+ * it the document itself travels, dragging a blank band where the bars stand.
  *
- * It is a real box, and it must be: what is photographed and clipped IS its
- * rectangle. So `display: contents` cannot be used on it — an element with no
- * box is never captured, and the movement then plays on nothing (navi warns
- * once the pictures are taken). Give it the layout the pages need instead —
- * it is a `Box`, so `flex`, `className`, `style` and the rest are there for
- * that. An application that already has an element holding its pages can mark
- * that one with `data-navi-route-transition-area` rather than nesting another.
+ * It is a `Box`, so it takes the layout the pages need. It has to be a real one:
+ * with `display: contents` nothing is photographed. An element already holding
+ * the pages can wear `data-navi-route-transition-area` instead.
+ * See docs/route_transitions.md, "Pages between fixed bars".
  *
  * @type {import("preact").FunctionComponent<{ children?: any, [key: string]: any }>}
  */
@@ -1074,55 +1068,33 @@ export const RouteTransitionArea = ({ children, ...rest }) => {
 };
 
 /**
- * Declare how a pair of routes moves against each other — or how one route is
- * entered, from wherever its door happens to be.
+ * Declare how a pair of pages moves against each other. Going from `from` to
+ * `to` plays forward, the reverse plays back, and two pages no relation names
+ * play nothing. Which movement to choose, and why: docs/route_transitions.md.
  *
- * @param {object|null} from - a route (or the `routeFallback()` page), or
- *   `{ route, params }` when the page is a param of a route rather than a route
- *   of its own (a param named `undefined`: the address leaving it out). `null`
- *   says the page is
- *   reached FROM ANYWHERE: its door is in the furniture (a gear in the top
- *   bar, a "+" in the tab bar) rather than on a screen, or it has no door at
- *   all — reached by its address from whatever screen one was on, as the
- *   `routeFallback()` page is — so there is no pair to write it on. Arriving
- *   at `to` from any page then plays forward and leaving
- *   it for any page plays back, which is what makes the back button close it
- *   the way it opened. Tried last, after every written pair: a pair naming the
- *   same destination still owns its crossing.
- * @param {object} to - same forms. Going from `from` to `to` plays forward,
- *   the reverse plays back — unless the reverse is written as a relation of
- *   its own, which then owns that way (a movement of its own, or `"none"` for
- *   a plain cut). Written with the SAME movement it owns that way all the
- *   same, so both crossings play forward and the pair can never say "back":
- *   that pair is warned about. A change between two pages no relation was
- *   written for plays nothing.
+ * @param {object|null} from - a route, the `routeFallback()` page, or
+ *   `{ route, params }` when a param is what makes the page (a param named
+ *   `undefined`: the address leaves it out). `null` says `to` is reached FROM
+ *   ANYWHERE, its door being in a fixed bar: arriving plays forward, leaving
+ *   plays back. Any pair naming the same destination wins over it.
+ * @param {object} to - same forms. Write the reverse as a relation of its own
+ *   only to give it another movement, or `"none"`: with the same one, both ways
+ *   play forward (navi warns).
  * @param {string|{type?: string, duration?: number|string}} [transition] -
- *   what plays: a type name, or `{ type, duration }` to also say how long
- *   (`--navi-route-transition-duration` says it for everyone otherwise).
- *   Omitted, the browser's own cross-fade. Shipped with navi:
- *   - `"slide-x"`, `"slide-y"`: the two pages slide past each other, forward
- *     towards the start of the axis;
+ *   a type name, or `{ type, duration }`
+ *   (`--navi-route-transition-duration` says the pace for everyone). Omitted,
+ *   the browser's cross-fade. Shipped with navi:
+ *   - `"slide-x"`, `"slide-y"`: the two pages slide past each other;
  *   - `"cover-right"`, `"cover-left"`, `"cover-bottom"`, `"cover-top"`: the
- *     page arriving slides in OVER one that does not move, and slides off it
- *     on the way back. The edge named is the one it comes IN from, which is
- *     where its door is: a page reached from a bottom bar covers from the
- *     bottom, one pulled down from a top bar covers from the top;
- *   - `"zoom"`: the deeper page is the closer one — it lands from slightly too
- *     big, and grows away when left;
- *   - `"none"`: nothing, said out loud — written on one way of a pair, it cuts
- *     where the reverse of the other way (or the default) would have played;
- *   - `"cross-fade"`: the omitted case, nameable — so one way of a pair can
- *     fade while the other way moves.
- *   Every type plays on the document, or on the element marked
- *   `data-navi-route-transition-area` when the application has one (see the
- *   top of this file). Any other name belongs to the application: for the
- *   length of the transition the root carries
- *   `data-navi-route-transition-type="<type>"` next to
- *   `data-navi-route-transition="forward"|"back"`, and the application's CSS
- *   defines the movement against the view transition pseudo-elements, for
- *   both groups: `root` when the document travels, `navi-route-transition`
- *   when an area is marked — the root is then unnamed, and a rule written for
- *   `(root)` alone never applies:
+ *     page arriving slides OVER one that does not move. The edge named is the
+ *     one it comes IN from, where its door is;
+ *   - `"zoom"`: the page arriving lands from slightly too big;
+ *   - `"cross-fade"`: the omitted case, nameable;
+ *   - `"none"`: a cut, to override the reverse of a pair or the default.
+ *
+ *   Any other name belongs to the application, whose CSS draws it, for both
+ *   groups (`root` when the document travels, `navi-route-transition` when an
+ *   area is marked). See "Custom movements" in docs/route_transitions.md.
  *
  *     :root[data-navi-route-transition-type="spin"][data-navi-route-transition="forward"] {
  *       &::view-transition-new(root),
@@ -1131,18 +1103,8 @@ export const RouteTransitionArea = ({ children, ...rest }) => {
  *       }
  *     }
  *
- *   A type of the application's own that plays one page OVER the other says
- *   which one is covered, next to its keyframes:
- *   `--navi-route-transition-covered: old` (the page arriving comes over the
- *   page being left) or `new` (the page being left slides off the page
- *   arriving) — see docs/route_transitions.md, "Custom movements". It is
- *   handed the rectangle of the element pressed as well, to open from it
- *   (`--navi-route-transition-door-*`, see "A movement that opens from the
- *   element pressed" there).
- *   Whatever is written here is what EVERY crossing of the pair plays. One
- *   crossing can ask for something else — `<Link routeTransition>`, or
- *   navTo(url, { routeTransition }) — which overrides this field by field, for
- *   that navigation alone.
+ *   One navigation can ask for something else: `<Link routeTransition>`, or
+ *   navTo(url, { routeTransition }).
  * @returns {() => void} remove this relation.
  */
 export const defineRouteTransition = (from, to, transition) => {
@@ -1172,25 +1134,15 @@ export const defineRouteTransition = (from, to, transition) => {
 };
 
 /**
- * What plays on a navigation no relation was written for: every navigation
- * that puts another page on screen then plays this transition — not one that
- * keeps the page (a search param written at each keystroke, a layer opening
- * over it), nor one between two pages of a <RouteTravel> row mounted, whose
- * travel is that movement, nor a load or a reload — and the written relations
- * keep their own.
+ * What plays on a navigation that puts another page on screen and that no
+ * relation covers. Not when the page stays (a search param written, a layer
+ * opening), nor between two pages of a mounted <RouteTravel> row, nor at a load.
  *
- * A default has no direction — nothing says which of two arbitrary pages is
- * "before" the other — so give it a movement that does not need one:
- * `"cross-fade"`, or a custom type whose CSS is keyed on the type alone.
- *
- * Unless the history says it: `{ type: "slide-x", direction: "history" }` is
- * the grammar of a navigation stack, where every link goes one level deeper
- * and every back one level up. A push plays forward, a traversal retraces its
- * crossing or, with none remembered, plays back when it lands lower in the
- * history and forward when it lands higher, and a replace — the same level —
- * plays nothing. The relations written still answer
- * first, and a page written from anywhere then answers for its way out only
- * on a back — a link out of it is a push like any other (see findRelation).
+ * A default has no direction, so give it a movement that needs none:
+ * `"cross-fade"`, or a type whose CSS is keyed on the type alone. Or let the
+ * history say it: `{ type: "slide-x", direction: "history" }` is a navigation
+ * stack, where a push plays forward, a back plays back and a replace plays
+ * nothing. See docs/route_transitions.md, "A default transition — when".
  *
  * @param {string|{type?: string, duration?: number|string, direction?: "history"}} transition -
  *   same forms as defineRouteTransition's. `"none"` (or removing the default)
@@ -1229,24 +1181,11 @@ export const defineRouteDefaultTransition = (transition) => {
 
 /**
  * Navigate with the movement held by a hand: what a swipe towards a
- * neighbouring page calls as it forms, so that the page follows the finger and
- * the page arriving is there beside it, live — it loads and renders under the
- * finger.
+ * neighbouring page calls as it forms, so that the page follows the finger.
  *
- * The navigation happens at once, as navTo's would: the address leads, and the
- * page arriving renders as in any route transition. Only its pictures wait,
- * still, for the hand to say where they stand. Then one of two endings:
- *
- * - `commit()`: the movement plays on from where the pictures are, to the page
- *   arriving.
- * - `cancel()`: the pictures walk home and the navigation is undone under
- *   them, the page left put back before they are dropped. A push is undone by
- *   going back, which leaves its entry ahead in the history as any back does;
- *   a replace (`replace: true`) is replaced back and leaves nothing.
- *
- * The movement is chosen as for any navigation: named in `routeTransition`, or
- * answered by a relation. Every type can be held: the hand says a distance,
- * read through the movement's own curve.
+ * The navigation happens at once, as navTo's would, and the page arriving
+ * renders; only its pictures wait for the hand. The movement is the one named in
+ * `routeTransition`, or the one a relation answers.
  *
  * @param {string} target - Where to go, as navTo takes it.
  * @param {object} [options] - navTo's options. `routeTransition` names the
@@ -1255,15 +1194,14 @@ export const defineRouteDefaultTransition = (transition) => {
  *   progress: (ratio: number) => void,
  *   commit: (options?: { duration?: number }) => void,
  *   cancel: () => void,
- * } | null} The hand, or null when no movement may play here — a browser
- *   without view transitions, someone asking for less motion — and nothing
- *   navigated: navigate at the release then, as a press would.
+ * } | null} The hand, or null when nothing may move here (no view transitions,
+ *   reduced motion, already there): nothing navigated, navigate at the release.
  *   - `progress(ratio)`: how far the hand has pulled, from 0 (the page left) to
- *     1 (the page arriving), in distance. Said before the pictures exist, it is
- *     where they appear.
+ *     1 (the page arriving), in distance.
  *   - `commit({ duration })`: let go towards the page arriving, the distance
  *     left played at the movement's own pace, or in `duration` ms.
- *   - `cancel()`: let go back to the page left.
+ *   - `cancel()`: let go back to the page left; the navigation is undone. A push
+ *     leaves its entry ahead in the history, `replace: true` leaves nothing.
  */
 export const navToHeld = (target, options = {}) => {
   if (!viewTransitionsPlay || !mayAnimateMovement()) {

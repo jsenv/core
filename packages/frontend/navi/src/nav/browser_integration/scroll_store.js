@@ -204,6 +204,28 @@ const readAddressesNamedByHistory = () => {
   }
   return named;
 };
+// The page wrote its own address anew (a state following the scroll, say): the
+// reader never left the one it had, and the position kept there is only the
+// last one read before the write. A return to it would land there, so it goes
+// — unless another entry of the history holds that address, whose back needs
+// it. Where the browser hides its entries that cannot be known, and the
+// position stays. What the lists kept stays too, for a param that comes back:
+// a return that finds no position of the document forgets it (see
+// prepareLanding).
+export const forgetAddressRewritten = (url) => {
+  const navigation = window.navigation;
+  if (!navigation || !navigation.currentEntry) {
+    return;
+  }
+  const href = keyOf(url);
+  const currentKey = navigation.currentEntry.key;
+  for (const entry of navigation.entries()) {
+    if (entry.key !== currentKey && entry.url && keyOf(entry.url) === href) {
+      return;
+    }
+  }
+  positionByUrl.delete(href);
+};
 const pruneAddressesLeftBehind = () => {
   const named = readAddressesNamedByHistory();
   const shown = readShownUrl();

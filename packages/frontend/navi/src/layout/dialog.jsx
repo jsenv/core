@@ -790,398 +790,164 @@ const css = /* css */ `
 `;
 
 /**
- * A dialog box — modal by default (real `<dialog>` + `showModal()`, browser
- * top layer), or confined to a local container via `layer="local"`. A surface
- * only: put a `<Form>` inside it for anything with fields and a submit. See
- * this file's own top comment for the full architecture (positionArea
- * grammar, anchor's sizing-only role, backdrop mechanics).
+ * A dialog box: modal by default (`showModal()`, browser top layer), or confined
+ * to a local container via `layer="local"`. A surface only: put a `<Form>` inside
+ * it for anything with fields and a submit. Its shape is in docs/dialog_shape.md,
+ * its opening and closing in docs/popup_open.md.
  *
  * @param {object} props
- * @param {"top"|"local"} [props.layer="top"] - What the dialog is placed
- *   against. `"top"`: the browser's own top layer, placed against the screen,
- *   never clipped by anything the app declared. `"local"`: normal document
- *   flow inside its own positioned ancestor — confined to (and clipped by)
- *   that container instead of the whole viewport. Whether the top-layer one
- *   is modal is `backdrop`'s answer, not this one's: with a backdrop it is
- *   `showModal()`'d (native focus trap, `Escape`-to-cancel, hardware
- *   back-button dismissal, rest-of-document made inert), without one it is
- *   shown through the Popover API and the page behind stays live.
- * @param {boolean|"top"|"bottom"} [props.dockedOnSmallTouchScreen] - Turns
- *   the dialog into a sheet (docked flush to one edge, full width) on a small
- *   touch screen, and leaves it alone otherwise: under a mouse the centered box
- *   is already the right shape, while on a phone a centered box ends up cramped
- *   between the keyboard and the top of the screen. The value says which edge
- *   the sheet rests on. `true` (or `"top"`) rests it on the top edge, out of
- *   the virtual keyboard's way: a field tapped in the sheet raises the keyboard
- *   below it, and the question and the field stay where the finger found them.
- *   `"bottom"` rests it on the bottom edge, where the thumbs are — for a sheet
- *   that is read and tapped (a list, a couple of buttons, a confirmation) and
- *   holds nothing that raises a keyboard; one that does is reflowed into the
- *   strip left above the keyboard at every keystroke. The edge is said here
- *   rather than through `positionArea`, which places both shapes:
- *   `positionArea="bottom"` would also pin the centered box to the bottom of a
- *   desktop window. Both halves of the name matter (`smallTouchScreenSignal`):
- *   touch alone would dock a big touch screen — a tablet, a kiosk panel — a
- *   whole screen away from where the finger just tapped, and size alone would
- *   dock a narrow desktop window, which is still a mouse. It supplies defaults
- *   for `positionArea`, `marginWithContainer`, `expandX` and `scrollCapture`,
- *   so any of them can still be pinned explicitly — including `expandX={false}`,
- *   which opts the docked dialog out of the full-width stretch and leaves it a
- *   floating box against its edge. It also withdraws `maxWidth` while docked: a
- *   sheet is container-wide by definition, and a `maxWidth` is an answer about
- *   the *centered* shape, so the two can be stated together (`maxWidth="16rem"
- *   dockedOnSmallTouchScreen`) and each applies where it means something.
- *   `minWidth` needs no such rule — its floor is below the full width — and
- *   `maxHeight`/`minHeight` keep applying, a sheet being content-tall.
- *   Ignored entirely when `expandY` (or `expand`) is set: a dialog already
- *   filling the height touches both edges, so docking could only take away the
- *   shape the caller asked for. Re-resolves live as the pointer type or the
- *   window size changes. A sheet is also pushed back through the edge it rests
- *   on to close it (see `closeByDrag`). In dev, a `"bottom"` sheet found
- *   holding a field that raises the keyboard is warned about at open, on any
- *   screen — the mistake itself only shows on a phone — unless
- *   `keyboardInBottomSheet` says it is deliberate.
- * @param {"accepted"} [props.keyboardInBottomSheet] - Says that a sheet docked
- *   to the bottom edge holds a field on purpose, and silences the dev warning
- *   about it; nothing else reads it. What is accepted: the keyboard pushes the
- *   sheet up into the strip left above it — by the whole keyboard for a short
- *   sheet, by the gap above it for a tall one. The shape it is meant for is a
- *   sheet tall enough that its fields, near its top, stay above the keyboard,
- *   with its height held (a `minHeight` taller than that strip, or
- *   `sizing="frozen"`) so that only what lies below the fields shrinks. A
- *   sheet whose height follows its content also moves its fields whenever
- *   what it holds grows or shrinks as one types.
- * @param {string} [props.positionArea="center"] - Where to dock the dialog
- *   within its container (the viewport for `layer="top"`, the positioned
- *   ancestor for `layer="local"`) — Dialog is never anchored to a real
- *   element for positioning purposes. Same grammar as `Popover`'s own
- *   `positionArea` (see `parsePositionArea` in @jsenv/dom): a single
- *   compass token — `top`/`top-start`/`top-end`/`top-left`/`top-right`,
- *   `right`/`right-start`/`right-end`, `bottom`/`bottom-start`/
- *   `bottom-end`/`bottom-left`/`bottom-right`, `left`/`left-start`/
- *   `left-end`, or `center` — optionally wrapped in `inset(...)` (e.g.
- *   `inset(top)`) for the overlapping variant.
- * @param {boolean} [props.expand] - Shorthand for both `expandX` and `expandY`.
- * @param {boolean} [props.expandX] - Stretches the dialog to the full width its
- *   container allows (`--dialog-maxmax-width`). Set by
- *   `dockedOnSmallTouchScreen` on a small touch screen — so passing `false`
- *   here also opts out of *that* stretch, leaving a docked dialog a floating
- *   box instead of a flush sheet. To keep the sheet flush and merely cap the
- *   centered shape, use `maxWidth`: docking withdraws it on its own.
- * @param {boolean} [props.expandY] - Same, vertically
- *   (`--dialog-maxmax-height`). Cancels `dockedOnSmallTouchScreen`.
+ * @param {"top"|"local"} [props.layer="top"] - What it is placed against.
+ *   `"top"`: the screen, in the browser's top layer. `"local"`: its positioned
+ *   ancestor, which also clips it. Whether a top-layer one is modal is
+ *   `backdrop`'s answer.
+ * @param {boolean|"top"|"bottom"} [props.dockedOnSmallTouchScreen] - On a phone,
+ *   turns the dialog into a sheet: full width, flush against one edge. `true` (or
+ *   `"top"`) keeps it out of the virtual keyboard's way; `"bottom"` is for a sheet
+ *   holding no field (dev warns otherwise). It only supplies defaults for
+ *   `positionArea`, `marginWithContainer`, `expandX` and `scrollCapture`. While
+ *   docked, `maxWidth` is ignored: it is about the centered shape. Ignored with
+ *   `expandY`/`expand`.
+ * @param {"accepted"} [props.keyboardInBottomSheet] - Says that a sheet docked to
+ *   the bottom edge holds a field on purpose. Only silences the dev warning. Meant
+ *   for a sheet tall enough, its height held, that its fields stay above the
+ *   keyboard.
+ * @param {string} [props.positionArea="center"] - Where it sits in its container;
+ *   a dialog is never placed against an anchor. `top`, `right`, `bottom`, `left`,
+ *   each with `-start`/`-end`, the corners (`top-left`…), or `center`.
+ * @param {boolean} [props.expand] - Both `expandX` and `expandY`.
+ * @param {boolean} [props.expandX] - As wide as the container allows. `false` on a
+ *   docked dialog leaves it a floating box against its edge.
+ * @param {boolean} [props.expandY] - As tall as the container allows. Cancels
+ *   `dockedOnSmallTouchScreen`.
  * @param {string|number} [props.marginWithContainer="3appw"] - Minimum gap kept
- *   between the dialog and the edges of its container, whatever its
- *   `positionArea`: it both caps the dialog's own size (via
- *   `--x-dialog-container-spacing`, written from this prop) and offsets a docked
- *   one from the edge it docks to. Accepts a number of pixels, a viewport
- *   length — "appw"/"apph" being the app's own screen (the visual viewport
- *   minus the app's bands, see docs/safe_area.md) and
- *   "vvw"/"vvh" the visual viewport itself, which shrinks when the mobile
- *   keyboard opens — or a container length ("3cqw", the `layer="local"`
- *   default). Pass 0 for a dialog meant to sit flush (a side panel).
- * @param {boolean} [props.backdrop=true] - Whether anything is laid between
- *   the dialog and the page at all — asked before any question of what an
- *   outside press does or how the backdrop is painted. `false` leaves the page
- *   reachable: a press outside closes the dialog (per
- *   `pressOutside`) *and* is answered by whatever it landed
- *   on, in the same gesture; focus is free to leave too, the page behind being
- *   meant to be reached. Works in either layer — a top-layer dialog with no
- *   wall is shown through the Popover API rather than `showModal()`, which is
- *   what a sheet docked to the screen's bottom edge over a still-readable map
- *   needs. What it gives up is what only a modal gets natively: the hardware
- *   back button no longer dismisses it. Not read inside a `<PopupGroup>`,
- *   whose wall it is. See docs/popup_backdrop.md.
+ *   with the edges of the container, which also sets the dialog's maximum size:
+ *   a number of px, a spacing word (`"s"`), a viewport length (`"3appw"`, the
+ *   app's screen; `"3vvw"`, the visual viewport) or a container length (`"3cqw"`,
+ *   the `layer="local"` default). `0` to sit flush.
+ * @param {boolean} [props.backdrop=true] - Whether there is a wall between the
+ *   dialog and the page. `false`: not modal, and a press outside both closes the
+ *   dialog (per `pressOutside`) and reaches what it landed on; the phone's back
+ *   gesture no longer dismisses it. Not read inside a `<PopupGroup>`. See
+ *   docs/popup_backdrop.md.
  * @param {"close"|"cancel"|"capture"|"ignore"} [props.pressOutside="close"]
- *   - `"close"` closes the dialog on an outside press, `"cancel"` closes it
- *   as a cancel (what it holds reverts, as on Escape). `"capture"`/`"ignore"`
- *   both just absorb the press without closing (`"capture"` paints the
- *   blurred glass, `"ignore"` leaves the wall's paint alone) — a wall absorbs
- *   the press whatever this prop says, natively for a modal and through the
- *   sibling element for a local one.
- *   "Outside" is the dialog's own border box; a see-through dialog whose box is
- *   bigger than what it paints marks the difference with
- *   `data-navi-popup-outside` (see docs/popup_backdrop.md).
- * @param {boolean} [props.closeByDrag=true] - Pushing a sheet back through the
- *   edge it rests on closes it (down for a bottom sheet, up for a top one),
- *   under a finger or a mouse. A sheet is a dialog docked by
- *   `dockedOnSmallTouchScreen`, or one its own props rest flush on the top or
- *   bottom edge of its container, on any screen: `positionArea="bottom"` with
- *   `marginWithContainer={0}`, without `expandY`. It is held by its header (a
- *   `Box` with the `header` prop) and by anything else carrying
- *   `data-swipe-grip`. The rest of the sheet is left to what it holds, so a
- *   board something is dragged across keeps its own gestures, and a sheet with
- *   neither is not pushed. `<Dialog.Grip />` is the bar that says it can be
- *   pushed, drawn only while it can. `false` for a sheet that must only be
- *   dismissed deliberately. A part marked `data-swipe-to-close` (see
- *   `dragEffect`) is pushed whatever this says. See `swipe_to_close.js` and
- *   docs/popup_open.md, "Pushed out by hand".
- * @param {"close"|"cancel"} [props.dragEffect="close"] - What pushing a sheet
- *   back through its edge (`closeByDrag`) means once it is out — or a part of
- *   the dialog marked `data-swipe-to-close="bottom"` (any edge), pushed by its
- *   grips through that edge of the dialog:
- *   `"close"` keeps, as the cross does; `"cancel"` closes it as a cancel, as
- *   Escape does — for a sheet whose only way out that keeps is a
- *   button of its own. A cancel is never asked about by `closeQuestion`.
+ *   - `"close"` closes, `"cancel"` closes as a cancel, as Escape does.
+ *   `"capture"` and `"ignore"` absorb the press without closing (`"capture"`
+ *   paints a blurred glass). See-through boxes of the dialog that must count as
+ *   outside carry `data-navi-popup-outside`.
+ * @param {boolean} [props.closeByDrag=true] - A sheet (docked, or resting flush on
+ *   the top or bottom edge) is pushed back through its edge to close it, held by
+ *   its `header` or anything carrying `data-swipe-grip`. `<Dialog.Grip />` is the
+ *   bar that says so. See docs/popup_open.md, "Pushed out by hand".
+ * @param {"close"|"cancel"} [props.dragEffect="close"] - What that push means:
+ *   `"close"` keeps, `"cancel"` reverts, as Escape does.
  * @param {"auto"|"lift"|"discrete"|"invisible"} [props.backdropVariant="auto"]
- *   - How visible the backdrop is, independently of what it does. `"auto"`:
- *   the paint `pressOutside` implies (dimmed for
- *   `"close"`/`"cancel"`, blurred glass for `"capture"`), or the opaque wall
- *   `animation="lifting"` asks for. `"lift"`: that same opaque, blurred wall
- *   (`--navi-backdrop-lift-*`) asked for on its own, for a dialog whose
- *   content is the thing to look at — a picture, a plan, a card opened full
- *   — without the morph. `"discrete"`: a barely-there dim. `"invisible"`:
- *   fully transparent — a wall that is not seen, still catching every press.
- *   This only changes how much the dialog insists visually, never what an
- *   outside click does; whether there is a wall to paint at all is `backdrop`
- *   above.
- * @param {string} [props.backdropColor] - The wash painted over what is
- *   behind, for this popup alone: any CSS color (`"rgb(6 10 20 / 88%)"`).
- *   Wins over `backdropVariant` and over the theme tokens
- *   (`--navi-backdrop-*-background`), which is where the same choice goes
- *   when it is the whole app's.
- * @param {string} [props.backdropFilter] - What that same wash does to the
- *   picture underneath: `"blur(4px)"` to keep the page behind recognisable
- *   while it stops being readable. A `backdrop-filter` value, so
- *   `saturate()`/`grayscale()` work too. How far what is behind withdraws is
- *   a question of paint, not of what an outside click does — a backdrop that
- *   closes can blur.
- * @param {"auto"|string|false} [props.themeColor] - The colour the browser
- *   paints above the page (`<meta name="theme-color">`: Chrome's address bar
- *   on Android, an installed app's status bar) while this dialog is open.
- *   `"auto"` is what the dialog lays over the top edge of the screen: its
- *   backdrop over the colour the page asked for (`<Head>`), and its own
- *   background over that when it is flush with the top edge
- *   (`marginWithContainer={0}` with `expand`/`expandY` or a top
- *   `positionArea`). A colour forces it, for a surface whose colour cannot be
- *   read (an image, a gradient); `false` leaves the page's colour alone.
- *   Left out, the `--navi-popup-theme-color` token decides, `"auto"` unless
- *   the app says otherwise. `layer="top"` only.
- * @param {boolean} [props.scrollCapture] - Traps scroll gestures inside the
- *   dialog so the page/container behind it can't scroll while it's open.
- *   A `layer="local"` dialog always locks its own positioned ancestor's
- *   scroll while open (its backdrop only covers the scrollport, so scrolling
- *   there would reveal uncovered content); this prop extends the lock to the
- *   whole page. Defaults to `true` for a dialog docked by `dockedOnSmallTouchScreen`.
+ *   - How visible the backdrop is, whatever it does. `"auto"`: what
+ *   `pressOutside` or `animation` implies. `"lift"`: the opaque, blurred wall of
+ *   a lifting dialog. `"discrete"`: a barely-there dim. `"invisible"`: not
+ *   painted, still a wall.
+ * @param {string} [props.backdropColor] - The wash painted over what is behind:
+ *   any CSS color. Wins over `backdropVariant` and over the theme tokens
+ *   (`--navi-backdrop-*-background`), where the app's own choice goes.
+ * @param {string} [props.backdropFilter] - What the wash does to the picture
+ *   underneath: a `backdrop-filter` value (`"blur(4px)"`).
+ * @param {"auto"|string|false} [props.themeColor] - The colour the browser paints
+ *   above the page (`<meta name="theme-color">`) while the dialog is open.
+ *   `"auto"` computes it from the backdrop and the surface; a colour forces it,
+ *   for a surface painted with an image or a gradient; `false` leaves the page's.
+ *   Left out, `--navi-popup-theme-color` decides. `layer="top"` only.
+ * @param {boolean} [props.scrollCapture] - Keeps the page behind from scrolling
+ *   while it is open. `true` by default when docked. A `layer="local"` dialog
+ *   always locks its container's scroll; this extends the lock to the page.
  * @param {boolean|"auto"|"fading"|"scaling"|"sliding"|"lifting"|`slide-from-${string}`|{open: boolean|"auto"|"fading"|"scaling"|"sliding"|`slide-from-${string}`, close: "lifting"}} [props.animation]
- *   - `true`/`"auto"` resolves to `"scaling"` for a centered `positionArea`,
- *   or a concrete `"slide-from-*"` direction otherwise. Any other explicit
- *   value is used as-is. `"lifting"` is the odd one out: every other kind
- *   moves the dialog on its own box (it scales from its own centre, slides in
- *   from its own edge), while this one is the browser morphing the ANCHOR's
- *   box into the dialog's, and the dialog's back into the anchor's on close —
- *   for a dialog that is what the anchor became rather than a surface shown
- *   over it. It needs an anchor (whatever opened the dialog, or the `anchor`
- *   prop) and lifts what carries `data-lift`: a node inside the dialog, or
- *   the dialog itself when it is that node whole. The opening waits for that
- *   node to exist (content fetched for the address arrives after the tap) and
- *   past a second shows the dialog without a movement — see popup_lift.js.
- *   `"auto"` never picks it: only the caller knows the two boxes are one
- *   object. It also brings its own backdrop —
- *   opaque and blurred (`--navi-backdrop-lift-*`), the page it came out of
- *   being what the movement leaves rather than a context to keep readable;
- *   `backdropVariant="discrete"` asks for the light wash back. See
- *   `popup_lift.js`.
- *   - `{ open, close: "lifting" }`: the close alone lifts. The dialog opens
- *   with `open` (any value above but `"lifting"`), and its `data-lift` node
- *   travels into `liftAnchor` on close — for a dialog that did not come out
- *   of what it lands in (a banner opens a full-screen reveal, closing it puts
- *   the crest in its place on the plate that replaces the banner). The box it
- *   lands in may be rendered by the close itself: `liftAnchor` is read once
- *   `onClose` has run, and waited for a moment when it is not there yet.
- *   `"lifting"` is the only `close` that differs from the opening: every
- *   other kind closes by playing its opening backwards.
- * @param {"box"|"scene"} [props.lift="box"] - Under `animation="lifting"`,
- *   what the anchor and what it becomes are to each other, which decides
- *   how their pictures sit in the box moving between them. `"box"`: one
- *   object at two sizes — a card gaining fields. Each picture is drawn at its
- *   own size from the box's top-left corner, and the box growing uncovers
- *   more of it: the header stays where it is, the content keeps its scale,
- *   the box gains room. `"scene"`: one
- *   scene through two frames — a thumbnail that is a band cut from the map,
- *   as wide as it. Each picture is drawn at the box's width, at the height
- *   the band was cut from (the `object-position` of the anchor's covered
- *   `<img>` or `<video>`, the middle otherwise), so the band lands where it
- *   sits in the whole at every width the box passes through.
- * @param {string} [props.animationDuration] - Maps to
- *   `--popup-animation-duration`.
- * @param {Element|{current: Element}|string} [props.anchor] - Never used for
- *   positioning (see this file's top comment); read by `sizeFromAnchor` (the
- *   `--anchor-width`/`--anchor-height` CSS vars), by `animation="lifting"`
- *   (the box the dialog comes out of) and by `mount`'s warm-on-intent. Used
- *   when the open itself names none — an anchor carried by the opening event
- *   (`e.detail.anchor`) is about that one opening and comes first; left out,
- *   whatever triggered the open (`e.detail.source`). A string is resolved via
- *   `document.getElementById` when the dialog opens — see popover.jsx's own
- *   `anchor` doc for why (mainly `defaultOpen`).
- * @param {Element|{current: Element}|string|((popupValue: any) => Element|{current: Element}|string)} [props.liftAnchor] - Under
- *   `animation="lifting"` or `animation={{ open, close: "lifting" }}`, where the closing
- *   brings the box back to, when that is not where it came from: a popup one
- *   walks through (a row of cards shown one at a time) has something else in
- *   front by the time it closes, and the box would otherwise fly back to the
- *   card the press opened on. Same grammar as `anchor` (element, ref or id),
- *   resolved once the close is made — after `onClose` — so whatever names the
- *   card currently in front, or the box the close itself renders, is read
- *   then and not at the opening. A function is called then with what the
- *   dialog was open on (see `usePopupValue`): a close the holder asks for
- *   (Back taking the id out of the address) has emptied its signal by then.
- *   Left out, the box comes back to the anchor it came out of.
- * @param {boolean} [props.sizeFromAnchor=false] - Whether the dialog takes the
- *   anchor's width/height as a min-width/min-height floor
- *   (`--anchor-width`/`--anchor-height`). Off by default: unlike a popover,
- *   a dialog is not attached to what opened it, so following that element's
- *   box is a deliberate choice (a picker-style surface meant to read as the
- *   trigger's own continuation), not the norm.
+ *   - `true`/`"auto"`: `"scaling"` when centered, a slide from its edge otherwise.
+ *   `"lifting"`: the anchor's box becomes the dialog's `data-lift` node, and goes
+ *   back on close. `{ open, close: "lifting" }`: only the close lifts, into
+ *   `liftAnchor`. See docs/popup_lift.md.
+ * @param {"box"|"scene"} [props.lift="box"] - What lifts. `"box"`: a card, whose
+ *   content keeps its scale while the box gains room. `"scene"`: a drawing or a
+ *   photo, scaled with the box.
+ * @param {string} [props.animationDuration] - Any CSS duration.
+ * @param {Element|{current: Element}|string} [props.anchor] - Never used to place
+ *   the dialog: read by `sizeFromAnchor` and `animation="lifting"`, and warms the
+ *   content (see `mount`). An element, a ref or an id. Left out, whatever opened
+ *   the dialog.
+ * @param {Element|{current: Element}|string|((popupValue: any) => Element|{current: Element}|string)} [props.liftAnchor] -
+ *   Where a closing lift lands, when that is not where it came from. Read after
+ *   `onClose`, and waited for a moment, so the close itself may render it. A
+ *   function is called with what the dialog was open on.
+ * @param {boolean} [props.sizeFromAnchor=false] - The anchor's width and height as
+ *   a minimum size.
  * @param {"override"|"ignore"} [props.anchorCustomEventDetail="override"] -
- *   Whether the opening event is read at all: `"override"` (default) applies
- *   the order above, `"ignore"` leaves the `anchor` prop alone with it. Same
- *   prop as Popover's, applied to the only things an anchor can do here:
- *   sizing under `sizeFromAnchor`, and `animation="lifting"`.
- * @param {string} [props.minWidth] - Maps to `--dialog-min-width`; clamped
- *   so it can never push the dialog past `--dialog-maxmax-width` (the
- *   viewport/container-spacing ceiling) regardless of how large a value is
- *   passed.
- * @param {string} [props.maxWidth] - Maps to `--dialog-max-width`. Describes
- *   the centered shape only: a dialog docked by `dockedOnSmallTouchScreen`
- *   ignores it and stays container-wide.
- * @param {string} [props.minHeight] - Maps to `--dialog-min-height`, same
- *   clamping as `minWidth`.
- * @param {string} [props.maxHeight] - Maps to `--dialog-max-height`.
- * @param {"auto"|"frozen"} [props.sizing="auto"] - `"auto"`: the dialog follows
- *   its content for as long as it stays open. `"frozen"`: it is measured once
- *   and held at that size until it closes — what no longer fits (or no longer
- *   fills it) is the scroll's business. For a surface acted upon while it is
- *   open: marking a notification as read, emptying a queue, swapping between
- *   two slides of different heights — the row being aimed at must not move
- *   under the finger. The measure is taken at the first render where this says
- *   `"frozen"`, so a dialog opening on skeletons can say
- *   `sizing={loading ? "auto" : "frozen"}` and be measured once the real
- *   content is there. The freeze writes a `height`/`width`, never a `min-*`:
- *   `maxHeight`/`maxWidth` and the container ceiling keep winning, so a frozen
- *   dialog still fits when the phone is turned. Closing releases it — the next
- *   opening measures again.
- * @param {number} [props.tabIndex=-1] - Set on the dialog element itself so
- *   `autoFocus="last-resort"` below has somewhere to land when the dialog has
- *   no other focusable descendant of its own.
+ *   `"ignore"`: only the `anchor` prop counts, never what opened the dialog.
+ * @param {string} [props.minWidth] - Never past the container.
+ * @param {string} [props.maxWidth] - About the centered shape: ignored while
+ *   docked.
+ * @param {string} [props.minHeight] - Never past the container.
+ * @param {string} [props.maxHeight]
+ * @param {"auto"|"frozen"} [props.sizing="auto"] - `"auto"`: follows its
+ *   content while open. `"frozen"`: measured once and held until it closes, for
+ *   a surface acted upon while it is open. The measure is taken at the first
+ *   render saying `"frozen"`: `sizing={loading ? "auto" : "frozen"}`.
+ * @param {number} [props.tabIndex=-1] - Makes the dialog itself focusable, for
+ *   `autoFocus`.
  * @param {boolean|"last-resort"|"restore"} [props.autoFocus="last-resort"] -
- *   Where the keyboard goes when this dialog opens — one rung of the ladder in
- *   `docs/autofocus.md`, which is what to read for the whole of it.
- *   - `true` — the dialog element itself takes the keyboard rather than the
- *     first focusable it holds; something inside that asks by name
- *     (`autoFocus`) still comes first. For a dialog whose content is READ
- *     before it is filled: the focus starts at the top of the reading
- *     order and no virtual keyboard rises over it.
- *   - `"last-resort"` — the dialog takes the keyboard only if it holds nothing
- *     focusable of its own.
- *   - `"restore"` — the dialog stays out of the opening focus chain unless it
- *     held focus when it closed.
- *   - `false` — the dialog says nothing, and the opening still hands out the
- *     focus: a `<dialog>` is focusable and the first focusable of its own
- *     subtree, so it takes the keyboard as with `true`. Where the first
- *     focusable is skipped (a touch device, below), a last resort inside is
- *     tried instead, and nothing there leaves the keyboard where it was.
- *     Unlike `Popover`'s `false`, the transfer runs.
- *   Wherever the keyboard is a virtual one (a touch device), the surface is
- *   already what one arrives on: a popup is read before it is reached there, so
- *   the focus only leaves it for something that asked by name (`autoFocus` on
- *   that element, which outranks whatever the dialog says).
- * @param {boolean} [props.open] - Controlled open state.
- * @param {import("@preact/signals").Signal<any>} [props.signal] - The open
- *   state said the way every navi control says it: the dialog opens and closes
- *   to match the signal, and writes into it whenever it opens or closes on its
- *   own (Escape, backdrop, a --navi-close command) — one binding to both drive
- *   the dialog and know where it is, and the state stays where the app put it.
- *   Excludes `open`; `onOpen`/`onClose` still fire. A signal holding `true` at
- *   mount behaves like `defaultOpen`: the dialog was already open, no entrance
- *   plays. A signal holding an id (one dialog showing whichever card
- *   the address names) reads as open. The dialog writes that id itself when
- *   what opens it carries one (`<Button value={id} command="--navi-open">`),
- *   unless `onOpen` wrote the signal or the signal holds a boolean.
- * @param {any} [props.value] - What `signal` holds while THIS dialog is
- *   open, for several of them sharing one signal that says which is open
- *   (`?seat=<gameId>` over a list of cards): open while `signal.value` is this
- *   value, closed otherwise; opening writes it, closing writes `undefined`
- *   (a state signal's default). Without it the signal holds a boolean, or the
- *   id the dialog is open on (see `signal`).
+ *   Where the keyboard goes at the opening (docs/autofocus.md):
+ *   - `true`: the dialog itself takes the keyboard, for content that is READ
+ *     before it is filled; an `autoFocus` inside still comes first.
+ *   - `"last-resort"`: only if it holds nothing focusable.
+ *   - `"restore"`: only if it held the focus when it closed.
+ *   - `false`: the dialog says nothing, but the opening still hands out the
+ *     focus, unlike `Popover`'s `false`.
+ * @param {boolean} [props.open] - Controlled open state, one way: when a close is
+ *   refused, the caller is not told. Prefer `signal`.
+ * @param {import("@preact/signals").Signal<any>} [props.signal] - Two-way
+ *   binding of the open state. Excludes `open`. A signal already open at mount
+ *   plays no entrance. It may also hold the id the dialog is open on: opening
+ *   writes the value of the press (`<Button value={id} command="--navi-open">`),
+ *   unless `onOpen` wrote the signal or the signal holds a boolean. See
+ *   docs/popup_open.md.
+ * @param {any} [props.value] - What `signal` holds while THIS dialog is open,
+ *   for several sharing one signal that says which is open. Closing writes
+ *   `undefined`.
  * @param {import("@preact/signals").Signal<any>[]} [props.ownSignals] - State
- *   that belongs to this dialog alone — what it was opened on beside its
- *   `value` (`?share_slot=`), what is chosen inside it (`?rank_result=`) —
- *   emptied (written `undefined`) by every close: its own, Escape, Back, a
- *   keep-close, which then lands on an address without them. A signal two
- *   popups share is emptied by whichever closes.
- * @param {boolean|"interaction"} [props.defaultOpen] - Uncontrolled, mount-only
- *   initial open state. `true` plays no entrance animation: the dialog was
- *   already open when the page appeared, and nothing was ever shown as "closed"
- *   for the user to see it transition away from. `"interaction"` says the
- *   opposite — this dialog is mounted *because* the user just asked for it, so
- *   the mount is the opening and the entrance plays like any other.
+ *   that means nothing once the dialog is closed (what is chosen inside it):
+ *   every close writes `undefined` into them.
+ * @param {boolean|"interaction"} [props.defaultOpen] - Mount-only initial
+ *   state. `true` plays no entrance; `"interaction"` does, for a dialog
+ *   mounted because the user just asked for it.
  * @param {(openEvent: CustomEvent) => void} [props.onOpen] - Called when it
- *   opens, BEFORE its content is built, positioned or shown. What it opens ON
- *   is in `openEvent.detail.value` — the value of whatever asked
- *   (`<Button value={radar.id} command="--navi-open" commandfor="…">`), or the
- *   `value` given to `triggerNaviCommand`. That order is the point: a dialog that
- *   is "new" or "edit X" depending on the press must know which one it is
- *   before what it holds is rendered.
- * @param {(event: Event) => void} [props.onClose] - Called when the dialog
- *   actually closes — not preventable: it is the close happening, not a
- *   request. What refuses a close is navi's: a control inside still
- *   running its action (see popup_busy.js for the runs that let it through),
- *   and the `closeQuestion` below while it is on screen.
- *   `event.detail.isCancel` says the close meant "revert", and
- *   `event.detail.isConfirm` that a `--navi-confirm` said yes, and
- *   `event.detail.isSend` that a send aimed at the dialog itself closed it
- *   (a row's `--navi-send`). To await that answer from where the opening is
- *   decided, open it with `askPopup` instead.
+ *   opens, BEFORE its content is built, positioned or shown.
+ *   `openEvent.detail.value` is what it opens ON: the value of the button that
+ *   asked, or the one given to `triggerNaviCommand`.
+ * @param {(event: Event) => void} [props.onClose] - Called when it actually
+ *   closes; it cannot be prevented. In `event.detail`: `isCancel` (the close
+ *   means "revert"), `isConfirm` (a `--navi-confirm`), `isSend` (a send aimed at
+ *   the dialog itself), `requester` (the button that asked). To await the
+ *   answer where the opening is decided, use `askPopup`.
  * @param {string|Element|{current: Element}|(() => string|Element|{current: Element}|undefined)} [props.closeQuestion] -
- *   A popup asked before a close that keeps — the cross, a press outside,
- *   a push through its edge — for a dialog holding what only one of its
- *   buttons writes (a draft its footer applies). The dialog stays on screen
- *   behind the question and the request is refused until it is answered: a
- *   yes in it (`--navi-confirm`, a send) closes the dialog with `isConfirm`,
- *   a `--navi-cancel` in it closes the dialog with `isCancel`, and any other
- *   way out of the question (Escape, a press outside it, its cross) returns
- *   to the dialog. A cancel, a confirm, a send and a link's press are never
- *   asked about: they already say what they mean. A press outside a dialog
- *   with `backdrop={false}` goes on to the page whatever the dialog answers,
- *   so while there is a question to ask it leaves the dialog open without
- *   asking. An id, an element or a ref; a function is called at each close
- *   request, for a dialog that only knows then whether anything changed.
- *   Naming nothing: no question.
+ *   A popup asked before a close that keeps (the cross, a press outside, a push
+ *   through its edge), for a dialog holding a draft. A yes in it closes with
+ *   `isConfirm`, a `--navi-cancel` with `isCancel`, any other way out returns to
+ *   the dialog. A function is called at each close request; naming nothing
+ *   asks nothing. See docs/popup_open.md.
  * @param {boolean|string|{id?: string, type?: "push"|"replace"}} [props.navState] -
- *   Keeps the open state in the history entry, so a screen left and come back
- *   to finds this popup as it was — open, and without an entrance playing: it
- *   was already open when the page reappeared. `true` stores it under the
- *   popup's own `id`; a string names the key instead.
- *   `{ type: "push" }` also makes the opening a history entry of its own, so
- *   the back button closes the popup rather than leaving the screen — and a
- *   cancel (Escape) goes back, taking whatever was written to the url while it
- *   was open with it. The state belongs to the entry that wrote it: a
- *   navigation that stacks a new entry does not carry it along.
- * @param {object} [props.openController] - Advanced: an externally-owned
- *   open controller (see `open_controller.js`) for a caller that wants to
- *   drive open/close itself instead of `open`/`defaultOpen`/`onClose` (used
- *   by `picker_custom.jsx`).
- * @param {"always"|"idle"|"from-first-open"|"while-opened"} [props.mount] - When
- *   `children` are built and thrown away (see popup_content_mount.js).
- *   `"from-first-open"` (the default) builds them on the first open and keeps
- *   them afterwards — and the dialog itself is built then too: until its first
- *   request (an open, a press on what opens it, its signal saying open) it is
- *   a bare `<dialog>` holding its id (see docs/popup_open.md). `"always"` builds them right away, for content something
- *   depends on while the popup is still closed: a value read off it, fields a
- *   surrounding form collects on submit, a size measured from outside.
- *   `"idle"` builds them in a browser idle moment after load — "always" minus
- *   the cost on the critical render. `"while-opened"` throws them away once
- *   the popup has finished closing, for content whose fresh state is its
- *   initial state: an edit left unsent at the close does not come back at
- *   the next opening (an untouched field needs none of this to show a new
- *   `defaultValue` — it follows one). Intent on the anchor (pointer
- *   entering it, focus landing in it) builds the content ahead of the click;
- *   under `"while-opened"`, only a press on what opens the popup does (a
- *   `--navi-open` button, a picker's trigger), never with an `onOpen`, and a
- *   press that does not open the popup throws it away.
- * @param {string} [props.openerAriaLabelledBy] - The id(s) naming what opened
- *   the dialog: its accessible name when neither `aria-label`/`aria-labelledby`
- *   nor a `<Dialog.Title>` names it. A Picker passes its trigger's.
+ *   Keeps the open state in the history entry: a screen left and come back to,
+ *   or reloaded, finds the dialog as it was. `true` stores it under its `id`; a
+ *   string names the key. `{ type: "push" }` makes the opening an entry of its
+ *   own, so Back closes the dialog. A push to another path does not carry the
+ *   state along; one that keeps the path does. Excludes `open`/`signal`.
+ * @param {object} [props.openController] - Advanced: an open controller owned by
+ *   the caller (see `open_controller.js`), in place of the props above.
+ * @param {"always"|"idle"|"from-first-open"|"while-opened"} [props.mount="from-first-open"] -
+ *   When `children` are built and thrown away. `"from-first-open"`: at the first
+ *   opening, then kept. `"always"`: right away, for content something depends on
+ *   while closed. `"idle"`: in an idle moment after load. `"while-opened"`:
+ *   rebuilt at every opening, which also throws away an unsent edit. A press on
+ *   what opens it, or a pointer or the focus on its anchor, may build it a little
+ *   ahead. See docs/popup_open.md.
+ * @param {string} [props.openerAriaLabelledBy] - The id(s) naming what opened the
+ *   dialog: its name when neither `aria-label`/`aria-labelledby` nor a
+ *   `<Dialog.Title>` gives one. A Picker passes its trigger's.
  * @param {string} [props.openerAriaLabel] - The same, as a string.
  * @param {import("preact").ComponentChildren} props.children - Laid out as a
  *   column (`flex="y"`) unless `flex`, `grid` or `block` says otherwise: a

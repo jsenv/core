@@ -348,68 +348,50 @@ const css = /* css */ `
  * Shows a callout attached to the specified element
  * @param {string} message - HTML content for the callout
  * @param {Object} options - Configuration options
- * @param {HTMLElement} [options.anchorElement] - Element the callout points at and follows.
- *   If not provided or too big, callout will be centered in viewport. It says where the
- *   callout is drawn, not what dismisses it: see `openingEvent` for what a container anchor
- *   costs
- * @param {HTMLElement} [options.containerElement] - Where the callout element goes in the
- *   DOM, when that is not where the anchor puts it (the anchor itself, or beside it). What
- *   holds a callout decides what it inherits and whether it can be reached at all: outside
- *   an engaged PopupGroup it is inert. The anchor still says where it points
+ * @param {HTMLElement} [options.anchorElement] - Element the callout points at
+ *   and follows. Without it, or when it is too big, the callout is centered in
+ *   the viewport
+ * @param {HTMLElement} [options.containerElement] - Where the callout element
+ *   goes in the DOM, when not where the anchor puts it. It decides what the
+ *   callout inherits, and whether it can be reached: outside an engaged
+ *   PopupGroup it is inert
  * @param {string} [options.status=""] - Callout status: "info" | "warning" | "error" | "success"
- * @param {string} [options.testId] - `data-testid` on the callout element. The callout is
- *   drawn by navi, so nothing the caller renders can carry the name a test needs — same
- *   situation as a picker's `popupTestId` (see docs/testid.md). A role is already there
- *   for free (`status`/`alert`); reach for this when the role is not enough to tell two
- *   callouts apart.
+ * @param {string} [options.testId] - `data-testid` on the callout element,
+ *   when its role (`status`/`alert`) is not enough to tell two callouts apart
+ *   (docs/testid.md)
  * @param {Function} [options.onClose] - Callback when callout is closed
  * @param {boolean} [options.closeByPressOutside] - Whether a press outside closes the callout (defaults to true for "info" status)
- * @param {boolean|number} [options.closeByScroll=false] - Dismiss the callout once the page has
- *   scrolled under it. `true` uses a short distance, a number sets it in pixels
- *   (`closeByScroll: 100` waits for 100px). Measured from where the scroll containers stood when
- *   the callout opened, so scrolling back cancels nothing but a round trip shorter than the
- *   distance leaves it open. Unlike an outside click it also dismisses an "error" callout: the
- *   caller asked for it explicitly.
- * @param {boolean} [options.backdrop=false] - Spend an outside press on closing the callout,
- *   the way a popup's wall spends it: no link followed, no control pressed, no focus moved, no
- *   hold or drag started under it. Without it that press closes the callout and is answered by
- *   what it landed on too. Not a wall, though: the scroll a finger starts beside the callout
- *   still scrolls, a press on a layer drawn over the page (a sheet the callout's content
- *   opened) is that layer's, and a press that does not close the callout (an "error" one) is
- *   not spent either
- * @param {Event} [options.openingEvent] - The gesture the callout belongs to. It names the
- *   opener — `currentTarget` while the event is still dispatching, `target` once it is over,
- *   so awaiting before opening changes nothing — and the opener is the one part of the anchor
- *   that does not count as "outside": the press reaches the handler owning the callout and
- *   `reopen` decides (toggle by default), instead of the callout being closed here and opened
- *   again within that same press.
+ * @param {boolean|number} [options.closeByScroll=false] - Dismiss the callout,
+ *   an "error" one included, once the page has scrolled under it: `true` for a
+ *   short distance, or a number of pixels, measured from where the page stood at
+ *   open
+ * @param {boolean} [options.backdrop=false] - Spend an outside press on
+ *   closing the callout: no link followed, no control pressed under it. The
+ *   scroll a finger starts beside it still scrolls. Without it, that press
+ *   closes the callout and is answered by what it landed on too
+ * @param {Event} [options.openingEvent] - The gesture the callout belongs to.
+ *   A press on what opened it is then not an outside press: `reopen` decides
+ *   (toggle by default), instead of the callout closing and opening again within
+ *   the same press.
  *
- *   Without it, or when the opener has left the anchor meanwhile (unmounted while the work
- *   ran), nothing is exempt unless the anchor is itself a control, which does have a handler
- *   that would re-open it. A container anchor then dismisses everywhere, at the cost of the
- *   toggle: pressing what started the work closes the callout as an outside press, and the work
- *   opens a fresh one when it ends. Anchor to an always-mounted box around the opener rather
- *   than to the container to keep the toggle
+ *   Pass it whenever the anchor is a container rather than the control pressed,
+ *   and keep the opener mounted inside that anchor: without it, pressing the
+ *   opener closes the callout, and the work it starts opens a new one
  * @param {boolean} [options.icon=true] - Whether the status icon is shown beside the message.
  *   Never shown without a status either way (see the CSS).
- * @param {boolean} [options.closeButton=true] - Whether the cross is shown. Without it the callout
- *   still closes on Escape, a click outside and its own `--navi-close` — for a tooltip that is
- *   read rather than dismissed
- * @param {string} [options.reopen="toggle"] - What to do when the anchor already has an open callout:
- *   "toggle" closes it (a second press on what opened it closes it), "update" replaces its message
- *   in place, "replace" tears it down and opens a new one
+ * @param {boolean} [options.closeButton=true] - Whether the cross is shown.
+ *   Without it the callout still closes on Escape, a click outside and its own
+ *   `--navi-close`
+ * @param {string} [options.reopen="toggle"] - When the anchor already has an
+ *   open callout: "toggle" closes it, "update" replaces its message in place,
+ *   "replace" opens a new one
  * @param {boolean} [options.debug=false] - Enable debug logging
  *
  * Positioning is also driven by attributes read on the anchor element itself
  * (so markup can tune a callout without going through this function):
  * - `data-callout-arrow-x="start" | "center" | "end"`: where the arrow points
- *   horizontally along the anchor — `start`/`end` target the left/right edge of
- *   the anchor's text content (inside its borders and padding), `center` targets
- *   the middle of the anchor. Without it the arrow follows the anchor's computed
- *   `text-align` (`center` → center, `right`/`end` → end, anything else → start),
- *   so it lands where the text visually begins. The arrow is always clamped to
- *   stay within the callout's own rounded corners, so a value pointing outside
- *   the callout's width sticks to the nearest side.
+ *   along the anchor, `start`/`end` being the edges of its text. By default it
+ *   follows the anchor's `text-align`.
  * - `data-callout-position="top" | "bottom" | …`: preferred side of the anchor
  *   (defaults to `"bottom"`, flipped when there isn't enough space).
  * - `data-callout-position-fixed`: opt out of that flipping.
