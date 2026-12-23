@@ -215,6 +215,12 @@ export const navIntegratedVia = () => getBrowserIntegration().integration;
  *   document's offset, the lists' positions — as a back would bring it,
  *   instead of opening at its top. An address never left lands at the top as
  *   usual (see `<Link asReturn>`).
+ * @param {boolean} [options.inPlace] - With `replace`: the address follows
+ *   what the reader looks at, and they go nowhere — a row the application
+ *   slides itself, its address written once the slide rests. The document
+ *   stays at its offset and the lists at their positions, whatever the path,
+ *   all of it kept under the new address. Without it, a replace to another
+ *   path is an arrival at the top, as a push is.
  * @param {string|{id: string, type?: "push"|"replace"}} [options.open] - Land
  *   with one of the page's popups open, named the way its `navState` names it
  *   (`{ id: "results", type: "push" }`): the page's entry, then the popup's

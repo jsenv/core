@@ -2,7 +2,8 @@
  * Where a navigation lands the reader, said by what kind of arrival it is: a
  * return puts the scrollers back where they were, a push or a replace to
  * another page starts the page at its top or on the element its address names,
- * a replace that keeps the page stays where it is.
+ * a replace that keeps the page, or says it leaves the reader in place, stays
+ * where it is.
  * One decision for both integrations (via_history.js, via_navigation.js).
  */
 
@@ -48,9 +49,13 @@ import { isArrival } from "./scroll_store.js";
 // each page where it was read (see isBroughtInByRow): the recording is deaf to
 // this write, from the navigation's announcement at the latest. A push along
 // it is an arrival like any other.
+//
+// A replace said `inPlace` is the address following what the reader looks at
+// without going anywhere — a row the application slides itself, its address
+// written once the slide rests — and stays, whatever the path (see navTo).
 export const prepareLanding = (
   url,
-  { navigationType, from, asReturn, landing },
+  { navigationType, from, asReturn, inPlace, landing },
 ) => {
   const isReturn =
     navigationType === "traverse" ||
@@ -62,6 +67,7 @@ export const prepareLanding = (
     !isReturn &&
     (navigationType === "push" ||
       (navigationType === "replace" &&
+        !inPlace &&
         isArrival(url, { from }) &&
         !isBroughtInByRow(url)));
   if (isReturn) {

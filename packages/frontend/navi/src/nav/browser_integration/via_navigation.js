@@ -292,6 +292,7 @@ export const setupBrowserIntegrationViaNavigation = ({
       landing,
       pressWrites,
       asReturn,
+      inPlace,
     },
   ) => {
     const redirectionUrl = resolveRouteRedirection(url);
@@ -333,6 +334,7 @@ export const setupBrowserIntegrationViaNavigation = ({
       navigationType,
       from: urlLeft,
       asReturn,
+      inPlace,
       landing,
     });
     // Every caller drops what the routing returns — the handler below waits on
@@ -827,6 +829,8 @@ export const setupBrowserIntegrationViaNavigation = ({
               (pressElement && linkAsksForReturn(pressElement)) ||
               event.info?.asReturn,
             ),
+            // Said by the navTo() call (see prepareLanding).
+            inPlace: Boolean(event.info?.inPlace),
           });
           // The handler's promise IS the navigation for the browser (its
           // loading UI follows it) — but a routing that fails is displayed by
@@ -964,6 +968,7 @@ export const setupBrowserIntegrationViaNavigation = ({
       routeTransition,
       debounce,
       asReturn,
+      inPlace,
       open,
       fromSignal,
       element,
@@ -978,14 +983,18 @@ export const setupBrowserIntegrationViaNavigation = ({
       flushPendingReplace();
     }
     // Not state: what is asked of a transition, whether a push is a return
-    // (see link_return.js), whether a signal write made it, and the element
-    // pressed, are about the navigation, not about the entry it leaves behind.
-    // `info` is exactly that — handed to the navigate event and forgotten
-    // afterwards.
+    // (see link_return.js), whether a replace leaves the reader in place,
+    // whether a signal write made it, and the element pressed, are about the
+    // navigation, not about the entry it leaves behind. `info` is exactly that
+    // — handed to the navigate event and forgotten afterwards.
     const info =
-      routeTransition === undefined && !asReturn && !fromSignal && !element
+      routeTransition === undefined &&
+      !asReturn &&
+      !inPlace &&
+      !fromSignal &&
+      !element
         ? undefined
-        : { routeTransition, asReturn, fromSignal, element };
+        : { routeTransition, asReturn, inPlace, fromSignal, element };
     if (open) {
       await navToWithPopupOpen(url, { replace, state, info }, open);
       return;

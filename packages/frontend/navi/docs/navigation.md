@@ -865,8 +865,8 @@ Five cases, and they are not a policy to configure but five different facts:
   top. It is an arrival: left alone, the new entry would be born holding the
   previous page's offset, which the browser would then hand back as this page's
   own. A replace changes what the back button finds, not where the reader goes:
-  `<Link replace>` or `route.redirectTo()` to another page arrive like a push.
-  A push that
+  `<Link replace>` or `route.redirectTo()` to another page arrive like a push,
+  unless the replace says the reader stays (`inPlace`, below). A push that
   keeps the path — a [layer](#a-layer-over-the-screen-what-its-address-may-say)
   opening, a [state whose values are places](#a-state-whose-values-are-places-history-push)
   — stacks an entry over the page the reader is scrolled in, and moves nothing.
@@ -880,7 +880,11 @@ Five cases, and they are not a policy to configure but five different facts:
   further down than that page is tall.
 - **Replacing the entry on the same path** (a param settling, a state
   written) moves nothing: the same place said differently. A row of tabs,
-  below, gives each of its tabs back where it was read. A link or a `navTo()`
+  below, gives each of its tabs back where it was read. Neither does a replace
+  to another path that only follows what the reader looks at — a row the
+  application slides itself, its address written once the slide rests: it
+  says so, `navTo(url, { replace: true, inPlace: true })`, and the document
+  and its lists stay where they are, kept under the new address. A link or a `navTo()`
   to the place the document is at replaces too, as the browser answers a link
   to the address it shows: stacked, it would leave an entry that Back returns
   to without moving. The place, however

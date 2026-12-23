@@ -249,6 +249,7 @@ export const setupBrowserIntegrationViaHistory = ({
       debounce,
       pressWrites,
       asReturn,
+      inPlace,
     } = options;
     let { state } = options;
 
@@ -322,6 +323,7 @@ export const setupBrowserIntegrationViaHistory = ({
       navigationType,
       from: urlLeft,
       asReturn,
+      inPlace,
     });
     const { requestedResult } = applyRouting(url, {
       globalAbortSignal: globalAbortController.signal,
@@ -643,6 +645,7 @@ export const setupBrowserIntegrationViaHistory = ({
       routeTransition,
       debounce,
       asReturn,
+      inPlace,
       open,
       fromSignal,
       element,
@@ -658,6 +661,8 @@ export const setupBrowserIntegrationViaHistory = ({
       // A push that lands where its address was last left (see
       // link_return.js).
       asReturn,
+      // A replace that leaves the reader where they are (see prepareLanding).
+      inPlace,
       // Milliseconds the browser's address waits for this replace to settle
       // (see replaceAddressWhenSettled); said by the state being written
       // (stateSignal's `debounceUrl`), never assumed.
