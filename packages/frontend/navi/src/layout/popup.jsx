@@ -184,6 +184,13 @@ export const Popup = (props) => {
     </PopupModeContext.Provider>
   );
 
+  // Naming the other mode says nothing about this one, which keeps its default
+  // (a docked dialog captures the scroll).
+  let scrollCaptureInMode = scrollCapture;
+  if (scrollCapture === "dialog" || scrollCapture === "popover") {
+    scrollCaptureInMode = scrollCapture === mode ? true : undefined;
+  }
+
   if (mode === "dialog") {
     return (
       <Dialog
@@ -199,7 +206,7 @@ export const Popup = (props) => {
         expand={expand}
         expandX={expandX}
         expandY={expandY}
-        scrollCapture={scrollCapture === "dialog" || scrollCapture}
+        scrollCapture={scrollCaptureInMode}
       >
         {childrenWithMode}
       </Dialog>
@@ -215,7 +222,7 @@ export const Popup = (props) => {
       marginWithAnchor={marginWithAnchor}
       focusCapture={focusCapture}
       positionAreaWhenAnchorIsInvalid={positionAreaWhenAnchorIsInvalid}
-      scrollCapture={scrollCapture === "popover" || scrollCapture}
+      scrollCapture={scrollCaptureInMode}
       positionAreaFixed={positionAreaFixed}
       className={withPropsClassName("navi_popup", className)}
       expand={expand}

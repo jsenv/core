@@ -53,13 +53,14 @@ export const parseTableSelectionValue = (selectionValue) => {
     return { type: "row", rowId };
   }
   const cellId = selectionValue.slice("cell:".length);
-  const [columnId, rowId] = cellId.split("-");
+  const [columnId, rowId] = cellId.split("/").map(decodeURIComponent);
   return { type: "cell", cellId, columnId, rowId };
 };
 export const stringifyTableSelectionValue = (type, value) => {
   if (type === "cell") {
     const { columnId, rowId } = value;
-    return `cell:${columnId}-${rowId}`;
+    // Encoded, an id cannot hold the "/" that separates the two.
+    return `cell:${encodeURIComponent(columnId)}/${encodeURIComponent(rowId)}`;
   }
   if (type === "column") {
     return `column:${value}`;

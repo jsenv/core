@@ -359,14 +359,45 @@ export const Colgroup = ({ children }) => {
     </colgroup>
   );
 };
-export const Col = ({ id, index, width, immovable, backgroundColor }) => {
+/**
+ * A column. What a cell can say for itself, said for all the cells of the
+ * column; a prop on the cell wins.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   id: string,
+ *   index?: number,
+ *   width?: number,
+ *   minWidth?: number,
+ *   maxWidth?: number,
+ *   immovable?: boolean,
+ *   backgroundColor?: string,
+ *   selfAlignX?: "start" | "center" | "end",
+ *   selfAlignY?: "start" | "center" | "end",
+ * }>}
+ * @param {number} [props.minWidth] In px, with `maxWidth`: how far a resize goes.
+ */
+export const Col = ({
+  id,
+  index,
+  width,
+  minWidth,
+  maxWidth,
+  immovable,
+  backgroundColor,
+  selfAlignX,
+  selfAlignY,
+}) => {
   const columnIndex = useRegisterColumn(
     id,
     {
       id,
       width,
+      minWidth,
+      maxWidth,
       immovable,
       backgroundColor,
+      selfAlignX,
+      selfAlignY,
     },
     index,
   );
@@ -405,7 +436,32 @@ export const Tbody = ({ children }) => {
     </tbody>
   );
 };
-export const Tr = ({ id, index, height, children }) => {
+/**
+ * A row.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   id?: string,
+ *   index?: number,
+ *   height?: number,
+ *   minHeight?: number,
+ *   maxHeight?: number,
+ *   backgroundColor?: string,
+ *   children?: import("preact").ComponentChildren,
+ * }>}
+ * @param {string} [props.id] Required as soon as the table has a selection.
+ * @param {number} [props.minHeight] In px, with `maxHeight`: how far a resize goes.
+ * @param {string} [props.backgroundColor] For its cells; the one of a cell or of
+ *   its column wins.
+ */
+export const Tr = ({
+  id,
+  index,
+  height,
+  minHeight,
+  maxHeight,
+  backgroundColor,
+  children,
+}) => {
   const { selectedRowIds, selectionController } = useContext(
     TableSelectionContext,
   );
@@ -417,7 +473,14 @@ export const Tr = ({ id, index, height, children }) => {
     // we need strings as this value is going to be used in data attributes and when generating cell ids
     id = String(id);
   }
-  const rowIndex = useRegisterRow({ id, index, height });
+  const rowIndex = useRegisterRow({
+    id,
+    index,
+    height,
+    minHeight,
+    maxHeight,
+    backgroundColor,
+  });
   const row = useRowByIndex(rowIndex);
   const ColumnConsumerProvider = useContext(ColumnConsumerProviderContext);
 
@@ -524,7 +587,8 @@ export const TableCell = (props) => {
 
   // selection
   const rowId = row.id;
-  const columnId = column.id;
+  // A string, as what a selection value is read back into.
+  const columnId = String(column.id);
   const selectionValue = stringifyTableSelectionValue("cell", {
     rowId,
     columnId,
@@ -611,17 +675,17 @@ export const TableCell = (props) => {
     (isFirstColumn && rowContainsSelectedCell);
 
   // appeareance
-  const innerBackgroundColor =
-    backgroundColor || containSelectedCell
-      ? "var(--selection-background-color)"
+  // The selection is drawn over a color of the caller's, on a header as on a
+  // selected cell (see table_selection.jsx).
+  innerStyle["--background-color"] = containSelectedCell
+    ? "var(--selection-background-color)"
+    : backgroundColor
+      ? backgroundColor
       : isFirstColumn
         ? "#F8F8F8"
         : isFirstRow
           ? "#d3e7ff"
           : "white";
-  if (innerBackgroundColor) {
-    innerStyle["--background-color"] = innerBackgroundColor;
-  }
   if (cursor) {
     innerStyle.cursor = cursor;
   }
@@ -635,8 +699,9 @@ export const TableCell = (props) => {
   if (rowHeight !== undefined) {
     innerStyle.maxHeight = `${rowHeight}px`;
   }
-  const innerAlignX = selfAlignX || isFirstRow ? "center" : "start";
-  const innerAlignY = selfAlignY || isFirstColumn ? "center" : "start";
+  const innerAlignX = selfAlignX || (isFirstRow ? "center" : "start");
+  const innerAlignY =
+    selfAlignY || (isFirstRow || isFirstColumn ? "center" : "start");
   const innerBold = bold || containSelectedCell;
   if (innerBold) {
     innerStyle.fontWeight = "bold";
@@ -784,7 +849,7 @@ export const RowNumberTableCell = (props) => {
   const isTopLeftCell = columnIndex === 0 && rowIndex === 0;
 
   return (
-    <TableCell canSelectAll={isTopLeftCell} selfAlignX="left" {...props}>
+    <TableCell canSelectAll={isTopLeftCell} selfAlignX="center" {...props}>
       {isTopLeftCell ? "" : rowIndex}
     </TableCell>
   );

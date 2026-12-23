@@ -57,8 +57,8 @@ import {
 // cannot read, and it ships the whole stylesheet unparsed and uncompressed.
 const GESTURE_ATTRIBUTE = "data-drag-travel-gesture";
 
-// …and while one is actually travelling something, which is a later moment and
-// takes more away (see the CSS).
+// …and while a mouse or a pen is actually travelling something, which is a later
+// moment and takes more away (see the CSS).
 const WALKING_ATTRIBUTE = "data-drag-travel-walking";
 
 import.meta.css = /* css */ `
@@ -766,7 +766,13 @@ export const startDragToTravel = (
               : covered,
         pulled: 0,
       };
-      document.documentElement.setAttribute(WALKING_ATTRIBUTE, axis);
+      // Not for a finger: it shows no cursor and selects by holding still, never
+      // by moving. Both properties are inherited, so saying it and taking it
+      // back restyles the whole document, the second time in the frame the
+      // finger lifts, which has the most to do.
+      if (pointerDownEvent.pointerType !== "touch") {
+        document.documentElement.setAttribute(WALKING_ATTRIBUTE, axis);
+      }
       dropPressSelection();
       // The travel exists: from here the pointer is this box's, and it is
       // followed wherever it goes.

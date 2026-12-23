@@ -17,7 +17,9 @@ const areShortcutsEqual = (shortcutA, shortcutB) => {
   return (
     shortcutA.key === shortcutB.key &&
     shortcutA.description === shortcutB.description &&
-    shortcutA.enabled === shortcutB.enabled
+    // What is shown of it is whether it may answer; a function, usually a new
+    // one per render, is asked at the press.
+    Boolean(shortcutA.enabled) === Boolean(shortcutB.enabled)
   );
 };
 
@@ -141,34 +143,47 @@ export const useKeyboardShortcuts = (
     },
   });
 
-  const shortcutDeps = [];
   for (const shortcut of shortcuts) {
-    shortcutDeps.push(
-      shortcut.key,
-      shortcut.description,
-      shortcut.enabled,
-      shortcut.confirmMessage,
-    );
     shortcut.action = useAction(shortcut.action);
   }
   const onKeyDown = createOnKeyDownForShortcutArray(shortcuts, {
     busyRef: shortcutActionIsBusyRef,
   });
+  // One listener for as long as the element is the same, calling what the last
+  // render made: the shortcuts are closures, new at each render.
+  const onKeyDownRef = useRef();
+  const uninstallRef = useRef();
+  const installedOnRef = useRef();
   useEffect(() => {
+    onKeyDownRef.current = onKeyDown;
     const element = elementRef.current;
-    if (!element) {
-      return null;
+    const focusableElement =
+      element && closestFocusableSelector
+        ? element.closest(closestFocusableSelector)
+        : element;
+    if (focusableElement !== installedOnRef.current) {
+      uninstallRef.current?.();
+      if (focusableElement) {
+        const listener = (e) => onKeyDownRef.current(e);
+        focusableElement.addEventListener("keydown", listener);
+        installedOnRef.current = focusableElement;
+        uninstallRef.current = () => {
+          focusableElement.removeEventListener("keydown", listener);
+          removeShortcuts(focusableElement);
+          installedOnRef.current = undefined;
+          uninstallRef.current = undefined;
+        };
+      }
     }
-    const focusableElement = closestFocusableSelector
-      ? element.closest(closestFocusableSelector)
-      : element;
-    focusableElement.addEventListener("keydown", onKeyDown);
-    addShortcuts(focusableElement, shortcuts);
+    if (focusableElement) {
+      addShortcuts(focusableElement, shortcuts);
+    }
+  });
+  useEffect(() => {
     return () => {
-      focusableElement.removeEventListener("keydown", onKeyDown);
-      removeShortcuts(focusableElement);
+      uninstallRef.current?.();
     };
-  }, [shortcutDeps]);
+  }, []);
 };
 
 const createOnKeyDownForShortcutArray = (

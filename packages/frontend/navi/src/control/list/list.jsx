@@ -72,7 +72,7 @@ import { Separator } from "../../layout/separator.jsx";
 import { SlideOffScreenContext } from "../../layout/slide_off_screen_context.js";
 import { isDebugNoop, useDebugScroll } from "../../navi_debug.jsx";
 import { keepPictureInView } from "../../transition/kept_in_view.js";
-import { buttonI18n, listI18n } from "../../text/navi_i18n.js";
+import { buttonI18n, errorI18n, listI18n } from "../../text/navi_i18n.js";
 import { Text } from "../../text/text.jsx";
 import { LeaveWatcher } from "../../utils/leave_watcher.jsx";
 import { withPropsClassName } from "../../utils/with_props_class_name.js";
@@ -1777,7 +1777,7 @@ const ListUI = (props) => {
         <span className="navi_list_error_icon" aria-hidden="true">
           ⚠
         </span>
-        <span>{error === true ? "Something went wrong." : error}</span>
+        <span>{error === true ? errorI18n("error.unspecified") : error}</span>
       </ListItem>
     );
   } else if (loading && loadingFallback) {
@@ -7709,7 +7709,7 @@ const ListItemReal = (props) => {
             ⚠
           </span>
           <span className="navi_list_item_error_message">
-            {error === true ? "Something went wrong." : error}
+            {error === true ? errorI18n("error.unspecified") : error}
           </span>
           {onErrorDismiss && (
             <button

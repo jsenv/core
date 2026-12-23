@@ -816,6 +816,11 @@ const areaHeldOn = (slideElement) => {
  *   the one travelled to), then kept. The box grows as larger slides are built:
  *   give it a size when they differ. Controls of a slide not built do not exist
  *   yet: see docs/control_object.md, "A control that is not there".
+ *   The neighbours are built once the row is at rest, each in one piece: with heavy
+ *   content that is one long frame, and a tap landing in it waits for its end. The
+ *   items of a `List.Items` are the exception, drawn a few per paint until the slide
+ *   comes into sight. One item is never split, and items declared one by one
+ *   (`<List.Item>`) are built with the rest of the slide.
  */
 export const SlideContainer = ({
   layout = "row",

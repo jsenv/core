@@ -11,7 +11,7 @@ import {
   renderResolver,
 } from "@jsenv/navi/src/resolver/resolver.jsx";
 import { MaxLinesContext } from "@jsenv/navi/src/text/max_lines_context.js";
-import { buttonI18n } from "@jsenv/navi/src/text/navi_i18n.js";
+import { buttonI18n, errorI18n } from "@jsenv/navi/src/text/navi_i18n.js";
 import { Icon, Text } from "@jsenv/navi/src/text/text.jsx";
 import { compareTwoJsValues } from "@jsenv/navi/src/utils/compare_two_js_values.js";
 import { renderSafe } from "@jsenv/navi/src/utils/render_safe.js";
@@ -1789,7 +1789,7 @@ const usePickerErrorCallout = (uiStateController, error) => {
       return undefined;
     }
     callout.addOpenToken(PICKER_ERROR_TOKEN, {
-      message: error === true ? "Something went wrong." : error,
+      message: error === true ? errorI18n("error.unspecified") : error,
       status: "error",
       skipFocus: true,
     });

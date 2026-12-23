@@ -40,10 +40,10 @@ const css = /* css */ `
   .navi_table_cell[data-align-x="center"] {
     text-align: center;
   }
-  .navi_table_cell[data-align-y="end"] {
+  .navi_table_cell[data-align-x="end"] {
     text-align: right;
   }
-  .navi_table_cell[data-align-x="start"] {
+  .navi_table_cell[data-align-y="start"] {
     vertical-align: top;
   }
   .navi_table_cell[data-align-y="center"] {

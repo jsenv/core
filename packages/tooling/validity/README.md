@@ -191,8 +191,9 @@ rule, who runs it. All three answers are legitimate:
   what a keystroke may insert, what a callout says while typing. It is a navi
   constraint and nothing else — the server has no opinion on a keystroke.
 
-The line to hold: the front may be laxer than the back, never stricter. A value
-the field accepted and the server refuses is a promise broken after the fact.
+The line to hold: a rule both sides could run is run by both. A value the field
+accepted and the server refuses is a promise broken after the fact; that is kept
+for what only the server can know.
 
 ## Also exported
 

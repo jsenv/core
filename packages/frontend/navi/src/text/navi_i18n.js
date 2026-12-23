@@ -32,6 +32,7 @@ import { humanizeI18n } from "@jsenv/humanize";
  *   - `"time_range.*"` — how the two ends of a span are named ("From", "to")
  *   - `"spin.*"`       — the ends of a steppable range
  *   - `"list.*"`       — empty/no-match/failed-rows messages
+ *   - `"error.*"`      — what an `error={true}` says, on a list, an item, a picker
  *   - `"badge_list.*"` — the "+[count] more" overflow badge
  *   - `"sort.*"`       — which way a sort header orders its column
  *   - `"interaction.*"` — what a gesture says when it did nothing on purpose
@@ -220,6 +221,14 @@ export const listI18n = /*#__PURE__*/ defineNaviMessages({
   "list.items_retry": {
     en: "Retry",
     fr: "Réessayer",
+  },
+});
+
+// What an `error` with no sentence of its own says (`error={true}`)
+export const errorI18n = /*#__PURE__*/ defineNaviMessages({
+  "error.unspecified": {
+    en: "Something went wrong.",
+    fr: "Une erreur est survenue.",
   },
 });
 

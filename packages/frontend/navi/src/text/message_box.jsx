@@ -11,6 +11,7 @@ import {
   WarningSvg,
 } from "../graphic/icons/level_svg.jsx";
 import { withPropsClassName } from "../utils/with_props_class_name.js";
+import { buttonI18n } from "./navi_i18n.js";
 import { Icon, Text } from "./text.jsx";
 
 const css = /* css */ `
@@ -64,7 +65,7 @@ const css = /* css */ `
 
 export const MessageBox = ({
   status = "info",
-  padding = "sm",
+  padding = "s",
   icon,
   leftStripe,
   children,
@@ -93,10 +94,10 @@ export const MessageBox = ({
   return (
     <Box
       as="div"
-      role={status === "info" ? "status" : "alert"}
+      role={status === "info" || status === "success" ? "status" : "alert"}
       data-left-stripe={innerLeftStripe ? "" : undefined}
       inline
-      column
+      flex
       alignY="center"
       spacing="s"
       {...rest}
@@ -138,6 +139,7 @@ export const MessageBox = ({
             >
               <Button
                 action={onClose}
+                aria-label={buttonI18n("button.close")}
                 icon
                 border="none"
                 style={{
