@@ -1,17 +1,17 @@
-<!-- TITLE: I) Test in Node.js -->
+<!-- TITLE: Test in Node.js -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../h_going_further/h_going_further.md">&lt; H) Going further</a>
+      <a href="../test/test.md">&lt; Test</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      I) Test in Node.js
+      Test in Node.js
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../j_build_a_package/j_build_a_package.md">&gt; J) Build a package</a>
+      <a href="../build_a_package/build_a_package.md">&gt; Build a package</a>
     </td>
   </tr>
 </table>
@@ -19,7 +19,7 @@
 <!-- PLACEHOLDER_END -->
 
 This section demonstrates how to write and execute tests in Node.js.  
-If you want to execute tests in a browser go to [D) Test](../d_test/d_test.md).
+If you want to execute tests in a browser go to [Test](../test/test.md).
 
 <!-- PLACEHOLDER_START:TOC -->
 
@@ -27,53 +27,53 @@ If you want to execute tests in a browser go to [D) Test](../d_test/d_test.md).
   <summary>Table of contents</summary>
   <ul>
     <li>
-      <a href="#1-file-structure">
-        1. File structure
+      <a href="#file-structure">
+        File structure
       </a>
     </li>
     <li>
-      <a href="#2-writing-test">
-        2. Writing test
+      <a href="#writing-test">
+        Writing test
       </a>
     </li>
     <li>
-      <a href="#3-executing-tests">
-        3. Executing tests
+      <a href="#executing-tests">
+        Executing tests
       </a>
     </li>
     <li>
-      <a href="#4-executing-a-single-test">
-        4. Executing a single test
+      <a href="#executing-a-single-test">
+        Executing a single test
       </a>
     </li>
     <li>
-      <a href="#5-features">
-        5. Features
+      <a href="#features">
+        Features
       </a>
         <ul>
           <li>
-            <a href="#51-processenv">
-              5.1 process.env
+            <a href="#processenv">
+              process.env
             </a>
           </li>
           <li>
-            <a href="#52-command-line-options">
-              5.2 Command line options
+            <a href="#command-line-options">
+              Command line options
             </a>
           </li>
           <li>
-            <a href="#53-child-process">
-              5.3 child process
+            <a href="#child-process">
+              child process
             </a>
           </li>
           <li>
-            <a href="#54-importmap">
-              5.4 importmap
+            <a href="#importmap">
+              importmap
             </a>
           </li>
           <li>
-            <a href="#55-code-coverage">
-              5.5 Code coverage
+            <a href="#code-coverage">
+              Code coverage
             </a>
           </li>
         </ul>
@@ -83,7 +83,7 @@ If you want to execute tests in a browser go to [D) Test](../d_test/d_test.md).
 
 <!-- PLACEHOLDER_END -->
 
-# 1. File structure
+# File structure
 
 Let's write a test for _sum.mjs_:
 
@@ -112,7 +112,7 @@ project/
   package.json
 ```
 
-# 2. Writing test
+# Writing test
 
 _sum.test.mjs_:
 
@@ -126,7 +126,7 @@ if (actual !== expect) {
 }
 ```
 
-# 3. Executing tests
+# Executing tests
 
 _scripts/test.mjs_:
 
@@ -171,7 +171,7 @@ duration: 0.3s (setup: 0.06s, execution: 0.2s, teardown: 0.04s)
 ----------------------------------------------
 ```
 
-# 4. Executing a single test
+# Executing a single test
 
 In a real project there would be many test files in the file structure:
 
@@ -193,9 +193,9 @@ node ./src/sum.test.mjs
 Each test file can be debugged directly with tools listed in [Node.js debugging guide](https://nodejs.org/en/docs/guides/debugging-getting-started).  
 If you don't know which one to choose, VS Code integrated debugger is excellent.
 
-# 5. Features
+# Features
 
-## 5.1 process.env
+## process.env
 
 The following code executes test files twice:
 
@@ -233,7 +233,7 @@ If you need to execute a test relying on `process.env` directly with the `node` 
 + DEMO=1 node ./src/sum.test.mjs
 ```
 
-## 5.2 Command line options
+## Command line options
 
 ```js
 import { executeTestPlan, nodeWorkerThread } from "@jsenv/test";
@@ -261,7 +261,7 @@ If you need to execute a test relying on command line options directly with the 
 + node --no-warnings ./src/sum.test.mjs
 ```
 
-## 5.3 child process
+## child process
 
 The examples in this page use `nodeWorkerThread`, which executes each test file in a [worker thread](https://nodejs.org/api/worker_threads.html). There is also `nodeChildProcess`, which has the same API and executes each test file in a child process.
 
@@ -280,7 +280,7 @@ await executeTestPlan({
 });
 ```
 
-## 5.4 importmap
+## importmap
 
 This section demonstrates how to remap imports during test execution. The demo remaps _src/sum.mjs_ to _src/sum_mock.mjs_.
 
@@ -356,9 +356,9 @@ If you need to execute a test relying on importmap directly with the `node` comm
 
 You'll need to create an importmap file and install [node-loader-importmap](https://github.com/node-loader/node-loader-import-maps)
 
-## 5.5 Code coverage
+## Code coverage
 
-Code coverage can be collected while executing test files. The API is the same as for browser tests: pass `coverage: true` to `executeTestPlan`, then use `reportCoverageAsHtml` or `reportCoverageAsJson`; see [code coverage](../d_test/d_test.md#36-code-coverage).
+Code coverage can be collected while executing test files. The API is the same as for browser tests: pass `coverage: true` to `executeTestPlan`, then use `reportCoverageAsHtml` or `reportCoverageAsJson`; see [code coverage](../test/test.md#code-coverage).
 
 ![file js](https://github.com/jsenv/core/assets/443639/2bc5eb1d-c041-4f03-bd19-6a3db1a24883)
 
@@ -367,13 +367,13 @@ Code coverage can be collected while executing test files. The API is the same a
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../h_going_further/h_going_further.md">&lt; H) Going further</a>
+      <a href="../test/test.md">&lt; Test</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      I) Test in Node.js
+      Test in Node.js
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../j_build_a_package/j_build_a_package.md">&gt; J) Build a package</a>
+      <a href="../build_a_package/build_a_package.md">&gt; Build a package</a>
     </td>
   </tr>
 </table>

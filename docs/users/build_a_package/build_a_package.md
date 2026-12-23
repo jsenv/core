@@ -1,21 +1,21 @@
-<!-- TITLE: J) Build a package -->
+<!-- TITLE: Build a package -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../i_test_in_node/i_test_in_node.md">&lt; I) Test in Node.js</a>
+      <a href="../test_in_node/test_in_node.md">&lt; Test in Node.js</a>
     </td>
     <td width="2000px" align="right" nowrap>
-      J) Build a package
+      Build a package
     </td>
   </tr>
 </table>
 
 <!-- PLACEHOLDER_END -->
 
-This page explains how to use jsenv to build **packages** (libraries, utilities, etc.) rather than complete applications. Unlike building web applications covered in [C) Build](../c_build/c_build.md), package builds are designed to create reusable modules that can be consumed by other projects.
+This page explains how to use jsenv to build **packages** (libraries, utilities, etc.) rather than complete applications. Unlike building web applications covered in [Build](../build/build.md), package builds are designed to create reusable modules that can be consumed by other projects.
 
 ## Package Mode
 
@@ -41,7 +41,9 @@ These settings apply to all package types:
 
 ### Dependency Management
 
-When building packages, you often want to exclude certain dependencies from the bundle:
+With `mode: "package"`, the `dependencies` and `optionalDependencies` of your _package.json_ are not put in the build: the import is kept, and the dependency is installed along with your package.
+
+Everything else is bundled, including `peerDependencies` and `devDependencies`. Peer dependencies have to stay out of the build, otherwise the project using your package ends up with two copies of them. Exclude them with `ignore`:
 
 ```js
 // build.mjs
@@ -51,44 +53,62 @@ await build({
   sourceDirectoryUrl: import.meta.resolve("../"),
   buildDirectoryUrl: import.meta.resolve("../dist/"),
   entryPoints: {
-    "./index.js": {
+    "./src/index.js": {
       buildRelativeUrl: "./my-package.js",
       mode: "package",
-      // Exclude all node_modules
+      runtimeCompat: { chrome: "125", firefox: "126", safari: "17.5" },
       ignore: {
-        "file://**/node_modules/": true,
+        "file:///**/node_modules/react/": true,
+        "file:///**/node_modules/react-dom/": true,
       },
     },
   },
 });
 ```
 
-#### Selective Dependency Exclusion
+Use `"file:///**/node_modules/": true` to exclude every package, and `packageDependencies: "include"` to bundle your dependencies too.
 
-For more granular control, exclude specific dependencies:
+### Keeping dev code
 
-```js
-// Exclude only React (useful for peer dependencies)
-ignore: {
-  "file://**/node_modules/react/": true,
-  "file://**/node_modules/react-dom/": true,
-},
-```
+Code inside `if (import.meta.dev)` is removed from a build. A package can publish a second build that keeps it, for example to display warnings while the project using the package is being developed. Set `dev: true` for that second build:
 
 ```js
-// Exclude multiple specific packages
-ignore: {
-  "file://**/node_modules/lodash/": true,
-  "file://**/node_modules/moment/": true,
-  "file://**/node_modules/@babel/": true, // Exclude all @babel packages
-},
+// build.mjs
+import { build } from "@jsenv/core";
+
+await build({
+  sourceDirectoryUrl: import.meta.resolve("../"),
+  buildDirectoryUrl: import.meta.resolve("../dist/prod/"),
+  entryPoints: {
+    "./src/index.js": { buildRelativeUrl: "./index.js", mode: "package" },
+  },
+});
+
+await build({
+  sourceDirectoryUrl: import.meta.resolve("../"),
+  buildDirectoryUrl: import.meta.resolve("../dist/dev/"),
+  entryPoints: {
+    "./src/index.js": {
+      buildRelativeUrl: "./index.js",
+      mode: "package",
+      dev: true,
+    },
+  },
+});
 ```
 
-This is particularly useful when:
+And expose it with the `"development"` condition in _package.json_, which the jsenv dev server and other dev servers follow:
 
-- Building packages with peer dependencies
-- Creating plugins that expect certain libraries to be provided by the consumer
-- Building packages that should not bundle heavy dependencies
+```json
+{
+  "exports": {
+    ".": {
+      "development": "./dist/dev/index.js",
+      "default": "./dist/prod/index.js"
+    }
+  }
+}
+```
 
 ## Building for Node.js
 
@@ -108,10 +128,7 @@ await build({
       buildRelativeUrl: "./index.js",
       mode: "package",
       runtimeCompat: {
-        node: "18.0.0", // Target minimum Node.js version
-      },
-      ignore: {
-        "file://**/node_modules/": true, // Exclude dependencies
+        node: "22.0.0", // Target minimum Node.js version
       },
     },
   },
@@ -125,10 +142,11 @@ it is built with, the consuming app reads the published files and lowers them to
 the target IT declares — so a package built for recent browsers is still usable
 by an app supporting older ones, and pays nothing for browsers it never meets.
 Aim it at what the package's own code needs, not at the widest audience you can
-imagine. See [browser support](../c_build/c_build.md#21-browser-support).
+imagine. See [browser support](../build/build.md#browser-support).
 
-The one exception is css a build cannot parse, which ships verbatim and can be
-lowered by nobody — see `import.meta.css` in the package you are building.
+The one exception is css written in JavaScript with `import.meta.css` that the
+build cannot parse: a template holding a `${}` anywhere but in place of a css
+value. It ships as written, and the consuming app cannot lower it either.
 
 ### Basic Browser Package Build
 
@@ -148,9 +166,6 @@ await build({
         edge: "125",
         firefox: "126",
         safari: "17.5",
-      },
-      ignore: {
-        "file://**/node_modules/": true,
       },
     },
   },
@@ -182,10 +197,7 @@ await build({
       buildRelativeUrl: "./index.js",
       mode: "package",
       runtimeCompat: {
-        node: "18.0.0",
-      },
-      ignore: {
-        "file://**/node_modules/": true,
+        node: "22.0.0",
       },
     },
   },
@@ -204,9 +216,6 @@ await build({
         edge: "125",
         firefox: "126",
         safari: "17.5",
-      },
-      ignore: {
-        "file://**/node_modules/": true,
       },
     },
   },
@@ -258,10 +267,10 @@ entryPoints: {
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../i_test_in_node/i_test_in_node.md">&lt; I) Test in Node.js</a>
+      <a href="../test_in_node/test_in_node.md">&lt; Test in Node.js</a>
     </td>
     <td width="2000px" align="right" nowrap>
-      J) Build a package
+      Build a package
     </td>
   </tr>
 </table>

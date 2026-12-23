@@ -822,7 +822,7 @@ Mock axios on Node.js using importmap:
 
 ```js
 // associate an importMap to "users.test.js"
-// see also https://github.com/jsenv/core/wiki/I)-Test-in-Node.js#54-importmap
+// see also https://github.com/jsenv/core/blob/main/docs/users/test_in_node/test_in_node.md#importmap
 import { executeTestPlan, nodeWorkerThread } from "@jsenv/test";
 
 const testPlanResult = await executeTestPlan({

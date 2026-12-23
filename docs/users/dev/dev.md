@@ -1,17 +1,17 @@
-<!-- TITLE: B) Dev -->
+<!-- TITLE: Dev -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../a_directory_structure/a_directory_structure.md">&lt; A) Directory Structure</a>
+      <a href="../getting_started/getting_started.md">&lt; Getting started</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      B) Dev
+      Dev
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../c_build/c_build.md">&gt; C) Build</a>
+      <a href="../dev_on_a_phone/dev_on_a_phone.md">&gt; Dev on a phone</a>
     </td>
   </tr>
 </table>
@@ -33,75 +33,90 @@ Best parts of the jsenv dev server:
 
 <ol>
   <li>
-    <a href="#1-usage">
+    <a href="#usage">
       Usage
     </a>
       <ul>
         <li>
-          <a href="#11-project-file-structure">
+          <a href="#project-file-structure">
             Project file structure
           </a>
         </li>
         <li>
-          <a href="#12-starting-the-server">
+          <a href="#starting-the-server">
             Starting the server
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#2-features">
+    <a href="#features">
       Features
     </a>
       <ul>
         <li>
-          <a href="#21-browser-support">
+          <a href="#browser-support">
             Browser support
           </a>
         </li>
         <li>
-          <a href="#22-directory-structure-agnostic">
-            Directory structure agnostic
-          </a>
-        </li>
-        <li>
-          <a href="#23-root-url-equivalence">
-            Root url equivalence
-          </a>
-        </li>
-        <li>
-          <a href="#24-ribbon">
-            ribbon
-          </a>
-        </li>
-        <li>
-          <a href="#25-error-overlay">
-            Error overlay
-          </a>
-        </li>
-        <li>
-          <a href="#26-autoreload">
+          <a href="#autoreload">
             Autoreload
           </a>
         </li>
         <li>
-          <a href="#27-compatibility-with-frameworks">
+          <a href="#error-overlay">
+            Error overlay
+          </a>
+        </li>
+        <li>
+          <a href="#root-url-equivalence">
+            Root url equivalence
+          </a>
+        </li>
+        <li>
+          <a href="#single-page-application">
+            Single page application
+          </a>
+        </li>
+        <li>
+          <a href="#going-from-page-to-page">
+            Going from page to page
+          </a>
+        </li>
+        <li>
+          <a href="#ribbon">
+            Ribbon
+          </a>
+        </li>
+        <li>
+          <a href="#outdated-dependencies">
+            Outdated dependencies
+          </a>
+        </li>
+        <li>
+          <a href="#compatibility-with-frameworks">
             Compatibility with frameworks
           </a>
         </li>
         <li>
-          <a href="#28-sourcemaps">
-            sourcemaps
+          <a href="#sourcemaps">
+            Sourcemaps
           </a>
         </li>
         <li>
-          <a href="#29-port">
-            port
+          <a href="#port">
+            Port
           </a>
         </li>
         <li>
-          <a href="#210-https">
-            https
+          <a href="#access-from-another-device">
+            Access from another device
+          </a>
+        </li>
+        <li>
+          <a href="#https">
+            HTTPS
           </a>
         </li>
       </ul>
@@ -110,11 +125,11 @@ Best parts of the jsenv dev server:
 
 <!-- PLACEHOLDER_END -->
 
-# 1. Usage
+# Usage
 
 This section explains how to serve project source files using jsenv.
 
-## 1.1 Project file structure
+## Project file structure
 
 <pre>
 project/
@@ -161,7 +176,7 @@ await startDevServer({
 });
 ```
 
-## 1.2 Starting the server
+## Starting the server
 
 a. Install dependencies:
 
@@ -178,7 +193,8 @@ node ./scripts/dev.mjs
 Expected output:
 
 ```console
-✔ start dev server (done in 0.009 second)
+✔ start dev server for ./src/ (done in 0.009 second)
+
 - http://localhost:3456
 - http://127.0.0.1:3456
 ```
@@ -187,9 +203,9 @@ Expected output:
 
 _Figure: The development server in action, showing the served files and URLs_
 
-# 2. Features
+# Features
 
-## 2.1 Browser support
+## Browser support
 
 The dev server serves the most compatible version of your code for the browser
 being used.
@@ -197,7 +213,7 @@ being used.
 Which runtimes that means is decided exactly as the build decides it — the same
 default, the same `browserslist`, the same `runtimeCompat` — so a page cannot
 work here and break once built. The list, and how to aim lower or higher, are in
-[browser support](../c_build/c_build.md#21-browser-support); the dev server takes
+[browser support](../build/build.md#browser-support); the dev server takes
 `runtimeCompat` as its own parameter too:
 
 ```js
@@ -209,145 +225,7 @@ await startDevServer({
 });
 ```
 
-**Note**: the browser support after the build process is broader, see [maximal browser support](../c_build/c_build.md#211-maximal-browser-support).
-
-## 2.2 Directory structure agnostic
-
-The dev server is compatible with any directory structure and does not impose assumptions.
-However, organizing source files into a dedicated directory is recommended for clarity.
-
-**Not ideal**: Source files are mixed with other files.
-
-```
-project/
-  node_modules/
-    foo/
-      foo.js
-      package.json
-  .gitignore
-  index.html
-  package.json
-```
-
-**Better**: Source files are in a separate directory.
-
-```
-project/
-  node_modules/
-    foo/
-      foo.js
-      package.json
-  src/
-    index.html
-  .gitignore
-  package.json
-```
-
-## 2.3 Root url equivalence
-
-The root URL `/` is equivalent to `/index.html`:
-
-<table>
-  <tr>
-    <th width="50%">
-      http://localhost:3456
-    </th>
-    <th>
-      http://localhost:3456/index.html
-    </th>
-  </tr>
-  <tr>
-    <td>
-      <img alt="title" src="https://github.com/jsenv/core/assets/443639/dc8438c9-5fa6-48be-a9aa-f9a51ddd21fc" />
-    </td>
-    <td>
-      <img alt="title" src="https://github.com/jsenv/core/assets/443639/b96f5db4-1f54-4932-b467-a28b71128988" />
-    </td>
-  </tr>
-</table>
-
-The main file can be configured with `sourceMainFilePath`:
-
-```js
-import { startDevServer } from "@jsenv/core";
-
-await startDevServer({
-  sourceDirectoryUrl: import.meta.resolve("../src/"),
-  sourceMainFilePath: "./main.html",
-});
-```
-
-## 2.4 ribbon
-
-Without a visual marker it's hard to distinguish source files from build files.
-
-| dev server                                                                                 | build server                                                                               |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| ![title](https://github.com/jsenv/core/assets/443639/2b9c81f8-38be-424c-9fd9-6b64b9c061fe) | ![title](https://github.com/jsenv/core/assets/443639/a53b76db-9124-421f-a942-2d01a00d1d27) |
-
-To differentiate source files from build files, the dev server injects a visual marker (ribbon) into HTML files:
-
-![ribbon screenshot](https://github.com/jsenv/core/assets/443639/25e8cd22-2efb-45a4-9d97-84f96ad1b2f7)
-
-_Figure: The ribbon in action, marking the page as served by the dev server_
-
-The code below shows how to disable the ribbon:
-
-```js
-import { startDevServer } from "@jsenv/core";
-
-await startDevServer({
-  sourceDirectoryUrl: import.meta.resolve("../src/"),
-  ribbon: false, // Disables the ribbon
-});
-```
-
-## 2.5 Error overlay
-
-The dev server displays an error overlay when issues occur, complementing the browser’s dev tools:
-
-![image](https://github.com/jsenv/core/assets/443639/3ecd51ac-7851-4201-93dd-30892e23f11c)
-
-_Figure: The error overlay showing an error in the code._
-
-**Example HTML causing an error**:
-
-```html
-<!doctype html>
-<html>
-  <head>
-    <title>Title</title>
-    <meta charset="utf-8" />
-    <link rel="icon" href="data:," />
-  </head>
-
-  <body>
-    Hello world
-    <script type="module" src="./main.js"></script>
-  </body>
-</html>
-```
-
-Many more examples are available in [the error overlay screenshots directory](../../../tests/dev_server/errors/_dev_errors_snapshots.test.mjs/0_chromium/output/screenshots/).
-
-The error overlay can be disabled as follows:
-
-```js
-import { startDevServer } from "@jsenv/core";
-
-await startDevServer({
-  sourceDirectoryUrl: import.meta.resolve("../src/"),
-  supervisor: {
-    errorOverlay: false, // Disables the error overlay
-  },
-});
-```
-
-With the overlay disabled, the browser devtools must be opened to see the error:
-
-![image](https://github.com/jsenv/core/assets/443639/f2d9463c-b576-417b-8389-e0650df953f7)
-
-## 2.6 Autoreload
+## Autoreload
 
 The dev server watches source files and tells the browser to apply changes when a file is saved. There are two ways a change can be applied:
 
@@ -356,7 +234,7 @@ The dev server watches source files and tells the browser to apply changes when 
 
 When a file changes, the dev server looks for a file willing to handle the update: the changed file itself, or one of the files referencing it. Such a file is called a _boundary_. When a boundary is found the update is applied partially; when the search reaches a file with nothing to handle the update, the page is fully reloaded.
 
-### 2.6.1 Partial reload
+### Partial reload
 
 Files referenced by HTML are partially reloaded according to the element referencing them:
 
@@ -380,7 +258,7 @@ The default can be overridden per element with the `hot-accept` and `hot-decline
 <img src="./image.png" hot-decline />
 ```
 
-### 2.6.2 Full reload
+### Full reload
 
 The page is fully reloaded when the update cannot be handled partially:
 
@@ -389,7 +267,7 @@ The page is fully reloaded when the update cannot be handled partially:
 - The HTML file currently displayed changed
 - A file referenced by `<script>` changed, unless it has the `hot-accept` attribute
 
-### 2.6.3 import.meta.hot
+### import.meta.hot
 
 `import.meta.hot` lets a JavaScript file handle its own updates, unlocking partial reload for JavaScript.
 
@@ -447,7 +325,7 @@ if (import.meta.hot) {
 }
 ```
 
-### 2.6.4 Configure autoreload
+### Configure autoreload
 
 By default the following files can trigger a reload:
 
@@ -474,7 +352,7 @@ await startDevServer({
 });
 ```
 
-### 2.6.5 Disable autoreload
+### Disable autoreload
 
 ```js
 import { startDevServer } from "@jsenv/core";
@@ -485,7 +363,152 @@ await startDevServer({
 });
 ```
 
-## 2.7 Compatibility with frameworks
+## Error overlay
+
+The dev server displays an error overlay when issues occur, complementing the browser’s dev tools:
+
+![image](https://github.com/jsenv/core/assets/443639/3ecd51ac-7851-4201-93dd-30892e23f11c)
+
+_Figure: The error overlay showing an error in the code._
+
+**Example HTML causing an error**:
+
+```html
+<!doctype html>
+<html>
+  <head>
+    <title>Title</title>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+  </head>
+
+  <body>
+    Hello world
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
+```
+
+Many more examples are available in [the error overlay screenshots directory](../../../tests/dev_server/errors/_dev_errors_snapshots.test.mjs/0_chromium/output/screenshots/).
+
+The error overlay can be disabled as follows:
+
+```js
+import { startDevServer } from "@jsenv/core";
+
+await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  supervisor: {
+    errorOverlay: false, // Disables the error overlay
+  },
+});
+```
+
+With the overlay disabled, the browser devtools must be opened to see the error:
+
+![image](https://github.com/jsenv/core/assets/443639/f2d9463c-b576-417b-8389-e0650df953f7)
+
+## Root url equivalence
+
+The root URL `/` is equivalent to `/index.html`:
+
+<table>
+  <tr>
+    <th width="50%">
+      http://localhost:3456
+    </th>
+    <th>
+      http://localhost:3456/index.html
+    </th>
+  </tr>
+  <tr>
+    <td>
+      <img alt="title" src="https://github.com/jsenv/core/assets/443639/dc8438c9-5fa6-48be-a9aa-f9a51ddd21fc" />
+    </td>
+    <td>
+      <img alt="title" src="https://github.com/jsenv/core/assets/443639/b96f5db4-1f54-4932-b467-a28b71128988" />
+    </td>
+  </tr>
+</table>
+
+The main file can be configured with `sourceMainFilePath`:
+
+```js
+import { startDevServer } from "@jsenv/core";
+
+await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  sourceMainFilePath: "./main.html",
+});
+```
+
+## Single page application
+
+A url matching no file is answered with the closest HTML file, so that the routes of a single page application work on reload. For `/admin/users/12` the dev server looks for `index.html` or a file named after the directory (`admin/admin.html`) from the closest directory up to the root, and ends with the main file.
+
+A url with an extension (`/logo.png`) or a trailing slash (`/admin/`) designates a file or a directory: when it does not exist, the response is a 404.
+
+[startBuildServer](../build/build.md#how-to-serve-build-files) answers these urls with the main file of the build. The server used in production has to be configured to do the same.
+
+Use `spa: false` to get a 404 for every url matching no file.
+
+## Going from page to page
+
+- **cmd+K** (ctrl+K on Windows and Linux) lists the HTML files of the project on any page; type to filter, Enter to open one.
+- **cmd+E** (ctrl+E) opens the file of the current page in your editor.
+- The url of a directory without HTML file (`/components/`) displays the files of that directory; so does the 404 page of a missing file. Disable it with `directoryListing: false`.
+
+A page using these shortcuts for itself keeps them, as long as it calls `event.preventDefault()`.
+
+## Ribbon
+
+Without a visual marker it's hard to distinguish source files from build files.
+
+| dev server                                                                                 | build server                                                                               |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| ![title](https://github.com/jsenv/core/assets/443639/2b9c81f8-38be-424c-9fd9-6b64b9c061fe) | ![title](https://github.com/jsenv/core/assets/443639/a53b76db-9124-421f-a942-2d01a00d1d27) |
+
+To differentiate source files from build files, the dev server injects a visual marker (ribbon) into HTML files:
+
+![ribbon screenshot](https://github.com/jsenv/core/assets/443639/25e8cd22-2efb-45a4-9d97-84f96ad1b2f7)
+
+_Figure: The ribbon in action, marking the page as served by the dev server_
+
+Pass an object to configure it:
+
+```js
+import { startDevServer } from "@jsenv/core";
+
+await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  ribbon: {
+    text: "local", // "DEV" by default
+    color: "#7c3aed", // "orange" by default
+    position: "bottom-right", // "top-right" by default
+  },
+});
+```
+
+`position` can be any corner, or `"top"` and `"bottom"` for a full width band. With `href` the ribbon becomes a link. A ribbon can also be added to [the build of a preview](../build/build.md#ribbon).
+
+The code below shows how to disable the ribbon:
+
+```js
+import { startDevServer } from "@jsenv/core";
+
+await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  ribbon: false, // Disables the ribbon
+});
+```
+
+## Outdated dependencies
+
+When `node_modules` does not hold the version of a dependency asked by _package.json_, for example after switching branch, an overlay says so on top of the page. It goes away, and the page reloads, once `npm install` is done.
+
+Disable it with `dependencyStatus: false`, which can be needed when an automated test drives the page.
+
+## Compatibility with frameworks
 
 Enhance dev server capabilities with plugins. For example, to use React and JSX:
 
@@ -499,9 +522,9 @@ await startDevServer({
 });
 ```
 
-See the full list of plugins in [G) Plugins](../g_plugins/g_plugins.md)
+See the full list of plugins in [Plugins](../plugins/plugins.md)
 
-## 2.8 sourcemaps
+## Sourcemaps
 
 The dev server generates source mappings, helping browsers remap compiled code to its original source. The behavior is controlled by the `sourcemaps` parameter:
 
@@ -513,7 +536,7 @@ The dev server generates source mappings, helping browsers remap compiled code t
 
 **Default**: `"inline"`
 
-## 2.9 port
+## Port
 
 The dev server defaults to port 3456. Change it as needed:
 
@@ -526,7 +549,22 @@ await startDevServer({
 });
 ```
 
-## 2.10 https
+## Access from another device
+
+The dev server answers only to the machine it runs on. Use `acceptAnyIp: true` to reach it from a phone or another computer of the network:
+
+```js
+import { startDevServer } from "@jsenv/core";
+
+await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  acceptAnyIp: true,
+});
+```
+
+The terminal then displays the url to use from the other device. See [Dev on a phone](../dev_on_a_phone/dev_on_a_phone.md) to read the logs of that device, and to use https on it.
+
+## HTTPS
 
 The dev server serves https when given a certificate and its private key:
 
@@ -545,7 +583,7 @@ await startDevServer({
 
 An http request reaching the same port is redirected (301) to https, on the host it was sent to.
 
-### 2.10.1 Getting a certificate
+### Getting a certificate
 
 [@jsenv/https-local](https://github.com/jsenv/core/tree/main/packages/tooling/https-local) installs a certificate authority on the machine and trusts it in the operating system and the browsers. Once per machine:
 
@@ -568,61 +606,20 @@ await startDevServer({
 
 The certificate is valid for every name of the machine: `localhost`, `127.0.0.1`, the machine name, `<name>.local` and the network ips. A name missing from it fails in the browser (`ERR_CERT_COMMON_NAME_INVALID`) even when the authority is trusted. The network ips are read when the dev server starts: after joining another network, restart it.
 
-### 2.10.2 Trusting it on a phone
-
-What needs a secure context (service worker, push, install, clipboard, camera) must be tried on a real device, and clicking through a certificate warning is not enough: Chrome, for one, refuses to register a service worker on an origin whose certificate error was bypassed. The phone has to trust the authority that signed the certificate.
-
-Give that authority to the dev server with `rootCertificate`, and let the phone reach the server with `acceptAnyIp`:
-
-```js
-import { startDevServer } from "@jsenv/core";
-import { requestCertificate } from "@jsenv/https-local";
-
-const { certificate, privateKey, rootCertificate } = requestCertificate();
-await startDevServer({
-  sourceDirectoryUrl: import.meta.resolve("../src/"),
-  https: { certificate, privateKey, rootCertificate },
-  acceptAnyIp: true,
-});
-```
-
-The terminal then shows the page to open on the phone:
-
-```console
-- https://192.168.1.12:3456
-  trust it on a phone: http://192.168.1.12:3456/.internal/https/
-  root certificate SHA-256: 71:21:01:96:5C:52:9D:58:EA:36:AA:6B:C1:E0:EB:86:...
-```
-
-That page:
-
-- offers the root certificate for download;
-- gives the steps for Android, iOS and computers, those of the device first. On iOS the one everyone misses is the last: installing the profile is not enough, full trust must be turned on in Settings › General › About › Certificate Trust Settings;
-- tells whether the device trusts the dev server yet, and checks again when coming back from the settings;
-- links to the dev server over https, at the address the phone used.
-
-The page is served over plain http. It is the one page that must load before the certificate is trusted: over https it would show the very warning it is there to remove. Everything else stays redirected to https.
-
-**What the device trusts.** Anything signed by the authority's private key. That key never leaves the machine, only the certificate is served: it is the trade-off `init` already made on the machine. The page tells how to remove the certificate from the device.
-
-**Check the fingerprint.** The page travels over http, so someone on the network could swap the file. Once installed, the SHA-256 fingerprint shown by the phone must match the one printed in the terminal, not the one on the page, which travels with the file. Android shows it in Settings › Encryption & credentials › Trusted credentials › User; iOS in Settings › General › VPN & Device Management, on the profile.
-
-**How the page checks.** Once a certificate warning is clicked through, the browser shows the dev server's pages and answers its requests, so neither proves the certificate is trusted. The page served over http only tells that the device reaches the dev server over https, then moves itself there. Over https it registers a service worker, removed at once: Chrome refuses one on an origin whose warning was clicked through. A browser without service workers gets no verdict, the padlock of its address bar has it.
-
-**Without `acceptAnyIp`** the page is not served: a dev server listening on localhost only has no phone to serve.
+For a phone to trust that certificate too, see [Dev on a phone](../dev_on_a_phone/dev_on_a_phone.md#trusting-the-certificate).
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../a_directory_structure/a_directory_structure.md">&lt; A) Directory Structure</a>
+      <a href="../getting_started/getting_started.md">&lt; Getting started</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      B) Dev
+      Dev
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../c_build/c_build.md">&gt; C) Build</a>
+      <a href="../dev_on_a_phone/dev_on_a_phone.md">&gt; Dev on a phone</a>
     </td>
   </tr>
 </table>

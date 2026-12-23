@@ -1,17 +1,17 @@
-<!-- TITLE: E) Referencing files -->
+<!-- TITLE: Referencing files -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../d_test/d_test.md">&lt; D) Test</a>
+      <a href="../build/build.md">&lt; Build</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      E) Referencing files
+      Referencing files
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../f_features/f_features.md">&gt; F) Features</a>
+      <a href="../features/features.md">&gt; Features</a>
     </td>
   </tr>
 </table>
@@ -27,78 +27,78 @@ Jsenv relies on web standards for file referencing, so this guide focuses on sta
 
 <ol>
   <li>
-    <a href="#1-general-notes">
+    <a href="#general-notes">
       General notes
     </a>
       <ul>
         <li>
-          <a href="#11-leading-slash">
+          <a href="#leading-slash">
             Leading slash
           </a>
         </li>
         <li>
-          <a href="#12-external-urls">
+          <a href="#external-urls">
             External urls
           </a>
         </li>
         <li>
-          <a href="#13-browser-compatibility">
+          <a href="#browser-compatibility">
             Browser compatibility
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#2-html">
+    <a href="#html">
       HTML
     </a>
       <ul>
         <li>
-          <a href="#21-inline">
-            Inline 
+          <a href="#inline-script-and-style">
+            Inline &lt;script&gt; and &lt;style&gt;
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#3-css">
+    <a href="#css">
       CSS
     </a>
   </li>
   <li>
-    <a href="#4-javascript-modules">
+    <a href="#javascript-modules">
       JavaScript modules
     </a>
       <ul>
         <li>
-          <a href="#41-css-import">
+          <a href="#css-import">
             CSS import
           </a>
         </li>
         <li>
-          <a href="#42-urls">
+          <a href="#urls">
             Urls
           </a>
         </li>
         <li>
-          <a href="#43-worker-urls">
+          <a href="#worker-urls">
             Worker URLs
           </a>
         </li>
         <li>
-          <a href="#44-json-import">
+          <a href="#json-import">
             JSON import
           </a>
         </li>
         <li>
-          <a href="#45-text-import">
+          <a href="#text-import">
             Text import
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#5-classic-javascript">
+    <a href="#classic-javascript">
       Classic JavaScript
     </a>
   </li>
@@ -106,9 +106,9 @@ Jsenv relies on web standards for file referencing, so this guide focuses on sta
 
 <!-- PLACEHOLDER_END -->
 
-# 1. General notes
+# General notes
 
-## 1.1 Leading slash
+## Leading slash
 
 Prefer using a leading slash (/) over relative paths (../) for file references. This ensures consistency and avoids complex path structures.
 
@@ -143,15 +143,15 @@ This approach has several benefits:
 - Simplifies refactoring since paths don't need to be updated when files move
 - Matches Node.js path resolution patterns, avoiding the need to configure tools like VSCode or ESLint to understand where your root directory is (which is necessary when using leading slashes)
 
-## 1.2 External urls
+## External urls
 
 External URLs (e.g., `https://fonts.googleapis.com/css2?family=Roboto`) are preserved during development and in build outputs.
 
-## 1.3 Browser compatibility
+## Browser compatibility
 
 Jsenv transforms modern features (e.g., `import`, `import.meta`, `document.adoptedStyleSheets`) to ensure compatibility with older browsers.
 
-# 2. HTML
+# HTML
 
 In HTML, file references are recognized in elements like `<link>`, `<script>`, `<img>`, and `<a>`. Inline `<script>` and `<style>` tags are also detected.
 
@@ -175,7 +175,7 @@ In HTML, file references are recognized in elements like `<link>`, `<script>`, `
 
   <body>
     Hello world
-    <iframe href="./iframe.html"></iframe>
+    <iframe src="./iframe.html"></iframe>
     <a href="./page.html">page</a>
     <picture>
       <source srcset="image_320.jpg 320w, image_640.jpg 640w" />
@@ -187,7 +187,7 @@ In HTML, file references are recognized in elements like `<link>`, `<script>`, `
 </html>
 ```
 
-## 2.1 Inline `<script>` and `<style>`
+## Inline `<script>` and `<style>`
 
 Inline `<script>` and `<style>` tags are supported.
 
@@ -221,7 +221,7 @@ Inline `<script>` and `<style>` tags are supported.
 </html>
 ```
 
-# 3. CSS
+# CSS
 
 In CSS, use `@import` to reference other CSS files and `url()` for assets like images.
 
@@ -236,14 +236,14 @@ body {
 ```
 
 > **Note**  
-> `@import` is not supported in [CSS module scripts](#41-css-import). This is documented in https://web.dev/css-module-scripts/#@import-rules-not-yet-allowed<sup>↗</sup>
+> `@import` is not supported in [CSS module scripts](#css-import). This is documented in https://web.dev/css-module-scripts/#@import-rules-not-yet-allowed<sup>↗</sup>
 
-# 4. JavaScript modules
+# JavaScript modules
 
 JavaScript modules refers to js executed in a context where it has access to `import` and `import.meta`.  
 In these files the following is recognized:
 
-## 4.1 CSS import
+## CSS import
 
 Import CSS files as modules using the `type: "css"` attribute.
 
@@ -271,7 +271,7 @@ document.adoptedStyleSheets = [
 import "./a.css" with { type: "css" }; // will inject CSS in the document for you
 ```
 
-## 4.2 Urls
+## Urls
 
 Use the `URL` constructor or `import.meta.resolve` to reference files.
 
@@ -299,7 +299,7 @@ img.src = imageUrl;
 document.body.appendChild(img);
 ```
 
-## 4.3 Worker URLs
+## Worker URLs
 
 Depending on how the worker file is written, one of the 2 solutions below must be used:
 
@@ -326,7 +326,7 @@ Here again `import.meta.resolve` can be used:
 +   import.meta.resolve("/worker.js");
 ```
 
-## 4.4 JSON import
+## JSON import
 
 Import JSON files using the `type: "json"` attribute.
 
@@ -345,7 +345,7 @@ const jsonModule = await import("./data.json", {
 console.log(jsonModule.default);
 ```
 
-## 4.5 Text import
+## Text import
 
 Import text files using the `type: "text"` attribute (non-standard, supported by Jsenv).
 
@@ -357,7 +357,7 @@ import text from "./data.txt" with { type: "text" };
 console.log(text);
 ```
 
-# 5. Classic JavaScript
+# Classic JavaScript
 
 For classic JavaScript (loaded via `<script>` tags), use `document.currentScript.src` or `window.location` to reference files.
 
@@ -393,13 +393,13 @@ It is because `document.currentScript.src` is `undefined` for inline JavaScript.
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../d_test/d_test.md">&lt; D) Test</a>
+      <a href="../build/build.md">&lt; Build</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      E) Referencing files
+      Referencing files
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../f_features/f_features.md">&gt; F) Features</a>
+      <a href="../features/features.md">&gt; Features</a>
     </td>
   </tr>
 </table>

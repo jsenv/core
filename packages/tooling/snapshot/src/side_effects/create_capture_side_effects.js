@@ -334,8 +334,27 @@ export const createCaptureSideEffects = ({
     currentCapture = {
       ignoreWhile: (fn) => {
         ignored = true;
-        fn();
+        let returnValue;
+        try {
+          returnValue = fn();
+        } catch (e) {
+          ignored = false;
+          throw e;
+        }
+        if (returnValue && typeof returnValue.then === "function") {
+          return returnValue.then(
+            (value) => {
+              ignored = false;
+              return value;
+            },
+            (reason) => {
+              ignored = false;
+              throw reason;
+            },
+          );
+        }
         ignored = false;
+        return returnValue;
       },
     };
     try {
@@ -344,14 +363,21 @@ export const createCaptureSideEffects = ({
         onReturn(RETURN_PROMISE);
         returnedPromise = valueReturned.then(
           (value) => {
-            onReturnOrResolve(value);
-            onFinally();
-            return sideEffects;
+            try {
+              onReturnOrResolve(value);
+              return sideEffects;
+            } finally {
+              onFinally();
+            }
           },
           (e) => {
-            onThrowOrReject(e);
-            onFinally();
-            return sideEffects;
+            try {
+              // rethrows when executionEffects.catch is false
+              onThrowOrReject(e);
+              return sideEffects;
+            } finally {
+              onFinally();
+            }
           },
         );
         return returnedPromise;
@@ -372,12 +398,17 @@ export const createCaptureSideEffects = ({
   return capture;
 };
 
+/**
+ * Run "fn" without reporting what it does. When "fn" is async everything
+ * happening until its promise settles is ignored, so it must be awaited.
+ * Files written by "fn" are still undone when the capture ends.
+ */
 export const ignoreSideEffects = (fn) => {
   if (!currentCapture) {
     console.warn(`ignoreSideEffects called outside of captureSideEffects`);
-    return;
+    return undefined;
   }
-  currentCapture.ignoreWhile(fn);
+  return currentCapture.ignoreWhile(fn);
 };
 
 const RETURN_PROMISE = {};

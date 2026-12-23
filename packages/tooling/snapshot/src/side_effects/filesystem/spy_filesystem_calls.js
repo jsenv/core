@@ -382,7 +382,8 @@ const getFileState = (filePath) => {
       buffer: fileBuffer,
     };
   } catch (e) {
-    if (e.code === "ENOENT") {
+    // EISDIR: open and rename also receive directories, there is no file there
+    if (e.code === "ENOENT" || e.code === "EISDIR") {
       return {
         url: String(fileUrl),
         found: false,

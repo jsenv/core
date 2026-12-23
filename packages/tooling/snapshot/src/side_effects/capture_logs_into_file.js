@@ -10,5 +10,5 @@ export const captureLogsIntoFile = async (fn, { svgFileUrl }) => {
     },
   });
   const sideEffects = await capture(fn);
-  renderLogsSvg(sideEffects, svgFileUrl);
+  await renderLogsSvg(sideEffects, svgFileUrl);
 };

@@ -1,4 +1,4 @@
-import { findHtmlNode, getHtmlNodeText } from "@jsenv/ast";
+import { findHtmlNode } from "@jsenv/ast";
 import { readDirectorySync, readEntryStatSync } from "@jsenv/filesystem";
 import { urlToFilename, urlToRelativeUrl } from "@jsenv/urls";
 import anchor from "anchor-markdown-header";
@@ -307,6 +307,15 @@ export const generatePrevNextNav = (
     </td>
   </tr>
 </table>`;
+};
+// The whole text of a heading: `getHtmlNodeText` from @jsenv/ast stops at the
+// first child, so "Inline `<script>`" would lose what is inside the backticks.
+const getHtmlNodeText = (htmlNode) => {
+  if (htmlNode.nodeName === "#text") {
+    return htmlNode.value;
+  }
+  const { childNodes = [] } = htmlNode;
+  return childNodes.map(getHtmlNodeText).join("");
 };
 const extractMarkdownFileTitle = (markdownFile) => {
   const htmlTree = mdAsHtml(markdownFile.content, markdownFile.url);

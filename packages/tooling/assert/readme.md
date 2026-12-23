@@ -23,7 +23,7 @@ assert({
 });
 ```
 
-![img](./tests/_object.test.js/basic/throw.svg)
+![img](./tests/_object.test.js/0_basic/throw.svg)
 
 There is 200+ examples in [./tests/](./tests/readme.md)
 
@@ -51,7 +51,7 @@ assert({
 });
 ```
 
-![img](./tests/_number.test.js/149_600_000_and_1_464_301/throw.svg)
+![img](./tests/_number.test.js/11_149_600_000_and_1_464_301/throw.svg)
 
 Special handling extends to URLs, dates, HTTP headers, and more.
 
@@ -72,7 +72,7 @@ and my brother is joe`,
 });
 ```
 
-![img](./tests/_string_multiline.test.js/second_line_contains_extra_chars/throw.svg)
+![img](./tests/_string_multiline.test.js/5_second_line_contains_extra_chars/throw.svg)
 
 ### Smart Formatting for Readability
 
@@ -85,7 +85,7 @@ assert({
 });
 ```
 
-![img](./tests/_max_columns.test.js/long_url_diff_at_end/throw.svg)
+![img](./tests/_max_columns.test.js/42_long_url_diff_at_end/throw.svg)
 
 ### Clear Nested Object Comparisons
 
@@ -137,7 +137,7 @@ assert({
 });
 ```
 
-![img](./tests/_object.test.js/max_depth/throw.svg)
+![img](./tests/_object.test.js/8_max_depth/throw.svg)
 
 ### Custom assertions
 
@@ -148,7 +148,7 @@ assert({
 });
 ```
 
-![img](./tests/_assert_between.test.js/50_is_too_small/throw.svg)
+![img](./tests/_assert_between.test.js/3_50_is_too_small/throw.svg)
 
 ### Advanced JavaScript Features
 

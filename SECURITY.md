@@ -6,11 +6,11 @@ The following versions support security updates:
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 40.x.x  | :white_check_mark: |
-| < 40.0  | :x:                |
+| 41.x.x  | :white_check_mark: |
+| < 41.0  | :x:                |
 
 ## Reporting a Vulnerability
 
-Open an [issue](https://github.com/jsenv/core/issues) on GitHub or send an email to `dmaillard06@gmail.com`.
+Send an email to `dmaillard06@gmail.com`. Please do not open a public issue: it would disclose the vulnerability before a fix is available.
 
 If the vulnerability is confirmed you can expect a security update in less than a week.

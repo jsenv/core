@@ -12,6 +12,10 @@ Where the answer is, by question:
   case, log capture, filesystem capture, value normalization) →
   [snapshot_tests_behavior.md](./snapshot_tests_behavior.md). Read it before
   writing a `snapshotTests` test or interpreting a snapshot diff.
+- **How do I take a screenshot that is the same on every run, and why did a
+  visual change go unnoticed** (Chromium flag, png tolerance) →
+  [screenshots.md](./screenshots.md). Read it before writing a test that keeps a
+  screenshot.
 - **API surface and options** → the JSDoc on `snapshotTests` in
   [../src/side_effects/snapshot_tests.js](../src/side_effects/snapshot_tests.js),
   and the package [readme](../readme.md) for `takeFileSnapshot` /

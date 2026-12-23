@@ -25,7 +25,7 @@ scheme://username:password@test.abcdedgh.www.secondleveldomain.topleveldomain:12
 
 ## Entry
 
-_entry_ word is used when a function does not assume what it is going to interact with: file, directory, or something else. For example [copyEntry({ from, to })](#copyEntry) will take whatever is at _from_ and copy it at _to_.
+_entry_ word is used when a function does not assume what it is going to interact with: file, directory, or something else. For example [copyEntry({ from, to })](./API.md#copyentry) will take whatever is at _from_ and copy it at _to_.
 
 # prefer url over filesystem path
 
@@ -46,19 +46,34 @@ const urlObject = new URL("file:///directory/file.js");
 
 A string is a simpler primitive than an url object and it becomes important while debugging.
 
-_Screenshot of an url object while debugging_
+_An url object once logged_
 
-![screenshot of url object while debugging in vscode](./docs/debug-url-object.png)
+```console
+URL {
+  href: 'file:///directory/file.js',
+  origin: 'null',
+  protocol: 'file:',
+  username: '',
+  password: '',
+  host: '',
+  hostname: '',
+  port: '',
+  pathname: '/directory/file.js',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+```
 
-_Screenshot of an url string while debugging_
+_An url string once logged_
 
-![screenshot of url string while debugging in vscode](./docs/debug-url-string.png)
+```console
+file:///directory/file.js
+```
 
 # fs lack support for url string
 
 `fs` module accepts url object since version 7.6 but not url string.
-
-![screenshot of readFile documentation changelog](./docs/screenshot-node-doc-url.png)
 
 Passing an url string to a function from `fs` will always throw [ENOENT](https://nodejs.org/api/errors.html#errors_common_system_errors) error.
 

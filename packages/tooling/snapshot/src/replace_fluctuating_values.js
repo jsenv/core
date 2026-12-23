@@ -191,6 +191,9 @@ export const replaceFluctuatingValues = (
 };
 
 const replaceInObject = (object, { replace }) => {
+  // only the objects being visited: one referenced twice without being its own
+  // ancestor is copied twice
+  const ancestorCopyMap = new Map();
   const deepCopy = (
     value,
     { shouldReplaceStrings, shouldReplaceNumbers } = {},
@@ -198,8 +201,12 @@ const replaceInObject = (object, { replace }) => {
     if (value === null) {
       return null;
     }
+    if (ancestorCopyMap.has(value)) {
+      return ancestorCopyMap.get(value);
+    }
     if (Array.isArray(value)) {
       const copy = [];
+      ancestorCopyMap.set(value, copy);
       let i = 0;
       while (i < value.length) {
         copy[i] = deepCopy(value[i], {
@@ -208,10 +215,12 @@ const replaceInObject = (object, { replace }) => {
         });
         i++;
       }
+      ancestorCopyMap.delete(value);
       return copy;
     }
     if (typeof value === "object") {
       const copy = {};
+      ancestorCopyMap.set(value, copy);
       const keysToVisit = Object.keys(value);
       for (const keyToVisit of keysToVisit) {
         const nestedValue = value[keyToVisit];
@@ -229,6 +238,7 @@ const replaceInObject = (object, { replace }) => {
             keyToVisit === "os",
         });
       }
+      ancestorCopyMap.delete(value);
       return copy;
     }
     if (typeof value === "string") {

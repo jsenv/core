@@ -6,7 +6,7 @@
 - Gives you the ability to measure performances on your machine during dev
 - Can be added to any automated process (GitHub workflow, Jenkins, ...)
 
-Disclaimer: This tool should not be used to catch small performance variations because they are hard to distinguish from the natural variations of performance metrics (see [performance variability](#Performance-variability)).
+Disclaimer: This tool should not be used to catch small performance variations because they are hard to distinguish from the natural variations of performance metrics (see [performance variability](#performance-variability)).
 
 ## Pull request comment
 

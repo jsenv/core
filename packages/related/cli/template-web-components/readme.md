@@ -8,7 +8,7 @@ npx @jsenv/cli --web-components
 
 This template have scripts declared in [package.json#scripts](./package.json#L6):
 
-- `npm run dev`: starts a server for source files; Documented in [B) Dev](../../../../docs/users/b_dev/b_dev.md).
-- `npm run build`: generate build files; Documented in [C) Build](../../../../docs/users/c_build/c_build.md).
-- `npm run build:serve`: start a server for build files; Documented in [C) Build#how-to-serve-build-files](../../../../docs/users/c_build/c_build.md#3-how-to-serve-build-files).
-- `npm run test`: execute test files; Documented in [D) Test](../../../../docs/users/d_test/d_test.md).
+- `npm run dev`: starts a server for source files; Documented in [Dev](../../../../docs/users/dev/dev.md).
+- `npm run build`: generate build files; Documented in [Build](../../../../docs/users/build/build.md).
+- `npm run build:serve`: start a server for build files; Documented in [Build#how-to-serve-build-files](../../../../docs/users/build/build.md#how-to-serve-build-files).
+- `npm run test`: execute test files; Documented in [Test](../../../../docs/users/test/test.md).

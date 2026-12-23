@@ -74,7 +74,7 @@ URL meta uses a powerful pattern matching syntax similar to glob patterns:
 | `*`                | Inside the root directory only       | `file:///file.js` (not `/dir/file.js`)     |
 | `*/*`              | Inside a directory of depth 1        | `file:///dir/file.js` (not `/a/b/file.js`) |
 
-For more details, see [pattern_matching.md](./pattern_matching.md)
+For more details, see [pattern_matching.md](./docs/pattern_matching.md)
 
 ## Associations
 

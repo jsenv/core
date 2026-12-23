@@ -171,6 +171,9 @@ export const createReplaceFilesystemWellKnownValues = ({
         continue;
       }
       const packageName = packageObject.name;
+      if (!packageName) {
+        continue;
+      }
       ancestorPackages.unshift({
         packageDirectoryUrl,
         packageName,

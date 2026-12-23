@@ -13,7 +13,9 @@ export const takeCoverageScreenshots = async (
     height = 670,
   } = {},
 ) => {
-  const browser = await playwrightChromium.launch();
+  const browser = await playwrightChromium.launch({
+    args: ["--disable-partial-raster"],
+  });
   const page = await browser.newPage();
   const fileServer = await startFileServer({
     rootDirectoryUrl: coverageHtmlDirectoryUrl,

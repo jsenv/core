@@ -1,43 +1,33 @@
-<!-- TITLE: D) Test -->
+<!-- TITLE: Test -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../c_build/c_build.md">&lt; C) Build</a>
+      <a href="../plugins/plugins.md">&lt; Plugins</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      D) Test
+      Test
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../e_referencing_files/e_referencing_files.md">&gt; E) Referencing files</a>
+      <a href="../test_in_node/test_in_node.md">&gt; Test in Node.js</a>
     </td>
   </tr>
 </table>
 
 <!-- PLACEHOLDER_END -->
 
-This page documents how jsenv can be used to write and execute tests in a web browser. For Node.js testing, refer to [I) Test in Node.js](../i_test_in_node/i_test_in_node.md).
+This page documents how jsenv can be used to write and execute tests in a web browser. For Node.js testing, refer to [Test in Node.js](../test_in_node/test_in_node.md).
 
 Key features of jsenv tests:
 
-- [debugging a test file is identical to debugging a source file](#14-executing-a-single-test).
+- [debugging a test file is identical to debugging a source file](#executing-a-single-test).
 - Test execution is standard making it easy to switch between source and test files.
-- [Isolated environment](#33-isolated-environment); each test file runs in a dedicated runtime.
-- Test files can be executed in [Chromium, Firefox and WebKit](#32-execute-on-more-browsers)
-- [Smart parallelism](#34-parallelism)
+- [Isolated environment](#isolated-environment); each test file runs in a dedicated runtime.
+- Test files can be executed in [Chromium, Firefox and WebKit](#execute-on-more-browsers)
+- [Smart parallelism](#parallelism)
 - [Human friendly logs](../../../packages/related/test/tests/test_plan_execution/logs/browser/output/console.spec.html.gif): Dynamic, colorful and easy to read.
-
-<!--
-When coding, we spend most of our time working on source files. At some point we switch from source files to test files. Suddenly things are different:
-
-- code does not execute as it would in source files
-- some tools are used differently in test files, some cannot be used at all
-- you are forced to code in a certain way that is completely different from the one in source files
-
-This huge gap between source files and test files creates a context switching costing a lot of cognitive energy.
--->
 
 <!-- PLACEHOLDER_START:TOC_INLINE -->
 
@@ -45,91 +35,113 @@ This huge gap between source files and test files creates a context switching co
 
 <ol>
   <li>
-    <a href="#1-usage">
+    <a href="#usage">
       Usage
     </a>
       <ul>
         <li>
-          <a href="#11-project-file-structure">
+          <a href="#project-file-structure">
             Project file structure
           </a>
         </li>
         <li>
-          <a href="#12-writing-test">
+          <a href="#writing-test">
             Writing test
           </a>
         </li>
         <li>
-          <a href="#13-executing-tests">
+          <a href="#executing-tests">
             Executing tests
           </a>
         </li>
         <li>
-          <a href="#14-executing-a-single-test">
+          <a href="#executing-a-single-test">
             Executing a single test
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#2-assertions">
+    <a href="#assertions">
       Assertions
     </a>
   </li>
   <li>
-    <a href="#3-features">
+    <a href="#features">
       Features
     </a>
       <ul>
         <li>
-          <a href="#31-web-server-autostart">
+          <a href="#web-server-autostart">
             Web server autostart
           </a>
         </li>
         <li>
-          <a href="#32-execute-on-more-browsers">
+          <a href="#execute-on-more-browsers">
             Execute on more browsers
           </a>
         </li>
         <li>
-          <a href="#33-isolated-environment">
+          <a href="#isolated-environment">
             Isolated environment
           </a>
         </li>
         <li>
-          <a href="#34-parallelism">
+          <a href="#parallelism">
             Parallelism
           </a>
         </li>
         <li>
-          <a href="#35-allocated-time-per-test">
+          <a href="#allocated-time-per-test">
             Allocated time per test
           </a>
         </li>
         <li>
-          <a href="#36-code-coverage">
+          <a href="#code-coverage">
             Code coverage
           </a>
         </li>
         <li>
-          <a href="#37-keep-browser-opened">
+          <a href="#keep-browser-opened">
             Keep browser opened
           </a>
         </li>
         <li>
-          <a href="#38-configuring-runtime">
+          <a href="#configuring-runtime">
             Configuring runtime
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#4-javascript-api">
+    <a href="#scheduling">
+      Scheduling
+    </a>
+      <ul>
+        <li>
+          <a href="#locking-a-shared-resource">
+            Locking a shared resource
+          </a>
+        </li>
+        <li>
+          <a href="#parallelmaxheavy">
+            parallel.maxHeavy
+          </a>
+        </li>
+        <li>
+          <a href="#parallelmaxahead">
+            parallel.maxAhead
+          </a>
+        </li>
+      </ul>
+  </li>
+  <li>
+    <a href="#javascript-api">
       JavaScript API
     </a>
       <ul>
         <li>
-          <a href="#41-testplanresult">
+          <a href="#testplanresult">
             testPlanResult
           </a>
         </li>
@@ -139,11 +151,11 @@ This huge gap between source files and test files creates a context switching co
 
 <!-- PLACEHOLDER_END -->
 
-# 1. Usage
+# Usage
 
 This section demonstrates how to write and execute tests for a source file using jsenv.
 
-## 1.1 Project file structure
+## Project file structure
 
 <pre>
 project/
@@ -173,7 +185,7 @@ project/
   package.json
 ```
 
-## 1.2 Writing test
+## Writing test
 
 _src/sum.test.html_
 
@@ -200,7 +212,7 @@ _src/sum.test.html_
 </html>
 ```
 
-## 1.3 Executing tests
+## Executing tests
 
 _scripts/dev.mjs_: Start a web server, will be used to execute _sum.test.html_ in a browser.
 
@@ -255,7 +267,7 @@ The terminal will display the following output:
 
 ![test](./test_terminal.svg)
 
-## 1.4 Executing a single test
+## Executing a single test
 
 In a real project there may be many test files:
 
@@ -278,7 +290,7 @@ Debugging test execution can be done using browser dev tools:
 
 ![Title 2023-05-10 14-18-33](https://github.com/jsenv/core/assets/443639/6be90afb-9092-452a-87b3-fc9eba240bfd)
 
-# 2. Assertions
+# Assertions
 
 The example above compares actual and expect without an assertion library. In practice, tests often use assertion libraries. Below is an example using [@jsenv/assert](../../../packages/tooling/assert). Note that any assertion library can be used.
 
@@ -294,9 +306,9 @@ const expect = 3;
 + assert({ actual, expect });
 ```
 
-# 3. Features
+# Features
 
-## 3.1 Web server autostart
+## Web server autostart
 
 Your web server is automatically started if needed. This is done using the `webServer` parameter.
 
@@ -309,7 +321,7 @@ If no server is running at `webServer.origin`:
 3. Tests are executed using the server started in step 1.
 4. After tests complete, the server is stopped by killing the process.
 
-## 3.2 Execute on more browsers
+## Execute on more browsers
 
 ```js
 import { executeTestPlan, chromium, firefox, webkit } from "@jsenv/test";
@@ -348,7 +360,7 @@ The terminal output:
 
 ![test_more](./test_many_browser_terminal.svg)
 
-## 3.3 Isolated environment
+## Isolated environment
 
 Each test is executed in a browser tab using one instance of the browser.
 
@@ -374,7 +386,7 @@ await executeTestPlan({
 });
 ```
 
-## 3.4 Parallelism
+## Parallelism
 
 Executions are started one after another without waiting for the previous one to finish. Parallelism can be configured using the `parallel` parameter.
 
@@ -403,7 +415,7 @@ await executeTestPlan({
 });
 ```
 
-### 3.4.1 parallel.max
+### parallel.max
 
 Controls the maximum number of parallel executions.
 
@@ -417,106 +429,21 @@ The default value is 80%: For a machine with 10 processors, up to 8 executions c
 
 Parallelism can also be disabled with `parallel: false` which is equivalent to `parallel: { max: 1 }`.
 
-### 3.4.2 parallel.maxCpu
+### parallel.maxCpu
 
 Prevents new executions from starting if CPU usage is too high
 
 The default value is 80%. New executions will start as long as CPU usage is below 80% of the total available CPU.
 
-### 3.4.3 parallel.maxMemory
+### parallel.maxMemory
 
 Prevents new executions from starting if memory usage is too high.
 
 The default value is 50%. New executions will start as long as memory usage is below 50% of the total available memory.
 
-### 3.4.4 parallel.maxHeavy
+In a project with many test files, or with test files that cannot run at the same time, see also [Scheduling](#scheduling).
 
-An execution allocated more time than the others is a heavy one; `maxHeavy` limits how many of them run at the same time.
-
-| maxHeavy | Max heavy executions in parallel |
-| -------- | -------------------------------- |
-| 1        | Only one                         |
-| 3        | 3                                |
-| 75%      | 75% of `parallel.max`            |
-
-The default value is 75%: on a machine running 8 executions in parallel, up to 6 of them can be heavy ones, and the 2 remaining slots stay available for short executions. Heavy executions are the ones that launch browsers, build projects or start servers; letting them take every slot makes them compete for cpu and memory, and `maxCpu`/`maxMemory` then pause the whole plan.
-
-When only heavy executions remain, they run as `parallel.max` allows.
-
-### 3.4.5 parallel.maxAhead
-
-Executions start in the order the filesystem gives them, which is also the order they are reported in: the run progresses where it is read.
-
-One departure from that order pays for itself: an execution still running once everything after it is done decides alone when the run ends, so the time it spends waiting for its turn is time the whole run waits at the end. `maxAhead` is the number of slots that can be given to such an execution, started ahead of its turn.
-
-| maxAhead | Slots given to an execution started ahead of its turn |
-| -------- | ----------------------------------------------------- |
-| 0        | None: every execution starts at its turn              |
-| 1        | One                                                   |
-| 2        | Two                                                   |
-
-The default value is 0. The remaining slots keep the natural order on purpose: starting the heaviest executions of the plan all at once makes them fight for cpu and memory, [maxCpu](#342-parallelmaxcpu)/[maxMemory](#343-parallelmaxmemory) then pause the whole plan, and the logs stop moving because nothing near the beginning of the plan is running.
-
-An execution is started ahead of its turn only when it is longer than the average of what remains **and** longer than what remains after it divided by `parallel.max`, which is what makes it the one still running at the end. An execution that would be reached soon anyway, or one that has plenty of work behind it, gains nothing and is left where it is.
-
-This needs to know how long executions take, which is what `executionTimings` remembers:
-
-```js
-import { executeTestPlan, nodeWorkerThread } from "@jsenv/test";
-
-await executeTestPlan({
-  rootDirectoryUrl: import.meta.resolve("../"),
-  executionTimings: true,
-  parallel: {
-    maxAhead: 1,
-  },
-  testPlan: {
-    "./src/**/*.test.mjs": {
-      node: {
-        runtime: nodeWorkerThread(),
-      },
-    },
-  },
-});
-```
-
-Durations are written to `.jsenv/jsenv_tests_timings.json`, which can be added to `.gitignore`.
-
-Only the order in which executions **start** changes: they keep the index they got from the filesystem and are still reported in that order. An execution never seen before is assumed to last as long as the median one, so a new test file is not mistaken for a short one.
-
-`executionTimings` is off by default: it makes the start order depend on a file written by a previous run, which a test plan snapshotting its own execution order cannot afford.
-
-### 3.4.6 Locking a shared resource
-
-Two test files sometimes cannot run at the same time: they bind the same port, drive the same daemon, write the same directory. The file declares what it takes:
-
-```js
-"jsenv:lock server-port";
-```
-
-Executions locking the same resource run one after another; the rest of the plan keeps running in parallel around them. One directive per resource.
-
-This is a **directive**, not a function call: jsenv reads it without executing the file. It has to be, because a lock must be known before the execution starts — a file that had to run to say what it takes would already be holding it.
-
-The same can be declared from the test plan, for files that cannot be edited. Both are merged.
-
-```js
-import { executeTestPlan, nodeWorkerThread } from "@jsenv/test";
-
-await executeTestPlan({
-  rootDirectoryUrl: import.meta.resolve("../"),
-  testPlan: {
-    "./src/**/*.test.mjs": {
-      node: {
-        runtime: nodeWorkerThread(),
-        locks: ["server-port"],
-      },
-    },
-  },
-});
-```
-
-## 3.5 Allocated time per test
+## Allocated time per test
 
 Each test file is given 30s to execute.
 If this duration is exceeded, the browser tab is closed, and the execution is marked as failed.
@@ -529,7 +456,7 @@ A file needing more than that says so itself:
 
 Durations are written as `500ms`, `90s` or `2m`. The declaration is a **directive**: it belongs to the directive prologue, at the top of the file, before the imports — comments may precede it. A `jsenv:` directive jsenv cannot read makes the run fail immediately, naming the file: nothing else would report a typo, and the file would silently fall back to the default duration.
 
-A file allocated more time than the default is also treated as a heavy execution: it is counted against [parallel.maxHeavy](#344-parallelmaxheavy). What a file allocates is a budget, not a duration; it says nothing about when it is worth starting it, which is measured instead (see [parallel.maxAhead](#345-parallelmaxahead)).
+A file allocated more time than the default is also treated as a heavy execution: it is counted against [parallel.maxHeavy](#parallelmaxheavy). What a file allocates is a budget, not a duration; it says nothing about when it is worth starting it, which is measured instead (see [parallel.maxAhead](#parallelmaxahead)).
 
 When the duration is computed rather than fixed, ask for it from the file instead:
 
@@ -566,7 +493,7 @@ await executeTestPlan({
 
 When several of them apply to one execution, the largest duration wins.
 
-## 3.6 Code coverage
+## Code coverage
 
 You can generate HTML files showing code coverage for test executions:
 
@@ -597,7 +524,7 @@ const testPlanResult = await executeTestPlan({
 reportCoverageAsHtml(testPlanResult, import.meta.resolve("./coverage/"));
 ```
 
-### 3.6.1 Coverage json
+### Coverage json
 
 Coverage can also be written to a JSON file.
 
@@ -626,7 +553,7 @@ reportCoverageAsJson(testPlanResult, import.meta.resolve("./coverage.json"));
 
 This JSON file can be used with other tools, such as https://github.com/codecov/codecov-action.
 
-### 3.6.2 Coverage from multiple browsers
+### Coverage from multiple browsers
 
 Let's say we want to get code coverage for a file where code behaves differently depending on the browser, _many.js_:
 
@@ -722,7 +649,7 @@ coverage: {
 
 ![many_istanbul js](./many_istanbul.js.png)
 
-## 3.7 Keep browser opened
+## Keep browser opened
 
 During test executions browsers are opened in headless mode, and once all tests are executed all browsers are closed.  
 It's possible to display browsers and keep them open using `keepRunning: true`:
@@ -750,7 +677,7 @@ await executeTestPlan({
 
 In that case execution timeouts are disabled.
 
-## 3.8 Configuring runtime
+## Configuring runtime
 
 The following code forwards custom launch options to playwright
 
@@ -780,9 +707,100 @@ await executeTestPlan({
 
 See https://playwright.dev/docs/api/class-browsertype#browser-type-launch
 
-# 4. JavaScript API
+# Scheduling
 
-## 4.1 testPlanResult
+This section is about projects with many test files: which one starts when, and which ones must not run together.
+
+## Locking a shared resource
+
+Two test files sometimes cannot run at the same time: they bind the same port, drive the same daemon, write the same directory. The file declares what it takes:
+
+```js
+"jsenv:lock server-port";
+```
+
+Executions locking the same resource run one after another; the rest of the plan keeps running in parallel around them. One directive per resource.
+
+This is a **directive**, not a function call: jsenv reads it without executing the file. It has to be, because a lock must be known before the execution starts — a file that had to run to say what it takes would already be holding it.
+
+The same can be declared from the test plan, for files that cannot be edited. Both are merged.
+
+```js
+import { executeTestPlan, nodeWorkerThread } from "@jsenv/test";
+
+await executeTestPlan({
+  rootDirectoryUrl: import.meta.resolve("../"),
+  testPlan: {
+    "./src/**/*.test.mjs": {
+      node: {
+        runtime: nodeWorkerThread(),
+        locks: ["server-port"],
+      },
+    },
+  },
+});
+```
+
+## parallel.maxHeavy
+
+An execution allocated more time than the others is a heavy one; `maxHeavy` limits how many of them run at the same time.
+
+| maxHeavy | Max heavy executions in parallel |
+| -------- | -------------------------------- |
+| 1        | Only one                         |
+| 3        | 3                                |
+| 75%      | 75% of `parallel.max`            |
+
+The default value is 75%: on a machine running 8 executions in parallel, up to 6 of them can be heavy ones, and the 2 remaining slots stay available for short executions. Heavy executions are the ones that launch browsers, build projects or start servers; letting them take every slot makes them compete for cpu and memory, and `maxCpu`/`maxMemory` then pause the whole plan.
+
+When only heavy executions remain, they run as `parallel.max` allows.
+
+## parallel.maxAhead
+
+Executions start in the order the filesystem gives them, which is also the order they are reported in: the run progresses where it is read.
+
+One departure from that order pays for itself: an execution still running once everything after it is done decides alone when the run ends, so the time it spends waiting for its turn is time the whole run waits at the end. `maxAhead` is the number of slots that can be given to such an execution, started ahead of its turn.
+
+| maxAhead | Slots given to an execution started ahead of its turn |
+| -------- | ----------------------------------------------------- |
+| 0        | None: every execution starts at its turn              |
+| 1        | One                                                   |
+| 2        | Two                                                   |
+
+The default value is 0. The remaining slots keep the natural order on purpose: starting the heaviest executions of the plan all at once makes them fight for cpu and memory, [maxCpu](#parallelmaxcpu)/[maxMemory](#parallelmaxmemory) then pause the whole plan, and the logs stop moving because nothing near the beginning of the plan is running.
+
+An execution is started ahead of its turn only when it is longer than the average of what remains **and** longer than what remains after it divided by `parallel.max`, which is what makes it the one still running at the end. An execution that would be reached soon anyway, or one that has plenty of work behind it, gains nothing and is left where it is.
+
+This needs to know how long executions take, which is what `executionTimings` remembers:
+
+```js
+import { executeTestPlan, nodeWorkerThread } from "@jsenv/test";
+
+await executeTestPlan({
+  rootDirectoryUrl: import.meta.resolve("../"),
+  executionTimings: true,
+  parallel: {
+    maxAhead: 1,
+  },
+  testPlan: {
+    "./src/**/*.test.mjs": {
+      node: {
+        runtime: nodeWorkerThread(),
+      },
+    },
+  },
+});
+```
+
+Durations are written to `.jsenv/jsenv_tests_timings.json`, which can be added to `.gitignore`.
+
+Only the order in which executions **start** changes: they keep the index they got from the filesystem and are still reported in that order. An execution never seen before is assumed to last as long as the median one, so a new test file is not mistaken for a short one.
+
+`executionTimings` is off by default: it makes the start order depend on a file written by a previous run, which a test plan snapshotting its own execution order cannot afford.
+
+# JavaScript API
+
+## testPlanResult
 
 The value returned by `executeTestPlan` is an object called `testPlanResult`.
 
@@ -801,13 +819,13 @@ It contains the result of every file execution along with additional info: os, r
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../c_build/c_build.md">&lt; C) Build</a>
+      <a href="../plugins/plugins.md">&lt; Plugins</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      D) Test
+      Test
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../e_referencing_files/e_referencing_files.md">&gt; E) Referencing files</a>
+      <a href="../test_in_node/test_in_node.md">&gt; Test in Node.js</a>
     </td>
   </tr>
 </table>

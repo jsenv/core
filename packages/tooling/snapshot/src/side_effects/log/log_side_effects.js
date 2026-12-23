@@ -1,3 +1,4 @@
+import { format } from "node:util";
 import { hookIntoMethod } from "../hook_into_method.js";
 import { renderConsole } from "../render_side_effects.js";
 import { groupLogSideEffects } from "./group_log_side_effects.js";
@@ -144,43 +145,51 @@ export const logSideEffects = (logSideEffectsOptions) => {
         });
       };
 
-      const errorHook = hookIntoMethod(console, "error", (message) => {
+      const errorHook = hookIntoMethod(console, "error", (...args) => {
         return {
           preventOriginalCall: prevent,
           return: () => {
-            addLogSideEffect("console.error", message);
+            addLogSideEffect("console.error", formatConsoleArgs(args));
           },
         };
       });
-      const warnHook = hookIntoMethod(console, "warn", (message) => {
+      const warnHook = hookIntoMethod(console, "warn", (...args) => {
         return {
           preventOriginalCall: prevent,
           return: () => {
-            addLogSideEffect("console.warn", message);
+            addLogSideEffect("console.warn", formatConsoleArgs(args));
           },
         };
       });
-      const infoHook = hookIntoMethod(console, "info", (message) => {
+      const infoHook = hookIntoMethod(console, "info", (...args) => {
         return {
           preventOriginalCall: prevent,
           return: () => {
-            addLogSideEffect("console.info", message);
+            addLogSideEffect("console.info", formatConsoleArgs(args));
           },
         };
       });
-      const logHook = hookIntoMethod(console, "log", (message) => {
+      const logHook = hookIntoMethod(console, "log", (...args) => {
         return {
           preventOriginalCall: prevent,
           return: () => {
-            addLogSideEffect("console.log", message);
+            addLogSideEffect("console.log", formatConsoleArgs(args));
           },
         };
       });
-      const traceHook = hookIntoMethod(console, "trace", (message) => {
+      const traceHook = hookIntoMethod(console, "trace", (...args) => {
         return {
           preventOriginalCall: prevent,
           return: () => {
-            addLogSideEffect("console.trace", message);
+            addLogSideEffect("console.trace", formatConsoleArgs(args));
+          },
+        };
+      });
+      const debugHook = hookIntoMethod(console, "debug", (...args) => {
+        return {
+          preventOriginalCall: prevent,
+          return: () => {
+            addLogSideEffect("console.debug", formatConsoleArgs(args));
           },
         };
       });
@@ -214,9 +223,19 @@ export const logSideEffects = (logSideEffectsOptions) => {
         infoHook.remove();
         logHook.remove();
         traceHook.remove();
+        debugHook.remove();
         processStdouthook.remove();
         processStderrHhook.remove();
       };
     },
   };
+};
+
+const formatConsoleArgs = (args) => {
+  return format(
+    ...args.map((arg) => {
+      // the stack is not kept: its frames depend on the node version
+      return arg instanceof Error ? String(arg) : arg;
+    }),
+  );
 };

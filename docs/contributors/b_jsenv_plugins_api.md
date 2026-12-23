@@ -1,7 +1,7 @@
-**Disclaimer:** This page is an advanced topic and concerns people who seek information on jsenv plugin internals.
+**Disclaimer:** This page is an advanced topic. To use an existing plugin, see [Plugins](../users/plugins/plugins.md).
 
 Jsenv plugins are objects that can be used to hook into jsenv during dev and/or build.  
-They are given via `plugins` parameter to [startDevServer](../users/b_dev/b_dev.md) and [build](../users/c_build/c_build.md).
+They are given via `plugins` parameter to [startDevServer](../users/dev/dev.md) and [build](../users/build/build.md).
 
 ```js
 // Example of a jsenv plugin
@@ -277,6 +277,44 @@ window.__server_events__.listenEvents({
 });
 ```
 
+## 1.12 serverRoutes and serverPlugins
+
+Add routes and [server plugins](../../packages/backend/server/docs/plugins.md) to the dev server. Both follow the API of [@jsenv/server](../../packages/backend/server/docs/handling_requests.md).
+
+```js
+export const createMyPlugin = () => {
+  return {
+    name: "my_plugin",
+    appliesDuring: "dev",
+    serverRoutes: [
+      {
+        endpoint: "GET /api/users",
+        fetch: () => Response.json([{ id: 1, name: "John" }]),
+      },
+    ],
+  };
+};
+```
+
+## 1.13 bundle
+
+An object associating a [type of file](#231-urlinfotype) with the function bundling the files of that type during the build. When several plugins bundle the same type, the first one wins. This is how [@jsenv/plugin-bundling](../../packages/internal/plugin-bundling/src/jsenv_plugin_bundling.js) is written.
+
+## 1.14 effect
+
+Like `init`, but called once the other plugins are known. It receives `{ kitchenContext, otherPlugins }`. The plugin is ignored unless `effect` returns something; when it returns a function, that function is called to clean up, like `destroy`.
+
+## 1.15 Other hooks
+
+| Hook                    | When it is called                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `urlInfoCreated`        | An url is discovered, before its content is fetched                                                                  |
+| `finalizeUrlContent`    | After every `transformUrlContent`                                                                                    |
+| `cooked`                | The content of an url is ready. The function it returns is called when nothing references that url anymore           |
+| `augmentResponse`       | The dev server is about to respond; what is returned is merged into the response (`{ headers: { "x-foo": "bar" } }`) |
+| `refineBuildUrlContent` | At the end of the build, for each file                                                                               |
+| `refineBuild`           | At the end of the build, once                                                                                        |
+
 # 2. Arguments
 
 ## 2.1 context
@@ -343,7 +381,7 @@ A string, each value map to a way to reference an url.
 | reference.type           | Scenario where it gets created                                                                                          |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `"http_request"`         | dev server receives a request                                                                                           |
-| `"entry_point"`          | build [entryPoints](../users/c_build/c_build.md#221-entry-points)                                                       |
+| `"entry_point"`          | build [entryPoints](../users/build/build.md#entry-points)                                                               |
 | `"link_href"`            | `<link href="./favicon.ico">`                                                                                           |
 | `"style"`                | `<style>body { background: red; }</style>`                                                                              |
 | `"script"`               | `<script src="./file.js">`                                                                                              |
@@ -484,14 +522,3 @@ A string or `undefined`.
 | `"worker"`         | `new Worker(import.meta.resolve("./worker.js"))`                   |
 | `"service_worker"` | `navigator.serviceWorker.register(import.meta.resolve("./sw.js"))` |
 | `"shared_worker"`  | `new SharedWorker(import.meta.resolve("./shared_worker.js"))`      |
-
-<table>
- <tr>
-  <td width="2000px" align="left" nowrap>
-   <a href="./README.md">< A) Introduction</a>
-  </td>
-  <td width="2000px" align="right" nowrap>
-
-  </td>
- </tr>
-</table>

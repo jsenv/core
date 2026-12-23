@@ -12,11 +12,11 @@ Jsenv is a suite of tools for JavaScript projects that prioritizes standards and
 npm install --save-dev @jsenv/core
 ```
 
-> **Compatibility**: Mac, Windows, and Linux with Node.js 25.
+> **Compatibility**: Mac, Windows, and Linux with Node.js 22.22+ or 24.11+.
 
 ## Documentation
 
-For comprehensive documentation, see the full [user documentation](https://github.com/jsenv/core/blob/main/docs/users/users.md).
+See the [user documentation](https://github.com/jsenv/core/blob/main/docs/users/users.md). It starts with [Getting started](https://github.com/jsenv/core/blob/main/docs/users/getting_started/getting_started.md), which also lists the other packages.
 
 ## Basic Usage
 
@@ -32,19 +32,19 @@ await startDevServer({
 
 ## Core Features
 
-`@jsenv/core` provides four main tools:
+`@jsenv/core` provides three main tools:
 
 1. **Dev Server**: Serves source files with live reloading to facilitate development
 2. **Build**: Optimizes source files into a specified directory for production
 3. **Build Server**: Serves the built files, allowing for testing and verifying the production build
-4. **Test Runner**: Runs test files concurrently to ensure code reliability
+
+A test runner is available separately in [@jsenv/test](https://github.com/jsenv/core/blob/main/docs/users/test/test.md): it executes test files in web browsers and Node.js.
 
 ## Key Advantages
 
 - **Standards-first approach**: Built on web standards rather than custom abstractions
 - **Robust versioning**: Avoids cascading hash changes during builds
 - **Broad browser compatibility**: Works with modern and older browsers
-- **Isolated testing**: Prevents cross-test contamination
 - **Simple API**: Designed for clarity and ease of use
 
 ## Quick Start
@@ -58,3 +58,7 @@ npx @jsenv/cli
 The CLI provides templates for web applications, React projects, and Node.js packages to get you started quickly.
 
 Read more in [@jsenv/cli](https://github.com/jsenv/core/tree/main/packages/related/cli#jsenvcli).
+
+## Name
+
+"jsenv" stands for JavaScript environments: web browsers and Node.js.

@@ -15,20 +15,43 @@ import {
   getEntryMarkdownFile,
 } from "./resolve_md_entry_file.js";
 
-export const syncMarkdown = (markdownFileUrl, { tocMode = "summary" } = {}) => {
+/**
+ * @param {string|URL} markdownFileUrl
+ * @param {object} [options]
+ * @param {"summary"|"inline"} [options.tocMode="summary"]
+ * @param {Array<string>} [options.directoryOrder] Names of the directories next
+ *   to the file, in reading order (what "previous" and "next" follow).
+ *   Alphabetical order when omitted. Must name every documented directory.
+ */
+export const syncMarkdown = (
+  markdownFileUrl,
+  { tocMode = "summary", directoryOrder } = {},
+) => {
   const markdownFile = createMarkdownFile(markdownFileUrl);
   if (!markdownFile) {
     return;
   }
   const directoryUrl = new URL("./", markdownFileUrl);
-  syncMarkdownFile(markdownFile, { directoryUrl, tocMode });
+  syncMarkdownFile(markdownFile, { directoryUrl, tocMode, directoryOrder });
 };
 
 const syncMarkdownFile = (
   markdownFile,
-  { directoryUrl, prevDirectoryUrl, nextDirectoryUrl, tocMode },
+  { directoryUrl, prevDirectoryUrl, nextDirectoryUrl, tocMode, directoryOrder },
 ) => {
-  const directoryContent = readDirectorySync(directoryUrl);
+  let directoryContent = readDirectorySync(directoryUrl);
+  if (directoryOrder) {
+    for (const name of directoryContent) {
+      if (
+        !directoryOrder.includes(name) &&
+        readEntryStatSync(new URL(name, directoryUrl)).isDirectory() &&
+        getEntryMarkdownFile(new URL(`${name}/`, directoryUrl))
+      ) {
+        throw new Error(`"${name}" is missing from directoryOrder`);
+      }
+    }
+    directoryContent = directoryOrder;
+  }
   syncMarkdownContent(markdownFile, {
     TOC_INLINE: () => {
       return generateTableOfContents(markdownFile, { tocMode: "inline" });

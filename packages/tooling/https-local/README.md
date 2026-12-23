@@ -174,7 +174,7 @@ The **authority root certificate** expires after 20 years. Re-running `init` aft
 
 `init` trusts the authority on the machine it runs on, and in the iOS simulators booted there. Another device, a phone for instance, trusts it once the root certificate is installed on it. Until then, it shows a certificate warning; clicking through it is not enough for what needs a secure context: Chrome, for one, refuses to register a service worker on such an origin.
 
-The [jsenv dev server](https://github.com/jsenv/core/blob/main/docs/users/b_dev/b_dev.md#2102-trusting-it-on-a-phone) serves a page doing it from the phone itself (download, steps for Android and iOS, a check that it worked) when given the `rootCertificate` returned by [requestCertificate](#requestcertificate).
+The [jsenv dev server](https://github.com/jsenv/core/blob/main/docs/users/dev_on_a_phone/dev_on_a_phone.md#trusting-the-certificate) serves a page doing it from the phone itself (download, steps for Android and iOS, a check that it worked) when given the `rootCertificate` returned by [requestCertificate](#requestcertificate).
 
 By hand: copy `https_local_root_certificate.crt` to the device, never the `.key` next to it.
 

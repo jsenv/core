@@ -61,10 +61,10 @@ await writeEntryPermissions("file:///directory/file.js", {
 
 File permissions, read/write/execute, is a concept from Linux also available on MacOS. For this reason you cannot use the following functions on Windows:
 
-- [grantPermissionsOnEntry](#grantPermissionsOnEntry)
-- [readEntryPermissions](#readEntryPermissions)
-- [testEntryPermissions](#testEntryPermissions)
-- [writeEntryPermissions](#writeEntryPermissions)
+- [grantPermissionsOnEntry](#grantpermissionsonentry)
+- [readEntryPermissions](#readentrypermissions)
+- [testEntryPermissions](#testentrypermissions)
+- [writeEntryPermissions](#writeentrypermissions)
 
 This limitation is inherited from Node.js. The following paragraph is quoted from Node.js documentation
 

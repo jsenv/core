@@ -16,16 +16,17 @@ import { PNG } from "pngjs";
  * @param {Buffer} actualData
  * @param {Buffer} expectData
  * @param {Object} [options]
- * @param {number} [options.threshold] pixelmatch per pixel color sensitivity, from 0 (strict) to 1 (permissive)
- * @param {number} [options.maxDiffRatio] ratio of differing pixels still considered as "same", from 0 to 1
- * @param {boolean} [options.includeAA] count antialiased pixels as differences
+ * @param {number} [options.threshold=0.1] pixelmatch per pixel color sensitivity, from 0 (strict) to 1 (permissive)
+ * @param {number} [options.maxDiffRatio=0.001] ratio of differing pixels still considered as "same", from 0 to 1.
+ *   It is relative to the whole image: on a 1280x720 screenshot the default accepts 921 pixels, enough to miss a word.
+ * @param {boolean} [options.includeAA=false] count antialiased pixels as differences
  * @param {boolean} [options.createDiff] generate a PNG highlighting the differing pixels
  * @returns {{ same: boolean, reason: "size"|"pixels"|"unreadable"|undefined, width: number, height: number, diffPixelCount: number, diffRatio: number, diffFileContent: Buffer|undefined }}
  */
 export const comparePngFilesDetailed = (
   actualData,
   expectData,
-  { threshold = 0.1, maxDiffRatio = 0.01, includeAA = false, createDiff } = {},
+  { threshold = 0.1, maxDiffRatio = 0.001, includeAA = false, createDiff } = {},
 ) => {
   let actualPng;
   let expectPng;
@@ -80,6 +81,10 @@ export const comparePngFilesDetailed = (
   });
 };
 
+/**
+ * Same as {@link comparePngFilesDetailed}, returning only whether images are the same.
+ * @returns {boolean}
+ */
 export const comparePngFiles = (actualData, expectData, options) =>
   comparePngFilesDetailed(actualData, expectData, options).same;
 

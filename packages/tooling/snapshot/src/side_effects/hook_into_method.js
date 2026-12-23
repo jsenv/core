@@ -78,7 +78,7 @@ export const hookIntoMethod = (
         }
         if (hooks.finally) {
           hooks.finally.initCallback = initCallback;
-          finallyCallbackSet.add(hooks.catch);
+          finallyCallbackSet.add(hooks.finally);
         }
       }
       hookExecuting = false;

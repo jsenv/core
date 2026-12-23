@@ -16,8 +16,7 @@ import {
   urlToRelativeUrl,
 } from "@jsenv/urls";
 import { CONTENT_TYPE } from "@jsenv/utils/src/content_type/content_type.js";
-import { readdirSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { comparePngFilesDetailed } from "./compare_png_files.js";
 import {
   ExtraFileAssertionError,
@@ -27,6 +26,22 @@ import {
 } from "./errors.js";
 import { replaceFluctuatingValues } from "./replace_fluctuating_values.js";
 
+/**
+ * Read then remove a file, so that what the code writes there can be compared
+ * to what it wrote on a previous run.
+ *
+ * @param {string|URL} fileUrl
+ * @param {Object} [options]
+ * @param {Object} [options.png] How to compare a ".png", see comparePngFilesDetailed
+ * @returns {{
+ *   compare: (throwWhenDiff?: boolean) => void,
+ *   update: (content: string|Buffer, options?: { mockFluctuatingValues?: boolean, rootDirectoryUrl?: string|URL, throwWhenDiff?: boolean }) => void,
+ *   restore: () => void,
+ * }}
+ *   "compare" throws on a difference in CI, or when throwWhenDiff is true.
+ *   "update" writes content, fluctuating values replaced, then compares.
+ *   "restore" puts the file back as it was.
+ */
 export const takeFileSnapshot = (fileUrl, { png } = {}) => {
   fileUrl = assertAndNormalizeFileUrl(fileUrl);
   const fileSnapshot = createFileSnapshot(fileUrl, { png });
@@ -45,22 +60,13 @@ export const takeFileSnapshot = (fileUrl, { png } = {}) => {
       if (mockFluctuatingValues) {
         content = replaceFluctuatingValues(content, {
           fileUrl,
-          cwdPath: rootDirectoryUrl
-            ? fileURLToPath(rootDirectoryUrl)
-            : undefined,
-          cwdUrl: rootDirectoryUrl ? String(rootDirectoryUrl) : undefined,
+          rootDirectoryUrl,
         });
       }
       writeFileSync(fileUrl, content);
       compare(throwWhenDiff);
     },
-    restore: () => {
-      if (fileSnapshot.empty) {
-        removeFileSync(fileUrl, { allowUseless: true });
-        return;
-      }
-      writeFileSync(fileUrl, fileSnapshot.content);
-    },
+    restore: fileSnapshot.restore,
   };
 };
 const createFileSnapshot = (fileUrl, { png } = {}) => {
@@ -136,6 +142,13 @@ ${fileUrl}`);
         MAX_CONTEXT_AFTER_DIFF: 10,
       });
     },
+    restore: () => {
+      if (!fileSnapshot.stat) {
+        removeFileSync(fileUrl, { allowUseless: true });
+        return;
+      }
+      writeFileSync(fileUrl, fileSnapshot.content);
+    },
   };
 
   try {
@@ -160,16 +173,25 @@ ${fileUrl}`);
       fileSnapshot.content = contentAsString;
     }
   } else {
-    const contentAsBuffer = readFileSync(new URL(fileUrl));
-    if (contentAsBuffer.length === 0) {
-      fileSnapshot.content = "";
-    } else {
-      fileSnapshot.content = contentAsBuffer;
-    }
+    fileSnapshot.content = readFileSync(new URL(fileUrl));
   }
   return fileSnapshot;
 };
 
+/**
+ * Read then remove the content of a directory, so that what the code writes
+ * there can be compared to what it wrote on a previous run.
+ *
+ * @param {string|URL} directoryUrl
+ * @param {Object} [pattern] What to do with the files matching each url pattern:
+ *   true or "compare", "compare_presence_only" (content is not compared),
+ *   false or "ignore" (left where it is, never reported).
+ *   Everything is compared by default except directories starting with a dot.
+ * @param {Object} [options]
+ * @param {Object} [options.png] How to compare ".png" files, see comparePngFilesDetailed
+ * @returns {{ compare: (throwWhenDiff?: boolean) => void, addFile: (relativeUrl: string, content: string|Buffer) => void, restore: () => void }}
+ *   "compare" throws on a difference in CI, or when throwWhenDiff is true.
+ */
 export const takeDirectorySnapshot = (
   directoryUrl,
   pattern = {
@@ -233,7 +255,7 @@ export const takeDirectorySnapshot = (
       writeFileSync(new URL(relativeUrl, directoryUrl), content);
     },
     restore: () => {
-      if (directorySnapshot.notFound) {
+      if (!directorySnapshot.stat) {
         removeDirectorySync(directoryUrl, {
           recursive: true,
           allowUseless: true,
@@ -244,10 +266,14 @@ export const takeDirectorySnapshot = (
         ensureEmptyDirectorySync(directoryUrl);
         return;
       }
-      for (const relativeUrl of directorySnapshot.contentSnapshot) {
-        const snapshot = directorySnapshot.contentSnapshot[relativeUrl];
-        snapshot.restore();
-      }
+      // remove what was written since the snapshot was taken
+      createDirectorySnapshot(directoryUrl, {
+        shouldVisitDirectory,
+        shouldIncludeFile,
+        shouldCompareFileContent,
+        clean: true,
+      });
+      directorySnapshot.restore();
     },
   };
 };
@@ -288,12 +314,17 @@ const createDirectorySnapshot = (
       // first compare the content
       {
         for (const relativeUrl of relativeUrls) {
-          if (!shouldCompareFileContent(new URL(relativeUrl, directoryUrl))) {
+          const snapshot = directoryContentSnapshot[relativeUrl];
+          // a directory is always entered: a pattern like "**/*.txt" matches
+          // the files it contains, not the directory itself
+          if (
+            snapshot.type === "file" &&
+            !shouldCompareFileContent(new URL(relativeUrl, directoryUrl))
+          ) {
             continue;
           }
-          const snapshot = directoryContentSnapshot[relativeUrl];
           const nextSnapshot = nextDirectoryContentSnapshot[relativeUrl];
-          if (nextSnapshot) {
+          if (nextSnapshot && nextSnapshot.type === snapshot.type) {
             snapshot.compare(nextSnapshot, {
               throwWhenDiff: relativeUrl.endsWith(".gif")
                 ? false
@@ -305,7 +336,11 @@ const createDirectorySnapshot = (
       // missing content
       if (throwWhenDiff) {
         const missingRelativeUrls = relativeUrls.filter(
-          (relativeUrl) => !nextRelativeUrls.includes(relativeUrl),
+          (relativeUrl) =>
+            !nextRelativeUrls.includes(relativeUrl) ||
+            // a file became a directory, or the opposite
+            nextDirectoryContentSnapshot[relativeUrl].type !==
+              directoryContentSnapshot[relativeUrl].type,
         );
         const missingFileCount = missingRelativeUrls.length;
         if (missingFileCount > 0) {
@@ -357,6 +392,14 @@ ${extraFileCount} directory entries are unexpected
 ${extraUrls.join("\n")}`);
           throw extraFileAssertionError;
         }
+      }
+    },
+    restore: () => {
+      mkdirSync(directoryUrl, { recursive: true });
+      for (const relativeUrl of Object.keys(
+        directorySnapshot.contentSnapshot,
+      )) {
+        directorySnapshot.contentSnapshot[relativeUrl].restore();
       }
     },
   };
@@ -415,7 +458,8 @@ ${extraUrls.join("\n")}`);
           clean,
         });
         contentSnapshotNaturalOrder[relativeUrl] = subdirSnapshot;
-        if (clean && subdirSnapshot) {
+        // what is left inside is ignored by the snapshot and must be kept
+        if (clean && readdirSync(directoryItemUrl).length === 0) {
           removeDirectorySync(directoryItemUrl);
         }
         continue;

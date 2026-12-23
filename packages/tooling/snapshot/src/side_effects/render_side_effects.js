@@ -5,34 +5,7 @@ import { urlToExtension, urlToRelativeUrl } from "@jsenv/urls";
 import ansiRegex from "ansi-regex";
 import { replaceFluctuatingValues } from "../replace_fluctuating_values.js";
 
-export const createBigSizeEffect =
-  ({ details, dedicatedFile }) =>
-  (sideEffect, text) => {
-    if (text.length > details.length) {
-      return {
-        type: "details",
-        open: false,
-      };
-    }
-    if (text.length > dedicatedFile.length) {
-      return {
-        type: "dedicated_file",
-      };
-    }
-    const lineCount = text.split("\n").length;
-    if (lineCount > details.lines) {
-      return {
-        type: "details",
-        open: false,
-      };
-    }
-    if (lineCount > dedicatedFile.lines) {
-      return {
-        type: "dedicated_file",
-      };
-    }
-    return null;
-  };
+const DETAILS_MIN_LENGTH = 2000;
 
 export const renderSideEffects = (
   sideEffects,
@@ -43,13 +16,6 @@ export const renderSideEffects = (
     generatedBy = true,
     title,
     titleLevel = 1,
-    getBigSizeEffect = createBigSizeEffect({
-      details: { line: 15, length: 2000 },
-      // dedicated_file not implemented yet
-      // the idea is that some values like the return value can be big
-      // and in that case we might want to move it to an other file
-      dedicatedFile: { line: 50, length: 5000 },
-    }),
     sourceLocation = false,
     errorTransform,
     preserveDurations = false,
@@ -96,7 +62,6 @@ export const renderSideEffects = (
       generateOutFileUrl,
       rootDirectoryUrl,
       titleLevel,
-      getBigSizeEffect,
       replace,
       errorTransform,
       lastSideEffectNumber,
@@ -163,7 +128,6 @@ const renderOneSideEffect = (
     generateOutFileUrl,
     rootDirectoryUrl,
     titleLevel,
-    getBigSizeEffect,
     replace,
     errorTransform,
     lastSideEffectNumber,
@@ -215,17 +179,14 @@ const renderOneSideEffect = (
   if (!text) {
     return stepTitle;
   }
-  const bigSizeEffect = getBigSizeEffect(sideEffect, text);
-  if (!bigSizeEffect) {
+  if (text.length <= DETAILS_MIN_LENGTH) {
     return `${stepTitle}
 
 ${text}`;
   }
-  // for now we'll use details
-  const { open } = bigSizeEffect;
   return `${stepTitle}
   ${renderMarkdownDetails(text, {
-    open,
+    open: false,
     summary: "details",
   })}`;
 };

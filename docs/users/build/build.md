@@ -1,37 +1,24 @@
-<!-- TITLE: C) Build -->
+<!-- TITLE: Build -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../b_dev/b_dev.md">&lt; B) Dev</a>
+      <a href="../dev_on_a_phone/dev_on_a_phone.md">&lt; Dev on a phone</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      C) Build
+      Build
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../d_test/d_test.md">&gt; D) Test</a>
+      <a href="../referencing_files/referencing_files.md">&gt; Referencing files</a>
     </td>
   </tr>
 </table>
 
 <!-- PLACEHOLDER_END -->
 
-## Build Types: Apps vs Packages
-
-Jsenv can be used for two main build scenarios:
-
-1. **Building entire applications for the web (browser)** - This is what this page focuses on
-2. **Building packages** - For creating reusable packages that can be consumed by Node.js, browsers, or both
-
-This page specifically covers **building entire web applications** that will be deployed and run in browsers. The build process optimizes your application files, handles dependencies, and creates a production-ready version.
-
-For building packages (libraries, utilities, etc.), see [J) Build a package](../j_build_a_package/j_build_a_package.md).
-
----
-
-This page explains how jsenv can be used to generate an optimized version of your source files into a specified directory.
+This page explains how to generate an optimized version of a web application, ready to be deployed. To build a package consumed by other projects, see [Build a package](../build_a_package/build_a_package.md).
 
 Best parts of jsenv build:
 
@@ -55,97 +42,102 @@ And many more features...
 
 <ol>
   <li>
-    <a href="#1-usage">
+    <a href="#usage">
       Usage
     </a>
       <ul>
         <li>
-          <a href="#11-project-file-structure">
+          <a href="#project-file-structure">
             Project file structure
           </a>
         </li>
         <li>
-          <a href="#12-generating-a-build">
+          <a href="#generating-a-build">
             Generating a build
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#2-features">
+    <a href="#features">
       Features
     </a>
       <ul>
         <li>
-          <a href="#21-browser-support">
+          <a href="#browser-support">
             Browser support
           </a>
         </li>
         <li>
-          <a href="#22-build-directory-structure">
+          <a href="#build-directory-structure">
             Build directory structure
           </a>
         </li>
         <li>
-          <a href="#23-bundling">
+          <a href="#bundling">
             Bundling
           </a>
         </li>
         <li>
-          <a href="#24-minification">
+          <a href="#minification">
             Minification
           </a>
         </li>
         <li>
-          <a href="#25-build-urls">
+          <a href="#build-urls">
             Build urls
           </a>
         </li>
         <li>
-          <a href="#26-precise-cache-invalidation">
+          <a href="#precise-cache-invalidation">
             Precise cache invalidation
           </a>
         </li>
         <li>
-          <a href="#27-resource-hints">
+          <a href="#resource-hints">
             Resource hints
           </a>
         </li>
         <li>
-          <a href="#28-plugins">
-            plugins
+          <a href="#plugins">
+            Plugins
           </a>
         </li>
         <li>
-          <a href="#29-symbiosis-with-service-worker">
+          <a href="#symbiosis-with-service-worker">
             Symbiosis with service worker
           </a>
         </li>
         <li>
-          <a href="#210-sourcemaps">
-            sourcemaps
+          <a href="#ribbon">
+            Ribbon
+          </a>
+        </li>
+        <li>
+          <a href="#sourcemaps">
+            Sourcemaps
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#3-how-to-serve-build-files">
+    <a href="#how-to-serve-build-files">
       How to serve build files
     </a>
       <ul>
         <li>
-          <a href="#31-builddirectoryurl">
+          <a href="#builddirectoryurl">
             buildDirectoryUrl
           </a>
         </li>
         <li>
-          <a href="#32-port">
-            port
+          <a href="#port">
+            Port
           </a>
         </li>
         <li>
-          <a href="#33-https">
-            https
+          <a href="#https">
+            HTTPS
           </a>
         </li>
       </ul>
@@ -154,11 +146,11 @@ And many more features...
 
 <!-- PLACEHOLDER_END -->
 
-# 1. Usage
+# Usage
 
 This section shows how to build your project source files using jsenv.
 
-## 1.1 Project file structure
+## Project file structure
 
 Initially, the project structure looks like this:
 
@@ -196,7 +188,7 @@ await build({
 });
 ```
 
-## 1.2 Generating a build
+## Generating a build
 
 To generate a build, first install the necessary dependencies:
 
@@ -214,9 +206,9 @@ You should see the following output in the terminal:
 
 ![build](./build_terminal.svg)
 
-# 2. Features
+# Features
 
-## 2.1 Browser support
+## Browser support
 
 Declaring nothing, the build targets:
 
@@ -298,19 +290,11 @@ tool, an Electron app, a Chrome extension). Nothing is transpiled that the
 target already understands, so a higher floor means smaller output and code that
 reads in devtools like the code you wrote.
 
-### 2.1.1 Maximal browser support
+### Maximal browser support
 
-The maximum compatibility that can be obtained after build is:
+The build can go as far as browsers without `<script type="module">`, converting to the syntax they understand. What the code needs beyond syntax is up to you, see [polyfills](#polyfills).
 
-- Chrome 7+
-- Safari 5.1+
-- Edge 12+
-- Firefox 2+
-- Opera 12+
-- Safari on IOS 6+
-- Samsung Internet 1+
-
-### 2.1.2 Same build for all browsers
+### Same build for all browsers
 
 When runtimeCompat includes browsers that do not support `<script type="module">`, it might seem logical to generate two builds and use the [`<script nomodule>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/script#attr-nomodule)<sup>↗</sup>. However, based on tests with large codebases and user data, we found there is no significant performance impact. Generating a second set of files also introduces extra costs, such as:
 
@@ -325,11 +309,11 @@ For these reasons jsenv generates a single `<script>` tag:
 
 If you prefer, you can generate multiple sets of files by calling build multiple times with different `runtimeCompat` settings and `buildDirectoryUrl`.
 
-### 2.1.3 Polyfills
+### Polyfills
 
-Jsenv does not inject polyfills. If code relies on features like _Promise_ that are not supported in certain browsers, you must add the relevant polyfills. A recommended resource is https://polyfill.io<sup>↗</sup>.
+Jsenv does not inject polyfills. If code relies on features like _Promise_ that are not supported in certain browsers, you must add the relevant polyfills, for example from [core-js](https://github.com/zloirock/core-js)<sup>↗</sup>. Install them as dependencies rather than loading them from a third-party CDN.
 
-## 2.2 Build directory structure
+## Build directory structure
 
 A typical build results in the following file structure:
 
@@ -343,7 +327,7 @@ dist/
   index.html
 ```
 
-### 2.2.1 Entry points
+### Entry points
 
 The `entryPoints` object defines which source files to include in the build.
 These can be HTML, CSS, JS, etc. Each entry point value is an object configuring the build.
@@ -377,7 +361,7 @@ dist/
   about_after_build.html
 ```
 
-### 2.2.2 Assets directory
+### Assets directory
 
 You can organize assets into a dedicated directory by using `assetsDirectory`:
 
@@ -408,7 +392,7 @@ dist/
   index.html
 ```
 
-## 2.3 Bundling
+## Bundling
 
 Bundling combines multiple files into fewer files, improving performance. Bundling is enabled by default.
 
@@ -440,7 +424,7 @@ await build({
 
 Or completely disable bundling by setting `bundling: false`.
 
-### 2.3.1 Js module chunks
+### Js module chunks
 
 Use the `chunks` parameter to assign source files to specific build files. For instance, node module files and `a.js` can be grouped into `vendors.js`:
 
@@ -469,7 +453,7 @@ await build({
 
 The source files not assigned by `chunks` are distributed optimally into build files.
 
-## 2.4 Minification
+## Minification
 
 Minification reduces file size and is enabled by default.
 
@@ -507,7 +491,7 @@ await build({
 
 To disable minification, use `minification: false`.
 
-### HTML comments
+### Html comments
 
 HTML is minified with comments removed. Some comments are meaningful after the
 build though: a marker a server looks for to inject content, a server side
@@ -533,7 +517,7 @@ minification: {
 
 Use `html: { removeComments: false }` to keep every comment.
 
-## 2.5 Build urls
+## Build urls
 
 By default, URLs in the build are absolute and versioned:
 
@@ -549,7 +533,7 @@ Becomes _dist/index.html_:
 <script type="module" src="/js/main.js?v=16e5f70d"></script>
 ```
 
-### 2.5.1 Versioning
+### Versioning
 
 By default, versioning is added as a URL search parameter:
 
@@ -603,7 +587,7 @@ Example of a build url when versioning is disabled:
 + <script type="module" src="/js/main.js"></script>
 ```
 
-### 2.5.2 Base
+### Base
 
 You can configure the base URL for all files in the build:
 
@@ -628,7 +612,7 @@ Example of a build url with `base: "https://cdn.example.com"`:
 + <script type="module" src="https://cdn.example.com/js/main.js?v=16e5f70d"></script>
 ```
 
-### 2.5.3 Urls answered by a server
+### Urls answered by a server
 
 The build follows every url of an html file (`href`, `src`, …) to the file it leads to, and fails when there is none (`no entry on filesystem`). A url answered by a server rather than by a file, a route of your backend for instance, gets the `jsenv-ignore` attribute:
 
@@ -638,7 +622,7 @@ The build follows every url of an html file (`href`, `src`, …) to the file it 
 
 jsenv then leaves the element alone, in dev and in the build, and the build removes the attribute from its output. It applies to the whole element: no other url on it is followed either.
 
-## 2.6 Precise cache invalidation
+## Precise cache invalidation
 
 Build [avoids cascading hash changes](https://bundlers.tooling.report/hashing/avoid-cascade/)<sup>↗</sup> by using [`<script type="importmap">`](https://github.com/WICG/import-maps)<sup>↗</sup> element.
 
@@ -654,13 +638,13 @@ The following browsers are supporting importmap:
 
 If the `runtimeCompat` doesn't support importmap, jsenv converts js modules to the [systemjs format](https://github.com/systemjs/systemjs). This keeps versioning without introducing cascading hash changes.
 
-## 2.7 Resource hints
+## Resource hints
 
 During the build, resource hints (`<link rel="modulepreload">`, `<link rel="preload">` and friends) written in the source files are updated to designate the built files. The build also injects hints for the files it generates, and removes hints that no longer designate anything.
 
-### 2.7.1 Resource hint injection
+### Resource hint injection
 
-Bundling creates files the source never had: the chunk holding the code shared with dynamic imports, the `<package>_node_modules.js` chunk holding the dependencies (see [2.3 Bundling](#23-bundling)). A module script runs only once its whole static graph is fetched, and the browser discovers that graph one level at a time: the entry point is downloaded, then its `import` of the generated chunk is found, then the chunk is downloaded. Two transfers in series, and nothing runs before both are done.
+Bundling creates files the source never had: the chunk holding the code shared with dynamic imports, the `<package>_node_modules.js` chunk holding the dependencies (see [Bundling](#bundling)). A module script runs only once its whole static graph is fetched, and the browser discovers that graph one level at a time: the entry point is downloaded, then its `import` of the generated chunk is found, then the chunk is downloaded. Two transfers in series, and nothing runs before both are done.
 
 **Write a `modulepreload` for every module entry point.** It costs one line and removes the second wait: the browser fetches the generated chunk together with the entry point instead of after it. On a mobile connection that is a full round trip before the first line of your app runs.
 
@@ -679,7 +663,7 @@ The build updates the hint to the built file and, for each generated chunk the e
 
 The hint you write is the switch: the build never invents one, so a page without a hint is left as is, and removing yours removes the generated ones with it. That keeps what is preloaded visible in your source and under your control. `modulepreload` is the `rel` for a `<script type="module">` entry point; `rel="preload" as="script"` is for classic scripts. Chunks reached only by a dynamic import get no hint: the browser does not wait for them, and it may never need them.
 
-### 2.7.2 Resource hint removal
+### Resource hint removal
 
 ```html
 <link rel="preload" href="./main.js" as="script" crossorigin="" />
@@ -701,12 +685,12 @@ Similarly, when a file is no longer needed after build (such as when it is bundl
 
 In this case, you can also remove the resource hint from the HTML file as it is no longer necessary after the build.
 
-## 2.8 plugins
+## Plugins
 
-An array of custom jsenv plugins that will be used during the build process.
-For more information, refer to [G) Plugins](../g_plugins/g_plugins.md).
+An array of custom jsenv plugins that will be used during the build process, given per entry point.
+For more information, refer to [Plugins](../plugins/plugins.md).
 
-## 2.9 Symbiosis with service worker
+## Symbiosis with service worker
 
 Here’s what happens during the build when code registers a service worker:
 
@@ -781,11 +765,34 @@ To accomplish this, the code inside sw.js needs to be adjusted as follows:
 
 If you don’t have your own service worker, you can use [@jsenv/service-worker](../../../packages/frontend/service-worker)
 
-## 2.10 sourcemaps
+## Ribbon
 
-Same as the `sourcemaps` options in [B) Dev](../b_dev/b_dev.md#28-sourcemaps), but default value is `"none"`.
+A build meant for a preview can carry the [ribbon](../dev/dev.md#ribbon) of the dev server, with the same options:
 
-# 3. How to serve build files
+```js
+import { build } from "@jsenv/core";
+
+await build({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  buildDirectoryUrl: import.meta.resolve("../dist/"),
+  entryPoints: {
+    "./index.html": {
+      ribbon: {
+        text: "preview",
+        href: "https://github.com/org/repo/pull/42",
+      },
+    },
+  },
+});
+```
+
+The ribbon is written into the build files: do not use it for the production build. `startBuildServer` also has a `ribbon` parameter, which marks the pages it serves and leaves the files untouched.
+
+## Sourcemaps
+
+Same as the `sourcemaps` options in [Dev](../dev/dev.md#sourcemaps), but default value is `"none"`.
+
+# How to serve build files
 
 You can serve build files using any regular web server like Nginx, Apache, or other static file servers.
 
@@ -802,30 +809,30 @@ const buildServer = await startBuildServer({
 
 This is particularly useful for local testing. For production environments, you might prefer using specialized servers optimized for static content delivery.
 
-## 3.1 buildDirectoryUrl
+## buildDirectoryUrl
 
 This is a required parameter. It should be a string or URL pointing to the directory where the build files are stored.
 
-## 3.2 port
+## Port
 
 This specifies the port the build server will listen on (default is `9779`). If you pass `0`, it will automatically use a random available port.
 
-## 3.3 https
+## HTTPS
 
-Same as the `https` option in [B) Dev](../b_dev/b_dev.md#210-https)
+Same as the `https` option in [Dev](../dev/dev.md#https)
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../b_dev/b_dev.md">&lt; B) Dev</a>
+      <a href="../dev_on_a_phone/dev_on_a_phone.md">&lt; Dev on a phone</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      C) Build
+      Build
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../d_test/d_test.md">&gt; D) Test</a>
+      <a href="../referencing_files/referencing_files.md">&gt; Referencing files</a>
     </td>
   </tr>
 </table>

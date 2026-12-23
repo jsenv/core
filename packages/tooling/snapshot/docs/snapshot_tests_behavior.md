@@ -135,7 +135,7 @@ Options via `logEffects`:
 - `level` (default `"info"`): minimum level captured
   (`"debug" | "trace" | "info" | "warn" | "error" | "off"`)
 - `group` (default `true`): merge consecutive logs into one section
-- `prevent`: also silence the real console while capturing
+- `prevent` (default `false`): also silence the real console while capturing
 - `onlyIfLevel`: drop all logs unless at least one reaches this level
 
 When captured text contains ANSI escapes, the plain block is complemented by an
@@ -151,19 +151,24 @@ File writes performed by the test are captured as `write file "./file.txt"`
 sections. The written content goes to a real file inside the scenario
 directory, linked from the markdown — so the snapshot of a build test contains
 the actual built files. With `filesystemEffects: { textualFilesInline: true }`
-small textual files are inlined in the markdown instead (big ones still get a
-dedicated file).
+small textual files are inlined in the markdown instead (above 20 lines or 2000
+characters they still get a dedicated file).
 
 Key behaviors:
 
 - **Effects are undone** when the test ends, by default
   (`filesystemEffects: { preserve: true }` keeps them).
+- **Deletions are neither reported nor undone**, nor is a directory being
+  renamed. A test must not delete a file it did not create.
 - Paths in the markdown are made machine-independent: relative to
   `filesystemEffects.baseDirectory` (default: the test file's directory), and
   well-known locations are replaced by placeholders like `base/`, `cwd()/`.
 - `filesystemActions` maps glob patterns to what the snapshot comparison does
   with matching files: `"compare"` (default), `"compare_presence_only"` (exists
-  but content ignored — the default for `**/*.svg`), `"undo"`, `"ignore"`.
+  but content ignored — the default for `**/*.svg`), `"undo"` (undone, not
+  reported), `"ignore"` (neither undone nor reported).
+- **Png files are compared visually**, with a tolerance that can hide a real
+  change: see [screenshots.md](./screenshots.md).
 
 Runnable example: [filesystem.test.js](./filesystem.test.js) → generated output
 in [\_filesystem.test.js/](./_filesystem.test.js/filesystem.test.js.md).
@@ -174,15 +179,18 @@ Everything rendered goes through a normalization pass so snapshots are
 identical across machines and runs. Do not hand-write stabilization for these —
 it is already done:
 
-| Fluctuating value                                                                         | Rendered as           |
-| ----------------------------------------------------------------------------------------- | --------------------- |
-| Durations (`2.34s`, `3 seconds`)                                                          | `<X>s`, `<X> second`  |
-| Filesystem paths (home, cwd, temp, the test's dir)                                        | `base/…`, `cwd()/…`   |
-| `localhost:3467`, `[::1]:3467`                                                            | `127.0.0.1` (no port) |
-| `?hot=1712345`                                                                            | `?hot=now()`          |
-| `(node:12345)` warning prefixes                                                           | `(node:<X>)`          |
-| ANSI escapes                                                                              | stripped              |
-| Values under keys `timings`/`performance`/`memoryUsage`/`cpuUsage`/`os`/`date` in objects | `<X>`                 |
+| Fluctuating value                                                                         | Rendered as                              |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Durations (`2.34s`, `3 seconds`)                                                          | `<X>s`, `<X> second`                     |
+| Filesystem paths: the test's dir, packages containing cwd, home, cwd                      | `base/…`, package name, `~/…`, `cwd()/…` |
+| `localhost:3467`, `[::1]:3467`                                                            | `127.0.0.1` (no port)                    |
+| `?hot=1712345`                                                                            | `?hot=now()`                             |
+| `(node:12345)` warning prefixes                                                           | `(node:<X>)`                             |
+| ANSI escapes                                                                              | stripped                                 |
+| Values under keys `timings`/`performance`/`memoryUsage`/`cpuUsage`/`os`/`date` in objects | `<X>`                                    |
+
+Milliseconds (`120ms`), dates in a string and random ids are left as they are: a
+test must not return them.
 
 `preserveDurations: true` opts out of duration replacement when the test's
 whole point is a duration string.
@@ -192,7 +200,8 @@ whole point is a duration string.
 - `test.ONLY("scenario", fn)` — run only this scenario; the other scenarios'
   snapshot directories are left untouched (not deleted, not compared).
 - `snapshotTests.ignoreSideEffects(fn)` — run `fn` inside a test without
-  capturing what it does (setup noise).
+  reporting what it does (setup noise). An async `fn` must be awaited. Files it
+  writes are still undone at the end of the test.
 - `snapshotTests.prefConfigure(options)` — pre-declare options for the next
   `snapshotTests` call, keeping the call site clean.
 - `executionEffects: { return: false }` — drop the return-value section;

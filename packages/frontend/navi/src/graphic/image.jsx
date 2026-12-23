@@ -39,6 +39,20 @@ const css = /* css */ `
         200% 100%,
         100% 100%;
       animation: navi_image_shimmer 2s linear infinite;
+
+      /* The movement says "loading", and it repaints on the main thread at
+         every frame: it lasts only as long as there is a load to wait for. */
+      &[navi-failed] {
+        /* No size, no highlight: at rest it would sit on the right edge. */
+        background-size:
+          0 0,
+          100% 100%;
+        animation: none;
+      }
+      /* A lazy image can wait off screen for as long as the page lives. */
+      &[navi-off-screen] {
+        animation-play-state: paused;
+      }
     }
   }
 `;
@@ -87,10 +101,17 @@ export const Image = ({
   // for it would show the placeholder over an image that is there.
   useLayoutEffect(() => {
     const imageEl = imageRef.current;
-    // A failed image is complete too, with no width: it keeps its placeholder.
-    if (imageEl.complete && imageEl.naturalWidth > 0) {
-      liftPlaceholder(imageEl);
+    if (!imageEl.complete) {
+      imageEl.removeAttribute("navi-failed");
+      return pauseShimmerOffScreen(imageEl);
     }
+    if (imageEl.naturalWidth > 0) {
+      liftPlaceholder(imageEl);
+      return undefined;
+    }
+    // Complete with no width: it failed, or it has no src to load.
+    stillPlaceholder(imageEl);
+    return undefined;
   }, [src, srcset, srcSet]);
 
   let resolvedPlaceholder = placeholderColor;
@@ -119,6 +140,10 @@ export const Image = ({
         liftPlaceholder(e.currentTarget);
         rest.onLoad?.(e);
       }}
+      onError={(e) => {
+        stillPlaceholder(e.currentTarget);
+        rest.onError?.(e);
+      }}
       // Last, srcset before src: an <img> decides its request when they are
       // set, with the attributes it has at that moment. WebKit loads an image
       // whose src arrives before loading="lazy", and does not take it back.
@@ -130,6 +155,34 @@ export const Image = ({
 };
 
 const liftPlaceholder = (imageEl) => {
+  stopWatchingScreen(imageEl);
   imageEl.removeAttribute("navi-placeholder");
+  imageEl.removeAttribute("navi-failed");
   imageEl.setAttribute("navi-loaded", "");
+};
+
+// The placeholder stays, without its movement: nothing is loading.
+const stillPlaceholder = (imageEl) => {
+  stopWatchingScreen(imageEl);
+  imageEl.setAttribute("navi-failed", "");
+};
+
+// One observer for every image that is loading, created with the first one.
+let screenObserver;
+const pauseShimmerOffScreen = (imageEl) => {
+  if (!screenObserver) {
+    screenObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        entry.target.toggleAttribute("navi-off-screen", !entry.isIntersecting);
+      }
+    });
+  }
+  screenObserver.observe(imageEl);
+  return () => {
+    stopWatchingScreen(imageEl);
+  };
+};
+const stopWatchingScreen = (imageEl) => {
+  screenObserver?.unobserve(imageEl);
+  imageEl.removeAttribute("navi-off-screen");
 };

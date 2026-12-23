@@ -1,8 +1,8 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.32.95",
+  "version": "0.32.96",
   "type": "module",
-  "description": "Library of components including navigation to create frontend applications",
+  "description": "A Preact framework for building web applications",
   "repository": {
     "type": "git",
     "url": "https://github.com/jsenv/core",

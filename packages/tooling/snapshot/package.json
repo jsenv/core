@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/snapshot",
-  "version": "2.19.46",
+  "version": "2.20.0",
   "type": "module",
   "description": "Snapshot testing",
   "repository": {
@@ -24,6 +24,7 @@
     "./*": "./*"
   },
   "files": [
+    "/docs/",
     "/src/"
   ],
   "dependencies": {

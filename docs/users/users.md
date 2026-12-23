@@ -1,64 +1,21 @@
-# Getting started with jsenv
+# Jsenv user documentation
 
-This guide explains how to integrate jsenv into your projects. It provides a step-by-step walkthrough for installation, setup, and usage, along with advanced configuration options to tailor jsenv to your specific project needs.
+New to jsenv? Start with [Getting started](./getting_started/getting_started.md).
 
-Whether you are new to jsenv or an experienced user, this documentation will help you make the most of its features.
+## Build an application
 
-# Table of contents
+- [Dev](./dev/dev.md): start a server for source files, with autoreload and an error overlay
+- [Dev on a phone](./dev_on_a_phone/dev_on_a_phone.md): try source files on a real device, read its logs
+- [Build](./build/build.md): optimize source files for production
+- [Referencing files](./referencing_files/referencing_files.md): how HTML, CSS and JavaScript files refer to other files
+- [Features](./features/features.md): what jsenv adds to source files
+- [Plugins](./plugins/plugins.md): React, Preact, CommonJS and more
 
-<!-- PLACEHOLDER_START:TOC_DIRECTORY -->
+## Test
 
-<ul>
-  <li>
-    <a href="a_directory_structure/a_directory_structure.md">
-      A) Directory Structure
-    </a>
-  </li>
-  <li>
-    <a href="b_dev/b_dev.md">
-      B) Dev
-    </a>
-  </li>
-  <li>
-    <a href="c_build/c_build.md">
-      C) Build
-    </a>
-  </li>
-  <li>
-    <a href="d_test/d_test.md">
-      D) Test
-    </a>
-  </li>
-  <li>
-    <a href="e_referencing_files/e_referencing_files.md">
-      E) Referencing files
-    </a>
-  </li>
-  <li>
-    <a href="f_features/f_features.md">
-      F) Features
-    </a>
-  </li>
-  <li>
-    <a href="g_plugins/g_plugins.md">
-      G) Plugins
-    </a>
-  </li>
-  <li>
-    <a href="h_going_further/h_going_further.md">
-      H) Going further
-    </a>
-  </li>
-  <li>
-    <a href="i_test_in_node/i_test_in_node.md">
-      I) Test in Node.js
-    </a>
-  </li>
-  <li>
-    <a href="j_build_a_package/j_build_a_package.md">
-      J) Build a package
-    </a>
-  </li>
-</ul>
+- [Test](./test/test.md): execute test files in web browsers
+- [Test in Node.js](./test_in_node/test_in_node.md): execute test files in Node.js
 
-<!-- PLACEHOLDER_END -->
+## Publish a package
+
+- [Build a package](./build_a_package/build_a_package.md): build a library for browsers, Node.js or both

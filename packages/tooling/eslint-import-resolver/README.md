@@ -33,4 +33,4 @@ module.exports = {
 };
 ```
 
-See also https://github.com/jsenv/eslint-config#advanced-configuration-example
+See also [@jsenv/eslint-config-relax](../eslint-config-relax/readme.md), a ready-to-use ESLint configuration.

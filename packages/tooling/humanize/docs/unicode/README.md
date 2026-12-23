@@ -12,7 +12,7 @@ This package helps to:
 
 (Click image to play the gif)
 
-![img](./docs/demo_task.gif)
+![img](../task_log/demo_task.gif)
 
 Code used to produce these logs:
 
@@ -27,7 +27,7 @@ setTimeout(() => {
 
 # Unicode example
 
-![img](./docs/demo_unicode.png)
+![img](./demo_unicode.png)
 
 Code used to produce these logs:
 

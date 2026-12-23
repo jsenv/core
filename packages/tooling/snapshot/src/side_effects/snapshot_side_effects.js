@@ -12,7 +12,8 @@ import { renderSideEffects } from "./render_side_effects.js";
  * @param {Object} snapshotSideEffectsOptions
  * @param {string|url} snapshotSideEffectsOptions.outFilePattern
  * @param {string|url} snapshotSideEffectsOptions.sideEffectMdFileUrl
- *        Where to write the markdown file. Defaults to ./[]
+ *        Where to write the markdown file. By default it is named after the
+ *        source file and written in the directory given by outFilePattern
  * @param {string|url} snapshotSideEffectsOptions.rootDirectoryUrl
  * @param {Object|boolean} [snapshotSideEffectsOptions.filesystemEffects]
  * @param {boolean} [snapshotSideEffectsOptions.filesystemEffects.textualFilesInline=false]
@@ -24,6 +25,9 @@ import { renderSideEffects } from "./render_side_effects.js";
  * @param {url} [snapshotSideEffectsOptions.filesystemEffects.baseDirectory]
  *        Urls of filesystem side effects will be relative to this base directory
  *        Default to the directory containing @sourceFileUrl
+ * @param {boolean} [snapshotSideEffectsOptions.throwWhenDiff=process.env.CI]
+ * @param {Object} [snapshotSideEffectsOptions.png]
+ *        How to compare ".png" files, see comparePngFilesDetailed
  * @return {Array.<Object>} sideEffects
  */
 export const snapshotSideEffects = (
@@ -33,6 +37,7 @@ export const snapshotSideEffects = (
     sideEffectMdFileUrl,
     outFilePattern = "_[source_filename]/[filename]",
     throwWhenDiff,
+    png,
     ...captureOptions
   } = {},
 ) => {
@@ -56,7 +61,13 @@ export const snapshotSideEffects = (
     ...captureOptions,
     sourceFileUrl,
   });
-  const outDirectorySnapshot = takeDirectorySnapshot(outDirectoryUrl);
+  const outDirectorySnapshot = takeDirectorySnapshot(
+    outDirectoryUrl,
+    undefined,
+    {
+      png,
+    },
+  );
   const onSideEffects = (sideEffects) => {
     const sideEffectFileContent = renderSideEffects(sideEffects, {
       sourceFileUrl,

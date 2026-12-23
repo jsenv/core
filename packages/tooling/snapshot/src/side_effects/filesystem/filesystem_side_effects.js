@@ -232,7 +232,7 @@ ${renderFileContent(
               if (textualFilesInline) {
                 if (String(buffer).split("\n").length > INLINE_MAX_LINES) {
                   outDirectoryReason = "lot_of_lines";
-                } else if (buffer.size > INLINE_MAX_LENGTH) {
+                } else if (buffer.length > INLINE_MAX_LENGTH) {
                   outDirectoryReason = "lot_of_chars";
                 }
               } else {

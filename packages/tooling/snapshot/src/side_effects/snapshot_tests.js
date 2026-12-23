@@ -8,6 +8,8 @@ import {
 } from "./create_capture_side_effects.js";
 import { renderSideEffects, renderSmallLink } from "./render_side_effects.js";
 
+let preconfiguredOptions = null;
+
 /**
  * Generate a markdown file describing test(s) side effects. When executed in CI throw if there is a diff.
  *
@@ -17,8 +19,13 @@ import { renderSideEffects, renderSmallLink } from "./render_side_effects.js";
  * @param {URL} sourceFileUrl
  * @param {Function} fnRegisteringTest
  * @param {Object} snapshotTestsOptions
- * @param {string|url} snapshotTestsOptions.outFilePattern
- * @param {string|url} snapshotTestsOptions.rootDirectoryUrl
+ * @param {string} [snapshotTestsOptions.outFilePattern="./_[source_filename]/[filename]"]
+ *        Where files are written, relative to @sourceFileUrl. Can contain
+ *        [source_filename], [source_basename], [source_name] and [filename]
+ * @param {string|url} [snapshotTestsOptions.rootDirectoryUrl]
+ *        Urls inside this directory are written "[root]" in the snapshot
+ * @param {boolean} [snapshotTestsOptions.throwWhenDiff=process.env.CI]
+ *        Throw when what is generated differs from the files on disk
  * @param {Object} [snapshotTestsOptions.executionEffects]
  * @param {boolean} [snapshotTestsOptions.executionEffects.catch=true]
  *        Any error thrown by test function is detected and added to side effects
@@ -26,9 +33,20 @@ import { renderSideEffects, renderSmallLink } from "./render_side_effects.js";
  *        Test function return value is added to side effects
  * @param {Object} [snapshotTestsOptions.logEffects]
  *        Control how console outputs are captured and included in side effects
+ * @param {"debug"|"trace"|"info"|"warn"|"error"|"off"} [snapshotTestsOptions.logEffects.level="info"]
+ *        Logs below this level are not captured
+ * @param {boolean} [snapshotTestsOptions.logEffects.group=true]
+ *        Put consecutive logs in a single section
+ * @param {boolean} [snapshotTestsOptions.logEffects.prevent=false]
+ *        Do not write to the real console while capturing
+ * @param {"debug"|"trace"|"info"|"warn"|"error"} [snapshotTestsOptions.logEffects.onlyIfLevel="debug"]
+ *        Drop all logs unless one of them reaches this level
  * @param {Object} [snapshotTestsOptions.filesystemActions]
- *        Control what to do when there is a file side effect
- *        "compare", "compare_presence_only", "undo", "ignore"
+ *        What to do with files, by url pattern: "compare",
+ *        "compare_presence_only", "undo" (undone and not reported), "ignore".
+ *        Svg files are "compare_presence_only" unless told otherwise
+ * @param {Object} [snapshotTestsOptions.png]
+ *        How to compare ".png" files, see comparePngFilesDetailed
  * @param {Object|boolean} [snapshotTestsOptions.filesystemEffects]
  * @param {boolean} [snapshotTestsOptions.filesystemEffects.textualFilesInline=false]
  *        Put textual files content in the markdown (instead of separate files).
@@ -43,8 +61,11 @@ import { renderSideEffects, renderSmallLink } from "./render_side_effects.js";
  *        When true, duration-like values (e.g. "30s", "1.2 seconds") are kept as-is
  *        in the snapshot instead of being replaced with "<X>s". Useful when the
  *        test output intentionally contains duration strings.
+ * @param {boolean} [snapshotTestsOptions.sourceLocation=false]
+ *        Add the line of each test to the links towards its source
+ * @param {boolean} [snapshotTestsOptions.generatedBy=true]
+ *        End the index with a link to @jsenv/snapshot
  */
-let preconfiguredOptions = null;
 export const snapshotTests = async (
   sourceFileUrl,
   fnRegisteringTest,
@@ -57,7 +78,7 @@ export const snapshotTests = async (
   }
 
   if (preconfiguredOptions) {
-    Object.assign(options, preconfiguredOptions);
+    options = { ...options, ...preconfiguredOptions };
     preconfiguredOptions = null;
   }
   let {
@@ -71,14 +92,15 @@ export const snapshotTests = async (
     throwWhenDiff = process.env.CI,
     sourceLocation = false,
     preserveDurations = false,
+    png,
   } = options;
   filesystemActions = {
     "**": "compare",
     // Launching a browser can write DEPENDENCIES_VALIDATED in the playwright
     // cache: once per install, then again every 30 days.
     "**/ms-playwright/**": "ignore",
-    ...options.filesystemActions,
     "**/*.svg": "compare_presence_only",
+    ...options.filesystemActions,
   };
 
   const sourceName = urlToBasename(sourceFileUrl, true);
@@ -158,6 +180,7 @@ export const snapshotTests = async (
     outDirectorySnapshot = takeDirectorySnapshot(
       outDirectoryUrl,
       filesystemActions,
+      { png },
     );
     testMd += "No test";
     testMd += "\n";
@@ -191,10 +214,14 @@ export const snapshotTests = async (
       testRegistered.scenarioMdFileUrl = scenarioMdFileUrl;
       testToExecuteArray.push(testRegistered);
     }
-    outDirectorySnapshot = takeDirectorySnapshot(outDirectoryUrl, {
-      ...filesystemActions,
-      ...scenarioIgnoreActions,
-    });
+    outDirectorySnapshot = takeDirectorySnapshot(
+      outDirectoryUrl,
+      {
+        ...filesystemActions,
+        ...scenarioIgnoreActions,
+      },
+      { png },
+    );
     for (const testToExecute of testToExecuteArray) {
       const {
         scenario,

@@ -50,7 +50,7 @@ try {
 }
 ```
 
-> Note how code testing `getCircleArea` is similar in [Assert exception](#assert-exception) and [Assert async exception](#assert-async-exception).
+> Note how code testing `getCircleArea` is similar in [Exception](#exception) and [Async exception](#async-exception).
 
 ### Callback
 
@@ -84,7 +84,7 @@ const expect = true;
 assert({ actual, expect });
 ```
 
-> Code above is a great example of [the AAA pattern](./docs/aaa_pattern.md).
+> Code above is a great example of [the AAA pattern](./aaa_pattern.md).
 
 ### Callback with delay
 

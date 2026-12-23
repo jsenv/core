@@ -1,3 +1,5 @@
+> This file stops at 39.0.0. For later versions, see the [commits](https://github.com/jsenv/core/commits/main).
+
 # 39.0.0
 
 - Move to import attributes, import assertions no longer supported

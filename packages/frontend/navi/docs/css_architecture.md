@@ -138,7 +138,7 @@ Chrome 123.
 
 An app built with jsenv lowers navi's stylesheets like its own, to the target it
 declares once for its dev server and its build: see
-[jsenv's browser support](https://github.com/jsenv/core/blob/main/docs/users/c_build/c_build.md#21-browser-support).
+[jsenv's browser support](https://github.com/jsenv/core/blob/main/docs/users/build/build.md#browser-support).
 Under another bundler nothing is lowered. Three things stay out of reach of an
 older target:
 

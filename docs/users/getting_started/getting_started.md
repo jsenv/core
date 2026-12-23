@@ -1,59 +1,81 @@
-<!-- TITLE: A) Directory Structure -->
+<!-- TITLE: Getting started -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      A) Directory Structure
+      Getting started
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../b_dev/b_dev.md">&gt; B) Dev</a>
+      <a href="../dev/dev.md">&gt; Dev</a>
     </td>
   </tr>
 </table>
 
 <!-- PLACEHOLDER_END -->
 
-Jsenv works seamlessly with any directory structure, requiring no additional configuration.  
-It also supports advanced setups like [NPM workspaces](https://docs.npmjs.com/cli/v8/using-npm/workspaces).
+Jsenv is a set of tools to develop, build and test JavaScript projects. It relies on web standards: source files are regular files a browser or Node.js can execute, and jsenv transforms only what the targeted runtimes do not support.
 
-Below is an example of a typical project structure:
+<!-- PLACEHOLDER_START:TOC_INLINE -->
+
+# Table of contents
+
+<ol>
+  <li>
+    <a href="#starting-a-new-project">
+      Starting a new project
+    </a>
+  </li>
+  <li>
+    <a href="#adding-jsenv-to-an-existing-project">
+      Adding jsenv to an existing project
+    </a>
+  </li>
+  <li>
+    <a href="#the-packages">
+      The packages
+    </a>
+  </li>
+</ol>
+
+<!-- PLACEHOLDER_END -->
+
+# Starting a new project
+
+The CLI creates a project already configured, from a template: web, web components, React, Preact or Node.js package.
 
 ```console
-project/       -> root directory
-  dist/        -> build files will be written here
-  scripts/     -> executable files
-  src/         -> source files
-  package.json
+npx @jsenv/cli
 ```
 
-For example:
+# Adding jsenv to an existing project
+
+```console
+npm i --save-dev @jsenv/core
+```
+
+Jsenv is used from regular JavaScript files, executed with `node`. There is no configuration file: everything is passed as parameters to functions such as `startDevServer` and `build`. A typical project looks like this:
 
 ```console
 project/
-  dist/
-    index.html
+  dist/          -> build files, written by scripts/build.mjs
   scripts/
     build.mjs
     dev.mjs
     test.mjs
-  src/
+  src/           -> source files
     index.html
   package.json
 ```
 
-- `scripts/dev.mjs`: Starts the development server for files in `src/`. See [B) Dev](../b_dev/b_dev.md).
-- `scripts/build.mjs`: Optimizes files from `src/` and writes them into `dist/`. See [C) Build](../c_build/c_build.md).
-- `scripts/test.mjs`: Executes test files. See [D) Test](../d_test/d_test.md).
+- `scripts/dev.mjs`: starts a server for the files in `src/`. See [Dev](../dev/dev.md).
+- `scripts/build.mjs`: optimizes the files from `src/` and writes them into `dist/`. See [Build](../build/build.md).
+- `scripts/test.mjs`: executes the test files. See [Test](../test/test.md).
 
-You can run script files directly with `node`:
+Any other structure works, [NPM workspaces](https://docs.npmjs.com/cli/using-npm/workspaces)<sup>↗</sup> included. Keeping source files in a directory of their own is recommended: it is the directory the dev server serves and watches.
 
-```console
-node ./scripts/dev.mjs
-```
-
-However, it is a best practice to use NPM scripts. Add the following aliases to `package.json`:
+Declare the files in _package.json_:
 
 ```json
 "scripts": {
@@ -63,23 +85,32 @@ However, it is a best practice to use NPM scripts. Add the following aliases to 
 }
 ```
 
-Then you can run them via NPM:
+Then run them with `npm run dev`, `npm run build` and `npm run test`.
 
-```console
-npm run dev
-npm run build
-npm run test
-```
+# The packages
+
+| Package                                                                                                          | What it is for                                                                    |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `@jsenv/core`                                                                                                    | Dev server, build and build server                                                |
+| [@jsenv/test](../test/test.md)                                                                                   | Execute test files in web browsers and Node.js                                    |
+| [@jsenv/assert](../../../packages/tooling/assert)                                                                | Assertions with readable diffs                                                    |
+| [@jsenv/snapshot](../../../packages/tooling/snapshot)                                                            | Snapshot testing                                                                  |
+| [@jsenv/navi](../../../packages/frontend/navi)                                                                   | Preact framework for web applications: routing, data, forms, popups, layout, text |
+| [@jsenv/server](../../../packages/backend/server)                                                                | HTTP server for Node.js                                                           |
+| [@jsenv/pwa](../../../packages/frontend/pwa), [@jsenv/service-worker](../../../packages/frontend/service-worker) | Installable web applications that work offline                                    |
+| [@jsenv/https-local](../../../packages/tooling/https-local)                                                      | Locally trusted certificates                                                      |
+
+Plugins adding support for React, Preact, CommonJS and more are listed in [Plugins](../plugins/plugins.md). Every package is in the [packages](../../../packages/) directory.
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      A) Directory Structure
+      Getting started
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../b_dev/b_dev.md">&gt; B) Dev</a>
+      <a href="../dev/dev.md">&gt; Dev</a>
     </td>
   </tr>
 </table>

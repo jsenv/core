@@ -51,7 +51,7 @@ dev", and it is looked for in the component, in the css, in the browser —
 anywhere but in a number neither side prints. The default floor is deliberately
 recent so modern css ships unrewritten; what each step down costs is written
 for users in
-[docs/users/c_build/c_build.md](../../../docs/users/c_build/c_build.md#21-browser-support),
+[docs/users/build/build.md](../../../docs/users/build/build.md#browser-support),
 not here.
 
 ## An empty target means "transpile nothing", silently
@@ -213,7 +213,7 @@ more. What we want from this:
 Automatic injection was implemented and reverted (2026-09): it is the right
 performance default and the wrong ownership. Do not reintroduce it; the
 answer to "users do not know" is the user documentation
-([c_build.md §2.7](../../../docs/users/c_build/c_build.md#27-resource-hints)),
+([build.md](../../../docs/users/build/build.md#resource-hints)),
 which is where that gap actually was. Dynamic-import chunks get no twin
 either way: the browser does not wait for them.
 

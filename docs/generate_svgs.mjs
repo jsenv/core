@@ -22,14 +22,14 @@ const generateTerminalOutputSvg = async (scriptRelativeUrl, svgRelativeUrl) => {
 };
 
 await generateTerminalOutputSvg(
-  "./users/c_build/demo/build.mjs",
-  "./users/c_build/build_terminal.svg",
+  "./users/build/demo/build.mjs",
+  "./users/build/build_terminal.svg",
 );
 await generateTerminalOutputSvg(
-  "./users/d_test/demo/test.mjs",
-  "./users/d_test/test_terminal.svg",
+  "./users/test/demo/test.mjs",
+  "./users/test/test_terminal.svg",
 );
 await generateTerminalOutputSvg(
-  "./users/d_test/demo/test_many_browser.mjs",
-  "./users/d_test/test_many_browser_terminal.svg",
+  "./users/test/demo/test_many_browser.mjs",
+  "./users/test/test_many_browser_terminal.svg",
 );

@@ -1,24 +1,24 @@
-<!-- TITLE: F) Features -->
+<!-- TITLE: Features -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../e_referencing_files/e_referencing_files.md">&lt; E) Referencing files</a>
+      <a href="../referencing_files/referencing_files.md">&lt; Referencing files</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      F) Features
+      Features
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../g_plugins/g_plugins.md">&gt; G) Plugins</a>
+      <a href="../plugins/plugins.md">&gt; Plugins</a>
     </td>
   </tr>
 </table>
 
 <!-- PLACEHOLDER_END -->
 
-This page outlines the key features provided by Jsenv, including Node ESM resolution, magic extensions, `import.meta.dev`, injections, inlining, and handling UMD/CommonJS modules.
+This page describes what jsenv adds to source files, during dev and in the build.
 
 <!-- PLACEHOLDER_START:TOC_INLINE -->
 
@@ -26,62 +26,67 @@ This page outlines the key features provided by Jsenv, including Node ESM resolu
 
 <ol>
   <li>
-    <a href="#1-node-esm-resolution">
+    <a href="#node-esm-resolution">
       Node ESM resolution
     </a>
       <ul>
         <li>
-          <a href="#11-node-module-files-during-dev">
+          <a href="#node-module-files-during-dev">
             Node module files during dev
           </a>
         </li>
       </ul>
   </li>
   <li>
-    <a href="#2-magic-extensions">
-      Magic extensions
+    <a href="#importmetadev-and-importmetabuild">
+      import.meta.dev and import.meta.build
     </a>
   </li>
   <li>
-    <a href="#3-importmetadev">
-      import.meta.dev
+    <a href="#importmetacss">
+      import.meta.css
     </a>
   </li>
   <li>
-    <a href="#4-injections">
+    <a href="#injections">
       Injections
     </a>
   </li>
   <li>
-    <a href="#5-patches">
+    <a href="#patches">
       Patches
     </a>
   </li>
   <li>
-    <a href="#6-inlining">
+    <a href="#inlining">
       Inlining
     </a>
   </li>
   <li>
-    <a href="#7-importing-umd">
+    <a href="#importing-umd">
       Importing UMD
     </a>
   </li>
   <li>
-    <a href="#8-importing-commonjs">
+    <a href="#importing-commonjs">
       Importing CommonJs
     </a>
   </li>
   <li>
-    <a href="#9-loading-js-module-with">
-      Loading js module with 
+    <a href="#loading-js-module-with-script">
+      Loading js module with &lt;script&gt;
+    </a>
+  </li>
+  <li>
+    <a href="#magic-extensions">
+      Magic extensions
     </a>
   </li>
 </ol>
 
 <!-- PLACEHOLDER_END -->
 
-# 1. Node ESM resolution
+# Node ESM resolution
 
 Jsenv implements Node.js ESM resolution for JavaScript imports, enabling compatibility with Node.js module resolution in the browser.
 
@@ -103,7 +108,7 @@ See some of the features provided by Node ESM resolution:
 - [Subpath exports](https://nodejs.org/docs/latest-v18.x/api/packages.html#subpath-exports)<sup>↗</sup>
 - [Subpath imports](https://nodejs.org/docs/latest-v18.x/api/packages.html#subpath-imports)<sup>↗</sup>
 
-## 1.1 Node module files during dev
+## Node module files during dev
 
 During development, imports from `node_modules` are versioned using the package's version field from `package.json`.
 
@@ -138,73 +143,59 @@ import { build } from "@jsenv/core";
 await build({
   sourceDirectoryUrl: import.meta.resolve("../src/"),
   buildDirectoryUrl: new URL("../dist/", import.meta.url),
-  entryPoints: { "./main.html": "main.html" },
-+ nodeEsmResolution: {
-+    html: true,
-+    css: true,
-+    js_module: true,
-+ },
+  entryPoints: {
+    "./main.html": {
++     nodeEsmResolution: {
++       html: true,
++       css: true,
++       js_module: true,
++     },
+    },
+  },
 });
 ```
 -->
 
-# 2. Magic extensions
+# import.meta.dev and import.meta.build
 
-> **Warning**
-> Magic extensions are becoming less common in the JavaScript ecosystem. Avoid using them when possible.
-
-Jsenv supports magic extensions for resolving file imports without explicit extensions.
-
-**Example:**
-
-```js
-import "./file";
-```
-
-This is resolved to:
-
-```js
-import "./file.js";
-```
-
-Disabling Magic Extensions:
-
-```diff
-import { startDevServer } from "@jsenv/core";
-
-await startDevServer({
-  sourceDirectoryUrl: import.meta.resolve('../'),
-+  magicExtensions: null,
-+  magicDirectoryIndex: false,
-});
-
-import { build } from "@jsenv/core";
-
-await build({
-  sourceDirectoryUrl: import.meta.resolve("../src/"),
-  buildDirectoryUrl: import.meta.resolve("../dist/"),
-  entryPoints: { "./main.html": "main.html" },
-+  magicExtensions: null,
-+  magicDirectoryIndex: false,
-});
-```
-
-# 3. import.meta.dev
-
-Use `import.meta.dev` to differentiate behavior between development and production builds.
-Code specific to development is removed during the build process.
-
-**Example:**
+Use `import.meta.dev` and `import.meta.build` to run code only during dev, or only after the build.
 
 ```js
 if (import.meta.dev) {
-  console.log("during dev"); // logged when executing source files
-} else {
-  console.log("after build"); // logged when executing files after build
+  console.log("during dev"); // removed from the build
+}
+if (import.meta.build) {
+  console.log("after build"); // import.meta.build is undefined during dev
 }
 ```
 
-# 4. Injections
+A package can publish a build keeping its dev code, see [Build a package](../build_a_package/build_a_package.md#keeping-dev-code).
+
+# import.meta.css
+
+Assign css to `import.meta.css` to write the style of a JavaScript module next to its code:
+
+```js
+import.meta.css = /* css */ `
+  .card {
+    padding: 16px;
+    background: url("./card.png");
+  }
+`;
+
+export const createCard = () => {
+  const card = document.createElement("div");
+  card.className = "card";
+  return card;
+};
+```
+
+The stylesheet is added to the document when the assignment runs, and replaced in place when the file changes during dev. It is treated like a CSS file: urls are resolved, the syntax is converted for the [supported browsers](../build/build.md#browser-support), and the build minifies it.
+
+> **Warning**
+> A `${}` in the template must take the place of a css value, as in `color: ${color};`. Anywhere else, the css cannot be read: it is shipped exactly as written, and the build displays a warning. Prefer a CSS variable set from JavaScript.
+
+# Injections
 
 Jsenv allows injecting variables into file content during development and build.
 
@@ -248,10 +239,13 @@ import { build } from "@jsenv/core";
 await build({
   sourceDirectoryUrl: import.meta.resolve("../src/"),
   buildDirectoryUrl: import.meta.resolve("../dist/"),
-  entryPoints: { "./main.html": "main.html" },
-  injections: {
-    "./main.js": () => {
-      return { __ENV__: "build" };
+  entryPoints: {
+    "./main.html": {
+      injections: {
+        "./main.js": () => {
+          return { __ENV__: "build" };
+        },
+      },
     },
   },
 });
@@ -296,8 +290,11 @@ import { getInjections } from "./utils.mjs";
 await build({
   sourceDirectoryUrl: import.meta.resolve("../src/"),
   buildDirectoryUrl: import.meta.resolve("../dist/"),
-  entryPoints: { "./main.html": "main.html" },
-  injections: getInjections(),
+  entryPoints: {
+    "./main.html": {
+      injections: getInjections(),
+    },
+  },
 });
 ```
 
@@ -314,7 +311,7 @@ export const getInjections = () => {
 };
 ```
 
-# 5. Patches
+# Patches
 
 Jsenv can patch the text of a file as it is served and built, a dependency for instance, while waiting for a fix to be released. The patch stays in the project's configuration, readable and reviewed, and nothing in `node_modules` is modified.
 
@@ -334,13 +331,13 @@ await startDevServer({
 });
 ```
 
-The same `patches` parameter exists on `build`, so a patch declared once in a shared module applies to both.
+The same `patches` parameter exists on each entry point of `build`, so a patch declared once in a shared module applies to both.
 
 A key is either a url pattern relative to `sourceDirectoryUrl` (`"./main.js"`, `"**/*.css"`), or a path inside a package (`"preact/dist/preact.mjs"`), found in `node_modules` by walking up from `sourceDirectoryUrl` the way node does, so it holds wherever the package manager put the package.
 
 Each `from` must be found exactly once in the file. Otherwise the file fails to load during dev, and the build fails, with a message naming the file and the text that was not found: when the dependency is updated and the patched code moves or the fix lands, the patch is looked at rather than silently dropped.
 
-# 6. Inlining
+# Inlining
 
 Inlining allows embedding code from separate files directly into HTML or other files.
 
@@ -369,7 +366,7 @@ This inlines `demo.js` into the HTML:
 </script>
 ```
 
-# 7. Importing UMD
+# Importing UMD
 
 UMD (Universal Module Definition) modules can be imported directly. For packages like `jquery`:
 
@@ -391,7 +388,7 @@ import "hls.js?as_js_module";
 window.Hls;
 ```
 
-# 8. Importing CommonJs
+# Importing CommonJs
 
 CommonJS modules are not natively supported in browsers.
 
@@ -408,9 +405,9 @@ module.exports = 42;
 Uncaught ReferenceError: module is not defined
 ```
 
-**Solution**: Use `jsenvPluginCommonJs` documented in [G) Plugins#commonjs](../g_plugins/g_plugins.md#commonjs).
+**Solution**: Use `jsenvPluginCommonJs` documented in [Plugins](../plugins/plugins.md#commonjs).
 
-# 9. Loading js module with `<script>`
+# Loading js module with `<script>`
 
 To load a JavaScript module with a classic `<script>` tag while retaining module features use `jsenvPluginAsJsClassic`.
 
@@ -431,20 +428,64 @@ console.log(import.meta.url);
 Uncaught SyntaxError: Cannot use import statement outside a module
 ```
 
-**Solution:** Use `jsenvPluginAsJsClassic` documented in [G) Plugins#asJsClassic](../g_plugins/g_plugins.md#asjsclassic).
+**Solution:** Use `jsenvPluginAsJsClassic` documented in [Plugins](../plugins/plugins.md#asjsclassic).
+
+# Magic extensions
+
+> **Warning**
+> Magic extensions are becoming less common in the JavaScript ecosystem. Avoid using them when possible.
+
+Jsenv supports magic extensions for resolving file imports without explicit extensions.
+
+**Example:**
+
+```js
+import "./file";
+```
+
+This is resolved to:
+
+```js
+import "./file.js";
+```
+
+Disabling Magic Extensions:
+
+```diff
+import { startDevServer } from "@jsenv/core";
+
+await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve('../'),
++  magicExtensions: null,
++  magicDirectoryIndex: false,
+});
+
+import { build } from "@jsenv/core";
+
+await build({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  buildDirectoryUrl: import.meta.resolve("../dist/"),
+  entryPoints: {
+    "./main.html": {
++      magicExtensions: null,
++      magicDirectoryIndex: false,
+    },
+  },
+});
+```
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../e_referencing_files/e_referencing_files.md">&lt; E) Referencing files</a>
+      <a href="../referencing_files/referencing_files.md">&lt; Referencing files</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      F) Features
+      Features
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../g_plugins/g_plugins.md">&gt; G) Plugins</a>
+      <a href="../plugins/plugins.md">&gt; Plugins</a>
     </td>
   </tr>
 </table>

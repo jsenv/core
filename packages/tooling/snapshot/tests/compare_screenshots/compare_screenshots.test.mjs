@@ -49,7 +49,10 @@ test(() => {
     snapshotFileUrl,
     readFileSync(new URL("./fixtures/restau_actual.png", import.meta.url)),
   );
-  const fileSnapshot = takeFileSnapshot(snapshotFileUrl);
+  const fileSnapshot = takeFileSnapshot(snapshotFileUrl, {
+    // 0.153% of the pixels differ between the two fixtures
+    png: { maxDiffRatio: 0.002 },
+  });
   writeFileSync(
     snapshotFileUrl,
     readFileSync(new URL("./fixtures/restau_expect.png", import.meta.url)),

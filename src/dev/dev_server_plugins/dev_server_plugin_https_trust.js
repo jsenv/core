@@ -12,7 +12,7 @@
  * to break the one page reached before trust.
  *
  * What it means for the device, and why the fingerprint must be compared with
- * the terminal: docs/users/b_dev/b_dev.md, "Trusting it on a phone".
+ * the terminal: docs/users/dev_on_a_phone/dev_on_a_phone.md, "Trusting the certificate".
  */
 
 import { readFileSync } from "node:fs";

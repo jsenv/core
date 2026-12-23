@@ -1,26 +1,24 @@
-<!-- TITLE: G) Plugins -->
+<!-- TITLE: Plugins -->
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../f_features/f_features.md">&lt; F) Features</a>
+      <a href="../features/features.md">&lt; Features</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      G) Plugins
+      Plugins
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../h_going_further/h_going_further.md">&gt; H) Going further</a>
+      <a href="../test/test.md">&gt; Test</a>
     </td>
   </tr>
 </table>
 
 <!-- PLACEHOLDER_END -->
 
-# Introduction
-
-Plugins extend jsenv’s core features, providing custom capabilities to suit specific needs. By default, jsenv operates with a standard configuration, but plugins allow you to adapt it for frameworks like React or add non-standard functionality.
+Plugins adapt jsenv to a framework such as React, or add behaviours that are not standard.
 
 <!-- PLACEHOLDER_START:TOC_INLINE -->
 
@@ -28,18 +26,23 @@ Plugins extend jsenv’s core features, providing custom capabilities to suit sp
 
 <ol>
   <li>
-    <a href="#1-how-to-add-a-plugin">
+    <a href="#how-to-add-a-plugin">
       How to add a plugin
     </a>
   </li>
   <li>
-    <a href="#2-ecosystem-plugins">
+    <a href="#ecosystem-plugins">
       Ecosystem plugins
     </a>
       <ul>
         <li>
           <a href="#react">
             React
+          </a>
+        </li>
+        <li>
+          <a href="#preact">
+            Preact
           </a>
         </li>
         <li>
@@ -52,15 +55,10 @@ Plugins extend jsenv’s core features, providing custom capabilities to suit sp
             asJsClassic
           </a>
         </li>
-        <li>
-          <a href="#preact">
-            Preact
-          </a>
-        </li>
       </ul>
   </li>
   <li>
-    <a href="#3-development-plugins">
+    <a href="#development-plugins">
       Development plugins
     </a>
       <ul>
@@ -76,13 +74,18 @@ Plugins extend jsenv’s core features, providing custom capabilities to suit sp
         </li>
       </ul>
   </li>
+  <li>
+    <a href="#writing-a-plugin">
+      Writing a plugin
+    </a>
+  </li>
 </ol>
 
 <!-- PLACEHOLDER_END -->
 
-# 1. How to add a plugin
+# How to add a plugin
 
-Adding a plugin is straightforward: import it and include it in the `plugins` array when calling jsenv’s core functions.
+Adding a plugin is straightforward: import it and include it in the `plugins` array of `startDevServer`, and of each entry point given to `build`.
 
 **Example**
 
@@ -91,6 +94,7 @@ import { startDevServer } from "@jsenv/core";
 import { jsenvPluginReact } from "@jsenv/plugin-react";
 
 await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
   plugins: [
     jsenvPluginReact(),
     // Add other plugins here
@@ -100,7 +104,7 @@ await startDevServer({
 
 In this example, we import jsenv’s core alongside the React plugin, then add it to the `plugins` array.
 
-# 2. Ecosystem plugins
+# Ecosystem plugins
 
 Ecosystem plugins enhance jsenv's fundamental capabilities. These plugins provide support for specific features or frameworks.
 
@@ -121,6 +125,7 @@ import { startDevServer } from "@jsenv/core";
 import { jsenvPluginReact } from "@jsenv/plugin-react";
 
 await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
   plugins: [jsenvPluginReact()],
 });
 ```
@@ -130,7 +135,50 @@ import { build } from "@jsenv/core";
 import { jsenvPluginReact } from "@jsenv/plugin-react";
 
 await build({
-  plugins: [jsenvPluginReact()],
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  buildDirectoryUrl: import.meta.resolve("../dist/"),
+  entryPoints: {
+    "./index.html": {
+      plugins: [jsenvPluginReact()],
+    },
+  },
+});
+```
+
+## Preact
+
+The Preact plugin facilitates easy integration with Preact projects, offering a lightweight alternative to React.
+
+**Installation**
+
+```console
+npm i --save-dev @jsenv/plugin-preact
+```
+
+**Usage**
+
+```js
+import { startDevServer } from "@jsenv/core";
+import { jsenvPluginPreact } from "@jsenv/plugin-preact";
+
+await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  plugins: [jsenvPluginPreact()],
+});
+```
+
+```js
+import { build } from "@jsenv/core";
+import { jsenvPluginPreact } from "@jsenv/plugin-preact";
+
+await build({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  buildDirectoryUrl: import.meta.resolve("../dist/"),
+  entryPoints: {
+    "./index.html": {
+      plugins: [jsenvPluginPreact()],
+    },
+  },
 });
 ```
 
@@ -163,6 +211,7 @@ import { startDevServer } from "@jsenv/core";
 import { jsenvPluginCommonJs } from "@jsenv/plugin-commonjs";
 
 await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
   plugins: [
     jsenvPluginCommonJs({
       include: {
@@ -226,6 +275,7 @@ import { startDevServer } from "@jsenv/core";
 import { jsenvPluginAsJsClassic } from "@jsenv/plugin-as-js-classic";
 
 await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
   plugins: [jsenvPluginAsJsClassic()],
 });
 ```
@@ -235,47 +285,23 @@ import { build } from "@jsenv/core";
 import { jsenvPluginAsJsClassic } from "@jsenv/plugin-as-js-classic";
 
 await build({
-  plugins: [jsenvPluginAsJsClassic()],
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  buildDirectoryUrl: import.meta.resolve("../dist/"),
+  entryPoints: {
+    "./index.html": {
+      plugins: [jsenvPluginAsJsClassic()],
+    },
+  },
 });
 ```
 
-## Preact
-
-The Preact plugin facilitates easy integration with Preact projects, offering a lightweight alternative to React.
-
-**Installation**
-
-```console
-npm i --save-dev @jsenv/plugin-preact
-```
-
-**Usage**
-
-```js
-import { startDevServer } from "@jsenv/core";
-import { jsenvPluginPreact } from "@jsenv/plugin-preact";
-
-await startDevServer({
-  plugins: [jsenvPluginPreact()],
-});
-```
-
-```js
-import { build } from "@jsenv/core";
-import { jsenvPluginPreact } from "@jsenv/plugin-preact";
-
-await build({
-  plugins: [jsenvPluginPreact()],
-});
-```
-
-# 3. Development plugins
+# Development plugins
 
 Development plugins provide tools and features to improve your development experience.
 
 ## Explorer
 
-The Explorer plugin provides a user interface for browsing your project’s files during development.
+The dev server already lists the pages of a project, see [Going from page to page](../dev/dev.md#going-from-page-to-page). The Explorer plugin is a dedicated page for it, where files can be organized into groups.
 
 **Example**
 
@@ -294,6 +320,7 @@ import { startDevServer } from "@jsenv/core";
 import { jsenvPluginExplorer } from "@jsenv/plugin-explorer";
 
 await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
   plugins: [jsenvPluginExplorer()],
 });
 ```
@@ -348,6 +375,7 @@ import { startDevServer } from "@jsenv/core";
 import { jsenvPluginToolbar } from "@jsenv/plugin-toolbar";
 
 await startDevServer({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
   plugins: [jsenvPluginToolbar()],
 });
 ```
@@ -376,22 +404,37 @@ The toolbar is composed as follows:
 | Settings button     | Button to open toolbar settings                    |
 | Close button        | Button to close the toolbar                        |
 
-# Conclusion
+# Writing a plugin
 
-Plugins are the key to unlocking jsenv’s full potential. Whether you need compatibility with a specific framework or advanced project-level capabilities, plugins ensure jsenv adapts seamlessly to your needs. Explore the available plugins and experiment with their configurations to customize your workflow.
+A plugin is an object whose methods are called for each file served or built:
+
+```js
+const pluginReplaceFoo = () => {
+  return {
+    name: "replace_foo",
+    transformUrlContent: {
+      js_module: (urlInfo) => {
+        return urlInfo.content.replaceAll("foo", "bar");
+      },
+    },
+  };
+};
+```
+
+Everything a plugin can do is documented in [Jsenv plugins API](../../contributors/b_jsenv_plugins_api.md).
 
 <!-- PLACEHOLDER_START:NAV_PREV_NEXT -->
 
 <table>
   <tr>
     <td width="2000px" align="left" nowrap>
-      <a href="../f_features/f_features.md">&lt; F) Features</a>
+      <a href="../features/features.md">&lt; Features</a>
     </td>
     <td width="2000px" align="center" nowrap>
-      G) Plugins
+      Plugins
     </td>
     <td width="2000px" align="right" nowrap>
-      <a href="../h_going_further/h_going_further.md">&gt; H) Going further</a>
+      <a href="../test/test.md">&gt; Test</a>
     </td>
   </tr>
 </table>

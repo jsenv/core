@@ -59,4 +59,4 @@ _logLevel_ parameter is a string controlling verbosity of logs during the functi
 
 This parameter is optional.
 
-— see also https://github.com/jsenv/jsenv-logger#loglevel
+— see also [logLevel in @jsenv/humanize](../humanize/docs/logger/logger.md#loglevel)

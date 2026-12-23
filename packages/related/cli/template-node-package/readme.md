@@ -8,4 +8,4 @@ npx @jsenv/cli --node-package
 
 This template have scripts declared in [package.json#scripts](./package.json#L6):
 
-- `npm run test`: execute test files; Documented in [I) Test in Node](../../../../docs/users/i_test_in_node/i_test_in_node.md).
+- `npm run test`: execute test files; Documented in [Test in Node](../../../../docs/users/test_in_node/test_in_node.md).

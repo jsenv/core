@@ -8,6 +8,7 @@ export const groupLogSideEffects = (
     allSideEffects,
     (sideEffect) => {
       if (
+        sideEffect.code === "console.debug" ||
         sideEffect.code === "console.trace" ||
         sideEffect.code === "console.log" ||
         sideEffect.code === "console.info" ||
