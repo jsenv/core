@@ -11,10 +11,9 @@ return {
 };
 ```
 
-# 1/2 logs
+# 1/2 console.warn
 
 ```console
-found "--my-color". Use "var(--my-color)" instead.
 found "--my-color". Use "var(--my-color)" instead.
 ```
 

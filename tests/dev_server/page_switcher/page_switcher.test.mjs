@@ -7,6 +7,7 @@
 
 import { startDevServer } from "@jsenv/core";
 import { replaceFileStructureSync, writeFileSync } from "@jsenv/filesystem";
+import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { chromium } from "playwright";
 
 let debug = false;
@@ -82,6 +83,7 @@ const clickKindToggle = (label) =>
   }, label);
 
 try {
+  const directorySnapshot = takeDirectorySnapshot(snapshotsDirectoryUrl);
   await page.goto(`${devServer.origin}/index.html`);
   await openSwitcher();
   // Demos only to begin with, folded where folding loses nothing.
@@ -108,6 +110,7 @@ try {
     new URL(`./4_after_enter.png`, snapshotsDirectoryUrl),
     await page.screenshot(),
   );
+  directorySnapshot.compare();
 } finally {
   if (!debug) {
     browser.close();

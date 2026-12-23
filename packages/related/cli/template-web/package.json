@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@jsenv/assert": "4.5.8",
-    "@jsenv/core": "41.5.60",
+    "@jsenv/core": "41.5.61",
     "@jsenv/eslint-config-relax": "2.0.18",
     "@jsenv/plugin-bundling": "2.10.45",
     "@jsenv/plugin-minification": "1.8.4",

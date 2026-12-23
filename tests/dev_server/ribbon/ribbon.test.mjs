@@ -3,6 +3,7 @@
 import { startDevServer } from "@jsenv/core";
 import { writeFileSync } from "@jsenv/filesystem";
 import { assert } from "@jsenv/assert";
+import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { chromium } from "playwright";
 
 let debug = false;
@@ -53,6 +54,7 @@ const elementNameAt = async ({ x, y }) => {
 };
 
 try {
+  const directorySnapshot = takeDirectorySnapshot(snapshotsDirectoryUrl);
   const scenarios = {
     "0_dev_default": true,
     "1_preview_link": {
@@ -126,6 +128,7 @@ try {
     assert({ actual, expect });
     devServer.stop();
   }
+  directorySnapshot.compare();
 } finally {
   if (!debug) {
     browser.close();

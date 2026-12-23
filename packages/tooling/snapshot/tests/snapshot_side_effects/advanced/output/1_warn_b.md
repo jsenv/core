@@ -5,10 +5,9 @@ await new Promise((resolve) => setTimeout(resolve, 100));
 console.warn("here");
 ```
 
-# 1/2 logs
+# 1/2 console.warn
 
 ```console
-here
 here
 ```
 

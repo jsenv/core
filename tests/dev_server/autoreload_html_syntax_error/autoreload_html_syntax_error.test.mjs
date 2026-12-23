@@ -5,10 +5,7 @@
  */
 
 import { startDevServer } from "@jsenv/core";
-import {
-  ensureEmptyDirectorySync,
-  replaceFileStructureSync,
-} from "@jsenv/filesystem";
+import { replaceFileStructureSync } from "@jsenv/filesystem";
 import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -23,7 +20,6 @@ const writeFileStructureForScenario = (scenario) => {
     to: sourceDirectoryUrl,
   });
 };
-ensureEmptyDirectorySync(outputDirectoryUrl);
 writeFileStructureForScenario("0_at_start");
 
 const devServer = await startDevServer({

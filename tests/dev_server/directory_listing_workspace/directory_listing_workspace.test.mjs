@@ -1,6 +1,7 @@
 import { startDevServer } from "@jsenv/core";
 import { replaceFileStructureSync, writeFileSync } from "@jsenv/filesystem";
 import { jsenvPluginPreact } from "@jsenv/plugin-preact";
+import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { chromium } from "playwright";
 
 let debug = false;
@@ -41,12 +42,14 @@ const takeScreenshot = async (scenario) => {
 };
 
 try {
+  const directorySnapshot = takeDirectorySnapshot(snapshotsDirectoryUrl);
   await page.goto(`${devServer.origin}`);
   await takeScreenshot("0_at_start");
   await page.locator(`a[href$="git_ignored/"]`).click();
   await takeScreenshot("1_after_click_git_ignored");
   await page.locator(`a[href$="git_ignored/packages/"]`).click();
   await takeScreenshot("1_after_click_packages");
+  directorySnapshot.compare();
 } finally {
   if (!debug) {
     browser.close();

@@ -48,12 +48,17 @@ export const injectToolbar = async ({
   const jsenvToolbar = document.createElement("jsenv-toolbar");
   console.debug("toolbar injection: create iframe");
   iframe = createIframeNode();
-  const toolbarTriggerNode = createToolbarTriggerNode();
+  const toolbarTriggerElement = createToolbarTriggerElement();
+  // what is shown, hidden and expanded is the node inside the shadow root:
+  // the css there does not see the attributes of the custom element
+  const toolbarTriggerNode = toolbarTriggerElement.shadowRoot.querySelector(
+    "#jsenv_toolbar_trigger",
+  );
   appendIntoRespectingLineBreaksAndIndentation(iframe, jsenvToolbar, {
     indent: 3,
   });
   appendIntoRespectingLineBreaksAndIndentation(
-    toolbarTriggerNode,
+    toolbarTriggerElement,
     jsenvToolbar,
     {
       indent: 3,
@@ -204,7 +209,7 @@ const appendIntoRespectingLineBreaksAndIndentation = (
   parentNode.appendChild(document.createTextNode(`\n${indentMinusOne}`));
 };
 
-const createToolbarTriggerNode = () => {
+const createToolbarTriggerElement = () => {
   const css = /* css */ `
     #jsenv_toolbar_trigger {
       position: fixed;
@@ -246,16 +251,16 @@ const createToolbarTriggerNode = () => {
     }
   `;
   const html = /* html */ ` <div
-      id="jsenv_toolbar_trigger"
-      style="display:none"
-    >
-      <style>
-        ${css}
-      </style>
-      <svg id="jsenv_toolbar_trigger_icon">
-        <use xlink:href="${jsenvLogoSvgUrl}#jsenv_logo"></use>
-      </svg>
-    </div>`;
+    id="jsenv_toolbar_trigger"
+    style="display:none"
+  >
+    <style>
+      ${css}
+    </style>
+    <svg id="jsenv_toolbar_trigger_icon">
+      <use xlink:href="${jsenvLogoSvgUrl}#jsenv_logo"></use>
+    </svg>
+  </div>`;
 
   class JsenvToolbarTriggerHtmlElement extends HTMLElement {
     constructor() {

@@ -5,6 +5,7 @@ import {
   writeFileSync,
 } from "@jsenv/filesystem";
 import { jsenvPluginPreact } from "@jsenv/plugin-preact";
+import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { chromium } from "playwright";
 
 let debug = false;
@@ -44,6 +45,7 @@ const takeScreenshot = async (scenario) => {
 };
 
 try {
+  const directorySnapshot = takeDirectorySnapshot(snapshotsDirectoryUrl);
   await page.goto(`${devServer.origin}`);
   await takeScreenshot("0_root_one_file");
   replaceFileStructureSync({
@@ -76,6 +78,7 @@ try {
   writeDirectorySync(new URL("./git_ignored/dir/empty/", import.meta.url));
   await page.goto(`${devServer.origin}/dir/empty/file.js`);
   await takeScreenshot("10_file_404_dir_empty");
+  directorySnapshot.compare();
 } finally {
   if (!debug) {
     browser.close();

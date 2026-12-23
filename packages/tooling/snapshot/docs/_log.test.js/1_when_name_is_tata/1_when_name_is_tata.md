@@ -4,10 +4,9 @@
 return logMyName("tata");
 ```
 
-# 1/2 logs
+# 1/2 console.log
 
 ```console
-my name is: tata
 my name is: tata
 ```
 

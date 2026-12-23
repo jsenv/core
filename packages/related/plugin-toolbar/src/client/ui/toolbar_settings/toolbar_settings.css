@@ -18,8 +18,11 @@
   bottom: 40px;
   z-index: -1;
   display: none;
+  box-sizing: border-box;
   min-width: 250px;
   min-height: 150px;
+  /* 40px is the toolbar below: the header must stay inside the page */
+  max-height: calc(100vh - 40px);
   padding: 17px;
   color: #fff;
   font-size: 14px;
@@ -29,7 +32,8 @@
 }
 
 [data-active] #settings_box {
-  display: block;
+  display: flex;
+  flex-direction: column;
   animation: comeUp ease 0.3s;
 }
 
@@ -47,7 +51,7 @@
 #settings_box_body {
   display: flex;
   width: 100vw;
-  max-height: 80vh;
+  min-height: 0;
   padding: 18px 0;
   justify-content: center;
   text-align: left;

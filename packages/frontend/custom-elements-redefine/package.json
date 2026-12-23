@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/custom-elements-redefine",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Allow WebComponent re-definition at runtime",
   "repository": {

@@ -9,6 +9,7 @@
 import { build, startBuildServer } from "@jsenv/core";
 import { assert } from "@jsenv/assert";
 import { readFileSync, writeFileSync } from "@jsenv/filesystem";
+import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { chromium } from "playwright";
 
 let debug = false;
@@ -62,6 +63,7 @@ const openBuildServerPage = async ({ ribbon }) => {
 };
 
 try {
+  const directorySnapshot = takeDirectorySnapshot(snapshotsDirectoryUrl);
   // ribbon injected at build time
   {
     const buildHtml = await buildWithRibbon({
@@ -94,6 +96,7 @@ try {
     assert({ actual, expect });
     buildServer.stop();
   }
+  directorySnapshot.compare();
 } finally {
   if (!debug) {
     browser.close();

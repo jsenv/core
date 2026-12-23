@@ -18,10 +18,9 @@ writeFileSync(
 first
 ```
 
-# 2/4 logs
+# 2/4 console.log
 
 ```console
-hey
 hey
 ```
 

@@ -9,6 +9,7 @@
 
 import { writeFileSync } from "@jsenv/filesystem";
 import { createFileSystemFetch, startServer } from "@jsenv/server";
+import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { chromium } from "playwright";
 
 let debug = false;
@@ -51,8 +52,10 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ ignoreHTTPSErrors: true });
 await page.setViewportSize({ width: 800, height: 500 }); // set a relatively small and predicatble size
 try {
+  const directorySnapshot = takeDirectorySnapshot(snapshotsDirectoryUrl);
   await page.goto(`${frontendServer.origin}/index.html`);
   await takeScreenshot("0_hello_world");
+  directorySnapshot.compare();
 } finally {
   if (!debug) {
     browser.close();

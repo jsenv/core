@@ -9,10 +9,7 @@
  */
 
 import { startDevServer } from "@jsenv/core";
-import {
-  ensureEmptyDirectorySync,
-  replaceFileStructureSync,
-} from "@jsenv/filesystem";
+import { replaceFileStructureSync } from "@jsenv/filesystem";
 import { jsenvPluginPreact } from "@jsenv/plugin-preact";
 import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { writeFileSync } from "node:fs";
@@ -31,7 +28,6 @@ const writeFileStructureForScenario = (scenario) => {
     to: sourceDirectoryUrl,
   });
 };
-ensureEmptyDirectorySync(snapshotsDirectoryUrl);
 writeFileStructureForScenario("0_at_start");
 
 const devServer = await startDevServer({

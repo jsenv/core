@@ -145,54 +145,33 @@ export const logSideEffects = (logSideEffectsOptions) => {
         });
       };
 
-      const errorHook = hookIntoMethod(console, "error", (...args) => {
-        return {
-          preventOriginalCall: prevent,
-          return: () => {
-            addLogSideEffect("console.error", formatConsoleArgs(args));
-          },
-        };
-      });
-      const warnHook = hookIntoMethod(console, "warn", (...args) => {
-        return {
-          preventOriginalCall: prevent,
-          return: () => {
-            addLogSideEffect("console.warn", formatConsoleArgs(args));
-          },
-        };
-      });
-      const infoHook = hookIntoMethod(console, "info", (...args) => {
-        return {
-          preventOriginalCall: prevent,
-          return: () => {
-            addLogSideEffect("console.info", formatConsoleArgs(args));
-          },
-        };
-      });
-      const logHook = hookIntoMethod(console, "log", (...args) => {
-        return {
-          preventOriginalCall: prevent,
-          return: () => {
-            addLogSideEffect("console.log", formatConsoleArgs(args));
-          },
-        };
-      });
-      const traceHook = hookIntoMethod(console, "trace", (...args) => {
-        return {
-          preventOriginalCall: prevent,
-          return: () => {
-            addLogSideEffect("console.trace", formatConsoleArgs(args));
-          },
-        };
-      });
-      const debugHook = hookIntoMethod(console, "debug", (...args) => {
-        return {
-          preventOriginalCall: prevent,
-          return: () => {
-            addLogSideEffect("console.debug", formatConsoleArgs(args));
-          },
-        };
-      });
+      // In Node.js console methods call process.stdout.write/process.stderr.write
+      // (and console.trace calls console.error): what happens during a console call
+      // is part of that call, not an other log
+      let insideConsoleCall = false;
+      const hookIntoConsoleMethod = (method) => {
+        return hookIntoMethod(console, method, (...args) => {
+          if (insideConsoleCall) {
+            return { preventOriginalCall: prevent };
+          }
+          insideConsoleCall = true;
+          return {
+            preventOriginalCall: prevent,
+            return: () => {
+              addLogSideEffect(`console.${method}`, formatConsoleArgs(args));
+            },
+            finally: () => {
+              insideConsoleCall = false;
+            },
+          };
+        });
+      };
+      const errorHook = hookIntoConsoleMethod("error");
+      const warnHook = hookIntoConsoleMethod("warn");
+      const infoHook = hookIntoConsoleMethod("info");
+      const logHook = hookIntoConsoleMethod("log");
+      const traceHook = hookIntoConsoleMethod("trace");
+      const debugHook = hookIntoConsoleMethod("debug");
       const processStdouthook = hookIntoMethod(
         process.stdout,
         "write",
@@ -200,6 +179,9 @@ export const logSideEffects = (logSideEffectsOptions) => {
           return {
             preventOriginalCall: prevent,
             return: () => {
+              if (insideConsoleCall) {
+                return;
+              }
               addLogSideEffect("process.stdout", message);
             },
           };
@@ -212,6 +194,9 @@ export const logSideEffects = (logSideEffectsOptions) => {
           return {
             preventOriginalCall: prevent,
             return: () => {
+              if (insideConsoleCall) {
+                return;
+              }
               addLogSideEffect("process.stderr", message);
             },
           };

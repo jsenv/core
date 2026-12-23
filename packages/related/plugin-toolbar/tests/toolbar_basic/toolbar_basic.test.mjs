@@ -9,11 +9,11 @@ import { startDevServer } from "@jsenv/core";
 import { launchBrowserPage } from "@jsenv/core/tests/launch_browser_page.js";
 import { ensureEmptyDirectory, writeFileSync } from "@jsenv/filesystem";
 import { jsenvPluginToolbar } from "@jsenv/plugin-toolbar";
+import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { chromium } from "playwright";
 
-process.exit(0); // TODO: fix this test
-
 const debug = false;
+const outputDirectoryUrl = new URL("./output/", import.meta.url);
 await ensureEmptyDirectory(new URL("./.jsenv/", import.meta.url));
 const devServer = await startDevServer({
   sourcemaps: "none",
@@ -35,16 +35,17 @@ const browser = await chromium.launch({
 const page = await launchBrowserPage(browser, { pageErrorEffect: "log" });
 await page.setViewportSize({ width: 600, height: 300 }); // set a relatively small and predicatble size
 const takeScreenshot = async (scenario) => {
-  const sceenshotBuffer = await page.screenshot();
+  const sceenshotBuffer = await page.screenshot({ animations: "disabled" });
   writeFileSync(
-    new URL(`./output/${scenario}.png`, import.meta.url),
+    new URL(`./${scenario}.png`, outputDirectoryUrl),
     sceenshotBuffer,
   );
 };
 
 try {
+  const directorySnapshot = takeDirectorySnapshot(outputDirectoryUrl);
   await page.goto(`${devServer.origin}/main.html`);
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await page.locator("#jsenv_toolbar_trigger").waitFor();
   await takeScreenshot("0_at_start");
   await page.locator("#jsenv_toolbar_trigger").click();
   await new Promise((resolve) => setTimeout(resolve, 500));
@@ -66,9 +67,10 @@ try {
     .click();
   await new Promise((resolve) => setTimeout(resolve, 500));
   await takeScreenshot("4_after_click_to_close_toolbar");
+  directorySnapshot.compare();
 } finally {
   if (!debug) {
-    browser.close();
+    await browser.close();
     devServer.stop(); // required because for some reason the rooms are kept alive
   }
 }

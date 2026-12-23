@@ -34,7 +34,7 @@ const startLocalServer = async () => {
     return devServer;
   }
 
-  const serverDirectoryUrl = import.meta.resolve("../dist/");
+  const serverDirectoryUrl = import.meta.resolve("../dist/client/");
   const { startServer, createFileSystemFetch } = await import("@jsenv/server");
   const server = await startServer({
     logLevel: "warn",

@@ -5,10 +5,9 @@ console.log("Hello");
 return 42;
 ```
 
-# 1/2 logs
+# 1/2 console.log
 
 ```console
-Hello
 Hello
 ```
 

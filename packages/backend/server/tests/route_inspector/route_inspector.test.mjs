@@ -1,4 +1,5 @@
-import { writeFileStructureSync, writeFileSync } from "@jsenv/filesystem";
+import { writeFileSync } from "@jsenv/filesystem";
+import { takeDirectorySnapshot } from "@jsenv/snapshot";
 import { chromium } from "playwright";
 
 if (process.platform === "win32") {
@@ -6,7 +7,8 @@ if (process.platform === "win32") {
   process.exit(0);
 }
 
-writeFileStructureSync(new URL("./output/screenshots/", import.meta.url), {});
+const snapshotsDirectoryUrl = new URL("./output/screenshots/", import.meta.url);
+const directorySnapshot = takeDirectorySnapshot(snapshotsDirectoryUrl);
 
 let debug = false;
 const { server } = await import("./route_inspector_start_server.mjs");
@@ -27,7 +29,7 @@ let index = 0;
 const takeSnapshotsForScenario = async (scenario) => {
   const sceenshotBuffer = await page.screenshot();
   writeFileSync(
-    new URL(`./output/screenshots/${index}_${scenario}.png`, import.meta.url),
+    new URL(`./${index}_${scenario}.png`, snapshotsDirectoryUrl),
     sceenshotBuffer,
   );
   index++;
@@ -45,3 +47,4 @@ if (!debug) {
   await browser.close();
   await server.stop();
 }
+directorySnapshot.compare();
