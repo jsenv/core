@@ -5,6 +5,10 @@ import { useEffect, useRef } from "preact/hooks";
 import { useAction } from "../action/use_action.js";
 import { useExecuteAction } from "../action/use_execute_action.js";
 import { isPressOnLayerOver } from "../control/interaction/press_target.js";
+import {
+  dispatchRequestAction,
+  tryActionAfterInteractionAllowed,
+} from "../control/rules/control_action.js";
 import { dispatchRequestInteraction } from "../control/rules/control_interaction.js";
 import { keyMapping } from "./keyboard_key_meta.js";
 import { isMac } from "./os.js";
@@ -66,6 +70,33 @@ const removeShortcuts = (element) => {
   updateActiveShortcuts();
 };
 
+/**
+ * Runs actions on key presses, while the focus is on an element or inside it. A key the
+ * focused element has a use for (typing, the caret of a field) stays its own, and one
+ * pressed in a popup opened from there is not heard.
+ *
+ * @param {{ current: Element }} elementRef - What listens. It must be able to hold the
+ *   focus, or contain what does.
+ * @param {Array<{
+ *   key: string | { mac: string, other: string } | ((event: KeyboardEvent) => string | undefined),
+ *   action?: Function | object,
+ *   handler?: (event: KeyboardEvent) => any,
+ *   enabled?: boolean | ((event: KeyboardEvent) => boolean),
+ *   description?: string,
+ *   onStart?: Function,
+ *   onAbort?: Function,
+ *   onError?: Function,
+ *   onEnd?: Function,
+ * }>} shortcuts - The same number of them at every render: use `enabled` to turn one off.
+ *   - `key`: a combination, `"command+shift+z"`. `command` is Control outside a Mac.
+ *   - `action`: receives the keyboard event; while one runs, the others are not heard
+ *     (`allowConcurrentActions`). `handler` replaces it: returning `false` prevents the
+ *     browser's default.
+ * @param {object} [options]
+ * @param {string} [options.closestFocusableSelector] - Listen on this ancestor of the
+ *   element rather than on it.
+ * @param {boolean} [options.allowConcurrentActions]
+ */
 export const useKeyboardShortcuts = (
   elementRef,
   shortcuts,
@@ -217,19 +248,23 @@ const createOnKeyDownForShortcutArray = (
         const { action } = shortcutCandidate;
         const actionWithEvent = action.bindParams(keyboardEvent);
         const element = keyboardEvent.currentTarget;
-        return dispatchRequestInteraction(element, {
+        const actionOptions = {
           event: keyboardEvent,
-          wantAction: true,
-          name: "keyboard_shortcut",
-          category: "interaction",
           requester: document.activeElement,
           action: actionWithEvent,
           actionOrigin: "keyboard_shortcut",
-          confirmMessage: shortcutCandidate.confirmMessage,
           meta: {
             shortcut: shortcutCandidate,
           },
-        });
+        };
+        if (element.__uiStateController__) {
+          return dispatchRequestAction(element, {
+            name: "keyboard_shortcut",
+            ...actionOptions,
+          });
+        }
+        // Not a control: there is no gate to ask.
+        return tryActionAfterInteractionAllowed(element, actionOptions);
       },
     });
   }

@@ -993,6 +993,26 @@ const OPTIONS_CREATE_ACTION_READS = new Set([
 const OPTIONS_CREATE_ACTION_HINTS = {
   rerunOn: `An action follows the writes it lists in "dependencies" (docs/actions.md, "Reruns").`,
 };
+// One action per callback: the options given with a callback that has one
+// already go nowhere, and the action works on, without them.
+const actionOptionsWeakMap = new WeakMap();
+const optionsIgnoredWarnedSet = new WeakSet();
+const warnOptionsIgnored = (action, callback, options) => {
+  if (optionsIgnoredWarnedSet.has(action)) {
+    return;
+  }
+  const optionsBefore = actionOptionsWeakMap.get(action) || {};
+  const ignored = Object.keys(options).filter(
+    (key) => !compareTwoJsValues(options[key], optionsBefore[key]),
+  );
+  if (ignored.length === 0) {
+    return;
+  }
+  optionsIgnoredWarnedSet.add(action);
+  console.warn(
+    `createAction(${callback.name || "anonymous"}): this function is the action "${action.name}" already, which is returned as it is — ${ignored.map((key) => `"${key}"`).join(", ")} ${ignored.length === 1 ? "is" : "are"} ignored. Give the options where the action is first created, or another function.`,
+  );
+};
 const actionWeakMap = new WeakMap();
 /**
  * Wraps an async callback into an action: a question, its answer, and the signals saying
@@ -1027,6 +1047,9 @@ const actionWeakMap = new WeakMap();
 export const createAction = (callback, rootOptions = {}) => {
   const existing = actionWeakMap.get(callback);
   if (existing) {
+    if (import.meta.dev) {
+      warnOptionsIgnored(existing, callback, rootOptions);
+    }
     return existing;
   }
   if (import.meta.dev) {
@@ -1882,6 +1905,9 @@ export const createAction = (callback, rootOptions = {}) => {
 
   rootAction = createActionCore(rootOptions);
   actionWeakMap.set(callback, rootAction);
+  if (import.meta.dev) {
+    actionOptionsWeakMap.set(rootAction, rootOptions);
+  }
   const { dependencies } = rootOptions;
   if (dependencies) {
     if (!registerActionDependencies) {

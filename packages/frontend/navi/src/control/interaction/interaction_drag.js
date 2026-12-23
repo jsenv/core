@@ -22,11 +22,13 @@
  *   carries the thing across the board before being told it was never free to go.
  * - A `reorder` or a `land` let go of while another is being answered among the
  *   same places waits its turn (see answerInTurn), unless it is `optimistic`.
- * - `optimistic` reads the transition the answer started off the funnel
+ * - An `optimistic` `reorder` is answered inside a view transition started here:
+ *   what it draws is known (the item where its copy comes down), and so is when
+ *   (at once). Elsewhere the transition is the application's: only it knows when
+ *   it draws, and for a `land` which element the copy comes down on.
+ * - An `optimistic` `land` reads the transition the answer started off the funnel
  *   `ensureDocumentStartViewTransition()` returns: the answer hands back its
  *   write, not its transition.
- * - Navi never starts the document transition: a `view-transition-name` is unique
- *   per document, so only the application can name what moves.
  * - `--navi-grab` hands over a press made elsewhere, and brings a copy or nothing:
  *   `move` and `moving` carry the element itself, which would leave its place just
  *   for being handed a press.
@@ -39,7 +41,10 @@ import {
   startDragTo,
 } from "@jsenv/dom";
 
-import { peekLastViewTransition } from "../../transition/start_view_transition_polyfill.js";
+import {
+  ensureDocumentStartViewTransition,
+  peekLastViewTransition,
+} from "../../transition/start_view_transition_polyfill.js";
 import { defineInteractionDetector } from "./interaction_registry.js";
 import {
   findControlRefusingWrites,
@@ -53,7 +58,7 @@ const MOVE = "move";
 const MOVING = "moving";
 // What an item is called in what it belongs to: a List's item by the name the
 // list knows it by, which a run gives it whatever DOM id it wears (two lists of
-// the same rows in one document need two DOM ids per row), anything else by
+// the same items in one document need two DOM ids per item), anything else by
 // its DOM id.
 const idOfItem = (itemElement) =>
   itemElement.getAttribute("navi-list-item-real") ?? itemElement.id;
@@ -81,8 +86,8 @@ const SETTLE = "settle";
 // What makes an element a place something can land, written by the detector itself.
 const REORDERABLE_ATTRIBUTE = "data-reorderable";
 // The same for `land`, except the markup is what writes it: a place of a board is
-// not the same thing as a piece of it (a zone receives
-// without ever being carried).
+// not the same thing as a piece of it (a zone receives without ever being
+// carried).
 const DROPPABLE_ATTRIBUTE = "data-droppable";
 // What holds the places, when the carried element does not stand among them.
 const DROP_CONTAINER_ATTRIBUTE = "data-drop-container";
@@ -121,8 +126,8 @@ defineInteractionDetector({
     type === RELEASE ||
     type === REFUSE ||
     type === SETTLE,
-  // The five outcomes can be turned down; the moments cannot — a moment is told,
-  // and there is nothing in it to refuse.
+  // The five outcomes and `moving` can be turned down; the moments cannot: a
+  // moment is told, and there is nothing in it to refuse.
   refusable: (type) =>
     type === MOVE ||
     type === MOVING ||
@@ -167,13 +172,11 @@ defineInteractionDetector({
       !canToss &&
       !canLeave
     ) {
-      // Only moments: there is no gesture to be taken by, so there is no moment to
-      // be told about either — unless a surface is declared here, whose grab and
-      // release are the same two words said of the other gesture that holds a
-      // hand (see interaction_surface.js). Then they are its, and this one has
-      // nothing to say about them. Their names are written out rather than
-      // imported: what detectors know of each other must not become what order
-      // they are registered in (see interactions.js).
+      // Only moments: there is no gesture for them to be told of, unless a surface
+      // is declared here, whose grab and release are the same two words (see
+      // interaction_surface.js). Its names are written out rather than imported:
+      // what detectors know of each other must not become what order they are
+      // registered in (see interactions.js).
       if (import.meta.dev && !isDeclared("pan") && !isDeclared("zoom")) {
         const moments = types.filter(
           (type) =>
@@ -240,10 +243,8 @@ defineInteractionDetector({
     const axes =
       axisHolder?.getAttribute(AXIS_ATTRIBUTE) ||
       // A list runs one way, and reordering walks it: down a column, along a
-      // row, and both for a row that wraps — its copy changes line. Anything
-      // else goes wherever the hand takes it: a board has places all around, a
-      // thing put somewhere has two axes to be put along, a throw goes where it
-      // was thrown and a thing that leaves goes out by whichever edge.
+      // row, and both for a row that wraps, whose copy changes line. Anything
+      // else goes wherever the hand takes it.
       (canReorder && !canLand && !canToss && !canLeave
         ? itemFlow === "row"
           ? "x"
@@ -275,17 +276,13 @@ defineInteractionDetector({
       element.setAttribute(REORDERABLE_ATTRIBUTE, "");
     }
     // What @jsenv/dom puts on a drag source: the axes a press takes it by,
-    // written in the DOM for whoever else answers this press (a sheet pushed
-    // down to close it, a row of slides, a finger given back to the scroll), no
-    // iOS callout, the touch left to the scroll until the press becomes a grab,
-    // and the listener that lets the grab take it back. Once taken, the copy
-    // walks `axes`.
+    // written in the DOM for whoever else answers this press, no iOS callout, and
+    // the touch left to the scroll until the press becomes a grab. Once taken, the
+    // copy walks `axes`.
     const unmarkDragSource = markDragSource(element, intentAxis);
 
-    // What a release can mean, which is not all of what was declared: "grab",
-    // "release" and "refuse" are moments, not outcomes, and "moving" is the carry
-    // told while it happens rather than a meaning the release can have — the
-    // gesture must not read any of them as ones.
+    // What a release can mean, which is not all of what was declared: the moments
+    // and `moving` are not outcomes, and the gesture must not read them as ones.
     const effects = types.filter(
       (type) =>
         type === MOVE ||
@@ -312,12 +309,18 @@ defineInteractionDetector({
     // at setup may not have happened yet, and a place shown only while something
     // is carried (a bin) is drawn by the grab.
     let placesLookedFor = false;
+    // The same for how the items are laid out.
+    let flowLookedAt = false;
 
     // The carry itself, from a press on the element or from one handed over.
     // `causeEvent` is what the interactions are chained to: the press, or the
     // request that handed it over — which reaches back to the press through
     // its own chain, and says how it got here as well.
     const carry = (pressEvent, causeEvent, { handedOver } = {}) => {
+      if (import.meta.dev && canReorder && !canLand && !flowLookedAt) {
+        flowLookedAt = true;
+        warnAboutItemsOnALine(element, { itemFlow, axes, canLeave });
+      }
       const tellSettled = (outcome, refused) => {
         if (tellsWhenSettled) {
           trigger(SETTLE, causeEvent, {
@@ -336,9 +339,9 @@ defineInteractionDetector({
       // only then: until it has, where the element stands says nothing of where it
       // is going.
       let answerOut = null;
-      // A `reorder` or a `land` declared optimistic:
-      // the carry holds its copy for the drawing only, and the answer's
-      // promise — the write — is followed on its own.
+      // A `reorder` or a `land` declared optimistic: the carry holds its copy for
+      // the drawing only, and the answer's promise (the write) is followed on its
+      // own.
       // `onOwnPlace`: let go of where the element stands, which is told only while
       // an answer is out. `ownToId` is the `toId` of that place for a reorder; for
       // a land, `findPlaceAgain` reads the place under the copy once its turn has
@@ -407,19 +410,15 @@ defineInteractionDetector({
             runAnswer,
           );
         }
-        const transitionBefore = peekLastViewTransition();
-        const pending = trigger(type, causeEvent, detail);
-        if (!pending) {
-          return pending;
+        const ask = () => trigger(type, causeEvent, detail);
+        const answered =
+          type === REORDER
+            ? answerInViewTransition(ask, detail.syncCloneWithDropTarget)
+            : answerStartingViewTransition(ask);
+        if (!answered) {
+          return null;
         }
-        // Started while the answer ran, before its first await: what it drew
-        // with. Read off the transition funnel, since the answer returns its
-        // write rather than its transition.
-        const transitionAfter = peekLastViewTransition();
-        const drawn =
-          transitionAfter === transitionBefore
-            ? afterFrames(2)
-            : transitionAfter.finished.then(NOOP, NOOP);
+        const { pending, drawn } = answered;
         const write = {
           settled: false,
           refused: false,
@@ -495,35 +494,30 @@ defineInteractionDetector({
         itemFlow,
         getItemId: idOfItem,
         direction: { x: axes.includes("x"), y: axes.includes("y") },
-        // Where it may go, said in the DOM. A thing that is put somewhere stays
-        // inside what one can SEE of its container ("scrollport", not "scroll":
-        // the scrollable area can be far larger than the box, and "inside the box"
-        // is what a hand expects). `data-drag-free` lifts that, and so does a
-        // named container of places: they are somewhere else by construction, and
-        // a copy kept in its own scroll area could never reach them. So does
-        // "leave": a thing let go of outside has to be able to get there. Left
-        // alone for a throw, which frees the area on its own.
+        // A thing that is put somewhere stays inside what one can SEE of its
+        // container ("scrollport", not "scroll": the scrollable area can be far
+        // larger than the box). `data-drag-free` lifts that, and so do a named
+        // container of places, which are somewhere else by construction, and
+        // "leave", which has to be able to get outside. Left alone for a throw,
+        // which frees the area on its own.
         areaConstraint:
           dropContainer || element.closest(`[data-drag-free]`) || canLeave
             ? "none"
             : canMove || canMoving
               ? "scrollport"
               : undefined,
-        // Whether its scroll container follows it near an edge, said in the DOM
-        // too, and apart from where it may go: a board whose places are all on
-        // screen and whose way out lies past its edge must not scroll under a
-        // hand reaching for it.
+        // Apart from where it may go: a board whose places are all on screen and
+        // whose way out lies past its edge must not scroll under a hand reaching
+        // for it.
         autoScroll: !element.closest(`[${SCROLL_ATTRIBUTE}="none"]`),
         threshold: readConfig(THRESHOLD_ATTRIBUTE, undefined),
         longPressDelay: readConfig(DELAY_ATTRIBUTE, undefined),
         longPressSlop: readConfig(SLOP_ATTRIBUTE, undefined),
         tossDistance: readConfig(TOSS_DISTANCE_ATTRIBUTE, undefined),
         tossSpeed: readConfig(TOSS_SPEED_ATTRIBUTE, undefined),
-        // The one moment the gesture has that is not a release. Said here rather
-        // than from the press that led to it, because the press is only one of the
-        // two ways in: a finger holds still, a mouse travels a few pixels, and it
-        // is the same instant — the object is now held. Nothing is done with what
-        // comes back: this says something happened, it does not ask for work.
+        // Told from here rather than from the press that led to it: a finger holds
+        // still, a mouse travels a few pixels, and it is the same instant, the
+        // object is held. Nothing is done with what comes back.
         onDragStart: (gestureInfo, { copy } = {}) => {
           waitingAnswer = null;
           if (tellsWhenGrabbed) {
@@ -534,10 +528,8 @@ defineInteractionDetector({
             });
           }
         },
-        // The other moment: the hold ends, whatever it ended up meaning — a
-        // landing, a throw, nothing at all, the gesture taken away mid-air. Told
-        // before the outcome below is answered, and nothing is done with what
-        // comes back either.
+        // Told before the outcome below is answered, whatever the hold ended up
+        // meaning. Nothing is done with what comes back either.
         onRelease: ({ gestureInfo, x, y, outcome }) => {
           if (import.meta.dev && canLand && !placesLookedFor) {
             placesLookedFor = true;
@@ -549,8 +541,8 @@ defineInteractionDetector({
           if (tellsWhenReleased) {
             trigger(RELEASE, causeEvent, {
               id: idOfItem(element),
-              x,
-              y,
+              dx: x,
+              dy: y,
               velocityX: gestureInfo.velocityX,
               velocityY: gestureInfo.velocityY,
               outcome,
@@ -595,15 +587,15 @@ defineInteractionDetector({
           trigger(TOSS, causeEvent, {
             id: idOfItem(element),
             velocity: gestureInfo.velocity,
-            x: gestureInfo.layout.xDelta,
-            y: gestureInfo.layout.yDelta,
+            dx: gestureInfo.layout.xDelta,
+            dy: gestureInfo.layout.yDelta,
           }),
         onLeave: ({ x, y }) =>
-          trigger(LEAVE, causeEvent, { id: idOfItem(element), x, y }),
+          trigger(LEAVE, causeEvent, { id: idOfItem(element), dx: x, dy: y }),
         onMove: ({ gestureInfo, x, y }) =>
           trigger(MOVE, causeEvent, {
-            x,
-            y,
+            dx: x,
+            dy: y,
             velocityX: gestureInfo.velocityX,
             velocityY: gestureInfo.velocityY,
           }),
@@ -625,8 +617,8 @@ defineInteractionDetector({
         onMoving: canMoving
           ? ({ gestureInfo, x, y }) => {
               trigger(MOVING, causeEvent, {
-                x,
-                y,
+                dx: x,
+                dy: y,
                 velocityX: gestureInfo.velocityX,
                 velocityY: gestureInfo.velocityY,
               });
@@ -636,11 +628,10 @@ defineInteractionDetector({
     };
 
     // Why this carry cannot happen, or null when it can. Asked at every press
-    // and never once: what an interaction does is the caller's latest render,
-    // and a thing is locked and unlocked while its listeners stay where they
-    // are. One outcome saying no is enough — the element is carried or it is
-    // not, and each of the five is an answer to that same carry. The answer is
-    // how the refusal is said, given the event it answers.
+    // and never once: a thing is locked and unlocked while its listeners stay
+    // where they are. One of them saying no is enough: the element is carried or
+    // it is not. The answer is how the refusal is said, given the event it
+    // answers.
     const readRefusal = () => {
       if (carries.some(isRefused)) {
         return (refusalEvent, pointerType) => {
@@ -678,11 +669,9 @@ defineInteractionDetector({
           threshold: readConfig(THRESHOLD_ATTRIBUTE, undefined),
           longPressDelay: readConfig(DELAY_ATTRIBUTE, undefined),
           longPressSlop: readConfig(SLOP_ATTRIBUTE, undefined),
-          // The refusal comes where the grab would have: nothing to be told
-          // before that, since up to there the gesture is one that could still
-          // have been anything. Who keeps the press meanwhile is refuseDragTo's
-          // to say — a surface under the element pans from it, and nothing else
-          // wants it.
+          // Said where the grab would have come: up to there the gesture could
+          // still have been anything. Who keeps the press meanwhile is
+          // refuseDragTo's to say.
           onRefuse: () => {
             sayRefused(pointerDownEvent, pointerDownEvent.pointerType);
           },
@@ -730,9 +719,9 @@ defineInteractionDetector({
 
 // A `reorder` or a `land` whose copy is held for the whole answer waits for the
 // ones let go of before it among the same places. Until an answer is in, the
-// application may not have drawn it: the next one would start from the state of
-// before. And what it drew is hidden under a copy that stays where it came down:
-// drawn again, the row would leave a hole at its new place.
+// application may not have drawn it, and the next one would start from the state
+// of before. And what it drew is hidden under a copy that stays where it came
+// down: drawn again, the item would leave a hole at its new place.
 const lastAnswerMap = new WeakMap(); // WeakMap<containerElement, Promise>
 const answerInTurn = (containerElement, runAnswer) => {
   const previousAnswer = lastAnswerMap.get(containerElement);
@@ -751,6 +740,93 @@ const answerInTurn = (containerElement, runAnswer) => {
     }
   });
   return pending;
+};
+
+// An optimistic answer: `pending` is its write, `drawn` settles once what it
+// shows is on screen.
+const answerInViewTransition = (ask, syncCloneWithDropTarget) => {
+  const startViewTransition = ensureDocumentStartViewTransition();
+  let drawn;
+  const pending = new Promise((resolve, reject) => {
+    const viewTransition = startViewTransition(() => {
+      const transitionBefore = peekLastViewTransition();
+      syncCloneWithDropTarget();
+      try {
+        resolve(ask());
+      } catch (e) {
+        reject(e);
+        return;
+      }
+      if (import.meta.dev && peekLastViewTransition() !== transitionBefore) {
+        console.warn(
+          `interactions: an optimistic "${REORDER}" is answered inside a view transition navi started, and the answer started another one, which skips it. Write the new order straight away.`,
+        );
+      }
+    });
+    drawn = viewTransition.finished.then(NOOP, NOOP);
+  });
+  return { pending, drawn };
+};
+const answerStartingViewTransition = (ask) => {
+  const transitionBefore = peekLastViewTransition();
+  const pending = ask();
+  if (!pending) {
+    return null;
+  }
+  // Started while the answer ran, before its first await: what it drew with.
+  const transitionAfter = peekLastViewTransition();
+  const drawn =
+    transitionAfter === transitionBefore
+      ? afterFrames(2)
+      : transitionAfter.finished.then(NOOP, NOOP);
+  return { pending, drawn };
+};
+
+const itemsOnALineWarnedSet = new WeakSet(); // of containers
+const warnAboutItemsOnALine = (element, { itemFlow, axes, canLeave }) => {
+  const container = element.parentElement;
+  if (!container || itemsOnALineWarnedSet.has(container)) {
+    return;
+  }
+  const onALine =
+    itemFlow === undefined
+      ? standsBesideAnotherItem(element, container)
+      : itemFlow !== "column";
+  if (!onALine) {
+    return;
+  }
+  if (!axes.includes("x")) {
+    itemsOnALineWarnedSet.add(container);
+    console.warn(
+      `interactions: "${REORDER}" on items side by side, and the copy only walks "${axes}": it cannot follow the hand sideways. Write ${FLOW_ATTRIBUTE}="row" on what holds them, or "wrap" when they take several lines.`,
+      container,
+    );
+  }
+  if (canLeave) {
+    itemsOnALineWarnedSet.add(container);
+    console.warn(
+      `interactions: "${LEAVE}" never answers beside "${REORDER}" on items side by side: wherever the copy is let go of, one of their places is the nearest. "${TOSS}" is what takes an item away from a row or a grid.`,
+      container,
+    );
+  }
+};
+const standsBesideAnotherItem = (element, container) => {
+  const rect = element.getBoundingClientRect();
+  for (const item of container.children) {
+    if (item === element || !item.hasAttribute(REORDERABLE_ATTRIBUTE)) {
+      continue;
+    }
+    const itemRect = item.getBoundingClientRect();
+    const itemMiddle = itemRect.top + itemRect.height / 2;
+    if (
+      itemRect.height > 0 &&
+      itemMiddle > rect.top &&
+      itemMiddle < rect.bottom
+    ) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const DRAG_CLONE_SELECTOR = "[navi-drag-clone-wrapper]";

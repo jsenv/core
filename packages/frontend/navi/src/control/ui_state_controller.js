@@ -2684,6 +2684,7 @@ const updateGroupControllerScope = (
   },
 ) => {
   const prevDefaultValue = controller.defaultValue;
+  const prevValue = controller.value;
   controller.props = props;
   // Published like a leaf's (see the leaf update above): a child's named
   // button reaches the group's owner through it (see the button branch of
@@ -2731,8 +2732,14 @@ const updateGroupControllerScope = (
   // run itself causes, by making the group busy — so the press would appear
   // to do nothing until the answer arrived, and the rollback on a refusal
   // would have nothing left to undo.
+  //
+  // The same for a change typed and not sent yet (see typed_group_action.js),
+  // which would be erased between two keys; a new value from the owner still
+  // wins over it.
   const askingAboutIt =
-    controller.actionInFlight || controller.queuedActionAllowedEvent;
+    controller.actionInFlight ||
+    controller.queuedActionAllowedEvent ||
+    (controller.holdsTypedChange?.() && compareTwoJsValues(value, prevValue));
   if (
     hasValueProp &&
     !askingAboutIt &&
@@ -3223,6 +3230,10 @@ const isInternalEvent = (e) => {
 // group above, someone answered.
 const nobodyActedOnTheGroup = (e) => {
   return isInternalEvent(e) && e.type !== "facade_propagate_up";
+};
+// The same, all the way down the chain (see somebodyActed).
+export const somebodyActedOnTheGroup = (e) => {
+  return !findEvent(e, nobodyActedOnTheGroup);
 };
 const isOutsideValueFollow = (e) => {
   return Boolean(findEvent(e, "outside_value_follow"));

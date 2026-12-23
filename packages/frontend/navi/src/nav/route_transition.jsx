@@ -1236,6 +1236,7 @@ const DIRECTED_TYPES = [
   "cover-left",
   "cover-bottom",
   "cover-top",
+  "zoom",
 ];
 
 // "cross-fade" is a name for what plays when nothing is asked for — the
@@ -1936,7 +1937,7 @@ const resolveDoor = (direction, { pressElement, retracedDoor }) => {
 // a type of the application's own may, and only for one is a door measured and
 // remembered.
 const typeMayReadDoor = (type) =>
-  type !== undefined && type !== "zoom" && !DIRECTED_TYPES.includes(type);
+  type !== undefined && !DIRECTED_TYPES.includes(type);
 
 // The transition whose direction the document is currently wearing. One per
 // document, as with view transitions themselves: a new one starting takes the

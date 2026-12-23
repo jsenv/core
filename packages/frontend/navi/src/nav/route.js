@@ -1185,6 +1185,14 @@ const statesAt = (route, params) => {
   return values;
 };
 let activeCleanup = null;
+/**
+ * Starts the routing: every route of the app, in one array and one call, at the top
+ * level of the routes module, after `setBaseUrl()` if there is one. The order does not
+ * matter: which route is the most specific is read from the patterns. A route left out
+ * matches nothing. A second call throws. See docs/navigation.md, "Declaring routes".
+ *
+ * @param {object[]} routes - What `route()` returned.
+ */
 export const setupRoutes = (routes) => {
   if (setupRoutesCalled) {
     throw new Error(

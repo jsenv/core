@@ -63,6 +63,28 @@ const css = /* css */ `
   }
 `;
 
+/**
+ * A message in the flow of the page, colored by its status. For one that points at
+ * something, see `Callout`.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   status?: "info" | "success" | "warning" | "error",
+ *   icon?: boolean | import("preact").ComponentChildren | import("preact").ComponentType,
+ *   leftStripe?: boolean,
+ *   onClose?: Function,
+ *   padding?: number | string,
+ *   children?: import("preact").ComponentChildren,
+ *   [key: string]: any,
+ * }>}
+ * @param {"info"|"success"|"warning"|"error"} [status="info"] A warning or an error is
+ *   announced at once by a screen reader (`role="alert"`), the others when it is idle.
+ * @param {boolean|import("preact").ComponentChildren|import("preact").ComponentType} [icon]
+ *   `true` draws the icon of the status.
+ * @param {boolean} [leftStripe] A thick edge on the left. By default, when the message
+ *   holds a `Title`.
+ * @param {Function} [onClose] Draws a cross, which calls it. Taking the message away is
+ *   yours to do.
+ */
 export const MessageBox = ({
   status = "info",
   padding = "s",

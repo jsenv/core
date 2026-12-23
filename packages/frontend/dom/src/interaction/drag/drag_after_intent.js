@@ -21,25 +21,22 @@
  *
  * WHEN A FINGER MAY TRAVEL TOO: [data-drag-on-contact].
  *
- * The wait a finger is asked for is not a rule about fingers, it is the answer to
- * an ambiguity — travel means scroll as much as it means drag, so the two have to
- * be told apart. Where nothing scrolls the ambiguity does not exist, and the wait
- * is asking the hand to prove something nothing else could have meant: inside a
- * dialog that holds the page still, a finger travelling on a piece can only be
- * carrying it.
+ * The wait a finger is asked for is the answer to an ambiguity, not a rule about
+ * fingers. Where nothing scrolls the ambiguity does not exist: inside a dialog
+ * that holds the page still, a finger travelling on a piece can only be carrying
+ * it.
  *
  * So the attribute says that place, not that element — put on the dialog, every
  * source inside it reads by distance like a mouse does, at the same few pixels.
  * A tap is left alone by that: a press that goes nowhere is still a press, which
  * is what a piece that is also a link or a card needs.
  *
- * A HOLD is not, and nothing in such a place is text to select. Taking the wait
- * away takes away the only thing that answered a finger held still, so the
- * browser answers it alone: its own long press selects the word under the thumb,
- * and the card the hand meant to carry is left blue and handled. Said to every
+ * A HOLD is not, and nothing in such a place is text to select. Without the wait
+ * nothing here answers a finger held still, so the browser does: its own long
+ * press selects the word under the thumb. The selection is refused to every
  * pointer — a mouse there drags from the first few pixels, so a selection begun
- * there is one that could never be finished either. What says its press is its
- * own keeps its text (see the stylesheet below).
+ * there could never be finished either. What says its press is its own keeps its
+ * text (see the stylesheet below).
  *
  * It is opt-in and cannot be anything else. Nothing here can see whether the
  * surroundings scroll — a page scrolls by default, an overflow is one CSS

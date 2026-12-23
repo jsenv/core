@@ -1521,11 +1521,14 @@ const splitSpinProps = (props, { editable }) => {
  *   value?: any,
  *   defaultValue?: any,
  *   signal?: import("@preact/signals").Signal<any>,
+ *   action?: Function|object,
  *   aggregateChildStates?: (childUIStateControllers: any[]) => any,
  *   distributeChildUIState?: (groupState: any, childUIStateController: any) => any,
  *   children?: import("preact").ComponentChildren,
  *   [key: string]: any,
  * }>}
+ * @param {Function|object} [action] Runs with the group's value: at each step,
+ *   and for what is typed at Enter or once the keyboard leaves the group.
  * Everything a box takes is taken here too — `width`, `borderWidth`,
  * `borderRadius`, `backgroundColor`: the frame is the group's, and its corners
  * are passed on to the spins sitting in them.
@@ -1545,7 +1548,9 @@ export const SpinGroup = (props) => {
     useControlgroupProps(props, {
       allowCapture: true,
       wantRequesterButtonState: true,
-      controlType: "control_group",
+      // Its own type, not the generic "control_group": the group IS one control,
+      // and a change in it runs its action (see typed_group_action.js).
+      controlType: "spin_group",
       stateType: "object",
       cascadeValidationToChildren: true,
       aggregateChildStates: props.aggregateChildStates,

@@ -18,6 +18,7 @@ import {
   useDebugPopup,
 } from "@jsenv/navi/src/navi_debug.jsx";
 import {
+  createOwnSignalsDiscard,
   openedDuringThisPress,
   readPressCount,
   UNMOUNT_EVENT_TYPE,
@@ -39,9 +40,11 @@ import {
 import { Popup } from "@jsenv/navi/src/layout/popup.jsx";
 import { useControlledPopupStandIn } from "@jsenv/navi/src/layout/popup_stand_in.js";
 import {
+  canGiveUpOnControlsHoldingPopup,
   findControlsHoldingPopup,
   giveUpOnControlsHoldingPopup,
 } from "@jsenv/navi/src/layout/popup_busy.js";
+import { createCloseQuestion } from "@jsenv/navi/src/layout/popup_close_question.js";
 import { PopupTitleContext } from "@jsenv/navi/src/layout/popup_title.jsx";
 import { PopupValueContext } from "@jsenv/navi/src/layout/popup_value.js";
 import { renderResolver } from "@jsenv/navi/src/resolver/resolver.jsx";
@@ -446,6 +449,8 @@ const PickerCustom = (props) => {
   delete pickerProps.open;
   delete pickerProps.defaultOpen;
   delete pickerProps.openSignal;
+  delete pickerProps.closeQuestion;
+  delete pickerProps.ownSignals;
   delete pickerProps.openValue;
   delete pickerProps.escapeEffect;
   delete pickerProps.onConfirm;
@@ -489,7 +494,13 @@ const PickerCustom = (props) => {
   // these props answer how it ends: read through a ref, a render while open
   // (a sheet turned into the next question) is heard by the close.
   const closePropsRef = useRef(null);
-  closePropsRef.current = { canSendWhileUnchanged, onConfirm, onClose };
+  closePropsRef.current = {
+    canSendWhileUnchanged,
+    onConfirm,
+    onClose,
+    closeQuestion: props.closeQuestion,
+    ownSignals: props.ownSignals,
+  };
   // The press the trigger's mousedown answered (see its reactions below): the
   // click it ends with is that press, not a second question.
   const pressAnsweredAtMouseDownRef = useRef(null);
@@ -599,6 +610,10 @@ const PickerCustom = (props) => {
         heldAtOpen ? `(held)` : `(a suggestion, not an answer yet)`,
       );
       onOpen?.(openEvent);
+      const closeHeldByQuestion = createCloseQuestion(
+        openController,
+        () => closePropsRef.current.closeQuestion,
+      );
 
       return {
         onRequestClose: (requestCloseEvent) => {
@@ -610,13 +625,7 @@ const PickerCustom = (props) => {
           const controlsHolding = popupEl
             ? findControlsHoldingPopup(popupEl)
             : [];
-          if (
-            controlsHolding.length > 0 &&
-            !giveUpOnControlsHoldingPopup(
-              controlsHolding,
-              "the picker holding the run was closed",
-            )
-          ) {
+          if (!canGiveUpOnControlsHoldingPopup(controlsHolding)) {
             dispatchRequestInteraction(controlsHolding[0].element, {
               event: requestCloseEvent,
               name: "picker request close",
@@ -625,6 +634,14 @@ const PickerCustom = (props) => {
             confirmEventRef.current = null;
             return;
           }
+          if (closeHeldByQuestion(requestCloseEvent)) {
+            requestCloseEvent.preventDefault();
+            return;
+          }
+          giveUpOnControlsHoldingPopup(
+            controlsHolding,
+            "the picker holding the run was closed",
+          );
           if (requestCloseEvent.detail.isCancel) {
             // A cancel has no value to validate.
             return;
@@ -775,7 +792,16 @@ const PickerCustom = (props) => {
           // edited, cleared now that nothing is — has to be written before,
           // or the landing puts it back.
           closePropsRef.current.onClose?.(closeEvent);
-          leaveExpanded({ isBack: closeEvent.detail.isCancel });
+          if (!openSignal) {
+            // With an openSignal, the one writing it empties them (see
+            // useOpenPropsEffectOnOpenController).
+            leaveExpanded({
+              isBack: closeEvent.detail.isCancel,
+              discard: createOwnSignalsDiscard(
+                closePropsRef.current.ownSignals,
+              ),
+            });
+          }
           // Reset so the next opening re-evaluates screen size
           resetMode();
         },
@@ -813,6 +839,7 @@ const PickerCustom = (props) => {
         ? {
             signal: openSignal,
             value: openValue,
+            ownSignals: props.ownSignals,
             ...(Object.hasOwn(props, "open") ? { open } : {}),
           }
         : { open: Boolean(expanded) },
@@ -1413,10 +1440,12 @@ const renderPickerContentInsidePopup = (
     // Named/forwarded rather than left in ...rest: rest goes to the picker
     // element itself, not the popup, and these belong to the popup.
     dragEffect,
+    closeByDrag,
     backdrop,
     backdropVariant,
     backdropColor,
     backdropFilter,
+    themeColor,
     dialogExpand,
     dialogExpandX,
     dialogExpandY,
@@ -1593,10 +1622,12 @@ const renderPickerContentInsidePopup = (
         scrollCapture={scrollCapture}
         pressOutside={pointerLock ? "capture" : pressOutside}
         dragEffect={dragEffect}
+        closeByDrag={closeByDrag}
         backdrop={backdrop}
         backdropVariant={backdropVariant}
         backdropColor={backdropColor}
         backdropFilter={backdropFilter}
+        themeColor={themeColor}
         focusCapture={isPopover ? focusCapture : undefined}
         expand={isPopover ? undefined : dialogExpand}
         expandX={isPopover ? undefined : dialogExpandX}

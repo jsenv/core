@@ -161,6 +161,9 @@ const ASK_OF_ADDRESS = { history: "replace" };
  *   refused value is held and marked invalid.
  * @param {boolean} [options.persists=false] - Keep the value in localStorage, for this device:
  *   every account signed in on this browser shares it, unless `owner` is given.
+ * @param {"string"|"number"} [options.localStorageRepresentation="string"] - How the value is
+ *   written in localStorage. `"number"`: a date or a datetime as its timestamp, a boolean as 0
+ *   or 1. Requires a `type` with that other form.
  * @param {string} [options.version] - What makes a stored copy unusable (the deployed version, a
  *   schema number). The copies of other versions are removed.
  * @param {import("@preact/signals").ReadonlySignal<string | number | null | undefined> | (() => string | number | null | undefined)} [options.owner] -
@@ -181,6 +184,8 @@ const ASK_OF_ADDRESS = { history: "replace" };
  *   to the page do not inherit it, and it goes back to the default when the route stops
  *   matching. For an "edit this one" id, or a draft (docs/create_and_edit.md). Incompatible
  *   with `persists`.
+ * @param {boolean} [options.ignoreArrayOrder=false] - For an array that is a set of choices: the
+ *   items of the default in another order are still the default, so the url does not carry them.
  * @param {boolean} [options.debug=false] - Log this signal's operations
  * @returns {import("@preact/signals").Signal}
  *
@@ -364,7 +369,14 @@ export const stateSignal = (defaultValue, options = {}) => {
     if (storageKey === undefined) {
       return undefined;
     }
-    return readLocalStorage(storageKey);
+    const text = readLocalStorage(storageKey);
+    if (text !== undefined && localStorageRepresentation === "number") {
+      // localStorage holds text only, and a date reads a timestamp from a
+      // number.
+      const number = Number(text);
+      return isNaN(number) ? text : number;
+    }
+    return text;
   };
   const keepInLocalStorage = (storageKey) => {
     writeLocalStorage(storageKey, validity.representations.localStorage.value);

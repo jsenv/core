@@ -101,6 +101,7 @@ const css = /* css */ `
  * @param {boolean} [props.focusCapture] - `Popover` only.
  * @param {string} [props.positionAreaFixed] - `Popover` only.
  * @param {string} [props.positionAreaWhenAnchorIsInvalid] - `Popover` only.
+ * @param {boolean} [props.aboveModals] - `Popover` only: needs `mode="popover"`.
  * @param {"top"|"local"} [props.layer="top"]
  * @param {Element|{current: Element}|string} [props.anchor]
  * @param {"override"|"ignore"} [props.anchorCustomEventDetail="override"]
@@ -162,6 +163,7 @@ export const Popup = (props) => {
     scrollCapture,
     positionAreaFixed,
     positionAreaWhenAnchorIsInvalid,
+    aboveModals,
     // Dialog-only, destructured out for the same reason: forwarded below only
     // in the dialog branch, so they never reach the popover element.
     dockedOnSmallTouchScreen,
@@ -192,6 +194,9 @@ export const Popup = (props) => {
   }
 
   if (mode === "dialog") {
+    if (import.meta.dev && aboveModals) {
+      warnAboveModalsInDialog();
+    }
     return (
       <Dialog
         {...rest}
@@ -224,6 +229,7 @@ export const Popup = (props) => {
       positionAreaWhenAnchorIsInvalid={positionAreaWhenAnchorIsInvalid}
       scrollCapture={scrollCaptureInMode}
       positionAreaFixed={positionAreaFixed}
+      aboveModals={aboveModals}
       className={withPropsClassName("navi_popup", className)}
       expand={expand}
       expandX={expandX}
@@ -231,6 +237,17 @@ export const Popup = (props) => {
     >
       {childrenWithMode}
     </Popover>
+  );
+};
+
+let aboveModalsInDialogWarned = false;
+const warnAboveModalsInDialog = () => {
+  if (aboveModalsInDialogWarned) {
+    return;
+  }
+  aboveModalsInDialogWarned = true;
+  console.warn(
+    `Popup: aboveModals is ignored in dialog mode. It is a Popover's: write mode="popover", or a <Popover>.`,
   );
 };
 

@@ -46,8 +46,9 @@ const NEW_GAME_ROUTE = route("/games/new", {
     place: draftPlaceSignal,
   },
 });
-const GAME_ROUTE = route("/games/:gameId");
-const EDIT_GAME_ROUTE = route("/games/:gameId/edit");
+const gameIdParams = { gameId: /^\d+$/ }; // "new" is not an id
+const GAME_ROUTE = route("/games/:gameId", { params: gameIdParams });
+const EDIT_GAME_ROUTE = route("/games/:gameId/edit", { params: gameIdParams });
 setupRoutes([HOME_ROUTE, NEW_GAME_ROUTE, GAME_ROUTE, EDIT_GAME_ROUTE]);
 ```
 
@@ -55,9 +56,9 @@ The create screen declares its fields as **search params**: a draft that survive
 reload and travels in a link. The edit screen declares none: its values belong to the
 resource.
 
-`/games/new` is also a `/games/:gameId`, and the first branch that matches wins, so
-write them from the most precise to the widest
-([navigation.md](./navigation.md#rendering-routes)):
+The constrained param keeps `/games/new` from being a `/games/:gameId`
+([navigation.md](./navigation.md#which-values-a-param-accepts)). Among the branches,
+the first that matches wins, so write them from the most precise to the widest:
 
 ```jsx
 <Route>
@@ -68,17 +69,13 @@ write them from the most precise to the widest
 </Route>
 ```
 
-The loader of `/games/:gameId` steps aside on `/games/new`, which is a page and
-not a game:
+The game is loaded for both of its pages:
 
 ```js
 const GAME_OF_ROUTE = routeAction(
   [GAME_ROUTE, EDIT_GAME_ROUTE],
   GAME.GET,
   () => {
-    if (NEW_GAME_ROUTE.matchingSignal.value) {
-      return null; // "new" is not an id
-    }
     const gameId =
       GAME_ROUTE.paramsSignal.value.gameId ||
       EDIT_GAME_ROUTE.paramsSignal.value.gameId;

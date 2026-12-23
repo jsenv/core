@@ -351,6 +351,7 @@ export const Table = (props) => {
     </div>
   );
 };
+/** Holds one `<Col>` per column, as many as each row has cells. */
 export const Colgroup = ({ children }) => {
   const ColumnProducerProvider = useContext(ColumnProducerProviderContext);
   return (
@@ -418,6 +419,7 @@ export const Col = ({
     />
   );
 };
+/** Rows whose cells are column headers: a press on one selects the column. */
 export const Thead = ({ children }) => {
   return (
     <thead>
@@ -539,6 +541,41 @@ Make sure the number of <Col> in the <Colgroup> matches the number of cells in e
   });
 };
 
+/**
+ * A cell, a `<th>` in a `<Thead>`. In the first row and the first column it is a header:
+ * it selects, resizes and moves its column or its row.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   children?: import("preact").ComponentChildren,
+ *   value?: any,
+ *   valueSignal?: import("@preact/signals").Signal<any>,
+ *   action?: Function | object,
+ *   name?: string,
+ *   canSelectAll?: boolean,
+ *   canDragColumn?: boolean,
+ *   canResizeWidth?: boolean,
+ *   canResizeHeight?: boolean,
+ *   selectionImpact?: (allValues: string[]) => string[],
+ *   backgroundColor?: string,
+ *   selfAlignX?: "start" | "center" | "end",
+ *   selfAlignY?: "start" | "center" | "end",
+ *   bold?: boolean,
+ *   cursor?: string,
+ *   onClick?: (event: MouseEvent) => void,
+ *   className?: string,
+ *   style?: object,
+ * }>}
+ * @param {Function|object} [props.action] Makes the cell editable, by a double click, Enter or
+ *   typing in it, and runs with the new value.
+ * @param {any} [props.value] What the edition starts from, the children by default.
+ * @param {boolean} [props.canSelectAll] On the top left cell: it selects every cell.
+ * @param {boolean} [props.canDragColumn] Yes by default in the first row, when the table
+ *   has an `onColumnOrderChange` and the column is not `immovable`.
+ * @param {boolean} [props.canResizeWidth] Yes by default in the first row;
+ *   `canResizeHeight` in the first column.
+ * @param {(allValues: string[]) => string[]} [props.selectionImpact] Which of the table's
+ *   values selecting this cell selects.
+ */
 export const TableCell = (props) => {
   const column = useContext(ColumnContext);
   const row = useContext(RowContext);
@@ -825,6 +862,7 @@ export const TableCell = (props) => {
   );
 };
 
+/** The column of the row numbers, first in the `<Colgroup>`. */
 export const RowNumberCol = ({
   width = 50,
   // minWidth = 30,
@@ -843,6 +881,10 @@ export const RowNumberCol = ({
     />
   );
 };
+/**
+ * The cell of a row number, first in each row, the one of the `<Thead>` included: there
+ * it is empty and selects everything.
+ */
 export const RowNumberTableCell = (props) => {
   const columnIndex = useContext(ColumnIndexContext);
   const rowIndex = useContext(RowIndexContext);

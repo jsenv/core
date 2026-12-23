@@ -42,26 +42,27 @@ is judged before a landing.
 <Box
   id={token.id}
   interactions={{
-    move: (event) => remember(event.detail.x, event.detail.y),
+    move: (event) => remember(event.detail.dx, event.detail.dy),
   }}
 />
 ```
 
 What each one is told, in `event.detail`, beside `event` (the `pointerdown` the
-carry began with, for the release as well):
+carry began with, for the release as well). `dx`/`dy` is how far from the grab,
+`x`/`y` a position:
 
-| interaction      | `event.detail`                                                                   |
-| ---------------- | -------------------------------------------------------------------------------- |
-| `move`, `moving` | `{ x, y, velocityX, velocityY }`, how far from the grab: once, or on every frame |
-| `reorder`        | `{ fromId, toId, syncCloneWithDropTarget }`                                      |
-| `land`           | `{ fromId, toId, x, y, width, height, syncCloneWithDropTarget }`                 |
-| `toss`           | `{ id, velocity, x, y }`                                                         |
-| `leave`          | `{ id, x, y }`                                                                   |
-| `carrying`       | `{ id, copy, x, y, rect, toId }`, the copy in the viewport, on every frame       |
-| `grab`           | `{ pointerType, gestureInfo, copy }`, `copy` when one is carried                 |
-| `release`        | `{ id, x, y, velocityX, velocityY, outcome }`                                    |
-| `settle`         | `{ id, outcome, refused }`                                                       |
-| `refuse`         | `{ pointerType }`                                                                |
+| interaction      | `event.detail`                                                             |
+| ---------------- | -------------------------------------------------------------------------- |
+| `move`, `moving` | `{ dx, dy, velocityX, velocityY }`, once, or on every frame                |
+| `reorder`        | `{ fromId, toId, syncCloneWithDropTarget }`                                |
+| `land`           | `{ fromId, toId, x, y, width, height, syncCloneWithDropTarget }`           |
+| `toss`           | `{ id, velocity, dx, dy }`                                                 |
+| `leave`          | `{ id, dx, dy }`                                                           |
+| `carrying`       | `{ id, copy, x, y, rect, toId }`, the copy in the viewport, on every frame |
+| `grab`           | `{ pointerType, gestureInfo, copy }`, `copy` when one is carried           |
+| `release`        | `{ id, dx, dy, velocityX, velocityY, outcome }`                            |
+| `settle`         | `{ id, outcome, refused }`                                                 |
+| `refuse`         | `{ pointerType }`                                                          |
 
 Velocities are the hand's, signed, in px/ms. To finish a pull at the speed it was
 let go, read them rather than timing frames yourself: a busy main thread would
@@ -121,10 +122,11 @@ const startViewTransition = ensureDocumentStartViewTransition();
 - Call `syncCloneWithDropTarget` synchronously inside the transition callback,
   next to the state change, and return the transition: the copy is then captured
   where it lands, and the landing is continuous.
-- Starting the transition is yours: a `view-transition-name` is unique per
-  document (see
-  [view_transitions.md](./view_transitions.md#a-name-is-unique-per-document)), so
-  only the application can name what moves.
+- Naming what moves is yours: a `view-transition-name` is unique per document (see
+  [view_transitions.md](./view_transitions.md#a-name-is-unique-per-document)).
+- Starting the transition is yours too, since only you know when you draw. A
+  `reorder` declared [`optimistic`](#answered-at-once-optimistic) is drawn at once,
+  and navi starts it.
 
 Attributes, read off the element or any ancestor:
 
@@ -157,7 +159,7 @@ leaves its course.
 <Box
   data-drag-free
   interactions={{
-    moving: (event) => setHourFrom(event.detail), // { x, y } from the grab
+    moving: (event) => setHourFrom(event.detail), // { dx, dy } from the grab
   }}
 />
 ```
@@ -218,7 +220,7 @@ row or a grid every point is near a place, so a `reorder` there never leaves: on
 column can be left.) Otherwise it is
 outside the nearest `data-droppable` ancestor, or, without one, outside the
 visible part of the scroll container (dev warns). It is judged on the element's
-box, not on the pointer. `x`/`y` are there to animate the exit.
+box, not on the pointer. `dx`/`dy` are there to animate the exit.
 
 A surface that clips its overflow clips the element on its way out. A copy lives
 in the top layer and is not clipped.
@@ -407,7 +409,28 @@ surface that pans.
 
 By default the copy hangs in the air for the whole answer, request included, and
 a second drop among the same places waits for the first. Where the screen IS the
-state, declare the answer optimistic:
+state, declare the answer optimistic. The carry is then over once the answer has
+**drawn**, and the promise returned is the **write**.
+
+For a `reorder`, write the new order at once and return the write:
+
+```jsx
+reorder: {
+  optimistic: true,
+  answer: (event) => SAVED_SEARCH.order({ ids: idsAfterDrop(event.detail) }),
+},
+```
+
+navi runs the answer inside a view transition, the copy already where it lands:
+start none yourself, and do not call `syncCloneWithDropTarget`. Naming what moves
+stays yours (`<List itemTransition>`, or a `view-transition-name`). The order has to
+change before the answer's first `await`, which a write declared `optimistic` on
+its resource does
+([resource.md](./resource.md#shown-before-the-answer-optimistic)). It also keeps an
+older write from undoing a newer drop.
+
+A `land` starts its own transition, since only you know what the copy comes down on
+and what else moves:
 
 ```jsx
 const startViewTransition = ensureDocumentStartViewTransition();
@@ -434,37 +457,12 @@ const startViewTransition = ensureDocumentStartViewTransition();
 />;
 ```
 
-The carry is over once the answer has **drawn**: when its transition has
-finished, or a couple of frames later without one. navi sees the transition only
-if it is started before the answer's first `await`, with the function
-`ensureDocumentStartViewTransition()` returns.
+It has drawn when its transition has finished, or a couple of frames later without
+one. navi sees the transition only if it is started before the answer's first
+`await`, with the function `ensureDocumentStartViewTransition()` returns.
 
-The returned promise is the **write**. The element wears `data-optimistic` until
-it settles, then `settle` is told, and a rejection is said on the element. Put
-your own state back before rejecting.
-
-Two writes can be out together, and an older one must not undo a newer drop. A
-write named on a resource and declared `optimistic` handles that for you
-([resource.md](./resource.md#shown-before-the-answer-optimistic)); start it
-inside the transition:
-
-```jsx
-reorder: {
-  optimistic: true,
-  answer: async (event) => {
-    const ids = idsAfterDrop(event.detail);
-    let saving;
-    const viewTransition = startViewTransition(() => {
-      event.detail.syncCloneWithDropTarget();
-      saving = SAVED_SEARCH.order({ ids });
-    });
-    // the write leaves in the transition, once the first picture is taken
-    await viewTransition.updateCallbackDone;
-    await Promise.all([viewTransition.finished, saving]);
-  },
-},
-```
-
+The element wears `data-optimistic` until the write settles, then `settle` is told,
+and a rejection is said on the element. Put your own state back before rejecting.
 With state written by hand, store what the write answers, or undo it, only when
 no newer write left since.
 

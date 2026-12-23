@@ -1,7 +1,8 @@
 /*
  * Three rows of 80px, A B C, dragged into order (or, with `?land`, onto one
  * another, which swaps them). An answer draws the new order inside a view
- * transition, then its write stays out until the test settles it.
+ * transition (navi's own for an optimistic reorder), then its write stays out
+ * until the test settles it.
  *
  * `?late`: the order is drawn once the write is in, not before.
  * `?optimistic`: the gesture is declared so.
@@ -54,6 +55,11 @@ const App = () => {
       writes.push({ resolve, reject });
     });
     const draw = async () => {
+      if (optimistic && !lands) {
+        setOrder(moveOnto(order, fromId, toId));
+        entry.drawn = true;
+        return;
+      }
       await startViewTransition(() => {
         syncCloneWithDropTarget();
         setOrder(moveOnto(order, fromId, toId));

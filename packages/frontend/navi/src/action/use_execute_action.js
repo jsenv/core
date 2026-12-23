@@ -134,7 +134,7 @@ export const useExecuteAction = (
   // errorEffectRef.current = errorEffect;
   const executeAction = useCallback(
     (actionEvent) => {
-      const { action, actionOrigin, requester, event, method } =
+      const { action, actionOrigin, requester, event, method, meta } =
         actionEvent.detail;
       const sharedActionEventDetail = {
         action,
@@ -142,6 +142,7 @@ export const useExecuteAction = (
         requester,
         event: actionEvent,
         method,
+        meta,
       };
       debugAction(event, "executing action, requested by", requester);
 

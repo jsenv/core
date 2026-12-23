@@ -291,14 +291,11 @@ defineInteractionDetector({
       // element is being pulled.
       mark("data-drag-travel", axes);
 
-      // A link and an image are draggable without anyone asking, and a native
-      // drag IS press-and-move: the browser claims the gesture, takes the pointer
-      // events with it and paints a ghost of the row the hand is trying to swipe.
-      // `draggable` refuses it on the element itself, before it starts; the drag
-      // of a link or a thumbnail INSIDE it is refused by the travel reading the
-      // press (startDragToTravel). The cost is stated rather than worked around:
-      // an element that takes a swipe cannot also be dragged out of the page,
-      // because there is one gesture and it cannot mean both.
+      // A link and an image are draggable without anyone asking, and a native drag
+      // IS press-and-move: the browser claims the gesture and takes the pointer
+      // events with it. The drag of a link or a thumbnail INSIDE the element is
+      // refused by the travel reading the press (startDragToTravel). The cost: an
+      // element that takes a swipe cannot also be dragged out of the page.
       mark("draggable", "false");
 
       // A touch this element may take has to be refusable before the finger
@@ -337,10 +334,8 @@ defineInteractionDetector({
     };
     undo.push(forgetTaps);
     // The window closes on a tap nothing came back for. Counted from the press
-    // that opened it rather than from the tap that ends it, so what the caller
-    // tunes is one rhythm and not a press plus a pause — a press slow enough to be
-    // a hold therefore closes its own window on the spot, and cannot start a
-    // double click.
+    // that opened it rather than from the tap that ends it: a press slow enough to
+    // be a hold closes its own window on the spot, and cannot start a double click.
     const openTapWindow = (pressEvent, tapEvent, delay) => {
       firstTap = {
         at: pressEvent.timeStamp,
@@ -371,10 +366,8 @@ defineInteractionDetector({
     };
 
     if (hasSingleClick) {
-      // A click no press made — a keyboard activation, an `element.click()`. The
-      // window exists to find out whether a second press is coming, and there is
-      // no press here, so it is not held: said at once, the way the browser's own
-      // click would have been.
+      // A click no press made (a keyboard activation, an `element.click()`): no
+      // second press can be coming, so it is said at once.
       const onClick = (clickEvent) => {
         if (isPressDrivenClick(clickEvent)) {
           // A press's own click, swallowed by the suppression armed at its tap:
@@ -415,11 +408,9 @@ defineInteractionDetector({
           DOUBLE_CLICK_SLOP_ATTRIBUTE,
           DOUBLE_CLICK_SLOP_DEFAULT,
         );
-        // Whether this press is the second of a pair is settled HERE, when it
-        // lands, and not when it is let go of: the window is about where the
-        // hand went and how soon, and a second press held a little longer than
-        // the window would otherwise be answered as a lone click while it is
-        // still down.
+        // Whether this press is the second of a pair is settled when it lands, not
+        // when it is let go of: a second press held a little longer than the
+        // window would otherwise be answered as a lone click while still down.
         const completesTheFirstTap =
           firstTap && continuesTap(firstTap, pointerDownEvent, delay, slop);
         if (completesTheFirstTap) {
@@ -461,11 +452,10 @@ defineInteractionDetector({
             SWIPE_THRESHOLD_ATTRIBUTE,
             SWIPE_THRESHOLD_DEFAULT,
           ),
-          // The axis is the definitive word on what this press is: a finger that
-          // has picked one is swiping, not holding. The slop below cancels most
-          // holds before this (it is the smaller distance), but a press that
-          // resolves the axis without drifting — a mouse, a flick — has to be
-          // taken from the wait too.
+          // A finger that has picked an axis is swiping, not holding. The slop
+          // below cancels most holds before this (it is the smaller distance), but
+          // a press that resolves the axis without drifting (a mouse, a flick) has
+          // to be taken from the wait too.
           onSwipeStart: () => {
             press?.cancel();
             press = null;
@@ -476,23 +466,19 @@ defineInteractionDetector({
           },
         });
       }
-      // A press on something INSIDE this element that is picked up and
-      // carried is that thing's, the same nearer word as the inner hold below:
-      // a finger held still on a piece is the piece's own hold when it drags
-      // by holding, and when it drags by distance it has decided nothing yet
-      // at the delay — a hold answered there is a hold on a piece, and a carry
-      // out of the same press the moment the hand moves. A surface that pans
-      // steps back from the same source at the press (see pan_zoom.js).
+      // A press on something INSIDE this element that is picked up and carried is
+      // that thing's: held still, it is the piece's own hold when it drags by
+      // holding, and one that drags by distance has decided nothing yet at the
+      // delay. A surface that pans steps back from the same source at the press
+      // (see pan_zoom.js).
       if (
         hasLongPress &&
         !isPressOnDragSourceInside(pointerDownEvent, element)
       ) {
-        // A hold declared INSIDE this element, on this same press: the nearer
-        // one answers, the way a click is the innermost target's, and this
-        // wait is given up — two sheets opening from one hold is nobody's
-        // intention. Delays being equal, the inner timer was set first (the
-        // press reached it first) and fires first; the inner hold arrives here
-        // as its own event, bubbling, before this timer runs.
+        // A hold declared INSIDE this element, on this same press: the nearer one
+        // answers, and this wait is given up. Delays being equal, the inner timer
+        // was set first (the press reached it first) and fires first; the inner
+        // hold arrives here as its own event, bubbling, before this timer runs.
         const onInnerLongPress = (longPressEvent) => {
           if (longPressEvent.target === element || !press) {
             return;
@@ -535,14 +521,11 @@ defineInteractionDetector({
             // (a sheet, a backdrop), and the finger's events are then aimed at
             // that. Not thinned to the frame: the browser already sends one
             // pointermove per frame at most.
-            // Followed until the finger leaves, whatever becomes of the
-            // element: the gesture is the finger's, and a hold often swaps
-            // what it was made on (a record button giving way to the recorder
-            // bar under the thumb). So these listeners are the press's, not
-            // the detector's, and outlive its teardown; what they tell goes to
-            // the callbacks declared last (see trigger). Unlike a carry, which
-            // ends with its element (see grabViaPointer in @jsenv/dom): there
-            // is an element to move, here only a finger to report.
+            // Followed until the finger leaves, whatever becomes of the element: a
+            // hold often swaps what it was made on (a record button giving way to
+            // the recorder bar under the thumb). So these listeners outlive the
+            // detector's teardown, unlike a carry, which ends with its element
+            // (see grabViaPointer in @jsenv/dom).
             const onPointerMove = (pointerMoveEvent) => {
               if (pointerMoveEvent.pointerId !== pointerId) {
                 return;
@@ -601,10 +584,7 @@ defineInteractionDetector({
 });
 
 // Said once per element, in dev: the hold declared here can never fire while
-// the one inside it is declared, and nothing else would tell — the outer one
-// simply never happens. Two holds on the same pixels are usually one hold too
-// many (see interactions.md); the fix is on the caller's side, so it has to be
-// named there.
+// the one inside it is declared, and nothing else would tell.
 const holdTakenWarnedSet = new WeakSet();
 const warnOnceAboutHoldTakenByInner = (element, innerElement) => {
   if (!import.meta.dev || holdTakenWarnedSet.has(element)) {
@@ -626,11 +606,9 @@ const warnSwipeOnPopupElement = (element) => {
 };
 
 // The stroke whose state an element wears, from the moment it forms until the
-// element is back at rest. One per element, not one per stroke: a stroke
-// released hands the element its way home (a settle, and the state forgotten
-// once there), and a stroke forming on it before that takes it over — what the
-// one before had left to do there is dropped, or its timer would wipe the new
-// stroke's state with the finger still down (two flicks in a row on a bar).
+// element is back at rest. One per element, not one per stroke: a stroke forming
+// before the last one has settled takes the element over, or the last one's timer
+// would wipe the new stroke's state with the finger still down.
 const strokeByElement = new WeakMap();
 
 const startSwipe = (
@@ -780,11 +758,10 @@ const startSwipe = (
         settleTo(restingPlace);
         return;
       }
-      // However it ended, the element comes back to where its layout puts it,
-      // from where it is drawn. A success is the caller's to answer (a list that
-      // redemands its rows, a row that leaves, a bar growing under the row to
-      // where the hand left it): its render, which comes before the answer
-      // settles, may have moved the element, and then it does not travel twice.
+      // However it ended, the element comes back to where its layout puts it, from
+      // where it is drawn. The caller's render, which comes before the answer
+      // settles, may have moved it (a list that redemands its rows, a bar growing
+      // under the row to where the hand left it): then it does not travel twice.
       const comeBack = () => {
         // A stroke formed on the element while the answer was awaited: the
         // element is that stroke's, and so is its way home.

@@ -1,5 +1,6 @@
 /**
- * Detects the drop target based on what element is actually under the mouse cursor.
+ * Detects the drop target from what is under the CENTRE of the dragged element
+ * (the copy when one is carried), not under the pointer.
  * Uses document.elementsFromPoint() to respect visual stacking order naturally,
  * and falls back on the rectangles alone when the hit test cannot answer — which
  * is not only "over nothing": during a view transition the browser hands back the

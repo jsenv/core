@@ -54,20 +54,18 @@ defineInteractionDetector({
     const canPan = types.includes(PAN);
     const canZoom = types.includes(ZOOM);
     if (!canPan && !canZoom) {
-      // Only moments, and no surface for them to be moments OF: the two words
-      // are a drag's unless a surface is declared beside them, and the drag
-      // detector is the one that says so. Nothing is installed here — a surface
-      // that answers nothing would still take every touch that lands on it.
+      // The two words are a drag's here, and the drag detector is the one that
+      // warns. Nothing is installed: a surface that answers nothing would still
+      // take every touch that lands on it.
       return undefined;
     }
     const tellsWhenGrabbed = types.includes(GRAB);
     const tellsWhenReleased = types.includes(RELEASE);
     /*
      * The wheel that went to the page instead of zooming: a gesture that does
-     * nothing where one expected something has to say why, and the key it is
-     * waiting for is the whole message. Said once per burst and taken back on
-     * its own, since nobody dismisses an answer to a wheel — and the burst has
-     * no end but a silence, so the wait is renewed by every event of it.
+     * nothing where one expected something has to say why. Said once per burst and
+     * taken back on its own; the burst has no end but a silence, so the wait is
+     * renewed by every event of it.
      */
     let hint = null;
     let hintTimeout = null;
@@ -94,8 +92,8 @@ defineInteractionDetector({
           anchorElement: element,
           status: "info",
           openingEvent: event,
-          // Nothing about it is a conversation: it is not focused, it has no
-          // button to press, and what closes it is the hand going quiet.
+          // Nothing about it is a conversation: what closes it is the hand going
+          // quiet.
           skipFocus: true,
           closeButton: false,
           closeByPressOutside: false,
@@ -115,15 +113,14 @@ defineInteractionDetector({
         : "auto",
       onWheelLeftToPage: canZoom ? sayTheWheelNeedsAKey : undefined,
       onPan: canPan
-        ? ({ event, x, y }) => trigger(PAN, event, { x, y })
+        ? ({ event, x, y }) => trigger(PAN, event, { dx: x, dy: y })
         : undefined,
       onZoom: canZoom
         ? ({ event, factor, x, y }) => trigger(ZOOM, event, { factor, x, y })
         : undefined,
       // Told, not asked: what comes back is not waited on, and preventing the
-      // event does not call the gesture off. `pointerType` because the hand that
-      // took the surface is usually answered in kind — a phone vibrates where a
-      // mouse has already seen the thing move.
+      // event does not call the gesture off. `pointerType` because a phone
+      // vibrates where a mouse has already seen the thing move.
       onGrab: tellsWhenGrabbed
         ? ({ event }) =>
             trigger(GRAB, event, { pointerType: event?.pointerType })

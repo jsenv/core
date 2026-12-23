@@ -14,7 +14,7 @@
  * - **toss**: it is gotten rid of. The same copy, for the opposite reason: the
  *   original stays until the answer says it is really gone.
  * - **land**: it comes down ON something. Also a copy, and the closest to
- *   `reorder` — the difference is what a target IS: a row of a list is a place
+ *   `reorder` — the difference is what a target IS: an item of a list is a place
  *   BETWEEN two others, whereas a square of a board is a place of its own, which
  *   may already be taken. So nothing is inserted and nothing is a no-op: the
  *   answer is "this one came down on that one", and what that means (take the
@@ -33,8 +33,7 @@
  * thrown off the screen, let go of beside the list); `leave` combines with `move`
  * as well — the element itself travels, and is either put down where it is or let
  * go of outside. `move` cannot combine with what carries a copy, and `reorder`
- * and `land` cannot both be true of one release; the caller is the one who must
- * not ask for both.
+ * and `land` cannot both be true of one release.
  *
  * A press that would be one of the five and is NOT has its own entry:
  * `refuseDragTo` reads the same intent and tells the caller at the instant the
@@ -382,9 +381,10 @@ const DRAG_IGNORED_SELECTOR =
  *
  * The returned controller exposes a `grab(options)` / `grabViaPointer(event, options)` method.
  * Key grab options:
- * - `element`: the element whose position drives layout calculations (scroll-container detection,
- *   constraints, auto-scroll). Sets `data-grabbed` during the drag.
- * - `referenceElement`: optional sticky-frontier / obstacle reference, defaults to `element`.
+ * - `element`: the element whose position drives layout calculations (constraints, auto-scroll).
+ *   Sets `data-grabbed` during the drag.
+ * - `referenceElement`: optional, defaults to `element`. The one whose scroll container is
+ *   scrolled, and whose stickiness decides when auto-scroll may go back.
  * - `elementToMove`: optional different element to actually translate (e.g. a drag clone).
  *   If omitted, `element` is translated. The translate is read from `dragStyleController`
  *   at grab time so any pre-existing translate is accumulated rather than reset.

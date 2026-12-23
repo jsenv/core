@@ -6,8 +6,8 @@
  * The pointer itself is not read here: reading a press, waiting for it to become
  * a gesture, capturing it, measuring how fast it goes, swallowing the click it
  * would have made is one gesture system for the whole codebase
- * (@jsenv/dom's drag_gesture + drag_after_intent), and this asks it for the
- * plain version — nothing carried, so no backdrop over the page, nothing made
+ * (drag_gesture.js + drag_after_intent.js), and this asks it for the plain
+ * version — nothing carried, so no backdrop over the page, nothing made
  * inert, no focus taken: a screen slides and the page keeps its scrolling and
  * its keyboard, and its selection until the press has become a travel.
  *
@@ -26,12 +26,13 @@
  * what to paint while the finger moves. The caller knows those and nothing else
  * does — this reads the gesture and calls back.
  *
- * Who owns a gesture is decided in three places, and all three are read here:
+ * Who owns a gesture is decided in three places:
  * - what says so itself, with [data-no-drag-travel] or by being a field — a
  *   component that reads the pointer marks itself, because the container it
  *   ends up in cannot know what it is;
  * - a scroller between the pointer and the box with room left that way, which
- *   keeps the gesture until it has none;
+ *   keeps the gesture until it has none. The caller asks, in `onStart`, with
+ *   scrollRoomTowards;
  * - another box that travels, between the pointer and this one: the innermost
  *   one walks the axis it walks, and leaves the others whatever axis it does
  *   not (see axesLeftBy).

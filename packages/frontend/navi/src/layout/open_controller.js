@@ -1080,7 +1080,7 @@ const NO_DISCARD = () => {};
 // What a popup's `ownSignals` hold means nothing once it is closed: emptied
 // the way its own open state is, `undefined` being a state signal's default
 // and so out of the url. A signal already empty is not written again.
-const createOwnSignalsDiscard = (ownSignals) => {
+export const createOwnSignalsDiscard = (ownSignals) => {
   if (!ownSignals || ownSignals.length === 0) {
     return NO_DISCARD;
   }

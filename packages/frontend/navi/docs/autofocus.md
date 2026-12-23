@@ -99,7 +99,8 @@ Suggestions under a search box, a menu beside a message field, a toast: the user
 - **the popover hears no key**: Escape and the arrows go to the field. So on a computer, a menu
   wants the focus.
 
-On a `Dialog`, `autoFocus={false}` does not do this: the opening still hands out the focus.
+On a `Dialog`, `autoFocus={false}` does not do this: a modal makes the page behind it inert, so the
+field cannot keep the keyboard, and the opening hands out the focus.
 
 The browser also focuses the button pressed to open it. A `Button` with a `command` needs
 `onMouseDown={(e) => e.preventDefault()}`. A `Picker`'s trigger needs nothing, and its popup's

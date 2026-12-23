@@ -26,6 +26,7 @@ import { ChevronDownSvg } from "@jsenv/navi/src/graphic/icons/chevron_updown_svg
 import { LoadingOutline } from "@jsenv/navi/src/graphic/loading/loading_outline.jsx";
 import { Icon } from "@jsenv/navi/src/text/text.jsx";
 import { buttonI18n } from "@jsenv/navi/src/text/navi_i18n.js";
+import { isPickerPopupProp } from "@jsenv/navi/src/layout/popup_shared.js";
 import { useActionStatus } from "@jsenv/navi/src/action/use_action_status.js";
 import { Group } from "../group.jsx";
 import { List } from "../list/list.jsx";
@@ -219,8 +220,8 @@ export const SplitButton = (props) => {
   // Button has a size, a face, a line and a padding of its own, whatever the
   // box around it says; everything else is the split button's own box (margins,
   // width, data-*). Sorted by name rather than named one by one so a Picker
-  // popup prop is forwarded by adding it to that list, not by threading it
-  // through here.
+  // popup prop is forwarded by naming it in isPickerPopupProp, not by threading
+  // it through here.
   const [
     popupProps,
     buttonAriaProps,
@@ -421,43 +422,6 @@ export const SplitButton = (props) => {
   );
 };
 
-// What the Picker's popup answers to — Picker's own popup props, named here so
-// a caller reaches all of them through the split button (see picker.jsx's JSDoc
-// for what each one says).
-const POPUP_PROP_SET = new Set([
-  "mode",
-  "popupLayer",
-  "popupAutoFocus",
-  "popupTestId",
-  "positionArea",
-  "popoverMode",
-  "popoverSpacing",
-  "popupWidthFitContent",
-  "popoverMaxHeight",
-  "dialogMinWidth",
-  "dialogMinHeight",
-  "dialogMaxWidth",
-  "dialogMaxHeight",
-  "dialogExpand",
-  "dialogExpandX",
-  "dialogExpandY",
-  "dockedOnSmallTouchScreen",
-  "keyboardInBottomSheet",
-  "marginWithContainer",
-  "backdrop",
-  "backdropVariant",
-  "backdropColor",
-  "backdropFilter",
-  "pressOutside",
-  "dragEffect",
-  "escapeEffect",
-  "closeOnFocusOut",
-  "scrollCapture",
-  "focusCapture",
-  "popupBackgroundColor",
-  "popupBorderRadius",
-  "animation",
-]);
 // Vertical padding is said about both halves so they stay the same height; the
 // horizontal one is the main half's alone, the chevron half's own (paddingX="s")
 // being what gives it its width.
@@ -479,7 +443,7 @@ const sortRestProps = (props) => {
   const mainPaddingProps = {};
   const boxProps = {};
   for (const key of Object.keys(props)) {
-    if (POPUP_PROP_SET.has(key)) {
+    if (isPickerPopupProp(key)) {
       popupProps[key] = props[key];
     } else if (key.startsWith("aria-") && key !== "aria-hidden") {
       // aria-hidden hides a subtree rather than describing a button: on the

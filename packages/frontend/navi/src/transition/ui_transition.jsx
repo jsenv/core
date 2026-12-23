@@ -1,9 +1,15 @@
+// The mechanics are in ui_transition.js.
+
+import { createContext } from "preact";
+import { useContext, useLayoutEffect, useMemo, useRef } from "preact/hooks";
+
+import { createUITransitionController } from "./ui_transition.js";
+
+const UITransitionContentIdContext = createContext();
+
 /**
- * UITransition
- *
- * A Preact component that animates the change between its children: the
- * outgoing content fades out while the incoming one fades in, and the box
- * resizes from the one to the other (the mechanics are in ui_transition.js).
+ * Animates the change between its children: the outgoing content fades out while
+ * the incoming one fades in, and the box resizes from the one to the other.
  *
  * Two kinds of change are told apart, from attributes on the rendered content:
  * - a content transition, when the content key changes — `data-content-key` on
@@ -19,19 +25,23 @@
  *       ? <Spinner data-content-key={userId} data-content-phase />
  *       : <UserProfile user={user} data-content-key={userId} />}
  *   </UITransition>
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   children?: import("preact").ComponentChildren,
+ *   duration?: number,
+ *   alignX?: "start" | "center" | "end",
+ *   alignY?: "start" | "center" | "end",
+ *   disabled?: boolean,
+ *   uiTransitionRef?: { current: any },
+ *   [key: string]: any,
+ * }>}
+ * @param {number} [duration=300] In ms.
+ * @param {"start"|"center"|"end"} [alignX="center"] Where the content stands in the
+ *   box while it resizes; `alignY` on the other axis.
  */
-
-import { createContext } from "preact";
-import { useContext, useLayoutEffect, useMemo, useRef } from "preact/hooks";
-
-import { createUITransitionController } from "./ui_transition.js";
-
-const UITransitionContentIdContext = createContext();
-
 export const UITransition = ({
   children,
   contentId,
-  type,
   duration,
   debugDetection,
   debugContent,
@@ -104,6 +114,7 @@ export const UITransition = ({
   uiTransitionRef = uiTransitionRef || uiTransitionRefDefault;
   useLayoutEffect(() => {
     const uiTransition = createUITransitionController(ref.current, {
+      duration,
       alignX,
       alignY,
     });
@@ -111,7 +122,7 @@ export const UITransition = ({
     return () => {
       uiTransition.cleanup();
     };
-  }, [disabled, alignX, alignY]);
+  }, [disabled, duration, alignX, alignY]);
 
   return (
     <div
@@ -119,8 +130,6 @@ export const UITransition = ({
       {...props}
       className="ui_transition"
       data-disabled={disabled ? "" : undefined}
-      data-transition-type={type}
-      data-transition-duration={duration}
       data-debug-detection={debugDetection ? "" : undefined}
       data-debug-size={debugSize ? "" : undefined}
       data-debug-content={debugContent ? "" : undefined}

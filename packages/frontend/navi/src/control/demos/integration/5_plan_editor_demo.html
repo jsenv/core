@@ -436,10 +436,10 @@
                   }}
                   interactions={{
                     move: (event) => {
-                      const { x, y } = event.detail;
+                      const { dx, dy } = event.detail;
                       setAddressPoint((previous) => ({
-                        x: previous.x + x,
-                        y: previous.y + y,
+                        x: previous.x + dx,
+                        y: previous.y + dy,
                       }));
                     },
                     leave: () => setAddressPoint(GEOCODED_POINT),

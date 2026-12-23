@@ -7,7 +7,7 @@ import { useKeyboardShortcuts } from "../../keyboard/keyboard_shortcuts.js";
 import { useFocusGroup } from "../../utils/focus/use_focus_group.js";
 import { ActionContext } from "../control_context.js";
 import { ControlChildrenWrapper, useControlProps } from "../control_hooks.jsx";
-import { dispatchRequestInteraction } from "../rules/control_interaction.js";
+import { dispatchRequestAction } from "../rules/control_action.js";
 import { SummaryMarker } from "./summary_marker.jsx";
 
 const css = /* css */ `
@@ -47,6 +47,33 @@ const css = /* css */ `
   }
 `;
 
+/**
+ * A `<details>` that is a control: whether it is open is its value (`value`, "on" by
+ * default, once open; nothing once closed), so it takes `name`, `signal`, `action` and
+ * the other control props. For a section drawn your own way, see `Expandable`.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   label?: import("preact").ComponentChildren,
+ *   children?: import("preact").ComponentChildren,
+ *   value?: any,
+ *   action?: Function|object,
+ *   loading?: boolean,
+ *   focusGroup?: boolean | string,
+ *   focusGroupDirection?: "horizontal" | "vertical" | "both",
+ *   arrowKeyShortcuts?: boolean,
+ *   openKeyShortcut?: string,
+ *   closeKeyShortcut?: string,
+ *   onToggle?: (event: Event) => void,
+ *   [key: string]: any,
+ * }>}
+ * @param {import("preact").ComponentChildren} [label="Summary"] What the summary says.
+ * @param {Function|object} [action] Runs at each toggle, with the value.
+ * @param {boolean|string} [focusGroup=true] The arrow keys walk what is focusable inside; a
+ *   string names the group.
+ * @param {boolean} [arrowKeyShortcuts=true] `openKeyShortcut` ("ArrowRight") on the
+ *   summary opens, then enters the content; `closeKeyShortcut` ("ArrowLeft") goes back to
+ *   the summary, then closes.
+ */
 export const Details = (props) => {
   const refDefault = useRef();
   props.ref = props.ref || refDefault;
@@ -60,6 +87,7 @@ const DetailsField = (props) => {
   import.meta.css = css;
   const {
     ref,
+    action,
     label = "Summary",
     loading,
     focusGroup,
@@ -112,12 +140,12 @@ const DetailsField = (props) => {
   useKeyboardShortcuts(ref, [
     {
       key: openKeyShortcut,
-      enabled: arrowKeyShortcuts,
-      when: (e) =>
+      enabled: (e) =>
+        arrowKeyShortcuts &&
         document.activeElement === summaryRef.current &&
         // avoid handling openKeyShortcut twice when keydown occurs inside nested details
         !e.defaultPrevented,
-      action: (e) => {
+      handler: (e) => {
         const details = ref.current;
         if (!details.open) {
           e.preventDefault();
@@ -139,12 +167,8 @@ const DetailsField = (props) => {
     },
     {
       key: closeKeyShortcut,
-      enabled: arrowKeyShortcuts,
-      when: () => {
-        const details = ref.current;
-        return details.open;
-      },
-      action: (e) => {
+      enabled: () => arrowKeyShortcuts && ref.current.open,
+      handler: (e) => {
         const details = ref.current;
         const summary = summaryRef.current;
         if (document.activeElement === summary) {
@@ -183,11 +207,9 @@ const DetailsField = (props) => {
           details.open ? uiStateController.value : undefined,
           e,
         );
-        dispatchRequestInteraction(details, {
-          event: e,
-          wantAction: true,
-          name: "toggle",
-        });
+        if (action) {
+          dispatchRequestAction(details, { event: e, name: "toggle" });
+        }
       }}
       open={open}
     >

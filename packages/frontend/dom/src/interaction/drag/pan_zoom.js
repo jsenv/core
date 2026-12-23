@@ -10,11 +10,9 @@
  * none`, from the stylesheet, since a browser decides that when the touch
  * begins), and every press on it that nothing inside has claimed is read here.
  *
- * WHAT COMES OUT is a stream, not an outcome: `onPan({ x, y })` says how far the
- * hand has moved since the last report, `onZoom({ factor, x, y })` by how much
- * the zoom changed and around which point of the surface. What a pixel of pan
- * means in the caller's coordinates, and whether a zoom is continuous or
- * stepped, is the caller's — the numbers are the numbers.
+ * WHAT COMES OUT is a stream, not an outcome: `onPan` and `onZoom` report each
+ * change since the last one. What a pixel of pan means in the caller's
+ * coordinates, and whether a zoom is continuous or stepped, is the caller's.
  *
  * TWO FINGERS are one gesture: the point between them is what pans, the
  * distance between them is what zooms, and both are reported on every frame —
@@ -30,14 +28,11 @@
  * A second pointer landing is intent enough on its own. The first pixels are
  * not lost: the surface catches up with the finger the moment the pan begins.
  *
- * WHEN IT HAS THE HAND is told, and it is the one thing nobody else can see. The
- * capture taken at that instant is not that word: the browser announces one just
- * before the NEXT pointer event, so a finger held still and then kept still is
- * announced nothing at all, and a finger that moves hears it at the same moment
- * the surface is already panning under it — the answer arrives with the movement
- * it was supposed to precede. So `onGrab` says it where it happens, and
- * `data-grabbed` says the same in the DOM, since what it is usually for is a
- * contour and a veil.
+ * WHEN IT HAS THE HAND is told by `onGrab`, and by `data-grabbed` in the DOM. The
+ * capture taken at that instant cannot stand for it: the browser announces one
+ * just before the NEXT pointer event, so a finger kept still is announced nothing
+ * at all, and one that moves is announced with the movement it was supposed to
+ * precede.
  *
  * A SURFACE STANDING IN SOMETHING THAT SCROLLS: `afterHold`, and the wheel.
  *
@@ -54,23 +49,16 @@
  * `afterHold: "kept"` is that same wait, asked for once: the surface that has
  * been given the hand keeps it — panning on contact, the way it always does
  * under a mouse — until a pointer goes down away from it, which is the hand
- * saying it has moved on. Nothing disputes the touch in between: the finger
- * that stood still has already said it was not scrolling, and asking it to say
- * so again before every pan is asking three times for one sentence. Only a
- * finger that was asked to wait spends it: a mouse never owed the wait, so its
- * pan neither keeps the hand nor marks it. That in-between — the hand kept with
- * nothing touching the surface — is `data-hand-kept` in the DOM, since it is a
- * state to be drawn and nothing else names it: `data-grabbed` is a hand
- * actually on it.
+ * saying it has moved on. Only a finger that was asked to wait spends it: a
+ * mouse never owed the wait, so its pan neither keeps the hand nor marks it.
+ * The hand kept is `data-hand-kept` in the DOM, whether or not anything touches
+ * the surface; `data-grabbed` is a hand actually on it.
  *
- * ITS WHEEL IS THE OTHER HALF of the same question, and the answer is not the
- * same word. A wheel over a surface in a page means to scroll that page nine
- * times out of ten — it is what a wheel means everywhere else, and a surface
- * taking it makes the page unreadable past it exactly the way the finger did.
- * But a wheel is not a touch: what a touch may do is settled before it lands, by
- * `touch-action`, so nothing can be read to decide it — whereas a wheel event is
- * READ, and by then what scrolls around the surface can simply be looked up. So
- * this one is not asked of the caller: a bare wheel zooms where nothing around
+ * ITS WHEEL IS THE OTHER HALF of the same question: over a surface in a page it
+ * means to scroll that page nine times out of ten too. But what a touch may do is
+ * settled before it lands, by `touch-action`, so the caller has to say it —
+ * whereas a wheel event is READ, and by then what scrolls around the surface can
+ * simply be looked up. So a bare wheel zooms where nothing around
  * would have scrolled (a map filling the screen, a board in a modal), and asks
  * for `ctrl`/`meta` where something would — which is also the trackpad pinch's
  * own modifier, so the pinch keeps zooming untouched. `wheelZoom: "always"` is

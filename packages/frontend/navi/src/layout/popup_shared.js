@@ -345,6 +345,47 @@ const PICKER_POPUP_PROP_NAMES = {
   popupAriaLabelledBy: "aria-labelledby",
   popupAriaDescribedBy: "aria-describedby",
 };
+// The ones it calls by their own name.
+const PICKER_POPUP_SHARED_PROP_NAME_SET = new Set([
+  "mode",
+  "positionArea",
+  "dockedOnSmallTouchScreen",
+  "keyboardInBottomSheet",
+  "marginWithContainer",
+  "backdrop",
+  "backdropVariant",
+  "backdropColor",
+  "backdropFilter",
+  "themeColor",
+  "pressOutside",
+  "dragEffect",
+  "closeByDrag",
+  "closeQuestion",
+  "escapeEffect",
+  "closeOnFocusOut",
+  "scrollCapture",
+  "focusCapture",
+  "animation",
+  "animationDuration",
+  "lift",
+  "liftAnchor",
+  "calloutStatus",
+  "calloutIcon",
+  "calloutCloseButton",
+  "calloutCloseByScroll",
+  "openSignal",
+  "openValue",
+  "ownSignals",
+  "onOpen",
+  "onClose",
+]);
+/**
+ * Whether a Picker given this prop hands it to its popup: what a component
+ * built around a Picker forwards to it (see SplitButton).
+ */
+export const isPickerPopupProp = (name) =>
+  Object.hasOwn(PICKER_POPUP_PROP_NAMES, name) ||
+  PICKER_POPUP_SHARED_PROP_NAME_SET.has(name);
 const PICKER_POPUP_PROP_NAME_LIST = Object.keys(PICKER_POPUP_PROP_NAMES);
 let warnedPickerPopupPropSet = null;
 const warnPickerPopupPropDev = (componentName, name) => {

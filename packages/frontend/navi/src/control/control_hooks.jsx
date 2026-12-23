@@ -107,6 +107,7 @@ import {
 } from "./controller_registry.js";
 import { FormContext } from "./form_context.js";
 import { addInputCancel, addInputEffect } from "./input_effect.js";
+import { useTypedGroupAction } from "./typed_group_action.js";
 import {
   ParentUIStateControllerContext,
   useUIFacadeStateController,
@@ -151,6 +152,41 @@ const AUTO_ACTION_GROUP_TYPE_SET = new Set([
   "checkbox_group",
   "wheel_group",
 ]);
+// The groups that are one value written in several fields: the group itself
+// hears its changes and says when one is worth its action (see
+// typed_group_action.js).
+const TYPED_GROUP_TYPE_SET = new Set(["duration_group", "spin_group"]);
+// `event` is the change being answered. Nobody asked for this action: it is the
+// group's own continuation of a press its part's gate already accepted. The
+// gate still decides — a group told to send by its own `command` is already
+// running that very action, and letting this through would run it a second time
+// — but a refusal here is not reported, since the press it would answer went
+// through.
+const runGroupAction = (groupController, event, { requester } = {}) => {
+  const groupEl = groupController.ref.current;
+  if (!groupEl) {
+    return;
+  }
+  const requestGroupAction = () =>
+    dispatchRequestAction(groupEl, {
+      event: event.detail?.eventChain?.[0] || event,
+      name: "auto_group_action",
+      requester: requester || groupEl,
+      automatic: true,
+    });
+  // The group's command the same press left waiting for this action (see the
+  // group's onUIAction in ui_state_controller.js), with the button's rule: it
+  // runs once the action succeeded.
+  const runCommand = groupController.takeCommandAwaitingAction(event);
+  if (runCommand) {
+    runWhenActionSucceeded(
+      watchActionCompletion(groupEl, requestGroupAction),
+      runCommand,
+    );
+    return;
+  }
+  requestGroupAction();
+};
 
 // The control types rendered as an element `<label for>` can name: HTML's
 // labelable elements are button, input, select, textarea, output, meter and
@@ -1612,6 +1648,11 @@ export const useControlgroupProps = (
   },
 ) => {
   const { action, standalone } = props;
+  const isTypedGroup = TYPED_GROUP_TYPE_SET.has(controlType);
+  const typedGroupAction = useTypedGroupAction(
+    isTypedGroup && Boolean(action),
+    runGroupAction,
+  );
 
   const uiGroupStateController = useUIGroupStateController(props, controlType, {
     stateType,
@@ -1620,11 +1661,18 @@ export const useControlgroupProps = (
     distributeChildUIState,
     distributeChildStates,
     wantRequesterButtonState,
-    uiActionInternal,
+    uiActionInternal: isTypedGroup
+      ? typedGroupAction.onUIAction
+      : uiActionInternal,
     allowCapture,
     cascadeValidationToChildren,
     standalone,
   });
+  typedGroupAction.groupController = uiGroupStateController;
+  if (isTypedGroup) {
+    uiGroupStateController.forgetLastActionValue = typedGroupAction.forget;
+    uiGroupStateController.holdsTypedChange = typedGroupAction.holdsTypedChange;
+  }
   // Bound without reading the value: a group re-rendering at every change of
   // what it holds re-renders the controls under it with it.
   const boundAction = useAction(action, uiGroupStateController.uiStateSignal, {
@@ -1634,13 +1682,14 @@ export const useControlgroupProps = (
   // makes the group read-only so children don't appear interactive when they
   // can't change. A form or a group collecting it IS someone listening — that
   // is what will send the value and hand a new one back.
-  const partsRunAction = AUTO_ACTION_GROUP_TYPE_SET.has(controlType);
+  const changeRunsAction =
+    isTypedGroup || AUTO_ACTION_GROUP_TYPE_SET.has(controlType);
   // Read by the group's command, which waits for that action (see
   // commandWaitsForGroupAction in ui_state_controller.js).
   uiGroupStateController.actionFollowsPartChange =
-    partsRunAction && Boolean(action);
+    changeRunsAction && Boolean(action);
   const listenedTo = useIsControlListenedTo(props, uiGroupStateController, {
-    actionListens: partsRunAction,
+    actionListens: changeRunsAction,
   });
   const implicitReadOnlyWarnedRef = useRef(false);
   const implicitReadOnly = uiGroupStateController.hasValueProp && !listenedTo;
@@ -1725,6 +1774,9 @@ export const useControlgroupProps = (
       "maxLength": undefined,
       "onnavi_action_allowed": (e) => {
         actionRequesterSignal.value = e.detail.requester;
+        if (isTypedGroup) {
+          typedGroupAction.rest();
+        }
         controlgroupProps.onnavi_action_allowed(e);
       },
       "navi-control-group": "",
@@ -2320,6 +2372,10 @@ const useInteractiveProps = (
       },
       onnavi_action_prevented: onActionPrevented,
       onnavi_action_allowed: (e) => {
+        if (e.detail.actionOrigin === "keyboard_shortcut") {
+          // Run by the shortcut's own listener (see useKeyboardShortcuts).
+          return;
+        }
         if (e.detail.action === "auto") {
           // special case for the use case where form.requestSubmit is called
           e.detail.action = actionOfPress(boundAction, uiStateController);
@@ -2488,34 +2544,9 @@ const useInteractiveProps = (
           parentController &&
           AUTO_ACTION_GROUP_TYPE_SET.has(parentController.controlType)
         ) {
-          const parentEl = parentController.ref.current;
-          if (parentEl) {
-            const requestGroupAction = () =>
-              dispatchRequestAction(parentEl, {
-                event: e.detail.eventChain[0],
-                name: "auto_group_action",
-                requester: e.detail.requester,
-                // Nobody asked for this one: it is the group's own continuation
-                // of a press the child's gate already accepted. The gate still
-                // decides — a group told to send by its own `command` is
-                // already running that very action, and letting this through
-                // would run it a second time — but a refusal here is not
-                // reported, since the press it would answer went through.
-                automatic: true,
-              });
-            // The group's command the same press left waiting for this action
-            // (see the group's onUIAction in ui_state_controller.js), with
-            // the button's rule: it runs once the action succeeded.
-            const runCommand = parentController.takeCommandAwaitingAction(e);
-            if (runCommand) {
-              runWhenActionSucceeded(
-                watchActionCompletion(parentEl, requestGroupAction),
-                runCommand,
-              );
-            } else {
-              requestGroupAction();
-            }
-          }
+          runGroupAction(parentController, e, {
+            requester: e.detail.requester,
+          });
         }
       },
     });

@@ -7,12 +7,9 @@
  * distance.
  *
  * `layout` says where the slides are: a word for a line, or a map of named
- * areas spelled like grid-template-areas (the grammar is in the JSDoc). One
- * place to read the shape, drawn as it looks; a slide only says which area it
- * is, so moving a screen is an edit to the map and nothing else. There is no
- * "grid" keyword, because a grid without names says nothing — the map IS the
- * grid. A word is the map one would have drawn for a line, so it is drawn here
- * and everything below only ever knows about maps.
+ * areas spelled like grid-template-areas (the grammar is in the JSDoc). A word
+ * is turned into the map one would have drawn for that line, so everything below
+ * only knows about maps.
  *
  * Rows of different lengths are not a map, and there is no "rows" layout for
  * them on purpose. A column of rows (levels, and the titles of each) is a
@@ -27,17 +24,14 @@
  * A travel is ONE BOX long, whatever the distance between the two slides on the
  * map: the slide arriving is placed next to the one being left for the duration
  * and put back where the map says afterwards, so a tab bar jumping from the
- * first tab to the last shows those two and nothing else. Nobody wants to watch
- * the slides in between fly past — least of all in a tab bar, where they are
- * not a road one travels but places one goes straight to.
+ * first tab to the last shows those two and nothing in between.
  *
  * A hand is the browser's: this box is a scroller with one snap point per slide,
  * so a touch, a trackpad and a wheel are followed on the compositor and read by
  * what knows what the page cannot be told (a notch from a trackpad, the end of a
- * stroke from its momentum). Nothing is interpreted here. What is left to do is
- * read where the row stands and when it has come to rest (native_row_scroll.js),
- * and the slide it rests on becomes the current one. A mouse does not drag: it
- * never scrolls anything on the web either.
+ * stroke from its momentum). What is left to do is read where the row stands and
+ * when it has come to rest (native_row_scroll.js), and the slide it rests on
+ * becomes the current one. A mouse does not drag.
  *
  * One stroke moves one slide at most, so the row is the slide on screen and its
  * neighbours. The others are taken off it at rest (writeRowAtRest), and a fling
@@ -61,32 +55,22 @@
  *
  * The slides live INSIDE the box, which is what makes this work for a popup: a
  * dialog and a popover are both promoted to the browser's top layer, so no
- * container of ours could ever hold two of them side by side and translate the
- * pair. One popup holding slides of its own contents has no such problem — and
- * it is the same component in the document, in a dialog or in a popover.
+ * container could hold two of them side by side and translate the pair.
  *
  * Padding belongs on the SLIDE, never on this box nor on anything above it.
- * Overflow clips at the PADDING edge, so a padding given to the container is a
- * band the clipping does not cover: a slide travelling through it is seen there
- * before it has reached the frame. And a padding above the slides does not
- * travel — the two contents crossing each other pass with nothing between them,
- * each flush against the other, instead of arriving already inset. Put on the
- * slide, the inset moves with what it insets, and a travel shows two paddings'
- * worth of gutter between the two.
+ * Overflow clips at the PADDING edge, so with a padding on the container a slide
+ * travelling is seen in that band before it has reached the frame. And a padding
+ * above the slides does not travel: the two contents pass each other flush, with
+ * no gutter between them.
  *
- * What SCROLLS is the slide too, and for the same reason read the other way
- * round: the box is as big as its largest slide, so a scroller placed above the
- * slides is always scrolling the tallest of them — stand on a short one and it
- * carries the scrollbar of a neighbour, scrolling through emptiness. The cap on
- * the height comes from above (a max-height on the popup, a column it has to
- * fit in) and must reach the slides as a CONSTRAINT rather than as a scroller:
- * this box shrinks into it (flex: 0 1 auto below), the grid hands that height
- * to every slide, and a slide with an overflow of its own scrolls only when ITS
- * content is taller than that. The tall slide scrolls; the short ones are tall
- * boxes with a short content in them, which is exactly what one wants — they
- * take the height the context imposes and ignore the height of their neighbour.
- * So: nothing scrollable between the cap and the slides (a shared [data-body]
- * around them IS a scroller, see box.jsx), and `overflow="auto"` on each Slide.
+ * What SCROLLS is the slide too. The box is as big as its largest slide, so a
+ * scroller placed above the slides always scrolls the tallest of them: a short
+ * one gets a scrollbar running through emptiness. A cap on the height comes from
+ * above (a max-height on the popup) and must reach the slides as a CONSTRAINT:
+ * this box shrinks into it (flex: 0 1 auto below), the grid hands that height to
+ * every slide, and `overflow="auto"` on each Slide scrolls only the ones taller
+ * than it. So nothing scrollable between the cap and the slides (a shared
+ * [data-body] around them IS a scroller, see box.jsx).
  */
 
 import {
@@ -453,15 +437,12 @@ const ratioOfOneBox = (track, from, to) => {
   return ratio > 1 ? 1 : ratio;
 };
 
-// A translate ("-100% 0%", "-260px 0px", "none") as two numbers of pixels.
-// Percentages are the size of the box, which is what a translate resolves them
-// against — so an offset written either way can be measured against another.
 // Where the track stands right now, in pixels, read off the box it draws in
 // rather than off the value that moves it: mid-animation the browser reports
 // that value as a calc() of a percentage and a length ("calc(-43% - 119px)"),
-// which no simple parse survives. Against the box the track rests in, past the
-// border (clientLeft/clientTop), and plus what the box has scrolled, which the
-// track's rectangle carries and its translate does not.
+// which no simple parse survives. Measured from the box's inside edge
+// (clientLeft/clientTop), plus what the box has scrolled, which the track's
+// rectangle carries and its translate does not.
 const trackOffsetPx = (track, containerElement) => {
   const trackRect = track.getBoundingClientRect();
   const containerRect = containerElement.getBoundingClientRect();
@@ -479,6 +460,9 @@ const trackOffsetPx = (track, containerElement) => {
   };
 };
 
+// A translate ("-100% 0%", "-260px 0px", "none") as two numbers of pixels.
+// Percentages are the size of the box, which is what a translate resolves them
+// against, so an offset written either way can be measured against another.
 const offsetToPx = (offset, box) => {
   if (!offset || offset === "none") {
     return { x: 0, y: 0 };
@@ -492,14 +476,11 @@ const offsetToPx = (offset, box) => {
 };
 
 // A press landing while the track is already travelling: what is playing is
-// sent home in a fifth of the time it has left, and the press it could not take
-// yet is taken as soon as it lands. A press has to be FELT — merely nudging the
-// pace of a travel already in flight reads as "nothing happened", because the
-// thing was moving before the click too. Getting there
-// almost at once and setting off again is the click being answered.
-// Played out fast rather than cut short: ending it on the spot would jump.
+// sent home in a fifth of the time it has left, and the press is taken as soon as
+// it lands. A gentler change of pace reads as "nothing happened", the thing
+// moving before the press too, and ending it on the spot would jump.
 // Compounds, so two presses during one travel bring it home twice as sharply,
-// up to a rate past which nobody sees the difference anyway.
+// up to a rate past which nobody sees the difference.
 const HURRY_FACTOR = 5;
 const HURRY_RATE_MAX = 25;
 const hurryTravel = (animation) => {
@@ -843,37 +824,30 @@ export const SlideContainer = ({
   import.meta.css = css;
   const debugFocus = useDebugFocus();
   const trackRef = useRef();
-  // The box itself: it is what takes the keyboard when what is on screen holds
-  // nothing that can (see handOverFocus).
+  // What takes the keyboard when the slide on screen holds nothing that can (see
+  // handOverFocus).
   const containerRef = useRef();
-  // Bound to the state of the container holding this one: its slides are
-  // places inside one of that container's slides (see `signal`).
+  // The container holding this one, when there is one: bound to the same state,
+  // this one's slides are places inside one of its slides (see `signal`).
   const holder = useContext(SlideContainerContext);
   const sharesState =
     Boolean(currentSignal) && holder?.signal === currentSignal;
   // The AREA of the slide being shown, not its rank: a rank would be wrong the
-  // moment a slide appears before it, and there is nothing to renumber here.
-  // This is where the container's own answer lives, and it is the only one the
-  // picture is drawn from — an area coming from outside is a REQUEST that has
-  // to be walked to (see the effect reading currentFromCaller), and THE FIRST
-  // ONE TOO: an address typed, shared, or kept from a session that has moved on
-  // only ever arrives as the first value, so taking it as it is would be
-  // walking past every lock in exactly the case the locks are there for.
-  // So the picture starts where the state itself would open (a stateSignal's
-  // own default), or on `defaultCurrent`, and the walk goes from there.
+  // moment a slide appears before it. This is the only answer the picture is
+  // drawn from: an area coming from outside is a REQUEST to be walked to (see the
+  // effect reading currentFromCaller), THE FIRST ONE TOO, or an address typed or
+  // shared would walk past every lock. So the picture starts where the state
+  // itself would open (a stateSignal's own default), or on `defaultCurrent`.
   // A container sharing its holder's state starts on `defaultCurrent`: the
-  // state's default is a place in ONE of the containers sharing it, and the
-  // one holding it is walked there like any other.
+  // state's default is a place in ONE of the containers sharing it.
   const [currentAreaState, setCurrentAreaState] = useState(() =>
     sharesState
       ? defaultCurrent
       : (currentSignal?.options?.getDefaultValue?.() ?? defaultCurrent),
   );
   // The slide this container is travelling to while its controller has not been
-  // told yet (commit="rest"): for the length of that travel the container is
-  // ahead of whoever holds `current`, and this is where it keeps its own answer
-  // — dropped as soon as the controller has caught up, or the change was
-  // refused.
+  // told yet (commit="rest"): dropped as soon as the controller has caught up, or
+  // the change was refused.
   const [provisionalArea, setProvisionalArea] = useState(null);
   // The change waiting for the travel to be over: what to tell the caller, and
   // what to put back if they refuse it.
@@ -886,29 +860,23 @@ export const SlideContainer = ({
   // than a change of slide.
   const [rollingArea, setRollingArea] = useState(null);
   // Nothing travels until something changes: the first paint is where the
-  // slides ARE (a container opening on its third slide opens there, it does not
-  // fly there), and the way back to rest is not a travel either — the content
-  // has moved one step under the window, so the picture is already the right
-  // one and the track has only to be where the resting slide is. Undone the
-  // frame after, or the travel after that would jump too.
+  // slides ARE, and a window coming back to rest is not a travel either, its
+  // content having moved one step under it. Undone the frame after, or the next
+  // travel would jump too.
   const [noTravel, setNoTravel] = useState(true);
   const rollingRef = useRef(false);
-  // The presses that arrived while the window was rolling: kept rather than
-  // refused, and taken one per roll (see the effect below) — three quick
-  // presses on a carousel are three steps, not one.
+  // The presses that arrived while the window was rolling, taken one per roll
+  // (see the effect below): three quick presses are three steps, not one.
   const pendingRollsRef = useRef([]);
   // Where the track was left, so the next move knows what to travel FROM: an
   // animation is written as two ends, and reading the first one off the DOM
   // mid-travel would read a moving value.
   const offsetRef = useRef();
   const trackAnimationRef = useRef(null);
-  // Where the slides are while the track moves, which is not where the map says
-  // they are: the one being left stays put and the one arriving is placed ONE
-  // BOX away from it, whichever way the travel goes and however far apart the
-  // two are on the map. So a jump from the first tab to the last is one box of
-  // travel and the tabs in between are never seen flying past — and everything
-  // not in this map is off stage for the duration. Null at rest, when the map
-  // is the whole truth again (see settleTravel).
+  // Where the slides are while the track moves, which is not where the map says:
+  // the one being left stays put and the one arriving is placed ONE BOX away from
+  // it. Everything not in this map is off stage for the duration. Null at rest,
+  // when the map is the whole truth again (see settleTravel).
   const stageRef = useRef(null);
   // The page is not at rest while a stage stands (see row_travel_playing.js):
   // what an app asks on behalf of another page would build in the middle of it.
@@ -928,11 +896,9 @@ export const SlideContainer = ({
   // from, because it is what one is looking at.
   const drawnAreaRef = useRef(undefined);
   // Which way the travel about to be drawn goes, when whatever asked for it
-  // knows: a window stepping off its last slide comes back on its first, and
-  // only the press says that is a step forward — the map, read between those
-  // two places, says the opposite. Undefined for a travel asked for by name
-  // (--navi-go-to-slide, --navi-back), where the map is the only thing that
-  // knows and is right.
+  // knows: a window stepping off its last slide comes back on its first, and the
+  // map, read between those two places, says the opposite of the press. Null for
+  // a travel asked for by name (--navi-go-to-slide, --navi-back).
   const travelStepRef = useRef(null);
   // What to do once the travel now starting is over, handed to the animation as
   // soon as there is one.
@@ -944,11 +910,10 @@ export const SlideContainer = ({
   // it (see followerElementsRef). All started together and with the same
   // options, so they are one movement said in several places.
   const progressAnimationsRef = useRef([]);
-  // Elements outside the box that draw something about this travel — a tab bar
-  // above it, most of all. A custom property cannot be read across the DOM, so
-  // the progress is WRITTEN on each of them: they then interpolate whatever they
-  // draw in CSS alone, at the pace of the travel and under the finger, with
-  // nothing measured per frame.
+  // Elements outside the box that draw something about this travel, a tab bar
+  // above it most of all. A custom property cannot be read across the DOM, so the
+  // progress is WRITTEN on each of them, and they interpolate what they draw in
+  // CSS alone.
   const followerElementsRef = useRef([]);
   // Whether a hand has the row away from the current slide. A render meanwhile
   // must not send it back.
@@ -1000,46 +965,35 @@ export const SlideContainer = ({
     return holding ? readArea(holding) : value;
   };
   // The last area this container knows the caller holds, whether it wrote it
-  // there or read it from there. What makes a two-way binding stop turning: an
-  // area held outside is an INSTRUCTION only when it changed by itself (a load,
-  // a traversal, a link, something in the application writing the signal), and
-  // what this container put there is not news. Without it, a container ahead of
-  // its own state (commit="rest", where the picture arrives before the change
-  // is told) would read its own lateness as an order to go back.
+  // there or read it from there: an area held outside is an INSTRUCTION only when
+  // it changed by itself. Without it, a container ahead of its own state
+  // (commit="rest") would read its own lateness as an order to go back.
   // Undefined at mount on purpose: the first area held outside is news like any
-  // other, and it is walked to rather than opened on.
+  // other.
   const areaAskedSeenRef = useRef(undefined);
   // An area held outside that this container has not answered yet: the effect
   // reading currentFromCaller walks to it, after the render that brings it.
   const requestIsNews = () =>
     currentFromCaller !== undefined &&
     currentFromCaller !== areaAskedSeenRef.current;
-  // The slide about to be on screen, as far as a render can tell: the area
-  // asked from outside while it is news — the picture is walked there before
-  // it is painted, the first request included — and the container's own answer
-  // otherwise. What a slide waiting for a travel reads to have its content in
-  // the very render that shows it (see Slide's `mount`).
+  // The slide about to be on screen, as far as a render can tell: the area asked
+  // from outside while it is news, the container's own answer otherwise. What a
+  // slide waiting for a travel reads to have its content in the very render that
+  // shows it (see Slide's `mount`).
   const areaShownNext = requestIsNews()
     ? ownAreaOf(currentFromCaller)
     : current;
   // Where the container stands, said where the caller holds it.
   //
   // Whether a slide is a place one came from is the STATE's own business (see
-  // stateSignal's `history`), and this container has no opinion on it. What it
-  // does know is which of its own writes are not places at all, and those are
-  // written by REPLACEMENT whatever the state declares:
-  // - a drag, because browsing back and forth with a thumb is not a trail one
-  //   wants to walk home along;
-  // - a correction — a request from outside refused, a walk that stopped
-  //   before where it was asked to go — because it is the entry that asked for
-  //   the wrong thing being amended, not a place one was;
-  // - the state itself asking (`cause: "state"`), because reading a value back
-  //   and answering it is not somewhere one went.
-  // And one place aimed at is not a new one: the slide the entry right behind
-  // shows, in a state whose places are ones one came from. That travel is the
-  // back button, so it IS a back, and the history keeps the place left as the
-  // one ahead. Decided here, where nothing else is written after it in the same
-  // move (see navBackToState).
+  // stateSignal's `history`). What is known here is which writes are not places
+  // at all, written by REPLACEMENT whatever the state declares:
+  // - a drag: browsing with a thumb is not a trail one wants to walk home along;
+  // - a refusal: the entry that asked for the wrong thing is amended;
+  // - the state itself asking (`cause: "state"`).
+  // And the slide the entry right behind shows is not a new place: that travel IS
+  // a back, and the history keeps the place left as the one ahead (see
+  // navBackToState).
   const writeAreaAsked = (area, { cause } = {}) => {
     if (!currentSignal) {
       areaAskedSeenRef.current = area;
@@ -1094,17 +1048,13 @@ export const SlideContainer = ({
   // the others: the steps after it were answered about a state that has just
   // changed, so they stop counting as answered.
   const [answeredAreas, setAnsweredAreas] = useState([]);
-  // What the last travel INTO an area carried, if anything: a button saying
-  // which entry it is about (value={{ name }}) hands it to the slide it opens,
-  // which reads it back with useSlideValue to fill a form with it. Per area,
-  // because two ways in can mean two different things, and kept until the next
-  // travel there replaces it.
+  // What the last travel INTO an area carried, if anything (value={{ name }} on
+  // the button asking), read back with useSlideValue. Per area, because two ways
+  // in can mean two different things.
   const [valueByArea, setValueByArea] = useState(EMPTY_VALUE_BY_AREA);
-  // Where each area was reached FROM: what "back" means is a fact about the
-  // travel, not about the map — a screen reached from two places goes back to
-  // the one it was reached from, and no direction can say that. A ref, not
-  // state: nothing on screen depends on it, and a travel must read what the
-  // one before it wrote, not what the last render saw.
+  // Where each area was reached FROM: a screen reached from two places goes back
+  // to the one it was reached from, which the map cannot say. A ref, not state: a
+  // travel must read what the one before it wrote, not what the last render saw.
   const cameFromRef = useRef({});
   // The slides a travel has come near while their content was not rendered
   // (mount="near", see renderNear): only ever grows, and only for a slide that
@@ -1112,9 +1062,8 @@ export const SlideContainer = ({
   const [nearAreas, setNearAreas] = useState([]);
   // Nothing names the slide on screen (no area held outside, no default): it
   // is the first one in the DOM, which the first render cannot read yet. The
-  // first Slide to render is that one, so it claims it — the slide on screen
-  // then has its content from the first commit (a size frozen at mount, a
-  // focus landing in it) rather than one render late.
+  // first Slide to render claims it, so its content is there from the first
+  // commit (a size frozen at mount, a focus landing in it).
   const openingClaimRef = useRef(null);
   const claimOpening = (area) => {
     if (openingClaimRef.current === null) {
@@ -1124,8 +1073,8 @@ export const SlideContainer = ({
   };
 
   // The controller has caught up with the slide the container went to on its
-  // own (commit="rest"): there are no longer two answers to give, so the
-  // container gives its own up rather than holding a copy that can go stale.
+  // own (commit="rest"): the container gives its answer up rather than holding a
+  // copy that can go stale.
   useLayoutEffect(() => {
     if (provisionalArea === null) {
       return;
@@ -1150,20 +1099,16 @@ export const SlideContainer = ({
     };
   }, [noTravel]);
 
-  // The box, held at the size it has right now (sizing="frozen"): what the
-  // slides do afterwards moves their own content and not this box. Taken where
-  // the value changes rather than at mount alone, so a container opening on
-  // skeletons is measured on the real thing (see the prop's own doc).
+  // Taken where the value changes rather than at mount alone, so a container
+  // opening on skeletons is measured on the real thing (see `sizing`).
   useLayoutEffect(() => {
     if (sizing !== "frozen") {
       return undefined;
     }
     const containerEl = containerRef.current;
     freezeSize(containerEl);
-    // The freeze is about the content, never about the room: a box frozen on a
-    // phone held upright has to fit once it is turned, and one frozen in a
-    // window has to follow that window. So the measure is taken again whenever
-    // the room changes — the only moment the box is allowed to resize.
+    // A window resized or a phone turned changes the room the box has: the only
+    // moment a frozen box is measured again.
     const onWindowResize = () => {
       unfreezeSize(containerEl);
       freezeSize(containerEl);
@@ -1176,11 +1121,9 @@ export const SlideContainer = ({
   }, [sizing]);
 
   // What the user was doing on each slide, so coming back comes back to it. The
-  // ways out are left out on purpose: pressing one is how one LEAVES a slide,
-  // and remembering it would mean coming back to the exit rather than to the
-  // work — press →, press ←, and the keyboard would sit on the chevron one
-  // pressed instead of on the field one was filling. They are chrome, like a
-  // browser's own back button, which never becomes what the page restores.
+  // ways out are left out: pressing one is how one LEAVES a slide, and
+  // remembering it would put the keyboard back on the exit rather than on the
+  // field one was filling.
   const focusMemoryRef = useRef(new WeakMap());
   useLayoutEffect(() => {
     const containerEl = containerRef.current;
@@ -1200,10 +1143,9 @@ export const SlideContainer = ({
     };
   }, []);
   // Written down at the moment a slide is left: what is focused now when that
-  // is content, what was focused before otherwise, and nothing at all when the
-  // slide never held the keyboard anywhere but on its own ways out — the slide
-  // arriving then falls back to its ladder, which lands on what there is to do
-  // (findFocusTarget, and the chevrons' own "last-resort").
+  // is content, what was focused before otherwise. Nothing when the slide only
+  // ever held the keyboard on its ways out: the slide then falls back to its
+  // ladder (findFocusTarget) when one comes back.
   const rememberFocus = (slideElement, focusedElement) => {
     if (focusedElement && !isWayOut(focusedElement)) {
       markAutofocusRestore(slideElement, focusedElement);
@@ -1225,10 +1167,8 @@ export const SlideContainer = ({
     return { slideElements, ...map };
   };
 
-  // Which slide is on screen, said in the DOM: it is what anything outside the
-  // box reads to know where one is (a tab bar marking its current tab), and
-  // there is nothing else for it to read — a slide the container holds by
-  // itself is known to no one else.
+  // Said in the DOM: it is what anything outside the box reads to know where one
+  // is (a tab bar marking its current tab).
   const paintCurrentArea = (area) => {
     containerRef.current?.setAttribute(SLIDE_CURRENT_ATTRIBUTE, area);
   };
@@ -1432,12 +1372,11 @@ export const SlideContainer = ({
   };
   // A finger taking a row a hand has left snapping starts a stroke of its own, one
   // slide from where the last one goes. The row is still set out around the current
-  // slide (the hand has not landed), so it is set out around that one too: a
-  // neighbour of it off the row comes on. When the finger takes the row, not at the
-  // touch: a slide coming on before the others moves them all by a box, and the
-  // scroll position written for it is overwritten by a snap still playing, which
-  // only a pan stops (see onFingerTakes). Nor at the lift: the snap would run on
-  // onto a slide appearing under it.
+  // slide (the hand has not landed), so it is set out around that one too.
+  // When the finger takes the row (see onFingerTakes), not at the touch: a slide
+  // coming on before the others moves them all by a box, and the scroll position
+  // written for it is overwritten by a snap still playing, which only a pan stops.
+  // Nor at the lift: the snap would run on onto a slide appearing under it.
   const reachFromHeading = () => {
     const containerEl = containerRef.current;
     const heading = containerEl.getAttribute(SLIDE_HEADING_ATTRIBUTE);
@@ -1528,11 +1467,9 @@ export const SlideContainer = ({
       });
     }
   };
-  // The travel is over: the stage is struck, every slide goes back where the map
-  // says it is and the scroll position takes over from the track. Nothing is seen
-  // moving for it, the slide on screen standing at the same place either way, as
-  // long as it is all written in one go, which is why this is done here rather
-  // than left to a render.
+  // The travel is over: every slide goes back where the map says it is and the
+  // scroll position takes over from the track. Written in one go, here rather than
+  // in a render, or the slide on screen would be seen moving.
   const settleTravel = () => {
     const track = trackRef.current;
     if (!track) {
@@ -1576,9 +1513,8 @@ export const SlideContainer = ({
     sendRowToRest(currentElement);
     writeAreasInSight([currentArea]);
     renderNear(currentArea, { alongside: true });
-    // Arrived, so the change can be told (commit="rest"): the picture is at
-    // rest and whatever the caller does with it — write the URL, ask a server —
-    // costs the gesture nothing anymore.
+    // Arrived, so the change can be told (commit="rest"): whatever the caller does
+    // with it (write the URL, ask a server) costs the gesture nothing.
     const commitAtRest = commitAtRestRef.current;
     if (commitAtRest && commitAtRest.area === currentArea) {
       commitAtRestRef.current = null;
@@ -1590,11 +1526,9 @@ export const SlideContainer = ({
     }
   };
 
-  // Everything positional is decided here, from the DOM, once per render: where
-  // each slide stands on the map, which one is current, and how far the track
-  // must be for that one to be the one on screen. Reading the DOM is what makes
-  // the children free — their shape says nothing about the arrangement, the map
-  // does — and it is also the only place that has to agree with itself.
+  // Everything positional is decided here, from the DOM, once per render. Reading
+  // the DOM is what makes the children free: their shape says nothing about the
+  // arrangement, the map does.
   useLayoutEffect(() => {
     // Read on every render rather than subscribed to: a follower says who it
     // follows in the DOM, and the render that mounted one is the render this
@@ -1717,9 +1651,8 @@ export const SlideContainer = ({
         y: departurePlace.y + step.y,
       };
       // The cell the arriving slide takes, taken back from whoever was left
-      // standing on it: a travel turned around mid-flight comes back over
-      // ground it has just covered, and the slide it left there would be
-      // underneath the one arriving — two pictures in one box.
+      // standing on it: a travel turned around mid-flight comes back over ground
+      // it has just covered, and there would be two pictures in one box.
       for (const [stagedArea, stagedPlace] of placeByArea) {
         if (
           stagedArea !== drawnArea &&
@@ -1750,11 +1683,9 @@ export const SlideContainer = ({
       focusHandOverRef.current = null;
     }
     // Read before anything is marked: setting inert below moves the focus out by
-    // itself, so afterwards there is no way to tell whether it was inside. What
-    // this is for is the travel nobody asked for — a `current` prop moved from
-    // outside, with the keyboard still on the slide about to go out of reach. A
-    // travel someone asked for has its own transfer waiting (focusHandOverRef),
-    // and that one knows what was pressed.
+    // itself, so afterwards there is no way to tell whether it was inside. For the
+    // travel nobody pressed anything for (a `current` prop moved from outside):
+    // one asked for has its own transfer waiting (focusHandOverRef).
     const focusIsLeaving =
       !focusHandOverRef.current &&
       slideElements.some(
@@ -1815,17 +1746,11 @@ export const SlideContainer = ({
     // cover: what is left takes what is left of the duration.
     const offsetTargetBefore = offsetRef.current;
     // Where the track IS, read before anything is written: a travel asked for
-    // while another is still playing must carry on from what is on screen. The
-    // previous TARGET is where the last travel was going, not where it got to —
-    // starting from it would jump the track to the end of a move that never
-    // finished, and only then slide back.
-    // Read, rather than left implicit: an animation with only a "to" keyframe
-    // starts from the UNDERLYING value, which is the resting offset (the CSS
-    // var just below) and not the moving one — the animation being replaced
-    // does not contribute to it. So the position on screen is a thing to go and
-    // fetch, and having it in hand is also what allows the pace below.
-    // Measured off the box, in px, and not read off the computed `translate`:
-    // see trackOffsetPx for what that value looks like mid-animation.
+    // while another is still playing carries on from what is on screen. The
+    // previous TARGET is where the last travel was going, not where it got to.
+    // Nor can it be left implicit: an animation with only a "to" keyframe starts
+    // from the UNDERLYING value, which is the resting offset (the CSS var just
+    // below), the animation being replaced not contributing to it.
     const travelInFlight = trackAnimationRef.current?.playState === "running";
     let offsetOnScreen;
     if (travelInFlight) {
@@ -1838,12 +1763,10 @@ export const SlideContainer = ({
     const offsetBefore = offsetOnScreen ?? offsetRef.current;
     offsetRef.current = offset;
     track.style.setProperty("--slide-container-offset", offset);
-    // A travel to this very offset is already playing: left to play. Same
-    // courtesy as the stage above — a re-render in the middle of a travel (a
-    // signal read higher up answering) changes nothing here, and setting off
-    // again from the on-screen position would replay what is left over a full
-    // duration (the ask is zero, so ratioOfOneTravel answers 1), slowing the
-    // travel at every re-render.
+    // A travel to this very offset is already playing: left to play. Setting off
+    // again from the on-screen position at each re-render would replay what is
+    // left over a full duration (the ask is zero, so ratioOfOneTravel answers 1),
+    // slowing the travel every time.
     const sameTravelPlaying = travelInFlight && offsetTargetBefore === offset;
     const travels =
       !sameTravelPlaying &&
@@ -1854,11 +1777,9 @@ export const SlideContainer = ({
     let arrived = null;
     if (travels) {
       // The time it takes is the distance it has left to cover: a travel picked
-      // up a fifth of the way through goes back in a fifth of the time, so what
-      // one sees keeps the speed it already had instead of crawling back over a
-      // short distance for a full duration. One box in `duration` is the pace;
-      // this only ever shortens it (a longer travel is not made slower, which
-      // would make a two-box move drag).
+      // up a fifth of the way through goes back in a fifth of the time, keeping the
+      // speed it already had. This only ever shortens it: a longer travel is not
+      // made slower, which would make a two-box move drag.
       const travelRatio = overRow
         ? ratioOfOneBox(track, offsetBefore, offset)
         : ratioOfOneTravel(track, offsetBefore, offset, offsetTargetBefore);
@@ -1899,10 +1820,8 @@ export const SlideContainer = ({
           animation.startTime = document.timeline.currentTime;
         }
       }
-      // Presses still waiting behind this one: it is already late, so it is
-      // sent home at once rather than played out at the pace of someone who
-      // has stopped pressing. Someone pressing → four times is asking to be
-      // four slides further, not to watch four travels.
+      // Presses still waiting behind this one: someone pressing → four times is
+      // asking to be four slides further, not to watch four travels.
       if (pendingRollsRef.current.length) {
         hurryTravel(trackAnimationRef.current);
       }
@@ -1961,13 +1880,10 @@ export const SlideContainer = ({
       landFocusHandOver();
     }
     // The keyboard is on a slide about to go out of reach and nobody has moved
-    // it: inert would drop it on the floor (document.body), so it is handed to
-    // the slide on screen instead. No event to read — this travel was asked for
-    // by code — so the transfer has nothing but the modality to go on.
+    // it: inert would drop it on document.body. No event to read, so the transfer
+    // has nothing but the modality to go on.
     if (focusIsLeaving) {
-      // Nobody pressed anything here, so what is focused is content by
-      // definition — but it is still the slide being left that has to remember
-      // it, and it has to be done before inert takes it away.
+      // Remembered by the slide being left, before inert takes the focus away.
       const leavingElement = slideElements.find(
         (slideElement) =>
           slideElement !== currentElement &&
@@ -1982,26 +1898,22 @@ export const SlideContainer = ({
         undefined,
       );
     }
-    // Out of reach LAST, once the keyboard has already moved on: a browser
-    // takes the focus off an element the moment it becomes inert, and on its
-    // own schedule — doing this first would let that undo the landing above and
-    // leave the focus on nothing. A transfer still on its way does it itself,
-    // once landed.
+    // Out of reach LAST: a browser takes the focus off an element the moment it
+    // becomes inert, and on its own schedule, which would undo the landing above.
+    // A transfer still on its way does it itself, once landed.
     if (!focusHandOverRef.current) {
       markOutOfReach(currentElement);
     }
-    // What is on screen now, for the travel after this one to depart from.
-    // While a travel is playing the stage is the one that knows (it holds the
-    // slide being travelled TO, which is what one is looking at), so this is
-    // only ever written at rest.
+    // What is on screen, for the next travel to depart from. While one is playing
+    // the stage knows (it holds the slide being travelled TO), so this is only
+    // written at rest.
     if (!stageRef.current) {
       drawnAreaRef.current = currentArea;
     }
     // What a travel can show next (mount="near"), around where the picture
     // SETTLES: a request from outside is walked to by an effect running after
     // this one, in the same commit, and the slides around a picture about to be
-    // walked away from would be built for nothing. The neighbours only at
-    // rest, see renderNear.
+    // left would be built for nothing.
     const settlingArea =
       (requestIsNews() &&
         reachableTowards(currentArea, ownAreaOf(currentFromCaller))) ||
@@ -2021,9 +1933,8 @@ export const SlideContainer = ({
     // is read off the map from the slide on screen, and off the locks that slide is
     // wearing in this very commit.
     paintWays();
-    // …and once everything this commit had to write is written, the box says so
-    // — a single announcement for a render that may have changed several of the
-    // facts at once.
+    // Once everything this commit had to write is written: a single announcement
+    // for a render that may have changed several of the facts at once.
     announceState();
   });
 
@@ -2035,11 +1946,9 @@ export const SlideContainer = ({
     area,
     { forward, event, value, released, dx = 0, dy = 0, landed } = {},
   ) => {
-    // A window mid-roll cannot travel yet: it is on its way somewhere and the
-    // content that goes with it has not moved, so a second travel would be
-    // about a picture nobody is looking at. The press is not lost though — it
-    // waits for the roll to end, which is what makes three quick presses on a
-    // carousel move three steps instead of one.
+    // A window mid-roll cannot travel yet: the content that goes with it has not
+    // moved, so a second travel would be about a picture nobody is looking at. The
+    // press waits for the roll to end.
     if (rollingRef.current) {
       pendingRollsRef.current.push({
         area,
@@ -2050,10 +1959,8 @@ export const SlideContainer = ({
         dx,
         dy,
       });
-      // And the one in flight is sent home: waiting out a travel at its own
-      // pace before the next one starts is what makes a carousel feel
-      // unresponsive — the press has to show on screen while the finger is
-      // still down, and here that means arriving, then setting off again.
+      // And the one in flight is sent home, so that the press shows on screen
+      // while the finger is still down.
       hurryTravel(trackAnimationRef.current);
       return true;
     }
@@ -2082,14 +1989,13 @@ export const SlideContainer = ({
       const to = placeOf.get(area) || { x: 0, y: 0 };
       forward = to.y === from.y ? to.x > from.x : to.y > from.y;
     }
-    // The one gate every way out goes through — a key, a command, a button, an
-    // event dispatched by hand: a slide that holds on to the user holds them
-    // whatever they press. Read off the slide being LEFT, because that is what
-    // has a reason to keep them (an answer still missing, a step not taken).
+    // The one gate every way out goes through (a key, a command, a button, an
+    // event dispatched by hand), read off the slide being LEFT: it is the one with
+    // a reason to keep the user.
     // `released` is the slide letting go itself (--navi-done, see Slide): the
-    // one departure the forward hold does not apply to. Said here rather than
-    // by dropping the attribute, which stays the render's to write — a hold
-    // meant to stay (an explicit preventNavNext) is still there on the way back.
+    // forward hold does not apply to it. The attribute is not dropped for it: a
+    // hold meant to stay (an explicit preventNavNext) is still there on the way
+    // back.
     if (
       area !== areaLeft &&
       (forward
@@ -2107,11 +2013,9 @@ export const SlideContainer = ({
       askRowBack((count) => count + 1);
       return true;
     }
-    // The focus moves here, while the event that asked for it is still in hand:
-    // who pressed what, and whether they were on the keyboard, is knowable now
-    // and gone a render later. The slide arriving is made reachable on the spot
-    // for that — it is out of reach only because it was not on screen, and it is
-    // about to be.
+    // The focus transfer is prepared while the event that asked for it is still in
+    // hand: who pressed what, and whether they were on the keyboard, is gone a
+    // render later.
     const arrivingElement = slideElements.find(
       (slideElement) => readArea(slideElement) === area,
     );
@@ -2136,19 +2040,15 @@ export const SlideContainer = ({
       ...cameFromRef.current,
       [area]: readArea(currentElement),
     };
-    // Which way this travel is drawn, said by what asked for it rather than
-    // read off the map: a window stepping off its last slide comes back on its
-    // first, and between those two places the map says "all the way back" when
-    // the press said "one forward". Nothing to say when the travel was asked
-    // for by name — there the map is the only one who knows.
+    // Which way this travel is drawn, said by what asked for it (see
+    // travelStepRef).
     travelStepRef.current =
       dx || dy ? { x: Math.sign(dx), y: Math.sign(dy) } : null;
     if (loop) {
-      // A window does not change slide, it rolls: the travel plays, and once it
-      // is over the window is put back where it rests while whoever owns the
-      // content moves it one step. Both in the same tick — the return to rest
-      // and the new content are the same picture, and a render between them
-      // would show the old one in the new place.
+      // A window does not change slide, it rolls: once the travel is over it is put
+      // back where it rests while whoever owns the content moves it one step. Both
+      // in the same tick, or a render between them would show the old content in
+      // the new place.
       rollingRef.current = true;
       setRollingArea(area);
       rollBackRef.current = () => {
@@ -2164,18 +2064,14 @@ export const SlideContainer = ({
     if (!onCurrentChange && !currentSignal) {
       return true;
     }
-    // What asked for this, read off the interaction rather than carried down
-    // from every caller: it is a fact about the event, and the event is here.
-    // A caller writing the change somewhere that keeps a trace — the URL, a
-    // history — needs it to know whether a place was aimed at or browsed past.
+    // A caller writing the change somewhere that keeps a trace (the URL, a
+    // history) needs it to know whether a place was aimed at or browsed past.
     const cause = causeOfEvent(event);
     if (commit === "rest" && !landed) {
-      // The travel first, the change once it is over: a caller putting it
-      // somewhere expensive or visible (the URL, the address bar, a server)
-      // must not be asked for it sixty times a second, and the picture must not
-      // wait for it either. The container holds the slide it is travelling to
-      // until the answer comes — being ahead of its controller for the length of
-      // one travel is the whole point.
+      // The travel first, the change once it is over: neither a caller putting it
+      // somewhere expensive (the URL, a server) nor the picture may wait for the
+      // other. The container holds the slide it is travelling to until the answer
+      // comes.
       setProvisionalArea(area);
       commitAtRestRef.current = { area, leftArea, cause, event };
       return true;
@@ -2186,16 +2082,10 @@ export const SlideContainer = ({
 
   // The caller learns where the container is going, and may say no: asked
   // BEFORE the bound state is written, so a refused travel leaves nothing
-  // behind — no entry stacked, none rewritten. Told here rather than by the
-  // caller so that it hears about the travels that HAPPENED and about no
-  // others: the ones a lock refused never reach this point.
+  // behind (no entry stacked, none rewritten).
   //
-  // `false` refuses — a guard that says no, a session that is gone — and a
-  // promise answers late, once whatever it had to ask has answered: the travel
-  // plays meanwhile and the state waits for the answer, the container ahead of
-  // it for that long. A refused change is undone here, so what one sees never
-  // disagrees with what the caller holds: the slide goes back where it came
-  // from.
+  // A promise answers late: the travel plays meanwhile and the state waits for the
+  // answer, the container ahead of it for that long.
   const tellCurrentChange = (area, detail, leftArea) => {
     const askedChange = {};
     askedChangeRef.current = askedChange;
@@ -2223,44 +2113,34 @@ export const SlideContainer = ({
   const goBackToRefusedArea = (leftArea) => {
     setProvisionalArea(null);
     setCurrentAreaState(leftArea);
-    // The state still holds the slide left when the travel was the
-    // container's own, and this writes nothing. Asked by the state itself, it
-    // is written over rather than stacked on: the entry that asked for the
-    // refused slide is the one being corrected, and a refusal is not a place
-    // one was.
+    // Writes nothing when the travel was the container's own: the state still
+    // holds the slide left. Asked by the state itself, the entry that asked for
+    // the refused slide is corrected, not stacked on.
     writeAreaAsked(leftArea, { cause: "refusal" });
   };
 
   // Something outside the box asks for a slide: the application writing the
-  // bound signal, and — when that signal is a route's own (see
-  // docs/navigation.md) — a load on a link, a traversal, an address typed by
-  // hand. All the same event here, and the answer to all of them is the same:
-  // it is a REQUEST, walked to rather than jumped to.
+  // bound signal, or, when that signal is a route's own (see docs/navigation.md),
+  // a load on a link, a traversal, an address typed by hand.
   //
-  // Walked, because the request comes from outside and the road may be closed:
-  // every slide between here and there is asked to let go the way a key going
-  // that way would ask it, and the first one that holds is where one stops.
-  // `?step=done` cannot open a confirmation screen for something nobody sent.
-  // Whatever the walk comes to, the state is then written with the area
-  // actually shown: it says where one IS, never where one asked to be.
+  // It is a REQUEST, walked to rather than jumped to: every slide between here and
+  // there is asked to let go, and the first one that holds is where one stops.
+  // `?step=done` cannot open a confirmation screen for something nobody sent. The
+  // state is then written with the area actually shown.
   //
-  // Read on every render rather than subscribed to a dependency: the slides are
-  // not always there when the request is (a screen whose content arrives a
-  // request later), and what nothing has answered yet must still be answered
-  // once it can be.
+  // Read on every render rather than on a dependency: the slides are not always
+  // there when the request is, and it must still be answered once it can be.
   useLayoutEffect(() => {
     if (!requestIsNews()) {
       // Not news: nothing held outside, nothing moved, or this container
       // reading back what it wrote itself.
       return;
     }
-    // The slide asked for is not rendered yet — no slides at all, or one whose
-    // content arrives a request later. Not a refusal: nothing is remembered and
-    // nothing is written, and the render that brings the slide asks again. A
-    // name that will never be a slide is the state's to refuse (`oneOf`), not
-    // the container's: from here, "later" and "never" look the same. Nor is a
-    // place shown by another container sharing the state — a row of a column
-    // of rows stays where it was while the state names a place in another one.
+    // The slide asked for is not rendered yet. Not a refusal: nothing is written,
+    // and the render that brings the slide asks again. A name that will never be a
+    // slide is the state's to refuse (`oneOf`): from here, "later" and "never" look
+    // the same. Nor is a refusal a place shown by another container sharing the
+    // state: a row of a column of rows stays where it was meanwhile.
     const areaAsked = ownAreaOf(currentFromCaller);
     if (
       !readMap().slideElements.some(
@@ -2287,19 +2167,16 @@ export const SlideContainer = ({
     }
     const reached = reachableTowards(areaOnScreen, areaAsked);
     if (reached && reached !== areaOnScreen) {
-      // Told rather than asked: the walk above has already put every lock on
-      // the way the question goToArea would have put the first one, and this
-      // travel has no interaction behind it to hand a focus to — the slide
-      // arriving is handed the keyboard by the layout effect, the way it is for
-      // any travel nobody pressed anything for.
+      // Written rather than asked through goToArea: the walk above has already
+      // read every lock on the way, and there is no interaction to hand a focus
+      // from (the layout effect does it, see focusIsLeaving).
       setCurrentAreaState(reached);
       tellCurrentChange(reached, { cause: "state" }, areaOnScreen);
       return;
     }
     // A slide the map gives no place to, or one the walk is not allowed to
-    // reach: the state is put back on the slide one is actually looking at,
-    // rather than left saying one is somewhere one is not. A caller holding
-    // `current` themselves is told instead — it is their value to correct.
+    // reach: the state is put back on the slide on screen. A caller holding
+    // `current` is told instead, it is their value to correct.
     if (currentSignal) {
       writeAreaAsked(areaOnScreen, { cause: "refusal" });
       return;
@@ -2308,9 +2185,8 @@ export const SlideContainer = ({
   });
 
   // The press kept during a roll, taken once the window rests and the travel is
-  // given back (noTravel off): by direction when there was one, so it is read
-  // against the map as it is NOW — the content moved one step under the window
-  // in between.
+  // given back (noTravel off). By direction when there was one: the content moved
+  // one step under the window in between.
   useLayoutEffect(() => {
     if (noTravel || rollingRef.current || !pendingRollsRef.current.length) {
       return;
@@ -2325,34 +2201,25 @@ export const SlideContainer = ({
   }, [noTravel]);
 
   // Hand the focus to a slide: what it was left on if it remembers something,
-  // and otherwise the ladder every container uses — which passes over the ways
-  // out (they say so themselves, see SlideNavButton).
+  // and otherwise the ladder every container uses, which passes over the ways out
+  // (see SlideNavButton). A slide with nothing focusable leaves the keyboard to
+  // this box, so the arrows keep working and the ring says where one is.
   //
-  // A slide with nothing focusable in it leaves the ladder empty-handed, and
-  // that is what this box is for: it takes the keyboard itself (see its own
-  // tabIndex), so the arrows keep working and the ring says where one is.
-  //
-  // In two steps, and they are two different moments — the same split every
-  // openable surface makes (a dialog's openEffect transfers focus once the
-  // dialog is OPEN, not when it was asked to open). `prepareFocusTransfer` has
-  // to read the interaction — which element a mousedown landed on, whether the
-  // modality is the keyboard — while the event is still being dispatched. The
-  // landing waits for the slide's DOM to be final (see landFocusHandOver).
+  // `focusTransfer` was prepared earlier: reading the interaction has to happen
+  // while the event is still being dispatched, and the landing waits for the
+  // slide's DOM to be final (see landFocusHandOver).
   const handOverFocus = (slideElement, focusTransfer, event) => {
     focusTransfer.transferFocus(event, slideElement);
-    // Asked of the SLIDE, not of this box: the box contains itself, so asking
-    // it would answer "yes, it is here" for the very case this is about — a
-    // slide with nothing focusable, where the keyboard is already on the box
-    // and must be put back on it, if only to say so with a ring the modality of
-    // this travel decides (arriving by key shows one, by click does not).
+    // Asked of the SLIDE, not of this box, which contains itself: with nothing
+    // focusable in the slide the keyboard is already on the box, and must be put
+    // back on it for the ring to follow the modality of this travel.
     const containerEl = containerRef.current;
     if (containerEl && !slideElement.contains(document.activeElement)) {
       if (document.activeElement === containerEl) {
-        // Already here, and .focus() on what is already focused does nothing at
-        // all — the browser will not reconsider its focus ring for it. So the
-        // focus is given up for an instant and taken back, which is the only
-        // way to say "same place, but arrived at with the keyboard this time":
-        // travelling by key from a box that was clicked into must show a ring.
+        // .focus() on what is already focused does nothing at all, the browser
+        // does not reconsider its focus ring for it. So the focus is given up for
+        // an instant and taken back: travelling by key from a box that was clicked
+        // into must show a ring.
         containerEl.blur();
       }
       containerEl.focus({
@@ -2363,17 +2230,11 @@ export const SlideContainer = ({
   };
 
   // The transfer prepared in goToArea lands once the slide it is for is the
-  // current one AND everything the travel set off has rendered — which is
-  // later than this box's own commit. A travel hands the slide a value
-  // (useSlideValue), and what reads it below a component that skipped its own
-  // render is re-rendered by Preact in a commit of its own, after this one. A
-  // screen keyed by it, a form whose uncontrolled fields must start again from
-  // a new prefill, replaces its whole subtree there: a focus landed before it
-  // goes to document.body with the node. Nor can the slide say when it is done
-  // from its own layout effect: rendered in the same pass as this box, its
-  // effects run before this box has made it current.
-  // Preact drains its render queue in one go, the renders it cascades into
-  // included, so a microtask queued from this commit runs after all of them.
+  // current one AND everything the travel set off has rendered. What reads the
+  // value handed to the slide (useSlideValue) can re-render in a commit of its
+  // own, after this one, and a screen keyed by it replaces its whole subtree: a
+  // focus landed before that goes to document.body with the node (see
+  // afterRendersSettle).
   // Until then the slide being left stays within reach (see markOutOfReach):
   // inert would take the keyboard off it first, and drop it on document.body.
   const landFocusHandOver = () => {
@@ -2414,9 +2275,8 @@ export const SlideContainer = ({
    *   nothing says otherwise; named only by a walk that is not standing there
    *   (see reachableTowards).
    * @returns {string|undefined} the area one step that way, if there is one.
-   *   Nothing there means the direction is simply not offered — no wrapping, no
-   *   nearest-match: a map is read as a map, and a move landing nowhere would
-   *   break that reading. Walks over its own cells first, so a spanning area
+   *   Nothing there means the direction is not offered: no nearest-match, and no
+   *   wrapping but in a `loop`. Walks over its own cells first, so a spanning area
    *   leaves by its far edge rather than onto itself.
    */
   const areaTowards = (dx, dy, fromArea) => {
@@ -2470,11 +2330,9 @@ export const SlideContainer = ({
       dy,
     });
 
-  // "next"/"previous" are the same movement said without a direction, which is
-  // all a line ever needs: to the right, or downwards when that is where the
-  // slides are. On a map they mean the same thing, and fall back to the other
-  // axis when there is nothing that way — a step onwards, however the screens
-  // happen to be arranged.
+  // "next"/"previous" are the same movement said without a direction: to the
+  // right, or downwards in a column, then along the other axis when there is
+  // nothing that way.
   const moveNext = (event, options) =>
     vertical
       ? move(0, 1, event, options) || move(1, 0, event, options)
@@ -2489,13 +2347,9 @@ export const SlideContainer = ({
    * container stands.
    *
    * What the ADDRESS asks for goes through here rather than straight to
-   * goToArea: a URL comes from OUTSIDE the walk — typed, shared, kept from a
-   * session that has moved on — so every slide on the way is asked to let go,
-   * exactly as a hand or a key going that way would ask it, and the first one
-   * that holds is where one stops. Jumped to instead, an address would open the
-   * one screen the walk itself cannot reach: the confirmation of something
-   * nobody sent. Stopping short is not a failure either — a wizard reopens as
-   * far along as it is allowed to, which is where the reader left off.
+   * goToArea: it comes from OUTSIDE the walk, so every slide on the way is asked
+   * to let go, as a hand or a key going that way would ask it. Stopping short is
+   * not a failure: a wizard reopens as far along as it is allowed to.
    *
    * @returns {string|undefined} the area one ends up on, undefined for a name
    *   this map does not know.
@@ -2759,9 +2613,7 @@ export const SlideContainer = ({
 
   // Which OTHER slide the picture leans on while it is not on the current one:
   // the slide being pulled in under a finger, the slide being left during a
-  // travel. Two slides are in the frame and the number below says how far
-  // between them one is — this says which the second one is, so a trait can be
-  // drawn between two places rather than merely offset from one.
+  // travel. With the progress, it lets a trait be drawn between two places.
   const paintTravelToward = (area) => {
     for (const element of travelPainters()) {
       if (area) {
@@ -2770,25 +2622,19 @@ export const SlideContainer = ({
         element.removeAttribute(SLIDE_TOWARD_ATTRIBUTE);
       }
     }
-    // The one fact that changes without a render behind it: under a finger this
-    // is written per frame, so the announcement is left to say whether any of
-    // those writes was a change.
+    // Under a finger this is written per frame, with no render behind it to
+    // announce it. announceState tells whether anything changed.
     announceState();
   };
 
-  // What a travel would do right now, said in two lists because they are two
-  // different facts: `ways` is where one WOULD go — there is a slide that way
-  // and the one on screen lets go of it — and `held` is where there is a slide
-  // that way and this one holds on to the user (preventNav, a `required` step
-  // still unanswered). A way out leading nowhere is not there; a way out being
-  // held is there and says no, which is why it stays visible and explainable.
+  // What a travel would do right now, in two lists: `ways` is where one WOULD go,
+  // `held` is where there is a slide and the one on screen holds on to the user
+  // (preventNav, a `required` step still unanswered). A way out leading nowhere is
+  // not there; one being held stays visible and explainable.
   //
-  // Painted rather than rendered, and on the followers too: only slides go in
-  // this box, so the chevrons, the counters and the bars that go with it are
-  // written AROUND it — in CSS off these attributes
-  // ([data-slide-ways~="right"]), or through useSlideContainer, which watches
-  // them. Nothing is told, everything is read: it is what lets them sit
-  // anywhere, and what lets a container nobody drives still be followed.
+  // Painted on the followers too: the chevrons, the counters and the bars that go
+  // with this box are written AROUND it, and read these attributes in CSS
+  // ([data-slide-ways~="right"]) or through useSlideContainer.
   const paintWays = () => {
     const ways = [];
     const held = [];
@@ -2797,8 +2643,7 @@ export const SlideContainer = ({
     const elementOnScreen = slideElements.find(
       (slideElement) => readArea(slideElement) === areaOnScreen,
     );
-    // Whether the slide being left says no, this way. The one gate again, read
-    // exactly as goToArea reads it at the moment of the travel — so what is
+    // Read exactly as goToArea reads it at the moment of the travel, so what is
     // published here and what would happen cannot disagree.
     const holdsTowards = (forward) =>
       elementOnScreen?.hasAttribute(
@@ -2813,8 +2658,7 @@ export const SlideContainer = ({
     for (const direction of Object.keys(DIRECTIONS)) {
       const { dx, dy } = DIRECTIONS[direction];
       if (!mapAxes?.includes(dx ? "x" : "y")) {
-        // Not an axis this map has: a row has no up and no down, and saying so
-        // would be saying it about every row on the page.
+        // Not an axis this map has: a row has no up and no down.
         continue;
       }
       say(
@@ -2823,10 +2667,9 @@ export const SlideContainer = ({
         dx > 0 || dy > 0,
       );
     }
-    // The two ends are ways out like the others — "all the way that way", said
-    // by the map's own order rather than by a direction (see goToEnd, and
-    // SlideContainer.First / .Last). Offered while one is not already standing
-    // there, and held by the same lock the direction they lie in would be.
+    // The two ends are ways out like the others (see goToEnd, and
+    // SlideContainer.First / .Last): offered while one is not already standing
+    // there, and held by the lock of the direction they lie in.
     say("first", order.length > 0 && order[0] !== areaOnScreen, false);
     say(
       "last",
@@ -2847,19 +2690,15 @@ export const SlideContainer = ({
     }
   };
 
-  // The news, as opposed to the state. Everything painted above IS the state:
-  // it is what anything arriving later reads, and what CSS draws with. What an
-  // attribute cannot say is WHEN it changed — and watching it is the wrong way
-  // to ask, because a write is not a change: `data-slide-travel-toward` is
-  // written on every frame of a gesture with the same value in it, and every
-  // watcher would be woken sixty times a second for nothing. So the box says it
-  // itself, once, and only when something is actually different.
+  // The news, as opposed to the state, which is what is painted above. Watching
+  // the attributes is the wrong way to hear about a change, because a write is not
+  // a change: `data-slide-travel-toward` is written on every frame of a gesture
+  // with the same value in it. So the box says it itself, only when something is
+  // actually different.
   //
-  // Said to its followers as well as to itself, exactly as the painting is: a
-  // frame drawn around the box hears what the box is doing without knowing its
-  // id, and a row of tabs beside it listens on the box by id. Not bubbling, like
-  // every other navi event — what is announced is about THIS box, and a box
-  // inside another must not be heard as the one around it.
+  // Said to its followers as well: a frame drawn around the box hears it without
+  // knowing its id. Not bubbling: a box inside another must not be heard as the
+  // one around it.
   const announcedRef = useRef(null);
   const announceState = () => {
     const containerEl = containerRef.current;
@@ -2879,11 +2718,8 @@ export const SlideContainer = ({
 
   // Where the picture stands relative to the slide that is CURRENT, in boxes:
   // 0 on it, +1 one whole box before it, -1 one box after. Written on the
-  // container and on its followers so an indicator — a tab bar, a dot row, a
-  // trait — follows the finger in CSS alone, with nothing measured and no
-  // render per frame. It does not reach into the slides (see the CSS). Said
-  // about the current slide rather than about the gesture, so the number stays
-  // continuous when the travel commits and the current slide changes under it.
+  // container and on its followers so an indicator follows the finger in CSS
+  // alone. It does not reach into the slides (see the CSS).
   const paintTravelProgress = (progress, area) => {
     for (const element of travelPainters()) {
       if (progress) {
@@ -2903,15 +2739,13 @@ export const SlideContainer = ({
     progressAnimationsRef.current = [];
   };
 
-  // The indicator, brought home at the pace of the travel it belongs to: the
-  // same duration and the same easing as the track, so the trait and the slides
-  // are one movement. The value it lands on is the one nothing writes (0), so
-  // the animation is left to fall away on its own — only the name of the slide
-  // being leant on is taken back by hand, at the end.
+  // The indicator, brought home with the duration and the easing of the track, so
+  // the trait and the slides are one movement. The value it lands on is the one
+  // nothing writes (0): only the name of the slide being leant on is taken back by
+  // hand, at the end.
   const animateTravelProgress = (from, durationMs, easing, area) => {
-    // Read again at the start of every travel, not only at every render: a
-    // follower appearing does not make this box render, and the travel it must
-    // draw is the one about to start.
+    // Not only at every render: a follower appearing does not make this box
+    // render, and the travel it must draw is the one about to start.
     followerElementsRef.current = readFollowerElements(containerRef.current);
     cancelTravelProgressAnimation();
     paintTravelProgress(0);
@@ -2944,13 +2778,11 @@ export const SlideContainer = ({
     };
   }, []);
 
-  // Arrows walk the map, Home/End jump to its ends — but only where those keys
+  // Arrows walk the map, Home/End jump to its ends, but only where those keys
   // mean nothing else: applyKeyboardShortcuts refuses to intercept a key the
   // focused element has a native use for, so an arrow inside a text field still
-  // moves the caret and only a press with nothing else to do travels. Each
-  // arrow means its own direction, so the key always matches what one sees
-  // move. A shortcut that moved nothing returns null and the key goes back to
-  // the page (scrolling, most likely).
+  // moves the caret. A shortcut that moved nothing returns null and the key goes
+  // back to the page (scrolling, most likely).
   const travelled = (moved) => (moved ? false : null);
   const goToEnd = (last, event) => {
     const { order } = readMap();
@@ -2989,15 +2821,11 @@ export const SlideContainer = ({
       handler: (e) => travelled(goToEnd(true, e)),
     },
   });
-  // …and they are the same shortcuts wherever they are pressed in what follows
-  // this box: a shortcut only ever reaches what has the focus, and a way out
-  // drawn BESIDE the container — a chevron in the column next to it, a counter
-  // one can Tab to — is not inside it. So the arrows that walk the slides stop
-  // walking the moment one Tabs onto the chevron that walks them. A follower
-  // already says which box it is about (data-slide-container-follows), which is
-  // the same thing said for the same reason.
-  // Read on every render: a follower appearing is not a render of this box, and
-  // the list is refreshed by the layout effect above, which runs first.
+  // The same shortcuts on what follows this box: a shortcut only ever reaches what
+  // has the focus, and a chevron drawn BESIDE the container is not inside it, so
+  // the arrows would stop walking the moment one Tabs onto it.
+  // On every render: the list is refreshed by the layout effect above, which runs
+  // first.
   useLayoutEffect(() => {
     const followerElements = followerElementsRef.current;
     if (followerElements.length === 0) {
@@ -3023,11 +2851,9 @@ export const SlideContainer = ({
   });
   // A container sharing the state of the one holding it is part of that one's
   // surface: the arrows it walks are heard on the holder's box and on what
-  // follows it, while its slide is the one on screen — a row of a column of
-  // rows walks sideways with the keyboard on the column, or on a chevron of
-  // the column. A press something already travelled on is left alone (it is
-  // marked, see applyKeyboardShortcuts), and so is one pressed inside this box,
-  // which heard it first.
+  // follows it, while its slide is the one on screen. A press something already
+  // travelled on is left alone (defaultPrevented, see applyKeyboardShortcuts), and
+  // so is one pressed inside this box, which heard it first.
   useLayoutEffect(() => {
     const holderElement = sharesState && holder.containerRef.current;
     if (!holderElement) {
@@ -3060,9 +2886,8 @@ export const SlideContainer = ({
   });
 
   return (
-    // Box rather than a plain div: it is how every navi component takes the
-    // onnavi_* handlers below — they are navi's own event names, and Box is
-    // what carries them onto the element.
+    // Box rather than a plain div: it is what carries the onnavi_* handlers below
+    // onto the element.
     <Box
       {...rest}
       ref={containerRef}
@@ -3090,29 +2915,23 @@ export const SlideContainer = ({
           trackAnimationRef.current?.finish();
         }
       }, rest.onPointerDown)}
-      // The focusable one, and a Tab stop: a slide is not (see Slide), so the
-      // keyboard lands on what the current slide holds, and on this box when it
-      // holds nothing. It is also what makes the arrows and Home/End reachable
-      // at all — a keyboard shortcut only reaches what has the focus.
+      // A Tab stop, which a slide is not (see Slide): the keyboard lands on what
+      // the current slide holds, and on this box when it holds nothing. It is also
+      // what makes the arrows and Home/End reachable at all.
       tabIndex={rest.tabIndex ?? 0}
-      // "not me, unless you have nothing else": whoever hands the focus here —
-      // a popup opening, a slide arriving — reads this the same way (see
-      // findFocusTarget), so this box takes the keyboard only when what is on
-      // screen holds nothing that can.
+      // "not me, unless you have nothing else": read by whoever hands the focus
+      // here, a popup opening or a slide arriving (see findFocusTarget).
       navi-autofocus="last-resort"
-      // "the box around me may draw my focus ring instead of me": a container
-      // filling a dialog or a popover has its ring land on the very edge the
-      // popup already outlines, and two rings a pixel apart read as a mistake.
-      // The popup answers this attribute (see dialog.jsx / popover.jsx) and
-      // silences the ring below through --navi-focus-outline-style.
+      // "the box around me may draw my focus ring instead of me": filling a dialog
+      // or a popover, this ring would land on the very edge the popup already
+      // outlines. The popup answers this attribute (see dialog.jsx / popover.jsx)
+      // and silences the ring through --navi-focus-outline-style.
       data-focus-outline-delegate=""
-      // Focusable and a surface, so it says what state it is in — and
-      // :focus-visible is what the ring below is drawn from.
+      // :focus-visible is what the ring is drawn from.
       pseudoClasses={SLIDE_CONTAINER_PSEUDO_CLASSES}
-      // A direction, never a step: on a map "next" only means something when
-      // there is a single axis to walk, so everything that moves a slide — a
-      // chevron, --navi-left/right/up/down, a line of code — says which way.
-      // Dispatch it (bubbling) from anywhere inside to move.
+      // Dispatch it (bubbling) from anywhere inside to move. A direction, never a
+      // step: on a map "next" only means something when there is a single axis to
+      // walk.
       onnavi_slide_move={(e) => {
         const { dx, dy, value } = e.detail;
         // `e`, not e.detail.event: a navi event carries the chain it came from
@@ -3121,21 +2940,17 @@ export const SlideContainer = ({
         // where the interaction started.
         move(dx, dy, e, { value });
       }}
-      // By name rather than by direction (--navi-go-to-slide): the caller says
-      // where, the map says nothing about it.
+      // By name rather than by direction (--navi-go-to-slide).
       onnavi_slide_go_to={(e) => {
         const { area, value } = e.detail;
         goToArea(area, { event: e, value });
       }}
-      // …the ends of the walk (--navi-first / --navi-last): the same jump
-      // Home and End make, said as a command so a nav bar can offer it.
+      // The ends of the walk (--navi-first / --navi-last), as Home and End.
       onnavi_slide_end={(e) => {
         goToEnd(e.detail.last, e);
       }}
-      // …and a step along it (--navi-previous / --navi-next), for a container
-      // laid out as a line: which direction that is is this container's own
-      // business (a row goes right, a column goes down), which is exactly what
-      // a command saying "onwards" leaves to it.
+      // A step along it (--navi-previous / --navi-next): which direction that is is
+      // this container's own business (a row goes right, a column goes down).
       onnavi_slide_step={(e) => {
         if (e.detail.goal === "next") {
           moveNext(e);
@@ -3143,7 +2958,7 @@ export const SlideContainer = ({
           movePrevious(e);
         }
       }}
-      // …and back where one came from (--navi-back).
+      // Back where one came from (--navi-back).
       onnavi_slide_back={(e) => {
         const { slideElements } = readMap();
         const currentElement = slideElements.find((slideElement) =>
@@ -3154,8 +2969,7 @@ export const SlideContainer = ({
           goToArea(cameFrom, { event: e });
         }
       }}
-      // …and the protocol every command target answers: without this the
-      // command resolves, finds this element, and nothing runs.
+      // Without this a command resolves, finds this element, and nothing runs.
       onnavi_command={(e) => {
         onNaviCommand(e);
       }}
@@ -3171,8 +2985,7 @@ export const SlideContainer = ({
             answeredAreas,
             done,
             valueByArea,
-            // What a slide reads to know whether its content is rendered yet
-            // (see Slide's `mount`).
+            // Read by Slide's `mount`.
             mount,
             areaShownNext,
             nearAreas,
@@ -3181,9 +2994,8 @@ export const SlideContainer = ({
             // What a container nested in a slide compares its own with, to
             // know it shares this state (see `signal`).
             signal: currentSignal,
-            // The box itself, for what is written INSIDE it to read the same
-            // facts what is written outside reads by id (useSlideContainer):
-            // a way out is a way out on either side of the box.
+            // For what is written INSIDE the box to read what is written outside
+            // reads by id (see useSlideContainer).
             containerRef,
           }}
         >
@@ -3197,7 +3009,7 @@ export const SlideContainer = ({
 // An area is written into the DOM and read back from it (see readArea), so what
 // the container hands to `onCurrentChange` and writes into a bound signal is the
 // STRING the attribute holds. A number travels there and comes back as "2",
-// which no `===` against the app's own key matches any more — and the only
+// which no `===` against the app's own key matches, and the only
 // symptom is downstream, in whatever that comparison feeds.
 const nonStringAreasWarned = new Set();
 const warnOnNonStringArea = (area) => {
@@ -3308,12 +3120,10 @@ export const Slide = ({
           flex="y"
           // Not focusable: the keyboard goes to what is IN a slide, and when a
           // slide holds nothing, to the container around it (see
-          // SlideContainer's own tabIndex). One stop for the whole thing rather
-          // than one per screen — the shape a wheel and its values already have.
+          // SlideContainer's own tabIndex).
           {...rest}
-          // The protocol every command target answers — a slide is one now
-          // (--navi-done). navi_command does not bubble, so the container's own
-          // handler is not an answer for what was aimed here.
+          // A slide is a command target (--navi-done), and navi_command does not
+          // bubble: the container's own handler does not answer for it.
           onnavi_command={chainHandlers((e) => {
             onNaviCommand(e);
           }, rest.onnavi_command)}
@@ -3330,10 +3140,7 @@ export const Slide = ({
           // What the container reads to know a slide is waiting for a travel
           // to come near (see renderNear).
           data-slide-unrendered={rendered ? undefined : ""}
-          // A surface one interacts with says what state it is in, the way every
-          // other surface does — a dialog carries the very same set.
-          // :focus-within is the one a slide is really about: it is what tells
-          // the slide holding the keyboard from the ones waiting.
+          // :focus-within tells the slide holding the keyboard from the others.
           pseudoClasses={SLIDE_PSEUDO_CLASSES}
         >
           <SlideOffScreenContext.Provider value={offScreen}>
@@ -3399,28 +3206,18 @@ const SlideNavButton = ({ ChevronSvg, locked, ...rest }) => (
     // nothing while the slide is holding on to the user.
     readOnly={Boolean(locked)}
     // "not me, unless you have nothing else": arriving on a way out means the
-    // first thing offered is leaving again, so whoever hands out the focus —
-    // a slide arriving, a dialog holding slides opening — lands on what there
-    // is to do instead. It stays perfectly focusable by a click or by Tab, and
-    // a slide holding nothing but its chevrons does land on one: there was
-    // nothing else, which is exactly what this says.
+    // first thing offered is leaving again, so whoever hands out the focus lands
+    // on what there is to do. A slide holding nothing but its chevrons does land
+    // on one.
     autoFocus="last-resort"
     icon
     variant="discrete"
-    // Takes the focus like any other button, on purpose. Do not refuse it
-    // (mousedown.preventDefault) to keep the keyboard where the user had put
-    // it: the travel below only hands the focus to the slide arriving when it
-    // was leaving a slide, so a press with nothing focused would arrive on
-    // document.body, and the next Tab would start from the top of the page
-    // rather than from what is on screen.
-    //
-    // Letting it focus is both the plain behaviour of a button and what makes
-    // the rest fall into place: the press lands on the chevron, and the travel
-    // hands the keyboard to the slide arriving. A chevron is chrome, which no
-    // slide remembers (see focusMemory and rememberFocus): the slide arriving
-    // takes back what it held, or falls back to its ladder (findFocusTarget,
-    // then the chevrons' own "last-resort") — so one arrives on what there is
-    // to do, going either way.
+    // Takes the focus like any other button. Do not refuse it
+    // (mousedown.preventDefault) to keep the keyboard where the user had put it:
+    // the travel leaves alone a focus held outside the box (see focusIsLoose), so
+    // pressing a chevron would not bring the keyboard into the slide arriving.
+    // A chevron is chrome no slide remembers (see rememberFocus): the slide
+    // arriving takes back what it held, or falls back to its ladder.
     {...rest}
   >
     {/* An affordance, not a character: it is sized to be aimed at, so it may be
@@ -3436,9 +3233,6 @@ const SlideNavButton = ({ ChevronSvg, locked, ...rest }) => (
 /**
  * A way out pointing where it goes. It says a direction, not a slide: what is
  * over there is the map's business, and moving a screen changes nothing here.
- * Four of them, matching the four commands (`--navi-left` and friends) — a map
- * has four ways out, and a component per direction is what makes that obvious
- * at the call site.
  *
  * @param {object} props
  * @param {"right"|"left"|"down"|"up"} props.direction
@@ -3447,17 +3241,13 @@ const SlideMove = ({ direction, ...rest }) => {
   const locks = useContext(SlideContext);
   const { dx, dy, command, Svg, label } = DIRECTIONS[direction];
   const forward = dx > 0 || dy > 0;
-  // What this way out would DO, read from wherever it is written: off the box it
-  // names when it is drawn around the box (only slides go in it, so a chevron
-  // pinned to the edge of a full-screen surface has to be), off the box above it
-  // otherwise. One answer on either side of the box.
+  // Read from wherever it is written: off the box it names when it is drawn around
+  // the box, off the box above it otherwise.
   const slides = useSlideContainer(rest.commandFor);
-  // Two reasons to be dead, and they are not the same thing to a reader: this
-  // slide holding on to them (worth explaining — see readOnly on SlideNavButton)
-  // and there being nothing that way at all (the end of the walk, which explains
-  // itself). The lock also comes down as context when this is written inside a
-  // slide, which is the same fact one commit earlier: the box publishes it after
-  // the render, and there is no frame where the way out is live for nothing.
+  // Two reasons to be dead: this slide holding on to the user (worth explaining,
+  // see readOnly on SlideNavButton) and there being nothing that way. The lock
+  // also comes down as context when this is written inside a slide, the same fact
+  // one commit earlier: the box publishes it after the render.
   const held =
     (forward ? locks?.preventNavNext : locks?.preventNavPrevious) ||
     slides.held(direction);
@@ -3473,12 +3263,9 @@ const SlideMove = ({ direction, ...rest }) => {
   );
 };
 
-// "All the way that way": the first slide of the walk, or the last one. Not a
-// direction — a map reads its own order — so it is its own component rather
-// than a fifth arrow. Which is exactly why it cannot work out on its own whether
-// it would do anything: only the box knows its order, so only the box can say
-// that one is already standing at that end. It says it in the same breath as the
-// rest (see paintWays).
+// The first slide of the walk, or the last one. Its own component rather than a
+// fifth arrow: only the box knows its order, so only the box can say that one is
+// already standing at that end (see paintWays).
 const SlideEnd = ({ last, ...rest }) => {
   const slides = useSlideContainer(rest.commandFor);
   const wayOut = last ? "last" : "first";

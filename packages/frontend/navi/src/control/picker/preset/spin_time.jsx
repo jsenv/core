@@ -27,6 +27,7 @@ const MINUTE_MAX = 59;
  *   value?: string,
  *   defaultValue?: string,
  *   signal?: import("@preact/signals").Signal<string>,
+ *   action?: Function|object,
  *   minuteStep?: number,
  *   pad?: number,
  *   loop?: boolean,
@@ -36,6 +37,8 @@ const MINUTE_MAX = 59;
  *   [key: string]: any,
  * }>}
  * @param {string} [value] The time shown, as "HH:MM".
+ * @param {Function|object} [action] Runs with the time: at each step, and for
+ *   what is typed at Enter or once the keyboard leaves the two fields.
  * @param {number} [minuteStep=1] How many minutes a press on a minute chevron
  *   covers — 15 for quarters of an hour.
  * @param {boolean} [loop=true] The hours and the minutes go round: 23h then 0h,

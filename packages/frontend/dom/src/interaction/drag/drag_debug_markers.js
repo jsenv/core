@@ -1,6 +1,5 @@
-// Keep visual markers (debug markers, obstacle markers, constraint feedback line) in DOM after drag ends
-// Useful for debugging constraint systems and understanding why elements behave certain ways
-// When enabled, markers persist until next drag gesture starts or page is refreshed
+// Keeps the markers on screen after the release, until the next drag starts, so
+// what constrained the element can still be read once the hand is off.
 const KEEP_MARKERS_ON_RELEASE = true;
 const MARKER_SIZE = 12;
 

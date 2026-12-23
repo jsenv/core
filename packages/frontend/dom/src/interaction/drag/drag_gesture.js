@@ -1,12 +1,8 @@
 /**
- * Drag Gesture System
- *
- * TODO: rename moveX/moveY en juste x/y
- * puisque move c'est perturbant sachant que c'est drag + scroll
- * et que drag c'est juste la partie mouvement de la souris
- *
- * donc juste x/y ca seras surement mieux
- *
+ * The gesture loop every drag of this directory is built on: a pointer taken,
+ * followed and let go of (see createDragGestureController below). When a press
+ * becomes a drag is drag_after_intent.js; what a drag is for is drag_to.js and
+ * drag_to_travel.js.
  */
 
 import { dispatchPublicCustomEvent } from "../../dom_events.js";

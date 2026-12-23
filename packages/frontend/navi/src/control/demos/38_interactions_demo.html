@@ -1566,8 +1566,8 @@
       const MoveDemo = () => {
         const [entries, push, clear] = useCallLog();
         const logMove = (name) => (event) => {
-          const { x, y } = event.detail;
-          push(name, `${Math.round(x)}, ${Math.round(y)}`, event);
+          const { dx, dy } = event.detail;
+          push(name, `${Math.round(dx)}, ${Math.round(dy)}`, event);
         };
         return (
           <div class="demo-section">
@@ -1805,11 +1805,11 @@
               }}
               interactions={{
                 pan: (event) => {
-                  const { x, y } = event.detail;
+                  const { dx, dy } = event.detail;
                   setView((previous) => ({
                     ...previous,
-                    x: previous.x + x,
-                    y: previous.y + y,
+                    x: previous.x + dx,
+                    y: previous.y + dy,
                   }));
                 },
                 zoom: (event) => {
@@ -1838,10 +1838,10 @@
                   }}
                   interactions={{
                     move: (event) => {
-                      const { x, y } = event.detail;
+                      const { dx, dy } = event.detail;
                       setTokenPoint((previous) => ({
-                        x: previous.x + x / view.zoom,
-                        y: previous.y + y / view.zoom,
+                        x: previous.x + dx / view.zoom,
+                        y: previous.y + dy / view.zoom,
                       }));
                     },
                   }}
@@ -1894,10 +1894,10 @@
                 data-testid="surface_after_hold"
                 interactions={{
                   pan: (event) => {
-                    const { x, y } = event.detail;
+                    const { dx, dy } = event.detail;
                     setView((previous) => ({
-                      x: previous.x + x,
-                      y: previous.y + y,
+                      x: previous.x + dx,
+                      y: previous.y + dy,
                     }));
                   },
                   grab: (event) => {
@@ -1931,10 +1931,10 @@
                 data-testid="surface_after_hold_kept"
                 interactions={{
                   pan: (event) => {
-                    const { x, y } = event.detail;
+                    const { dx, dy } = event.detail;
                     setKeptView((previous) => ({
-                      x: previous.x + x,
-                      y: previous.y + y,
+                      x: previous.x + dx,
+                      y: previous.y + dy,
                     }));
                   },
                 }}

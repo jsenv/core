@@ -62,6 +62,11 @@ Ask, in order:
 4. What is left — a decision, an invariant, a cost — earns a guideline doc, and
    only that part of it.
 
+A fix, or a prop added, changes nothing in `docs/` unless an app must now do
+something differently. When it must, rewrite the sentence that became wrong or
+incomplete instead of adding one after it: a paragraph per fix is how
+`@jsenv/navi`'s `docs/` grew by half in three months.
+
 And the rule the whole thing rests on: documentation is never written on your
 own initiative (see [.agents/instructions.md](../../instructions.md#constraints)).
 This skill decides the shape when the user has asked for it.

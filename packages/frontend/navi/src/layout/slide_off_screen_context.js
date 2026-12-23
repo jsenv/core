@@ -2,7 +2,7 @@ import { createContext } from "preact";
 
 /**
  * Whether the slide around is out of sight, for what has a cheaper way to build
- * itself while nobody looks (see fillTurn in list.jsx): `isOffScreen()` answers
+ * itself while nobody looks (see fillTurnRef in list.jsx): `isOffScreen()` answers
  * at any time, a render included, and `subscribe(callback)` tells when the
  * answer may have changed, before the browser paints it.
  *

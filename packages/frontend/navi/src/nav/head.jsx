@@ -22,6 +22,16 @@ import { pushHeadThemeColors } from "./theme_color.js";
 const headEntries = [];
 let titleWithoutHead = null;
 
+/**
+ * What a page puts in the document's `<head>` while it is on screen: its `<title>`, a
+ * `<meta name="theme-color">`, any `<meta>`, `<link>`, `<style>`…, as direct children.
+ * It can be rendered anywhere. Of several, the last to arrive gives the title, and
+ * leaving gives back the one before.
+ *
+ *   <Head>
+ *     <title>{game.name}</title>
+ *   </Head>
+ */
 export const Head = ({ children }) => {
   const routePage = useContext(RoutePageContext);
   const away =

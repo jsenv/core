@@ -16,7 +16,7 @@ rolls a wheel over to look closer. What is carried across it is
 ```jsx
 <Box
   interactions={{
-    pan: (event) => moveCenterBy(event.detail), // { x, y } since the last one
+    pan: (event) => moveCenterBy(event.detail), // { dx, dy } since the last one
     zoom: (event) => zoomBy(event.detail), // { factor, x, y }
   }}
 >

@@ -897,7 +897,8 @@ const css = /* css */ `
  *   - `"last-resort"`: only if it holds nothing focusable.
  *   - `"restore"`: only if it held the focus when it closed.
  *   - `false`: the dialog says nothing, but the opening still hands out the
- *     focus, unlike `Popover`'s `false`.
+ *     focus, unlike `Popover`'s `false`: the page behind a modal is inert, so
+ *     nothing there can keep the keyboard.
  * @param {boolean} [props.open] - Controlled open state, one way: when a close is
  *   refused, the caller is not told. Prefer `signal`.
  * @param {import("@preact/signals").Signal<any>} [props.signal] - Two-way

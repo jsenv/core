@@ -146,6 +146,14 @@ const css = /* css */ `
   }
 `;
 
+/**
+ * A short label on a colored pill, on one line. Give it a `backgroundColor`: the color of
+ * its text follows. It takes the props of a `Text`. `BadgeCount` is the one for a number,
+ * `BadgeList` lays several out and counts those with no room.
+ *
+ * `<Badge.Button>` inside is a pressable edge of it (a cross), and takes `action` and
+ * `command` as a `Button` does. See docs/typography.md.
+ */
 export const Badge = (props) => {
   const badgeList = useContext(BadgeListContext);
   const entryStateRef = useRef();

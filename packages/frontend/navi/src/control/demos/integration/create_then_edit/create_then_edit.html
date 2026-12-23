@@ -206,21 +206,26 @@
       // À l'écran, pas au backend: il vit dans l'url (voir la route ci-dessous),
       // donc il survit à un rechargement et se partage. L'écran de modification
       // a les siens — deux écrans qui partagent un état finissent par se le
-      // voler.
-      const draftNameSignal = stateSignal("", { id: "name" });
+      // voler. `weak`: il finit avec l'écran, par où qu'on en sorte.
+      const draftNameSignal = stateSignal("", { id: "name", weak: true });
       const draftLevelSignal = stateSignal("debutant", {
         id: "level",
         oneOf: ["debutant", "confirme"],
+        weak: true,
       });
       const draftPlayersSignal = stateSignal(4, {
         id: "players",
         type: "number",
         min: 2,
         max: 8,
+        weak: true,
       });
       // Un identifiant, et rien d'autre: l'url ne peut pas porter le nom du
       // lieu. C'est ce qui rend la suite délicate — voir PLACES_OF_SCREEN.
-      const draftPlaceSignal = stateSignal(undefined, { id: "place" });
+      const draftPlaceSignal = stateSignal(undefined, {
+        id: "place",
+        weak: true,
+      });
 
       // ── Les routes ────────────────────────────────────────────────────────
       const HOME_ROUTE = route("/");
@@ -235,8 +240,12 @@
           place: draftPlaceSignal,
         },
       });
-      const GAME_ROUTE = route("/games/:gameId");
-      const EDIT_GAME_ROUTE = route("/games/:gameId/edit");
+      // Un identifiant de partie est un nombre: "/games/new" n'en est pas une.
+      const GAME_ID_PARAMS = { gameId: /^\d+$/ };
+      const GAME_ROUTE = route("/games/:gameId", { params: GAME_ID_PARAMS });
+      const EDIT_GAME_ROUTE = route("/games/:gameId/edit", {
+        params: GAME_ID_PARAMS,
+      });
       setupRoutes([HOME_ROUTE, NEW_GAME_ROUTE, GAME_ROUTE, EDIT_GAME_ROUTE]);
 
       // ── La ressource ──────────────────────────────────────────────────────
@@ -260,11 +269,6 @@
         [GAME_ROUTE, EDIT_GAME_ROUTE],
         GAME.GET,
         () => {
-          // "/games/new" est aussi une url de ":gameId": plusieurs routes
-          // matchent à la fois, et c'est à la plus précise de le dire.
-          if (NEW_GAME_ROUTE.matchingSignal.value) {
-            return null;
-          }
           const gameId =
             GAME_ROUTE.paramsSignal.value.gameId ||
             EDIT_GAME_ROUTE.paramsSignal.value.gameId;
@@ -393,22 +397,15 @@
       const NewGamePage = () => (
         <div className="page">
           <h2 className="page_title">Créer une partie</h2>
+          {/* Le brouillon est dans l'url: après un rechargement, le formulaire
+              le tient déjà, et Créer doit l'envoyer quand même. */}
           <Form
+            canSendWhileUnchanged
             action={async (values) => {
               const game = await GAME.POST.bindParams(values).rerun();
               // La destination n'existait pas avant la réponse: c'est l'action
               // qui l'a apprise, c'est elle qui y va.
               GAME_ROUTE.navTo({ gameId: game.id });
-              // Le brouillon a servi: il ne doit pas être là au prochain "créer
-              // une partie". undefined plutôt qu'une valeur vide — c'est ce qui
-              // rend les signaux à leur défaut et vide l'url. Après la
-              // navigation, pas avant: l'effacer pendant que l'écran de
-              // création est encore là relance la liste des lieux pour un
-              // écran qu'on quitte.
-              draftNameSignal.value = undefined;
-              draftLevelSignal.value = undefined;
-              draftPlayersSignal.value = undefined;
-              draftPlaceSignal.value = undefined;
             }}
           >
             <Box flex="y" spacing="m">

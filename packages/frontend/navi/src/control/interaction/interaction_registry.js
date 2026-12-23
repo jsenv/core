@@ -219,9 +219,8 @@ export const interactionsDisputeThePress = (interactions) => {
  *   returned, kept current by the caller.
  */
 export const useInteractionsEffect = (ref, interactionsRef) => {
-  // Which detectors to install, and under which names — the only thing a change
-  // of which has to take everything down and put it back. What each one does can
-  // change every render without any of that.
+  // Which detectors to install, and under which names: the only change that has to
+  // take everything down and put it back.
   const names = interactionsRef.current
     ? Object.keys(interactionsRef.current).sort().join(",")
     : "";
@@ -243,10 +242,9 @@ export const useInteractionsEffect = (ref, interactionsRef) => {
         return null;
       }
       if (effect === REFUSE) {
-        // Nothing to run: a refusal is answered where the interaction is READ —
-        // before it happens, which is the only place it can be — so a detector
-        // that asked (isRefused) never gets here, and one that did not is told by
-        // the dev warning in resolveInteractions.
+        // Nothing to run: a refusal is answered where the interaction is READ,
+        // before it happens. A detector that asked (isRefused) never gets here, and
+        // one that did not is told by the dev warning in resolveInteractions.
         return null;
       }
       if (isHeldByNetworkPolicy(declared)) {
@@ -436,19 +434,18 @@ export const useInteractionsEffect = (ref, interactionsRef) => {
   }, [names]);
 };
 
-// A rejection already said where it happened — a validation message on the
-// control, a refusal the detector draws (claimsRefusals) — or a refusal said with
-// nothing. The promise handed out keeps rejecting — a detector that has something
-// to undo needs to hear it — but it is no longer "unhandled".
+// A rejection already said where it happened (a validation message on the
+// control, a refusal the detector draws), or a refusal said with nothing. The
+// promise handed out keeps rejecting, for a detector that has something to undo,
+// but it is not "unhandled".
 const settled = (promise) => {
   promise.catch(() => {});
   return promise;
 };
-// A caller's callback rejecting is the caller's error, and nothing displays it:
-// swallowed, a TypeError in a swipe's callback would be a row coming back in
-// silence. So it goes where every error nothing displays goes (see
-// action_error_report.js). A detector hearing the rejection still does, through
-// the promise handed out.
+// A caller's callback rejecting is the caller's error: swallowed, a TypeError in a
+// swipe's callback would be a row coming back in silence. So it goes where every
+// error nothing displays goes (see action_error_report.js). A detector still hears
+// it through the promise handed out.
 const reportUnclaimed = (promise) => {
   promise.catch((error) => {
     if (error === undefined || error === null) {

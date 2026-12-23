@@ -48,11 +48,9 @@ export const sayControlRefusal = (controlHost, pressEvent, type) => {
 };
 
 // What a refused answer rejected with, said on the element in an error callout
-// the way a control says its action failed, and read the way an errorMapping
-// answer is: an error, a string or an element is shown; `{ message, target }`
-// is shown on that target; rejecting with nothing refuses without a word. An
-// error something already shows — the control an outcome asked for its action —
-// is not said a second time.
+// and read the way an errorMapping answer is: an error, a string or an element is
+// shown; `{ message, target }` is shown on that target; rejecting with nothing
+// refuses without a word. An error something already shows is not said twice.
 export const sayRefusal = (element, error) => {
   if (error === undefined || error === null) {
     return;

@@ -2221,6 +2221,7 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   onClose?: (closeEvent: CustomEvent) => void,
  *   openSignal?: import("@preact/signals").Signal<any>,
  *   openValue?: any,
+ *   ownSignals?: import("@preact/signals").Signal<any>[],
  *   accept?: string,
  *   multiple?: boolean,
  *   maxLines?: number | false,
@@ -2258,11 +2259,14 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   escapeEffect?: "cancel" | "close",
  *   pressOutside?: "close" | "cancel" | "capture",
  *   dragEffect?: "close" | "cancel",
+ *   closeByDrag?: boolean | Array<"top" | "right" | "bottom" | "left">,
+ *   closeQuestion?: string | Element | { current: Element } | (() => string | Element | { current: Element } | undefined),
  *   closeOnFocusOut?: boolean,
  *   backdrop?: boolean,
  *   backdropVariant?: "auto" | "lift" | "discrete" | "invisible",
  *   backdropColor?: string,
  *   backdropFilter?: string,
+ *   themeColor?: "auto" | string | false,
  *   ref?: import("preact").RefObject<HTMLElement>,
  *   [key: string]: any,
  * }>}
@@ -2375,6 +2379,8 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   "When the app holds the open state".
  * @param {any} [openValue] What `openSignal` holds while this picker is open, for
  *   several pickers sharing one signal. Closing writes `undefined`.
+ * @param {import("@preact/signals").Signal<any>[]} [ownSignals] State that means
+ *   nothing once the popup is closed: every close writes `undefined` into them.
  * @param {(openEvent: CustomEvent) => void} [onOpen] The popup opened, whatever
  *   asked for it. To know the user validated, use `action`.
  * @param {(closeEvent: CustomEvent) => void} [onClose] The popup closed;
@@ -2388,6 +2394,11 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  *   does: close and keep, close and put back the value at open, or nothing.
  * @param {"close"|"cancel"} [dragEffect="close"] The same choice for a sheet
  *   pushed back through the edge it is docked to.
+ * @param {boolean} [closeByDrag] Whether the popup can be pushed back through its
+ *   edge: each mode's own default (see Popup).
+ * @param {string|Element|{current: Element}|(() => string|Element|{current: Element}|undefined)} [closeQuestion]
+ *   A popup asked before a close that keeps, for a draft in the popup
+ *   (docs/popup_open.md).
  * @param {boolean} [closeOnFocusOut=false] Popover mode: cancel when the focus
  *   leaves the picker and its popup.
  * @param {"always"|"idle"|"from-first-open"|"while-opened"} [mount] When the
@@ -2445,6 +2456,8 @@ const PickerUI = /*#__PURE__*/ Object.assign(PickerDefaultUI, {
  * @param {"auto"|"lift"|"discrete"|"invisible"} [backdropVariant="auto"] How visible
  *   the backdrop is, whatever a press outside does; `backdropColor` and
  *   `backdropFilter` set its paint (docs/popup_backdrop.md).
+ * @param {"auto"|string|false} [themeColor] The colour the browser paints above the
+ *   page while the popup is open (see Dialog).
  * @param {import("preact").RefObject<HTMLElement>|HTMLElement} [anchor] What the
  *   popup hangs off when that is not the picker: the whole control its trigger is a
  *   piece of.

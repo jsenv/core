@@ -127,8 +127,8 @@ const RENDER_BUDGET_DEFAULT = {
 // and the window is sized on the screen before the browser paints.
 const FIRST_WINDOW_ITEM_COUNT = 3;
 // What a list in a slide off screen spends rendering items between two paints
-// (see fillTurn): half a frame, the rest being the layout and the paint of what
-// it rendered. An item that takes longer is still drawn whole.
+// (see fillTurnRef): half a frame, the rest being the layout and the paint of
+// what it rendered. An item that takes longer is still drawn whole.
 const FILL_TURN_MS = 8;
 // How many items a run asks its source for at a time (see List.Items'
 // `pageSize`): a page is what the network is asked for, which the screen does
@@ -654,21 +654,9 @@ const css = /* css */ `
     border: var(--x-list-item-border-width) var(--list-item-border-style, solid)
       var(--x-list-item-border-color);
     border-radius: var(--list-item-border-radius, 0px);
-    /*
-    CSS impossible d'obtenir un layout qui ferait en gros:
-    width = max(min(max-content, 100%), unbreakable-content)
-    Donc 3 options:
-    - Laisser le contenu overflow
-      - moche, background ne suit pas
-      -> NOPE
-    - Force overflow hidden + ellipsis
-      - casse la lisibilité des mots insécables
-      - possible d'optin en utilisant maxLines sur le ListItem
-      -> Bien mais pas par défaut
-    - Forcer le retour a la ligne des mot inécables
-      - Aucun des inconvénient ci dessus 
-      -> Comportement par défaut
-    */
+    /* CSS cannot say max(min(max-content, 100%), unbreakable-content), so an
+       unbreakable word breaks rather than overflowing the background. maxLines
+       on the item gives the ellipsis instead. */
     overflow-wrap: anywhere;
     /* When list has sticky header/footer, put a scroll padding */
     scroll-margin-top: var(--x-list-scroll-spacing-top);
@@ -688,11 +676,6 @@ const css = /* css */ `
       opacity: 0.35;
     }
 
-    /* An item that cannot be acted on right now (see ListItemReal): it says so
-       by dimming, and stops taking orders — including through the buttons it
-       holds, which is the whole point (the item is what is read-only, not one
-       of its parts). Positioned so the loading outline it may draw has a box
-       to sit on. */
     /* Same inline callout as the list's own error (.navi_list_error), scoped to
        one item. The message takes the room, the way out sits at the end. */
     .navi_list_item_error_message {
@@ -722,6 +705,11 @@ const css = /* css */ `
       background: light-dark(#fef2f2, rgba(127, 29, 29, 0.25));
     }
 
+    /* An item that cannot be acted on right now (see ListItemReal): it says so
+       by dimming, and stops taking orders — including through the buttons it
+       holds, which is the whole point (the item is what is read-only, not one
+       of its parts). Positioned so the loading outline it may draw has a box
+       to sit on. */
     &[navi-readonly] {
       position: relative;
       opacity: 0.6;
@@ -906,22 +894,10 @@ const css = /* css */ `
     visibility: hidden;
   }
 
-  /* Empty state — hidden by default, shown when no list items are rendered.
-     order: 1 pushes fallbacks after all regular items in flex column layout.
-     The list children are open-ended (headers, presentation items, real items),
-     so we cannot control where the consumer places the fallback nodes in the DOM.
-     Using order ensures fallbacks always appear after items regardless of DOM order.
-     matchFallback intentionally shares the same order as fallback so it appears
-     at the same visual position — after an input if present but before any items
-     still displayed (non-matching items remain in DOM, invisible_and_inert or muted):
-       1. Input (sticky header, order: -2)
-       2. searchFallback (order: -1)
-       3. invisible/dim items (regular order, after DOM flow)
-       4. HOT FIX OF THE DEAD for bottom filler + preact issue: order: 1
-       5. sticky footer (order: 2)
-  */
-  /* order: 0 keeps the header pinned before fallbacks (order: 1) in flex order,
-     ensuring the header (e.g. a search input) always appears above them. */
+  /* Empty state, hidden by default, shown when no list items are rendered. The
+     caller may write the fallbacks anywhere among the children, so order says
+     where they stand: header (-2), fallbacks (-1), items, the ones a search
+     leaves invisible or muted included (0), footer (2). */
   .navi_list_item_header {
     position: sticky;
     top: 0;
@@ -1036,7 +1012,6 @@ const css = /* css */ `
     --loading-outline-min-inset: 0px;
   }
 
-  /* order: 2 pins the footer after fallbacks (order: 1) and all items. */
   .navi_list_item_footer {
     position: sticky;
     bottom: 0;
@@ -1578,10 +1553,9 @@ const ListUI = (props) => {
       }
       const observer = new ResizeObserver((entries) => {
         const entry = entries[0];
-        // Use borderBoxSize (outer width) not contentRect (which excludes the
-        // scrollbar width). If we used contentRect, min-width would be set to
-        // outerWidth − scrollbarWidth, and the container would shrink by exactly
-        // the scrollbar width when the scrollbar disappears.
+        // The outer width, not contentRect, which excludes the scrollbar: the
+        // container would shrink by the scrollbar width when the scrollbar
+        // disappears.
         const borderBoxEntry = entry.borderBoxSize
           ? entry.borderBoxSize[0]
           : null;
@@ -1706,12 +1680,9 @@ const ListUI = (props) => {
   };
 
   // The children say what they stand for while they render (see
-  // listItems.take), and they render after the list: on its first render it
-  // has heard from none of them, and an empty state drawn then would stand in
-  // the first commit next to the items they draw — or hide the list, items
-  // included — under every layout effect measuring it. Unknown until they
-  // have rendered once; the list renders again for it, which it does anyway
-  // when they declared anything.
+  // listItems.take), after the list: an empty state drawn on its first render
+  // would stand in the first commit next to the items they draw, or hide the
+  // list, items included, under every layout effect measuring it.
   const [childrenDeclared, setChildrenDeclared] = useState(false);
   useLayoutEffect(() => {
     setChildrenDeclared(true);
@@ -2053,19 +2024,10 @@ const ListContent = ({
           separator={separator}
           itemTransition={itemTransition}
           expandX={expandX}
-          // Deliberately not expandY here (unlike expandX above): the outer
-          // .navi_list_container already gets its own expandY treatment (see
-          // ListUI's own Box above) to fill whatever space its *own* parent
-          // gives it (e.g. a flex-column ancestor's flex-grow) — the <ul>
-          // itself must stay auto-height regardless, or it gets capped to
-          // match .navi_list_scroll_container's own (possibly much smaller)
-          // flex-resolved height instead of its real content height. That
-          // breaks two things at once: virtual scroll's own filler sizing
-          // (nothing to overflow into the scroll container in the first
-          // place) and any sticky List.Item header/footer inside it (their
-          // sticky "containing block" — the <ul>'s own box — would be
-          // artificially small, so they run out of room to stay stuck well
-          // before the user has actually scrolled through all the content).
+          // Not expandY: capped to the height of the scroll box, the <ul> would
+          // give the fillers nothing to overflow into, and the sticky header
+          // and footer, whose containing block it is, would come unstuck before
+          // the end of the items.
           horizontal={horizontal}
           spacing={spacing}
           columns={columns}
@@ -2129,23 +2091,18 @@ const useListScrollSync = ({
   // once the search is emptied (see readPlaceBeforeSearch).
   const placeBeforeSearchRef = useRef(null);
   // Where the list must be: what the caller holds it at (`scrolled`), or where
-  // it opens and then lets go (`defaultScrolled`). A `scrolled` that changes is
-  // the caller moving the list, so the hold is armed again — that is what makes
-  // it controlled. A `defaultScrolled` that changes is where the list opens,
-  // read again from something that answered again (a count fresher than the
-  // one kept from the previous visit): followed for as long as nobody has
-  // moved the list, and compared by value, since it is said at every render.
-  // Nothing to hold it at (a position not saved yet) is not a position: the
-  // list opens where it opens.
+  // it opens and then lets go (`defaultScrolled`). A `scrolled` that changes
+  // arms the hold again, which is what makes it controlled. A `defaultScrolled`
+  // that changes is followed for as long as nobody has moved the list. Both are
+  // compared by value. Nothing to hold it at (a position not saved yet) is not
+  // a position: the list opens where it opens.
   //
   // Where a list remembered under its `id` opens is its address's, not its
-  // mount's: a return to the address it is shown under — the list staying
-  // mounted, its page kept under a search param that went and came back —
-  // holds it where it was there, and so does an `id` that changes (another list
-  // drawn by the same component, see listIdRef). A `scrollResetKey` that
-  // changes sends it to `scrollResetPlace`, its start ("back_to_start", see
-  // placeBackAtStart) or its scroller's, unless that place says where it goes,
-  // or a `scrolled` changing in the same render does.
+  // mount's: a return to that address with the list still mounted holds it
+  // where it was there, and so does an `id` that changes (another list drawn by
+  // the same component, see listIdRef). A `scrollResetKey` that changes sends
+  // it to `scrollResetPlace`, unless a place kept for the address or a
+  // `scrolled` changing in the same render says where it goes.
   const startPlaceRef = useRef(null);
   // The props the list last rendered with, apart from the hold: each one that
   // changes arms the hold its own way (below).
@@ -2159,13 +2116,9 @@ const useListScrollSync = ({
   const sayHoldChanged = () => {
     listItems.holdSignal.value = listItems.holdSignal.peek() + 1;
   };
-  // The list held at a place anew: by its caller (`scrolled`), where it opens
-  // (`defaultScrolled`, a place kept for its address, a reset), at its reveal,
-  // by a press (holdAt), or at the fallback of an item gone (placeWhereHeld).
-  // One way in, so a hold starts from nothing the previous one left: the way
-  // to the previous place says nothing about whose the next scrolls are, a
-  // hand reaching for the list before is not reaching for this one, and an
-  // item the list was going to bring into view is not where it goes now.
+  // The one way in for every hold, so that it starts from nothing the previous
+  // one left: the way to the previous place, a hand that reached for the list
+  // before, an item it was going to bring into view.
   const armPlace = (wanted, { smooth = false } = {}) => {
     const place = startPlaceRef.current;
     place.wanted = resolvePlaceToHold(wanted);
@@ -2321,11 +2274,9 @@ const useListScrollSync = ({
     }
   }
   // A press sending the list somewhere (--navi-scroll) arms the hold a
-  // `scrolled` that changes arms: the place is measured and kept until the user
-  // takes over, on an item not fetched yet too, and the same place can be
-  // asked for again once the list was moved away from it. Rendered for, since
-  // the hold frames its window during the render (holdWindow) and places the
-  // list in a layout effect (placeWhereHeld).
+  // `scrolled` that changes arms, so the same place can be asked for again.
+  // Rendered for, since the hold frames its window during the render
+  // (holdWindow) and places the list in a layout effect (placeWhereHeld).
   const [, setHoldRequestCount] = useState(0);
   const holdAt = (wanted, { smooth: smoothAsked = false } = {}) => {
     if (endSnapLeftRunningThen(() => holdAt(wanted, { smooth: smoothAsked }))) {
@@ -2520,12 +2471,8 @@ const useListScrollSync = ({
   useStuckStickyParts(ref, getScroller, scrollerElResolved, getAxis);
 
   // The item the scroll holds onto across a change of geometry, and where it
-  // sat when that change was decided. Captured at the two moments the list
-  // knows its own geometry is about to change — the window moving, a page
-  // arriving — because at those moments the DOM still shows the state to
-  // preserve. Capturing on every render instead would mean capturing at
-  // moments where there is nothing to preserve, and missing the ones where
-  // there is.
+  // sat when that change was decided. Captured as the window moves or a page
+  // arrives: the moments the DOM still shows the state to preserve.
   const anchorRef = useRef(null);
   const captureAnchor = () => {
     if (anchorRef.current || !ref.current || pendingScrollRef.current) {
@@ -2616,8 +2563,8 @@ const useListScrollSync = ({
   });
 
   // In a slide off screen, nobody waits for the items: they are drawn a few at
-  // a time, one turn per paint (see fillTurn), so that what the user does on the
-  // slide they look at is answered between two. Two things bring items: the
+  // a time, one turn per paint (see fillTurnRef), so that what the user does on
+  // the slide they look at is answered between two. Two things bring items: the
   // window moving, which then moves by a turn's worth (`pending` while it is
   // short of what the budget asks for), and an answer landing in a window
   // already there, whose runs keep a stand-in for each item past the turn's
@@ -2690,10 +2637,10 @@ const useListScrollSync = ({
   const paintedRef = useRef(false);
 
   // How many items the window keeps above the item the list is held at. The
-  // first window is a picture of the list opening on an item: that item and what
-  // is below it — with the ones a remembered position says showed before it.
-  // After it, the quarter a window keeps behind the screen
-  // (see evaluateWindow), until the screen sizes it around that item.
+  // first window is a picture of the list opening on an item: that item and
+  // what is below it, with the ones a remembered position says showed before
+  // it. After it, the quarter a window keeps behind the screen (see
+  // evaluateWindow), until the screen sizes it around that item.
   const itemsAboveOpening = (openAt, windowSize) => {
     // An item placed in the middle of the view, or at its end, has the items
     // before it on screen from the first paint.
@@ -2759,15 +2706,12 @@ const useListScrollSync = ({
       }
     }
   }
-  // The items about to leave the window are still drawn: the room each takes
-  // is kept, and the filler holding its place from then on holds exactly that
-  // (see VirtualFiller). Nothing above the screen then changes as the window
-  // slides, which matters most where the anchoring cannot write: a scroll in
-  // flight (see holdAnchorStill). Every item drawn is read, since any may be
-  // the next to leave. A room kept is the room of the last drawing: an item
-  // that changed since is measured again when drawn again, and the anchoring
-  // holds the view across the difference. Items laid side by side in a grid
-  // share a line, which the fillers hold at the one size.
+  // The room of every item drawn is kept, since any may be the next to leave:
+  // the filler holding its place then holds exactly that (see VirtualFiller).
+  // Nothing above the screen changes as the window slides, which matters most
+  // where the anchoring cannot write: a scroll in flight (see holdAnchorStill).
+  // An item that changed since is measured again when drawn again. Items side
+  // by side in a grid share a line, which the fillers hold at the one size.
   const givenRoomWarnedRef = useRef(false);
   const rememberItemRooms = () => {
     if (!ref.current || itemsPerLineRef.current !== 1) {
@@ -2958,8 +2902,8 @@ const useListScrollSync = ({
       if (scrollerClosedRef.current) {
         return;
       }
-      // When we display the list we prefer to have selected item at the center
-      // otherwise, usually when focused by arrow nav, we want to keep it into view close to the nearest edge
+      // In the center when the list is displayed; otherwise (arrow navigation)
+      // by the nearest edge.
       const align =
         blockRequested ||
         (event.type === "navi_displayed" ? "center" : "nearest");
@@ -2968,9 +2912,8 @@ const useListScrollSync = ({
         const scrollToItemCall = `${getElementSignature(itemEl)}.scrollIntoView({ block: "${align}", inline: "${align}", container: "nearest" })`;
         debugScroll(`${trigger} -> ${scrollToItemCall}`);
       }
-      // The list is going somewhere on purpose, so there is no view to hold
-      // still any more: an anchor captured before this drop it, or it would
-      // put the list back where it was the moment the items move under it.
+      // The list is going somewhere on purpose: an anchor captured before this
+      // would put it back where it was the moment the items move under it.
       anchorRef.current = null;
       // One alignment, said on both axes: the axis the list scrolls on is the
       // one that reads it, and the other has nothing to move.
@@ -3029,7 +2972,7 @@ const useListScrollSync = ({
       : (defaultScrolled ?? "start");
   // Only one thing owns the scroll at a time: while the list is holding itself
   // somewhere, the anchoring stays out of it (holding an item still is precisely
-  // not being at the end anymore once what is above it shrinks).
+  // not being at the end once what is above it shrinks).
   const heldSomewhere = holdStands();
   if (heldSomewhere) {
     // Subscribing on purpose: the item size is measured by this list but read
@@ -3063,15 +3006,11 @@ const useListScrollSync = ({
     }
   };
   // Where a scroll the list performs itself left the scroller (see
-  // holdAnchorStill). What it protects against is not the scroll event as
-  // such, but what the listener would conclude from it: the position it is
-  // about to read was chosen to keep the items where they are, so re-deriving
-  // the window from it — through an estimate that is precisely what needed
-  // compensating — would send the window somewhere the user never asked to go.
-  // Told by the position, not by the event coming next: a write that moves
-  // nothing (less than the pixel the scroller rounds to, an edge it is clamped
-  // at) sends no event, and the next one, whoever caused it, would be taken
-  // for the list's; one that lands together with a wheel's is the wheel's.
+  // holdAnchorStill): that position was chosen to keep the items where they
+  // are, and the listener must not derive the window from it again. Told by the
+  // position, not by the event coming next: a write that moves nothing (less
+  // than the pixel the scroller rounds to, an edge it is clamped at) sends no
+  // event, and the next one, whoever caused it, would be taken for the list's.
   const scrolledByListRef = useRef(null);
   // Where the scroller stood along the list's axis (see VERTICAL_AXIS) at the
   // last scroll: what says which way the next one goes.
@@ -3080,13 +3019,9 @@ const useListScrollSync = ({
     currentScrollRef.current = getAxis().readScroll(getScroller());
   };
 
-  // Scroll to the selected item only the FIRST time the list is presented on screen,
-  // so the user can see what's selected on initial open. On subsequent re-displays
-  // (e.g. reopening a popover containing the list), we intentionally keep the previous
-  // scroll position — it's less disruptive UX to land where the user last was, even
-  // if that means the selected item isn't currently visible.
-  // Skipped when inside a closed <dialog>/<details> (scrollIntoView is a no-op
-  // on hidden elements); re-runs automatically every time the ancestor opens.
+  // Scroll to the selected item only the first time the list is on screen:
+  // shown again (a popover reopened), it keeps the scroll position the user
+  // left, even when the selected item is out of view.
   const hasBeenDisplayedRef = useRef(false);
   useDisplayedLayoutEffect(
     ref,
@@ -3146,17 +3081,13 @@ const useListScrollSync = ({
     },
     [],
   );
-  // Watch the best matches of an active search, and scroll to the top when they change.
-  // They are the list's first items, as many as the window draws, read at their places
-  // and not among the items drawn: the window slides and resizes as the user scrolls,
-  // and a scroll changes no match.
-  // When the search is emptied, the list is held again where it stood as the
-  // search started (see placeBeforeSearchRef and docs/scroll.md).
+  // Watch the best matches of an active search, and scroll to the top when they
+  // change. They are the list's first items, as many as the window draws, read
+  // at their places and not among the items drawn: the window slides as the
+  // user scrolls, and a scroll changes no match. The search emptied, the list
+  // is held again where it stood as the search started (see
+  // placeBeforeSearchRef and docs/scroll.md).
 
-  // NOTE: with a multiselect, an item selected during a search must stay in
-  // view as the search is emptied, so the place from before the search is not
-  // put back. A select in a dialog closes it as it selects: there the case does
-  // not arise.
   // The first items as the last commit found them, null while nothing is searched.
   const bestMatchesRef = useRef(null);
   const searchSeenRef = useRef(false);
@@ -3215,21 +3146,14 @@ const useListScrollSync = ({
     return undefined;
   });
 
-  // Where the list opens when it has no reason to be anywhere else: at the end
-  // for a thread one reads backwards, on a named item when one is coming back
-  // to where they were, at the start otherwise.
+  // Puts the list where it is held. Held until something else moves the list
+  // rather than done once: that place keeps moving while the list is still
+  // finding out how many items it has and how tall one is. A scroll event alone
+  // does not say who moved the list, so only one landing off the way of the
+  // list's own placement ends the hold (see sendHeldScroll and
+  // letGoUnlessHeldScroll).
   //
-  // Held until the user takes over rather than done once: where that place is
-  // keeps moving while the list is still finding out how many items it has and
-  // how tall one is, so landing there once would land next to it. What ends the
-  // hold is the list moved by anyone but itself: the user — a wheel, a finger,
-  // a key, a hand on the scrollbar — or anything else. A scroll event alone
-  // does not say which: the list provokes as many as the user does, so only
-  // one landing off the way of the list's own placement ends it (see
-  // sendHeldScroll), and a hand reaching for the list without moving it ends
-  // nothing.
-  //
-  // The place read as the hold stands when this runs, not as this render saw
+  // The place is read as the hold stands when this runs, not as this render saw
   // it: a resize or a filler asks between two renders, after a press may have
   // armed another place (see holdAt).
   const placeWhereHeld = () => {
@@ -3483,21 +3407,6 @@ const useListScrollSync = ({
     place.placedAt = scrollNow > to - 1 && scrollNow < to + 1 ? to : null;
   };
   useLayoutEffect(placeWhereHeld);
-  // A hold asked to glide (--navi-scroll:smooth) writes the scroll itself, a
-  // frame at a time. A glide the browser runs is painted where the list has
-  // drawn nothing: the window follows a scroll event a frame late at best, and
-  // a hold frames it on where it is going — the whole way shows blank, and only
-  // where it lands is drawn. Written from the frame, each step's screen is
-  // drawn before that frame paints: what the way passes is shown, items or the
-  // skeletons of those not fetched, and nothing is asked for them (see
-  // holdWindow) — only for where it goes.
-  //
-  // A way longer than GLIDE_SHOWN_SCREENS screens shows the screens it leaves
-  // and the screens it arrives at, and skips its middle at full speed: a
-  // hundred screens crossed in under a second are a blur nobody reads as a
-  // scroll, and crossed slowly enough to be read, they are a wait. Where it
-  // goes is estimated from the room the fillers hold, again at every frame of
-  // the arrival; once there, the hold measures the item and places it exactly.
   // A list that snaps snaps every position written to it: the glide's steps
   // are no places to stop (see data-snap in the css). Its own scroll box only,
   // which is the one it snaps.
@@ -3510,6 +3419,18 @@ const useListScrollSync = ({
       scrollerEl.toggleAttribute("navi-list-gliding", gliding);
     }
   };
+  // A hold asked to glide (--navi-scroll:smooth) writes the scroll itself, a
+  // frame at a time. A glide the browser runs is painted where the list has
+  // drawn nothing: the window follows a scroll event a frame late at best.
+  // Written from the frame, each step's screen is drawn before that frame
+  // paints, and only the items where it goes are fetched (see holdWindow).
+  //
+  // A way longer than GLIDE_SHOWN_SCREENS screens shows the screens it leaves
+  // and the screens it arrives at, and skips its middle: a hundred screens
+  // crossed in under a second are a blur, and crossed slowly enough to be read,
+  // they are a wait. Where it goes is estimated from the room the fillers hold,
+  // again at every frame of the arrival; once there, the hold measures the item
+  // and places it exactly.
   const glideStepRef = useRef(null);
   glideStepRef.current = (glide, now) => {
     const place = startPlaceRef.current;
@@ -3526,18 +3447,15 @@ const useListScrollSync = ({
       return;
     }
     const scrollerEl = getScroller();
-    // Every frame of the glide is written here, and nothing else writes the
-    // scroller while it runs (the hold's own placements wait for it to land).
-    // Found anywhere but where the last frame left it, the scroller was moved
-    // by someone else with no input event to say so — a scrollbar dragged in
-    // Firefox, the status bar tapped on iOS, find in page, the app's own
-    // scrollTo: the scroll is theirs, and so is the list from then on. The
-    // browser's scroll anchoring would move it too, but under a glide it
-    // never does (measured in Chromium, WebKit and Firefox, the document
-    // scrolling or the list's own box). Except while a wheel's momentum is
-    // held off the scroller: Chrome scrolls it off the main thread and takes
-    // the hold at its next commit, so a step already on its way still lands
-    // (wheel_tail.js). The step after it writes the list back on its way.
+    // Nothing else writes the scroller while the glide runs: found anywhere but
+    // where the last frame left it, it was moved by someone else with no input
+    // event to say so (a scrollbar dragged in Firefox, the status bar tapped on
+    // iOS, find in page, the app's own scrollTo), and the list is theirs. The
+    // browser's scroll anchoring never moves it under a glide (measured in
+    // Chromium, WebKit and Firefox). Except while a wheel's momentum is held
+    // off the scroller: Chrome takes that hold at its next commit, so a step
+    // already on its way still lands (wheel_tail.js), and the glide writes the
+    // list back.
     if (glide.written !== undefined) {
       const scrollNow = getAxis().readScroll(scrollerEl);
       if (
@@ -3807,12 +3725,10 @@ const useListScrollSync = ({
     };
   }, [heldSomewhere, scrolledWanted, scrollerElResolved]);
   // A page kept while its route transition plays is hidden until it is taken
-  // down: nothing of the list can be measured there any more, and its scroller
-  // shows the page arriving (see route_page_context.js). So the list lets go of
-  // it, and stops answering its resizes and scrolls: measured hidden, every
-  // item stands at 0×0, and the top item put back where it was would scroll
-  // the page arriving by that item's offset. Kept mounted on purpose, so the
-  // listeners stay; what they would do is what ends.
+  // down, and its scroller shows the page arriving (see route_page_context.js).
+  // So the list lets go of it, and stops answering its resizes and scrolls:
+  // measured hidden, every item stands at 0×0, and the top item put back where
+  // it was would scroll the page arriving.
   const pageLeftRef = useRef(false);
   useLayoutEffect(() => {
     if (!routePage) {
@@ -3846,17 +3762,13 @@ const useListScrollSync = ({
     placeWhereHeld();
     return true;
   };
-  // Items that came in at another size than what stood in for them (a
-  // skeleton becoming its item) leave the window short of the screen, or past
-  // it, and nothing scrolled to say so. So does the screen growing around a
-  // list that stays where it is: a window made taller, a phone turned, a sheet
-  // growing around the list it scrolls. A held list too: its hold places it
-  // but leaves the window to the screen (see holdWindow), and a placement that
-  // moves nothing — a document too short to scroll — fires no scroll that
-  // would size it. Asked on the next frame, not inside the resize delivery:
-  // the window it frames is a render, which resizes what is observed once
-  // more, and the browser gives up on the loop ("ResizeObserver loop
-  // completed with undelivered notifications").
+  // Items that came in at another size than what stood in for them, or the
+  // screen growing around the list, leave the window short of the screen or
+  // past it, and nothing scrolled to say so. A held list too: its hold leaves
+  // the window to the screen (see holdWindow), and a placement that moves
+  // nothing fires no scroll. Asked on the next frame: inside the resize
+  // delivery, the render it causes would resize what is observed once more
+  // ("ResizeObserver loop completed with undelivered notifications").
   const onResizedRef = useRef(null);
   onResizedRef.current = (reason, { closedAtRest }) => {
     settleWindow();
@@ -3887,14 +3799,12 @@ const useListScrollSync = ({
     ) {
       return undefined;
     }
-    // The user reaching for the list: a wheel, a key, a hand. Heard on the box
-    // that scrolls it, which hears everything it contains as well — for a list
-    // scrolling the page, every press and key of the page, a tap on a toggle
-    // or a letter typed in a field among them. So reaching is not taking over:
-    // it marks the scroll that follows as the user's, and that scroll, off the
-    // hold's way, ends the hold (see letGoUnlessHeldScroll). Reaching stops a
-    // glide, though: a hand on a list moving under it means stop, and the
-    // glide's own scrolls would carry it on.
+    // The user reaching for the list: a wheel, a key, a hand, heard on the box
+    // that scrolls it — for a list scrolling the page, every press and key of
+    // the page. So reaching is not taking over: it marks the scroll that
+    // follows as the user's, and that scroll, off the hold's way, ends the hold
+    // (see letGoUnlessHeldScroll). It stops a glide, though: a hand on a list
+    // moving under it means stop.
     const scrollerEl = getScroller();
     const stopObservingReader = observeReaderReach(
       scrollerEl,
@@ -4347,19 +4257,16 @@ const useListScrollSync = ({
     if (indexShift !== 0) {
       // The render window addresses items by their place in the collection:
       // items inserted before the anchor renumbered everything after them, so
-      // the window must follow or it would frame a different part of the list
-      // entirely. The anchor is kept — where it must land does not change —
-      // but its index is now the new one, so the commit that follows compares
-      // against it and moves on to the scroll correction.
+      // the window must follow. The anchor is kept with its new index, so the
+      // commit that follows moves on to the scroll correction.
       anchor.index = itemNow.index;
       const { start, end } = renderWindowRef.current;
       const windowSize = end - start;
       const startShifted = start + indexShift;
       let startWanted = startShifted < 0 ? 0 : startShifted;
       const total = listItems.totalSignal.peek();
-      // Same normalization as the scroll listener: a window running past the
-      // last item slides back instead of framing fewer items than its budget
-      // allows — every item that fits in it must stay rendered.
+      // As the framed window (see framedWindowRef): running past the last item,
+      // it slides back instead of framing fewer items.
       if (startWanted + windowSize > total) {
         startWanted = total - windowSize;
         if (startWanted < 0) {
@@ -4389,12 +4296,10 @@ const useListScrollSync = ({
     const drift = offsetNow - anchor.offset;
     if (drift > -0.5 && drift < 0.5) {
       // Nothing moved in this commit, or less than the pixel a scroll is
-      // written in (as placeItem and putTopItemBack judge it) — which does
-      // not mean nothing will: what was captured is a change that has not
-      // landed yet (a page merged into a run re-renders the run, and this list
-      // a commit later). The anchor is kept until it has something to
-      // correct, and dropped the moment the user scrolls, which is the one
-      // thing that makes it stale.
+      // written in. What was captured can be a change that has not landed yet
+      // (a page merged into a run re-renders the run, and this list a commit
+      // later): the anchor is kept until it has something to correct, or until
+      // the user scrolls.
       return;
     }
     anchorRef.current = null;
@@ -4430,23 +4335,22 @@ const useListScrollSync = ({
   // The window the budget asks for around the screen: what is on screen, and
   // the rest of the budget three quarters ahead of the direction the user goes
   // and one quarter behind — the whole of it on one side when the other is the
-  // edge of the collection. A budget in items counts each item as one; a
-  // budget that is a size ("300px", "150%") weighs each item on screen (see
-  // createItemSizeReader), so the same budget holds a few cards or a few dozen
-  // one-line items. Which items the screen shows is read off the items drawn
-  // either way, not estimated from an average size: items ten times apart in
-  // height put the average nowhere near any of them.
-  // It moves once what it keeps ahead of the screen has dropped by a screen,
-  // or by half of what it keeps there when that is less: re-framed, it holds
-  // enough ahead that the next move is a while away, instead of drawing items
-  // at every scroll event while the user waits for them, and a move draws
-  // about a screen of items, not the whole budget at once. What it keeps
-  // behind is judged the same way, for the user turning around.
+  // edge of the collection. A budget in items counts each item as one; a size
+  // weighs each item on screen (see createItemSizeReader). Which items the
+  // screen shows is read off the items drawn either way, not estimated from an
+  // average size: items ten times apart in height put the average nowhere near
+  // any of them.
+  //
+  // It moves once what it keeps ahead of the screen has dropped by a screen, or
+  // by half of what it keeps there when that is less, and the same behind, for
+  // the user turning around: a move draws about a screen of items, not one at
+  // every scroll event nor the whole budget at once.
+  //
   // The budget is `after`, or `initial` while the first picture is (see
   // settleWindow). `force` places it whatever it holds, which is how it leaves
-  // a stage; `grow` only adds to what it holds (see the "after slide" effect).
+  // a stage; `grow` only adds to what it holds (see the windowSlidRef effect).
   // In a slide off screen it adds nothing but in a turn of its own (`turn`, see
-  // fillTurn). Answers whether the list could be measured.
+  // fillTurnRef). Answers whether the list could be measured.
   const scrollDirectionRef = useRef(1);
   // The window a slide asked for, until a commit shows it.
   const windowSlidRef = useRef(null);
@@ -4562,10 +4466,9 @@ const useListScrollSync = ({
     const behindSize = countsItems ? Math.floor(spare / 4) : spare / 4;
     const aheadSize = spare - behindSize;
     // Said only when the budget holds nothing past the screen: the blank is
-    // then certain. Past the screen, whether a fling outruns the window is
-    // what the device and the rest of the main thread's work decide, and a
-    // number of items cannot tell it — two one-line items are 76 px, two
-    // cards a whole screen. That is measured on the list, not guessed here.
+    // then certain. Past the screen, whether a fling outruns the window depends
+    // on the device and the rest of the main thread's work, which a number of
+    // items cannot tell.
     if (
       import.meta.dev &&
       stage === "steady" &&
@@ -4602,13 +4505,11 @@ const useListScrollSync = ({
         }
         const roomAhead = forward ? roomAfter : roomBefore;
         const roomBehind = forward ? roomBefore : roomAfter;
-        // Slid once the room ahead has dropped, from the lookahead it is
-        // framed with, by a screen — or by half that lookahead when it is less
-        // than two screens, as with a "150%" budget: the slide tops it back up
-        // by that much, so what one commit mounts is
-        // about a screen, whatever the budget. Waiting until it is nearly
-        // used up would mount it all at once: a budget of 100 items with 8 on
-        // screen slid with 3 items left ahead and mounted 66 in one commit.
+        // Slid once the room ahead has dropped by a screen, or by half the
+        // lookahead it is framed with when that is less than two screens: what
+        // one commit mounts is about a screen, whatever the budget. Waiting
+        // until the room is nearly used up would mount it all at once (66 items
+        // in one commit, for a budget of 100).
         const aheadDrop = screen < aheadSize / 2 ? screen : aheadSize / 2;
         const behindDrop = screen < behindSize / 2 ? screen : behindSize / 2;
         const aheadNeeded = aheadSize - aheadDrop;
@@ -4833,19 +4734,14 @@ const useListScrollSync = ({
       fill.itemCount = affordable;
     }
   };
-  // A slide is judged again once its items are laid out: the scroll had moved
-  // on while the items were being drawn, or the anchoring of this very commit
-  // moved it, and a window that stops short of the screen's edge with no
-  // scroll event to come would stay short for good. On the next frame, after
-  // the layout this commit's anchoring settles on — except for a first picture
-  // (see settleWindow), which is painted once: what its sizing guessed about
-  // items it had not drawn yet is measured, and what it fell short of is drawn
-  // before the browser paints it. Added to, never taken from: each pass then
-  // grows the window, so the passes end by themselves — by the time the
-  // screen is covered, at the latest when the collection runs out — however
-  // the items resize as their neighbours are drawn. A pass that could also
-  // take items away could swing between two windows without end, and nothing
-  // is painted while it runs.
+  // A slide is judged again once its items are laid out: the scroll moved on
+  // while they were being drawn, or the anchoring of this commit moved it, and
+  // a window short of the screen's edge with no scroll event to come would stay
+  // short. On the next frame, after the layout the anchoring settles on, except
+  // for a first picture (see settleWindow): what it fell short of is drawn
+  // before the browser paints it. That pass only adds: one that could also take
+  // items away could swing between two windows without end, and nothing is
+  // painted while it runs.
   useLayoutEffect(() => {
     if (windowSlidRef.current !== renderWindow) {
       return undefined;
@@ -4895,7 +4791,7 @@ const useListScrollSync = ({
         }
       }
       updateCurrentScroll();
-      // Where the user is now is where things must be held from now on.
+      // An anchor captured before this scroll holds a place the user left.
       anchorRef.current = null;
       const scrolledByList = scrolledByListRef.current;
       scrolledByListRef.current = null;
@@ -5418,14 +5314,11 @@ const useStickyScrollportWarning = (ref, scroller, getScroller, horizontal) => {
     );
   });
 };
-// A list has one header: the item that caps it — the line of column titles
-// over a table —
-// and the box the list measures to keep the others from scrolling under it. A
-// second one takes that same place, so both sit at the capped edge before
-// every item and the items declared between them read as belonging to the last:
-// a title meant to open a run of items ends up titling nothing. That title is a
-// group label, which is why this points at List.Group rather than at the
-// stacking.
+// A list has one header: the item that caps it, and the box the list measures
+// to keep the others from scrolling under it. A second one takes that same
+// place, so both sit at the capped edge before every item and the items
+// declared between them read as belonging to the last. A title over a run of
+// items is a group label, which is why this points at List.Group.
 const useDuplicateHeaderWarning = (ref) => {
   const doneRef = useRef(false);
   useLayoutEffect(() => {
@@ -5450,29 +5343,6 @@ const useDuplicateHeaderWarning = (ref) => {
   });
 };
 
-/**
- * "Am I stuck?" — the question a `position: sticky` element cannot ask about
- * itself. There is no selector for it, and `scroll-state(stuck: top)` does not
- * answer it either: that query styles a container's DESCENDANTS, so a part
- * cannot read its own stuck state, which is exactly the one a background, a
- * shadow or a stacking order has to depend on.
- *
- * So the list says it, on the three parts it makes sticky: `navi-stuck` while a
- * part stands away from its place in the flow — held at the edge it sticks to
- * while what is under it scrolls — and gone while it is where the flow puts it.
- * Not "at the edge": a header at the top of a list that has not scrolled is AT
- * that edge, and at its place in the flow too, with nothing passing under it.
- * The list is the right place for it because it is the only one that knows
- * WHICH box its parts stick to — an app writing this outside would listen to
- * the window and be right only for `scroller="document"` (see getScrollerEl,
- * and useStickyScrollportWarning for the case where even the list is wrong
- * about it: a scroll container between the two, which dev mode reports).
- *
- * What reads it is navi's own z-index rule first (see --list-*-z-index above:
- * the sticky band is for a part with something scrolling under it, not for a
- * block at rest in the flow), and an app second, for anything it wants to say
- * about a part being stuck.
- */
 // Fractional layout is the rule, not the exception — zoom, screen density, a
 // scroller at a half-pixel offset. A part at its place in the flow can render
 // a fraction away from it, and without this slack it reads as stuck: a bug
@@ -5510,6 +5380,17 @@ const readPartStuck = (partEl, scrollerEl, axis) => {
     lengthOf(partStyle[axis.marginEnd]);
   return flowEnd - axis.end(partRect) > STUCK_SLACK;
 };
+// `navi-stuck` on the three parts the list makes sticky, while a part stands
+// away from its place in the flow: held at the edge it sticks to while
+// something scrolls under it. Read by navi's own z-index rule (see
+// --list-*-z-index in the css), and by an app for anything it wants to say
+// about it.
+//
+// `scroll-state(stuck: top)` does not answer it: that query styles a
+// container's descendants, so a part cannot read its own stuck state. The list
+// is the one to say it because it knows which box its parts stick to (see
+// getScrollerEl, and useStickyScrollportWarning for a scroll container between
+// the two).
 const useStuckStickyParts = (ref, getScroller, scrollerElResolved, getAxis) => {
   // Rewritten on every render so the listeners below, registered once per
   // scroller, always run against the current geometry.
@@ -5941,12 +5822,6 @@ const resolveScrollInset = (value, viewportSize) => {
   return number;
 };
 
-// The item of that name, IN THIS LIST — by the name the list knows it under
-// (see ListItemUI), not the element's id. Not document.getElementById either:
-// a name is only ever unique within a list — two lists on the same page can be
-// showing the same collection — and a list acting on an item that belongs to
-// another one is a spectacular kind of wrong (it scrolls to hold still
-// something it is not even showing).
 // Where `--navi-scroll` sends a list, read the way `scrolled` reads it, plus a
 // bare string naming an item by its id — what a command's value most often
 // is. "start" is held on the first item: the hold at "start" is the absence of
@@ -5980,6 +5855,10 @@ const resolvePlaceToHold = (place) => {
   }
   return place;
 };
+// The item of that name in this list, by the name the list knows it under (see
+// ListItemUI), not the element's id. Not document.getElementById either: two
+// lists on the same page can be showing the same collection, and a name is only
+// unique within a list.
 const findItemElement = (listEl, id) => {
   for (const itemEl of listEl.querySelectorAll(
     `[navi-list-item-real="${CSS.escape(id)}"]`,
@@ -6198,11 +6077,11 @@ const findRealItemElementAt = (listEl, index) => {
   return itemEl && itemEl.hasAttribute("navi-list-item-real") ? itemEl : null;
 };
 // The screen the render window is framed on, along the scroll axis (see
-// VERTICAL_AXIS) and in viewport coordinates: the viewport of the box that scrolls the list — what
-// "150%" is a percentage of. A box that does not scroll — a list given no
-// height, as tall as its items — shows no more of them than the browser does:
-// its viewport is cut by the browser's, or a budget in % would draw items to
-// fill a screen they make grow.
+// VERTICAL_AXIS) and in viewport coordinates: the viewport of the box that
+// scrolls the list — what "150%" is a percentage of. A box that does not scroll
+// — a list given no height, as tall as its items — shows no more of them than
+// the browser does: its viewport is cut by the browser's, or a budget in %
+// would draw items to fill a screen they make grow.
 const readWindowScreen = (scrollerEl, axis) => {
   const scrollerRect = getScrollerViewportRect(scrollerEl);
   let from = axis.start(scrollerRect);
@@ -6239,14 +6118,14 @@ const readGrowthToCome = (scrollerEl, axis) => {
   const growth = heightToCome - sheetEl.getBoundingClientRect().height;
   return growth > 0 ? growth : 0;
 };
-// What the render window is placed and sized on (see evaluateWindow), along
-// the scroll axis (see VERTICAL_AXIS) and in viewport coordinates: the size of the screen (see
-// readWindowScreen), the part of the list on it (the band), and the items
-// drawn, in the order they stand. A list off screen is met at its edge nearest
-// to the screen, where it comes in. A window drawing no item — a collection
-// shrunk under it, items rendering nothing — is read off its fillers' edges,
-// each item there at the room `roomOf` gives it: without them it would have
-// nothing to be moved from, and no scroll would ever draw an item again.
+// What the render window is placed and sized on (see evaluateWindow), along the
+// scroll axis (see VERTICAL_AXIS) and in viewport coordinates: the size of the
+// screen (see readWindowScreen), the part of the list on it (the band), and the
+// items drawn, in the order they stand. A list off screen is met at its edge
+// nearest to the screen, where it comes in. A window drawing no item — a
+// collection shrunk under it, items rendering nothing — is read off its
+// fillers' edges, each item there at the room `roomOf` gives it: without them
+// no scroll would ever draw an item again.
 const readWindowGeometry = (scrollerEl, listEl, axis, roomOf) => {
   const { from: screenFrom, to: screenTo } = readWindowScreen(scrollerEl, axis);
   const screenSize = screenTo - screenFrom;
@@ -6628,14 +6507,11 @@ const readRoomAround = ({
 // item drawn weighs the room it stands in — up to the next item, so a
 // separator, or the label of a group opening above the next item, is counted
 // too — and an item not drawn is taken to weigh what the drawn items at that
-// edge of the window weigh. Items of one kind come together (the one-line
-// items of the past, the cards ahead), and an item misjudged is weighed again
-// once it is drawn (see "after slide"): a window that came up short is
-// extended on the next frame, from what it measured. Weighing an item not drawn
-// at the average of all items, or at the smallest an item can be so that the
-// window never comes up short, walks into the cards at the one-line size,
-// several at a time — the latter measured in wematch: no blank spared, 50–65 ms
-// tasks while reading down through the cards.
+// edge of the window weigh. Items of one kind come together, and an item
+// misjudged is weighed again once it is drawn (see the windowSlidRef effect).
+// Weighing an item not drawn at the average of all items, or at the smallest an
+// item can be, walks from one-line items into cards at the one-line size,
+// several at a time: measured, no blank spared and 50–65 ms tasks.
 const EDGE_SAMPLE_ITEM_COUNT = 8;
 const createItemSizeReader = (items, start, end, itemSize) => {
   const sizeByIndex = new Map();
@@ -6904,15 +6780,15 @@ const useVirtualItemSizeSignal = (
     listEl.style.setProperty("--x-item-line-size", `${size}px`);
     virtualSizeSignal.value = size;
   };
-  // The first size, on the first items drawn. Asked after each commit of the
-  // list until there is one, and first by a filler drawn without it, whose
-  // layout effect runs ahead of the list's: those read the list's geometry,
-  // which is then already the one holding the room of the items left out.
   // Lines of another length (see updateItemsPerLine): what was sampled no
   // longer says anything about the rooms to come.
   listItems.forgetSizeSamples = () => {
     samplesRef.current = { sum: 0, count: 0, roomById: new Map() };
   };
+  // The first size, on the first items drawn. Asked after each commit of the
+  // list until there is one, and first by a filler drawn without it, whose
+  // layout effect runs ahead of the list's: those read the list's geometry,
+  // which is then already the one holding the room of the items left out.
   listItems.measureFirstSize = () => {
     if (!firstSizeWanted()) {
       return;
@@ -6957,14 +6833,10 @@ const useVirtualItemSizeSignal = (
     if (!firstListItem) {
       return undefined;
     }
-    // A real, mounted item never legitimately measures zero — this means
-    // it isn't actually visible yet (e.g. still inside a SidePanel/Popover/
-    // Dialog that hasn't finished opening), not that it's genuinely
-    // zero-height. Left as 0, this would otherwise latch permanently: the
-    // ancestor becoming visible is often a plain imperative DOM mutation
-    // (removing a hidden attribute), not a Preact re-render, so nothing
-    // would ever give this effect another chance to run. A ResizeObserver
-    // re-measures the moment it actually gets a real size instead.
+    // A mounted item measuring zero is not visible yet (inside a popup that has
+    // not finished opening). The ancestor becoming visible is often a plain DOM
+    // mutation that renders nothing here, so this effect would not run again: a
+    // ResizeObserver takes the size the moment there is one.
     const observer = new ResizeObserver(() => {
       const measuredSize = getAxis().size(
         firstListItem.getBoundingClientRect(),
@@ -7225,18 +7097,12 @@ const VirtualFiller = ({
   );
 };
 
-// List's own `itemColumns` prop (see ListItemColumnsContext) turns a list item
-// into a subgrid row instead of a flex row: its own children become direct grid
-// items of List's own <ul>, so column widths are computed from whichever
-// items are actually in the DOM (the currently-windowed items plus the
-// always-mounted header/footer) — real grid/table column sizing, not a
-// hand-picked width. Shared by both ListItemReal (regular tracked items)
-// and ListItemPresentation (header/footer/fallback items — these skip
-// ListItemReal entirely via ListItemPresentationResolver below, so without
-// this they'd silently stay flex rows and break column alignment against
-// the rest of the grid). `flex` is force-cleared here because Box picks
-// flex over grid when both are set (see box.jsx's own boxFlow resolution),
-// so a caller-provided `flex` prop would otherwise silently win over this.
+// List's own `itemColumns` prop (see ListItemColumnsContext) makes an item a
+// subgrid row: its children become grid items of List's own <ul>, so column
+// widths are computed from the items in the DOM. Used by every kind of item,
+// header, footer and fallback included, which would otherwise break the
+// alignment. `flex` is cleared because Box picks flex over grid when both are
+// set.
 const useItemColumnsOverrideProps = (callerStyle) => {
   const itemColumns = useContext(ListItemColumnsContext);
   if (!itemColumns) {
@@ -7257,10 +7123,8 @@ const ListItemFirstResolver = (props) => {
   // decided before anything else reads it: a selectable item not shown must
   // not register the control it would carry (see ListItemSelectableResolver),
   // or the list would hold a control with no element to act on.
-  // There is no standalone match/matchScore/highlight prop — participation
-  // in a matching system (search, filter…) only goes through `matchInfo`
-  // (e.g. useSearchText's getItemMatchInfo(item): { match, matchScore,
-  // matchRanges }), so there is exactly one way to wire it up.
+  // Matching only goes through `matchInfo` (e.g. what useSearchText's
+  // getItemMatchInfo(item) returns), so there is exactly one way to wire it up.
   const searchNoMatchMode = useContext(SearchNoMatchModeContext);
   if (props.matchInfo?.match === false) {
     if (searchNoMatchMode === "remove") {
@@ -7412,11 +7276,9 @@ const ListItemUI = (props) => {
   // this (locateItem, findItemElement); the DOM id is the caller's.
   props.itemId = runItem ? runItem.id : props.id;
   const matchInfo = props.matchInfo;
-  // Expose match on the item: the list counts non-matching items via
-  // `item.match === false` (drives noMatchCount → allNoMatch → the searchFallback
-  // / hide-when-empty behavior). Without this a matchInfo-based search would
-  // filter items out but never register them as "no match".
-  // (filtered/hidden/muted are derived from it in ListItemFirstResolver.)
+  // Read by the list, which counts the items whose `match` is false to tell
+  // when a search left nothing (noMatchCount → allNoMatch → the search
+  // fallback).
   if (matchInfo) {
     props.match = matchInfo.match;
   }
@@ -7505,13 +7367,6 @@ const ListItemReal = (props) => {
     children,
     ...rest
   } = props;
-  // An item that failed says so in place of its content, and — when the caller
-  // gave it somewhere to go — carries the way out with the message: the item
-  // stands for something that never happened, so acknowledging the failure is
-  // what makes it leave. Making it leave is the CALLER's move, not this one's:
-  // the item it stands for is the caller's, and so is whatever animates its
-  // departure (navi starts no view transition of its own — the browser has to
-  // see the state change, which only the caller can arrange).
   const pendingScrollRef = useContext(PendingScrollRefContext);
   const pendingScroll = pendingScrollRef.current;
   // Asked for by name, or by index when the item had none to give yet (see
@@ -7532,8 +7387,7 @@ const ListItemReal = (props) => {
     pendingScroll.resolve(itemEl);
   }, [needScrollOnMount]);
 
-  // CSS Highlight API: mark matching text ranges from matchInfo.matchRanges,
-  // if any (there is no standalone highlight prop — see ListItem's own doc).
+  // CSS Highlight API: mark the text ranges of matchInfo.matchRanges, if any.
   useSearchHighlight(ref, matchInfo?.matchRanges, [children, hidden]);
 
   // Where the item stands, said for assistive technology over the whole
@@ -7579,10 +7433,8 @@ const ListItemReal = (props) => {
   // own menu — copying the item's text, opening a link it holds in a tab — and
   // none of that acts on the item, so a busy item has no reason to swallow it.
   // What is layered OVER the item is not part of it: the callout explaining why
-  // the item is blocked is parented to the item (that is how it is anchored), so
-  // a capture-phase block would swallow the press on its own close button — the
-  // callout could then never be dismissed. Anything inside a popover is someone
-  // else's business.
+  // the item is blocked is parented to the item (that is how it is anchored),
+  // so a capture-phase block would swallow the press on its own close button.
   const isOverlaidOnItem = (event) =>
     event.target.closest && event.target.closest("[popover]");
   const blockInteraction = (event) => {
@@ -7593,9 +7445,9 @@ const ListItemReal = (props) => {
     event.stopPropagation();
   };
   // Whether the click about to arrive belongs to a press that started on this
-  // item. A click can be delivered here without one: dismissing the callout
-  // presses its close button, the callout goes away, and the click that follows
-  // is delivered to whatever is now under the pointer — this item.
+  // item. Dismissing the callout presses its close button, the callout goes
+  // away, and the click that follows is delivered to whatever is then under the
+  // pointer: this item.
   const pressStartedHereRef = useRef(false);
 
   const calloutRef = useRef(null);
@@ -7624,7 +7476,7 @@ const ListItemReal = (props) => {
       return;
     }
     blockInteraction(event);
-    // One at a time, and not the one that just dismissed it (see the refs).
+    // One callout at a time.
     if (calloutRef.current && calloutRef.current.opened) {
       return;
     }
@@ -7686,10 +7538,10 @@ const ListItemReal = (props) => {
       onClickCapture={
         blocked
           ? (event) => {
-              // A click no press made (the keyboard, detail 0) is not the one
-              // a press here left behind, whatever a press that never ended in
-              // a click left in the ref: the control it reaches refuses it
-              // itself (see the read-only handed down below).
+              // A click no press made (the keyboard, detail 0) is not the one a
+              // press here left behind, whatever a press that never ended in a
+              // click left in the ref: the control it reaches refuses it itself
+              // (see readOnlyHandedDown).
               if (!pressStartedHereRef.current || event.detail === 0) {
                 return;
               }
@@ -7701,8 +7553,8 @@ const ListItemReal = (props) => {
       ref={ref}
     >
       {/* The error IS the item's content: what the item stood for did not
-          happen, so showing it as if it had would be a lie — same choice as
-          the list's own error, one item down. */}
+          happen. Dismissing it only tells the caller: the item is theirs, and
+          so is whatever animates its departure. */}
       {error ? (
         <>
           <span className="navi_list_error_icon" aria-hidden="true">
@@ -8231,25 +8083,20 @@ const useRunItems = (
   const slotId = useContext(ListSlotContext);
   const renderWindow = useContext(RenderWindowContext);
   const separator = useContext(SeparatorContext);
-  // What is drawn for an item, kept by its data: a run rendering again (its
-  // window moving, its first paint's budget giving way to the full one) hands
-  // preact the same vnode for an item that has not changed, and preact leaves
-  // that item's whole subtree alone. Only for a `renderItem` that is the same
-  // function as last time — a new one may close over new state — and for an
-  // item at the same index, in the same state (refreshing, refresh error):
-  // everything the function is given.
+  // What is drawn for an item, kept by its data: handed the same vnode, preact
+  // leaves the item's whole subtree alone when the run renders again (its
+  // window moving). Only while everything the item is drawn from is the same:
+  // `renderItem` itself (a new one may close over new state), the index,
+  // refreshing and refresh error.
+  //
   // What is kept is the item's wrapper (its context provider) with the item
   // inside, never the item's vnode alone in a fresh wrapper: preact clones a
-  // vnode it has rendered before, so the item's vnode would be cloned at every
-  // run render, and the one kept — the child of every wrapper drawn since —
-  // would keep pointing at the wrapper it was first drawn in, and from there
-  // at that render's whole output: every item drawn before it, back to the
-  // first render, DOM and components included. The wrapper handed back whole
-  // is skipped by preact as it is, and the item inside is the one in the tree.
-  // Kept for the items the last render drew, and for them only: an item
-  // leaving the window is unmounted, and one coming back is mounted anew
-  // whatever it is handed, so an entry kept past the window would save
-  // nothing and hold the item for as long as the run lives.
+  // vnode it has rendered before, and the one kept would keep pointing at the
+  // wrapper it was first drawn in, and from there at that render's whole
+  // output, DOM and components included.
+  //
+  // Kept for the items the last render drew only: an item coming back into the
+  // window is mounted anew whatever it is handed.
   const itemNodesRef = useRef(null);
   const itemNodesDrawnBefore =
     itemNodesRef.current && itemNodesRef.current.renderItem === renderItem
@@ -8291,13 +8138,11 @@ const useRunItems = (
 
   const runStart = listItems.take(ownerId, store.itemCount, slotId);
   const runEnd = runStart + store.itemCount;
-  // The two ways to count the same item. The list numbers its items from its own
-  // first one, whatever draws it; the store numbers the collection's, straight
-  // from the answer (a page lands at its own `start`). They are the same number
-  // only when the run is the whole list — one item declared before it and they
-  // are off by one for good. Everything below counts in items, which is what
-  // frames the window and what the caller is shown; the store is spoken to in
-  // ranks, and this is where the two meet.
+  // The two ways to count the same item. The list numbers its items from its
+  // own first one, whatever draws it; the store numbers the collection's,
+  // straight from the answer (a page lands at its own `start`). They differ as
+  // soon as an item is declared before the run. Everything below counts in
+  // items; the store is spoken to in ranks, and this is where the two meet.
   const rankOf = (itemIndex) => itemIndex - runStart;
   const indexOfRank = (rank) => rank + runStart;
   const getItemAt = (itemIndex) => store.getItem(rankOf(itemIndex));
@@ -8391,14 +8236,11 @@ const useRunItems = (
   });
   // The rooms a filler holds, read from what is known rather than by walking
   // every rank the window leaves out: the run renders at every window slide,
-  // and that must not cost the size of the collection. Two sources, the same
-  // ones roomOf reads one item at a time:
-  // - the rooms the caller gives (itemSize), summed once per itemSize and run:
-  //   a range is then two reads;
-  // - the rooms the list remembers for items it drew (rememberItemRooms),
-  //   which only a held item can carry (roomOf reads them through idAt): the
-  //   items the run holds are walked, bounded by its memory budget, and each
-  //   one's remembered room takes the place of the given one.
+  // and that must not cost the size of the collection. The rooms the caller
+  // gives (itemSize) are summed once per itemSize and run. The rooms the list
+  // remembers (rememberItemRooms) can only be a held item's: the items held are
+  // walked, bounded by the memory budget, and each one's remembered room takes
+  // the place of the given one.
   const givenRoomSumsRef = useRef(null);
   const readGivenRoomSums = () => {
     if (!itemSize || itemsPerLine !== 1) {
@@ -8507,12 +8349,10 @@ const useRunItems = (
     const itemsPerPage = pageSize || listItems.pageSize;
     const holeSize = missingEnd - missingStart + 1;
     if (holeSize < itemsPerPage) {
-      // Which way the page grows: away from the items already held, which is
-      // the way the user is going — and never over them. Held items are
-      // looked for within the page's reach, not only right against the hole:
-      // a window that outran its pages (a fling, asked for once it stands
-      // still) stops a few items short of what is held, and a page centred on
-      // it asked again for a third of what was already there.
+      // The page grows away from the items already held, which is the way the
+      // user is going, and never over them. Held items are looked for within
+      // the page's reach, not only right against the hole: a window that outran
+      // its pages (a fling) stops a few items short of what is held.
       const room = itemsPerPage - holeSize;
       const distanceToHeld = (fromIndex, step) => {
         let distance = 0;
@@ -8597,21 +8437,16 @@ const useRunItems = (
     runStart,
   );
 
-  // Where the sentence goes when items are missing: on the item the user is
-  // looking at, clamped to the items that are actually missing. Putting it at
-  // the top of the failed range would put it off screen as often as not — a
-  // range asked for counting back from the end (the very first ask, before the
-  // count is known) does not even have an item of its own to sit on.
-  // Where items were asked for and never came: the whole run of them becomes one
-  // band, which says it once instead of once per item — and holds exactly the
-  // room those items had, so nothing above or below moves and the scrollbar does
-  // not jump. What it says is stuck to the top of the band: as long as any part
-  // of the hole is on screen, the sentence is too, without a callout floating
-  // away from what it is about.
-  // The range that failed is the one that was asked for, so it is in ranks; the
-  // band is drawn among the items. A negative start is not a rank but a count
-  // back from the end (the very first ask, before the count is known) — there
-  // is no item to convert it to, and the band falls back to the window.
+  // Where items were asked for and never came: the whole run of them becomes
+  // one band, which says it once instead of once per item, and holds exactly
+  // the room those items had, so nothing above or below moves. What it says is
+  // stuck to the top of the band, on screen for as long as any part of the hole
+  // is.
+  //
+  // The range that failed is in ranks, the band is drawn among the items. A
+  // negative start is not a rank but a count back from the end (the very first
+  // ask, before the count is known): there is no item to convert it to, and the
+  // band falls back to the window.
   let failureFrom =
     store.failure === null
       ? -1
@@ -8798,13 +8633,10 @@ const useRunItems = (
     group.children.push(itemNode);
   };
   // The text of the items a filler stands for, cut in chunks aligned on the
-  // run's own ranks, and only there: the window sliding changes the chunk at
-  // its edge and leaves the others as they are, and the number of chunks is
-  // bounded by the collection over 64, whatever the rooms of the items. A
-  // chunk is as tall as the rooms of its items together (see readKnownRooms
-  // for what is known of them), its lines sharing that height: a match is
-  // found within its chunk, and the item it names is drawn where it stands
-  // once the window gets there.
+  // run's own ranks: the window sliding changes the chunk at its edge and
+  // leaves the others as they are. A chunk is as tall as the rooms of its items
+  // together (see readKnownRoomsBy), its lines sharing that height, so a match
+  // is found within its chunk.
   const getFindChunks = (from, to) => {
     if (!findText) {
       return null;
@@ -9186,10 +9018,9 @@ const rangeIsSame = (a, b) => {
 };
 
 // The items a run has, and how it gets more. Two shapes behind one reader: the
-// caller holds them (items/count/itemStart), or the run asked for them and
-// keeps what came back — a page saying where it lands and how many items there
-// are in all is enough to place it, so the pages need not be contiguous nor
-// arrive in order.
+// caller holds them (`items`), or the run asked for them and keeps what came
+// back — a page saying where it lands and how many items there are in all is
+// enough to place it, so the pages need not be contiguous nor arrive in order.
 const useItemStore = ({
   items,
   itemId,
@@ -9206,22 +9037,11 @@ const useItemStore = ({
   // of the store then never has a hole to fill, so it stays inert on its own —
   // the asking below finds nothing missing.
   const inMemory = items !== undefined;
-  // The run's asking, on the same channel as the window it asks for — they are
-  // one subject: what the list is about to draw is what it goes to fetch (see
-  // `useRequestMissing`, and `updateRenderWindow` which logs the other half).
-  //
-  // A run that decides NOT to ask is the case this exists for. It sends
-  // nothing and changes no state, so nothing outside can see it: the network
-  // is silent, and `onRequestStateChange` — which reports what a request is
-  // doing — has no request to report. A run that declined and a run that was
-  // never mounted look identical from the application's side, which makes
-  // "this list stopped refreshing" a question with no observable answer.
-  // Here it has one, and every pass says which.
+  // The run's asking, on the same debug channel as the window it asks for (see
+  // updateRenderWindow). A run that decides NOT to ask sends nothing and
+  // changes no state, so nothing outside can tell it from a run never mounted:
+  // every pass says its outcome here (see debugAsk).
   const debugScroll = useDebugScroll();
-  // What the source kept of the collection when the screen it was on went away
-  // (a range reader keeps the composition: see resource_range_reader.js). The
-  // items are drawn from it right away and the window is asked for again — the
-  // revalidation below, entered from a fresh mount rather than from a write.
   // A reader is an interface, not just a function that answers a range: a list
   // handed something else keeps drawing items and quietly gives up everything
   // the reader holds for it (see resource_range_reader.js).
@@ -9278,6 +9098,9 @@ const useItemStore = ({
       itemsHeldRef.current = false;
     }
   } else if (!pagesRef.current) {
+    // What the source kept of the collection when the screen it was on went
+    // away (see resource_range_reader.js). The items are drawn from it right
+    // away and asked for again, as after a write.
     const composition =
       typeof itemsAction === "function" && itemsAction.readComposition
         ? itemsAction.readComposition()
@@ -9305,7 +9128,7 @@ const useItemStore = ({
   }
   const pages = pagesRef.current;
   const [, setPageVersion] = useState(0);
-  // What tells two items apart: the key the source names its rows by (a
+  // What tells two items apart: the key the source names its items by (a
   // resource's `idKey`), which is also what it is asked around and says gone.
   // Any other collection is the caller's: what `itemId` answers, else `id`.
   const sourceIdKey =
@@ -9461,11 +9284,11 @@ const useItemStore = ({
       });
     }
   };
-  // A row that leaves the source's store leaves the collection (see
-  // observeRemovals in resource_range_reader.js): its rank is no longer
-  // held, and asked for again as the window reaches it. Every rank after it
-  // moved up one place, so what the run holds there is from before. Applied
-  // in the render, like the pages (see below).
+  // An item that leaves the source's store leaves the collection (see
+  // observeRemovals in resource_range_reader.js): its rank is let go of, and
+  // asked for again as the window reaches it. Every rank after it moves up one
+  // place, so what the run holds there is from before. Applied in the render,
+  // like the pages (see below).
   const removedIdsRef = useRef(null);
   const applyRemovals = () => {
     const removedIds = removedIdsRef.current;
@@ -9947,13 +9770,9 @@ const useItemStore = ({
         }
       }
       const ask = () => {
-        // One line per pass, whatever the outcome — an absence in the trace
-        // then means the run did not render, which is a different fact from
-        // the run choosing not to ask. The state that decides is on the line
-        // rather than left to be inferred: `revalidating` says the run knows
-        // what it holds is from before, `holdPending` that the list is on its
-        // way somewhere the window does not frame yet, `count` that it knows
-        // how many items it stands for.
+        // One line per pass, whatever the outcome, with the state that decides:
+        // an absence in the trace then means the run did not render, not that
+        // it chose not to ask.
         const debugAsk = (outcome) => {
           if (isDebugNoop(debugScroll)) {
             return;
@@ -10009,15 +9828,12 @@ const useItemStore = ({
           request.busy = false;
         }
         if (request.busy) {
-          // Still worth waiting for as long as what it went to fetch is still
-          // what the list would draw. Once it is not, it is called off — and
-          // whatever comes back anyway is kept all the same (see done): paid
-          // for, and maybe useful when the user comes back this way.
-          // Nothing to compare a request to while the run does not know how
-          // many items it stands for: what the window frames then is a
-          // placeholder, not a place. The first answer is what the list is
-          // waiting for to exist at all. An ask by name is not for the window
-          // but for the hold, and a request for the window is no answer to it.
+          // Worth waiting for as long as what it went to fetch is what the list
+          // would draw. Past that it is called off, and whatever comes back
+          // anyway is kept all the same (see done). Before the first answer
+          // there is nothing to compare it to: what the window frames then is a
+          // placeholder, not a place. An ask by name is not for the window but
+          // for the hold, and a request for the window is no answer to it.
           const stillWanted =
             pages.count === undefined ||
             (answersHold === undefined
@@ -10389,15 +10205,15 @@ export const ListItemGroup = ({
   );
 };
 
-// The `separator` prop accepts `true` (the default divider), a vnode, or a
-// function receiving the gap index — this turns any of them into the vnode to
-// render at that gap.
-// Nothing at a gap: what the function returns for a gap that has none.
+// What the `separator` function returns for a gap that has none.
 const isNoSeparator = (separatorVnode) =>
   separatorVnode === null ||
   separatorVnode === undefined ||
   separatorVnode === false ||
   separatorVnode === "";
+// The `separator` prop accepts `true` (the default divider), a vnode, or a
+// function receiving the gap index: this turns any of them into the vnode to
+// render at that gap.
 const resolveSeparatorVnode = (separator, gapIndex) => {
   if (separator === true) {
     return <Separator margin="0" />;

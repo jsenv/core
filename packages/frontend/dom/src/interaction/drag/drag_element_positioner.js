@@ -3,20 +3,17 @@ import { findSelfOrAncestorFixedPosition } from "../../position/position_fixed.j
 import { getScrollContainer } from "../scroll/scroll_container.js";
 
 /**
- * Creates a coordinate system positioner for drag operations.
- *
- * PURPOSE:
- * During a drag gesture, the system tracks mouse movement as "scrollable coordinates"
- * relative to the scroll container. This function converts those coordinates into
- * the actual CSS transform values needed to visually move an element (or a separate
- * elementToMove) to follow the mouse.
+ * During a drag gesture, mouse movement is tracked as "scrollable coordinates"
+ * relative to the scroll container. This converts them into the positioned
+ * coordinates needed to translate an element (or a separate elementToMove) so that
+ * it follows the mouse.
  *
  * PARAMETERS:
  * - element:          The element being grabbed / tracked for drag detection and auto-scroll.
  * - referenceElement: Optional. The element whose coordinate system defines the input space.
  *                     When provided, scrollable coords are relative to its scroll container.
  *                     Defaults to element itself.
- * - elementToMove:    Optional. A different element to apply the transform to (e.g. a clone
+ * - elementToMove:    Optional. A different element to translate (e.g. a clone
  *                     or a table that moves as a whole when a column is dragged).
  *                     When provided, its offsetParent is used as the positioning context.
  *
@@ -24,7 +21,7 @@ import { getScrollContainer } from "../scroll/scroll_container.js";
  *
  *   Mouse position
  *     → scrollable coords  (relative to referenceScrollContainer, scroll-independent)
- *     → positioned coords  (relative to elementToMove's offsetParent, for CSS transform)
+ *     → positioned coords  (relative to elementToMove's offsetParent)
  *
  * Two types of offsets bridge these spaces:
  *
@@ -37,28 +34,20 @@ import { getScrollContainer } from "../scroll/scroll_container.js";
  *
  * 2. SCROLL OFFSETS (getScrollOffsets):
  *    Account for the scroll position of the relevant scroll container(s).
- *    The math ensures that at grab time, the transform delta is zero (element
- *    stays at its visual position), and subsequent mouse movement maps 1:1
- *    to transform change.
+ *    At grab time the delta is zero (the element stays at its visual position),
+ *    and subsequent mouse movement maps 1:1 to it.
  *
  *    CRITICAL CASE — positionedParent outside referenceScrollContainer:
  *    When elementToMove's offsetParent is NOT inside the referenceScrollContainer
  *    (e.g. a clone appended to document.body while tracking an element inside
- *    an overflow:auto div), the scroll offset must be FROZEN at grab time.
- *    Using a live scroll value would double-move the clone during auto-scroll:
- *    the scrollable coordinate decreases (element appears to move up) AND the
- *    live scroll value increases — both applied to the same transform.
- *    Freezing the scroll at grab time cancels this out while still correctly
- *    placing the clone at the right initial position.
+ *    an overflow:auto div), or when what moves is pinned to the viewport, the
+ *    scroll offset must be FROZEN at grab time. Such an element does not travel
+ *    with the scroll, and the scrollable coordinate does not change when the
+ *    container scrolls under a still mouse: adding the live scroll would push the
+ *    element away from the mouse by the distance auto-scrolled.
  *
- * KEY SCENARIOS SUPPORTED:
- * 1. Same positioned parent, same scroll container        — minimal offsets
- * 2. Different positioned parents, same scroll container  — position offset compensation
- * 3. Same positioned parent, different scroll containers  — scroll offset bridging
- * 4. Different positioned parents, different containers   — full offset compensation
- * 5. Overlay elements (data-overlay-for)                  — specialized offset path
- * 6. Fixed positioned elements                            — special scroll handling
- * 7. elementToMove outside referenceScrollContainer       — frozen scroll offset at grab
+ * Overlays (data-overlay-for) have an offset path of their own: they reposition
+ * themselves on their target while it moves.
  *
  * API CONTRACT:
  * Returns [scrollableLeft, scrollableTop, convertScrollablePosition] where:
@@ -69,10 +58,8 @@ import { getScrollContainer } from "../scroll/scroll_container.js";
  *
  * - convertScrollablePosition(scrollableLeft, scrollableTop):
  *   Converts a scrollable coordinate (from the gesture layout) into a positioned
- *   coordinate suitable for CSS transform. The gesture system computes:
- *     topDelta = convertScrollablePosition(layout.scrollableTop) - topAtGrab
- *   and applies that as translateY. At grab time, delta = 0. As the mouse moves,
- *   delta tracks the movement exactly, regardless of scroll context differences.
+ *   coordinate. What the element is translated by is that coordinate minus
+ *   `leftAtGrab`/`topAtGrab`.
  */
 export const createDragElementPositioner = (
   element,
