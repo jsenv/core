@@ -210,10 +210,11 @@ export const navIntegratedVia = () => getBrowserIntegration().integration;
  *   answers a press: the door a route transition of the application's own
  *   opens from (see docs/route_transitions.md, "A movement that opens from
  *   the element pressed"). A `<Link>` says it without being asked.
- * @param {boolean} [options.asReturn] - A push that is a return by meaning:
- *   the page lands where its address was last left — the document's offset,
- *   the lists' positions — as a back would bring it, instead of opening at its
- *   top. An address never left lands at the top as usual (see `<Link asReturn>`).
+ * @param {boolean} [options.asReturn] - A push or a replace that is a return
+ *   by meaning: the page lands where its address was last left — the
+ *   document's offset, the lists' positions — as a back would bring it,
+ *   instead of opening at its top. An address never left lands at the top as
+ *   usual (see `<Link asReturn>`).
  * @param {string|{id: string, type?: "push"|"replace"}} [options.open] - Land
  *   with one of the page's popups open, named the way its `navState` names it
  *   (`{ id: "results", type: "push" }`): the page's entry, then the popup's
@@ -279,8 +280,9 @@ export const reload = () => getBrowserIntegration().reload();
  * @param {object} [options]
  * @param {string} [options.fallback]
  *   Where to land when there is nothing of this document behind. It takes the
- *   place of the current entry rather than stacking on it. Without it, a
- *   navBack() with nowhere to go does nothing.
+ *   place of the current entry rather than stacking on it, and lands where
+ *   its address was last left, as a back would (see `asReturn` on navTo).
+ *   Without it, a navBack() with nowhere to go does nothing.
  * @param {{ url: string, state?: object }} [options.landOn]
  *   What the entry the back lands on reads once landed: its url, and its state
  *   (`undefined` keeps the state it has). Written over that entry within the
@@ -323,7 +325,9 @@ export const carryByLinkNavigation = (event, pressWrite) =>
  *   from before a reload): `target` takes the place of the current entry,
  *   rather than taking over an entry nobody has read. Where the browser hides
  *   its stack, the entries this document wrote or landed on are known all
- *   the same (see document_back_and_forward.js).
+ *   the same (see document_back_and_forward.js). Another page lands where
+ *   that address was last left, as a back would bring it, and at its top
+ *   when it never was (see `asReturn`).
  *
  * The back arrow promises the screen the reader came from (navBack), this the
  * screen without the layer: the two only meet when nothing else changed while
@@ -347,7 +351,8 @@ const navBackToNow = (target, { cancel } = {}) => {
   const integration = getBrowserIntegration();
   const urlBehind = integration.readUrlOfEntryBehind();
   if (!urlBehind || !addressesAreOnePlace(url, urlBehind)) {
-    navTo(url, { replace: true });
+    // A back all the same: where `target` was last left (see link_return.js).
+    navTo(url, { replace: true, asReturn: true });
     return undefined;
   }
   // The entry behind already reads as `target`, or is wanted as it reads:

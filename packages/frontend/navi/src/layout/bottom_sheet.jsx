@@ -369,6 +369,23 @@ export const BottomSheet = (props) => {
       rememberScrollerPosition(keptName, share);
     }
   };
+  // Renamed while mounted, the sheet stays at the height it shows, said under
+  // the name it goes by. The name left keeps its height only for the way back
+  // to the address it was said under (see forgetScrollerUnlessPageLeft).
+  const keptNameSaidRef = useRef(keptName);
+  useLayoutEffect(() => {
+    const nameLeft = keptNameSaidRef.current;
+    keptNameSaidRef.current = keptName;
+    if (nameLeft === keptName) {
+      return;
+    }
+    if (nameLeft) {
+      forgetScrollerUnlessPageLeft(nameLeft);
+    }
+    if (opened) {
+      sayDropped(dropped);
+    }
+  }, [keptName]);
 
   const heightOnScreen = () => sheetRef.current.getBoundingClientRect().height;
   const collapsedHeight = () => {

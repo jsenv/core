@@ -37,9 +37,10 @@
  *   instantly: that is where the page arrives, not a movement within it. A
  *   smooth `behavior` is for a `#id` link to the page already shown, the one
  *   case where the scroll goes from here to there. A row of pages sliding the
- *   page in is the exception: the row lands the document as it rests (see
- *   registerRowLanding), and the answer places the target from there, a jump
- *   after the slide.
+ *   page in lands the document itself, as it rests (see registerRow):
+ *   it brings the page in standing on its target, and lands there (see
+ *   readUrlTargetLanding). With its data still on its way, the page comes in
+ *   at its top, and the answer places the target once the row rests.
  *
  * - **A return is not an arrival.** A back, a forward or a reload lands where
  *   the reader was (scroll_restoration.js), as the browser itself does for a
@@ -80,6 +81,7 @@ import {
   isDocumentHeld,
   isLandedByRow,
   keepArrivalOffset,
+  landingOffsetOf,
 } from "../browser_integration/scroll_restoration.js";
 import {
   documentLoadIsReturn,
@@ -181,6 +183,9 @@ let pathnameArmed = null;
 // Where the arrival put its target (see landOnUrlTarget), for the answer that
 // follows: { targetKey, element, documentTop }.
 let arrivalPlacement = null;
+// The key of an arrival whose target a row of pages lands, as it brings the
+// page in (see readUrlTargetLanding, landRowOnUrlTarget).
+let arrivalOwedToRow = null;
 
 // The url the document is on its way back to — a back, a forward, a reload —
 // where the reader was, as opposed to a place just sent to. Said by the
@@ -209,6 +214,9 @@ const armUrlTarget = (documentUrl, { isReturn }) => {
   }
   currentTargetKey = targetKey;
   arrivalPlacement = null;
+  if (arrivalOwedToRow !== targetKey) {
+    arrivalOwedToRow = null;
+  }
   const { pathname } = new URL(documentUrl);
   const arrivesFromAnotherPage = pathname !== pathnameArmed;
   pathnameArmed = pathname;
@@ -259,6 +267,13 @@ export const landOnUrlTarget = (url, { from }) => {
     return;
   }
   const targetKey = urlToTargetKey(url);
+  if (isLandedByRow(url)) {
+    // A row of pages slides the page in and lands the document as it rests:
+    // placed during the travel, the page being left would move with it. The
+    // row brings the page in on its target, and lands there.
+    arrivalOwedToRow = targetKey;
+    return;
+  }
   whenPageRendered(() => {
     if (urlToTargetKey(documentUrlSignal.peek()) !== targetKey) {
       // Another navigation came first.
@@ -269,29 +284,141 @@ export const landOnUrlTarget = (url, { from }) => {
       // holdScroller); the answer reveals the target from there.
       return;
     }
-    if (isLandedByRow(url)) {
-      // A row of pages slides the page in and lands the document as it rests:
-      // placed during the travel, the page being left would move with it. The
-      // answer places the target once the row rests.
-      return;
-    }
-    const id = urlToTargetId(url);
-    // A `<Box mount="after-paint">` the target is in would be built after the
-    // first frame, the picture already taken.
-    buildDeferredBoxesUntil(() => document.getElementById(id) !== null);
-    const element = findUrlTarget(id);
-    if (!element) {
-      return;
-    }
-    buildDeferredBoxesAbove(readDocumentTop(element) + window.innerHeight);
-    placeUrlTarget(element, "instant");
-    keepArrivalOffset(url);
-    arrivalPlacement = {
-      targetKey,
-      element,
-      documentTop: readDocumentTop(element),
-    };
+    landArrivalOnTarget(url, targetKey);
   });
+};
+
+/**
+ * Lands the document on the target an arrival at `url` left to a row of pages
+ * (see landOnUrlTarget), once the row rests on its page: right after the row
+ * has landed the page where it lands without one (see endMovement in
+ * route_travel.jsx), in the same task. Nothing when no target is owed, or when
+ * the element is not drawn yet: the answer brings it in once it is.
+ */
+export const landRowOnUrlTarget = (url) => {
+  const targetKey = urlToTargetKey(url);
+  if (arrivalOwedToRow !== targetKey) {
+    return;
+  }
+  arrivalOwedToRow = null;
+  if (isDocumentHeld()) {
+    return;
+  }
+  landArrivalOnTarget(url, targetKey);
+};
+
+const landArrivalOnTarget = (url, targetKey) => {
+  const id = urlToTargetId(url);
+  // A `<Box mount="after-paint">` the target is in would be built after the
+  // first frame, the picture already taken.
+  buildDeferredBoxesUntil(() => document.getElementById(id) !== null);
+  const element = findUrlTarget(id);
+  if (!element) {
+    return;
+  }
+  buildDeferredBoxesAbove(readDocumentTop(element) + window.innerHeight);
+  placeUrlTarget(element, "instant");
+  keepArrivalOffset(url);
+  arrivalPlacement = {
+    targetKey,
+    element,
+    documentTop: readDocumentTop(element),
+  };
+};
+
+/**
+ * The document offset the target an arrival left to a row lands at (see
+ * landRowOnUrlTarget), read before anything scrolls: the row brings the page
+ * in standing there, so landing moves nothing. `box` is what the row moves,
+ * off its place by its relative offset. Null when nothing is owed, when a list
+ * holds the document (it places itself, see holdScroller), or when the element
+ * is not in `box` yet — a page whose data is on its way comes in at its top.
+ * Not clamped to where the document ends once the row rests: the row knows
+ * what the page will be as long as.
+ */
+export const readUrlTargetLanding = (url, box) => {
+  if (arrivalOwedToRow !== urlToTargetKey(url) || isDocumentHeld()) {
+    return null;
+  }
+  const element = findUrlTarget(urlToTargetId(url));
+  if (!element || !box.contains(element)) {
+    return null;
+  }
+  const boxStyle = window.getComputedStyle(box);
+  const boxOffset =
+    boxStyle.position === "relative" ? parseFloat(boxStyle.top) || 0 : 0;
+  const top = readDocumentTop(element) - boxOffset;
+  return readAlignedOffset(element, top, landingOffsetOf(url));
+};
+
+// The document offset scrollIntoView puts `element` at, standing at `top` in
+// the document, without scrolling: its alignment (see resolveTargetBlock), its
+// scroll-margin, the band the document keeps free at its edges. `current` is
+// where the document stands meanwhile, which "nearest" goes from.
+const readAlignedOffset = (element, top, current) => {
+  const scroller = document.scrollingElement;
+  const scrollportHeight = scroller.clientHeight;
+  const scrollerStyle = window.getComputedStyle(scroller);
+  const paddingTop = resolveScrollPadding(
+    scrollerStyle.scrollPaddingTop,
+    scrollportHeight,
+  );
+  const paddingBottom = resolveScrollPadding(
+    scrollerStyle.scrollPaddingBottom,
+    scrollportHeight,
+  );
+  const elementStyle = window.getComputedStyle(element);
+  const start = top - (parseFloat(elementStyle.scrollMarginTop) || 0);
+  const end =
+    top +
+    element.getBoundingClientRect().height +
+    (parseFloat(elementStyle.scrollMarginBottom) || 0);
+  const room = scrollportHeight - paddingTop - paddingBottom;
+  const atStart = start - paddingTop;
+  const atEnd = end + paddingBottom - scrollportHeight;
+  const block = resolveTargetBlock(element);
+  let offset;
+  if (block === "start") {
+    offset = atStart;
+  } else if (block === "end") {
+    offset = atEnd;
+  } else if (block === "center") {
+    offset = (start + end - room) / 2 - paddingTop;
+  } else {
+    offset = readNearestOffset({
+      start,
+      end,
+      room,
+      atStart,
+      atEnd,
+      current,
+      viewStart: current + paddingTop,
+    });
+  }
+  return offset < 0 ? 0 : offset;
+};
+// "nearest" as scrollIntoView reads it: an element in view, or covering it,
+// leaves the document where it is; otherwise the edge it is past is brought
+// in, or the other one when it does not fit.
+const readNearestOffset = ({
+  start,
+  end,
+  room,
+  atStart,
+  atEnd,
+  current,
+  viewStart,
+}) => {
+  const size = end - start;
+  const pastStart = start < viewStart;
+  const pastEnd = end > viewStart + room;
+  if (pastStart === pastEnd) {
+    return current;
+  }
+  if (pastStart) {
+    return size > room ? atEnd : atStart;
+  }
+  return size > room ? atStart : atEnd;
 };
 
 // The arrival placed it, and nothing has moved it in the document since —
@@ -339,7 +466,7 @@ const decodeFragment = (fragment) => {
 // not enough while the document works — what sits above it may still be drawn
 // and push it down, and a page reusing a node of the page being left holds it
 // before its own data has come. Nor while a row of pages slides the page in:
-// the row lands the document as it rests (see registerRowLanding), and the
+// the row lands the document as it rests (see registerRow), and the
 // answer goes from there. The row resting takes its attributes off, which the
 // observer hears.
 //

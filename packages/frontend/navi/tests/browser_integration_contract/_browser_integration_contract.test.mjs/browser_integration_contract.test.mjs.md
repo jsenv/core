@@ -25,6 +25,12 @@
 - [a press to the place on display, spelled another way (webkit)](21_a_press_to_the_place_on_display__spelled_another_way_(webkit)/21_a_press_to_the_place_on_display__spelled_another_way_(webkit).md)
 - [a press to the entry next door, spelled another way (chromium)](22_a_press_to_the_entry_next_door__spelled_another_way_(chromium)/22_a_press_to_the_entry_next_door__spelled_another_way_(chromium).md)
 - [a press to the entry next door, spelled another way (webkit)](23_a_press_to_the_entry_next_door__spelled_another_way_(webkit)/23_a_press_to_the_entry_next_door__spelled_another_way_(webkit).md)
+- [a replace to another page, then navBackTo (chromium)](24_a_replace_to_another_page__then_navbackto_(chromium)/24_a_replace_to_another_page__then_navbackto_(chromium).md)
+- [a replace to another page, then navBackTo (webkit)](25_a_replace_to_another_page__then_navbackto_(webkit)/25_a_replace_to_another_page__then_navbackto_(webkit).md)
+- [navBack with nothing behind, to its fallback (chromium)](26_navback_with_nothing_behind__to_its_fallback_(chromium)/26_navback_with_nothing_behind__to_its_fallback_(chromium).md)
+- [navBack with nothing behind, to its fallback (webkit)](27_navback_with_nothing_behind__to_its_fallback_(webkit)/27_navback_with_nothing_behind__to_its_fallback_(webkit).md)
+- [a press redirected, from a page scrolled (chromium)](28_a_press_redirected__from_a_page_scrolled_(chromium)/28_a_press_redirected__from_a_page_scrolled_(chromium).md)
+- [a press redirected, from a page scrolled (webkit)](29_a_press_redirected__from_a_page_scrolled_(webkit)/29_a_press_redirected__from_a_page_scrolled_(webkit).md)
 
 ---
 

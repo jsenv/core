@@ -70,10 +70,11 @@ import { useLayoutEffect, useMemo, useReducer, useRef } from "preact/hooks";
 
 import { getScrollContainer } from "@jsenv/dom";
 import { observeBeforeRouting } from "./browser_integration/before_routing.js";
+import { documentUrlSignal } from "./browser_integration/document_url_signal.js";
 import {
   arriveAtScrollPosition,
   landingOffsetOf,
-  registerRowLanding,
+  registerRow,
   suspendScrollRecording,
 } from "./browser_integration/scroll_restoration.js";
 import {
@@ -97,6 +98,10 @@ import {
   releaseHeldPage,
 } from "./route_travel_hold.js";
 import { holdPageForRowTravel } from "./row_travel_playing.js";
+import {
+  landRowOnUrlTarget,
+  readUrlTargetLanding,
+} from "./url_target/url_target.js";
 import {
   durationOfWayBack,
   isOnItsWayBackTo,
@@ -483,11 +488,33 @@ export const RouteTravel = ({
       if (onlyNew && pane.style.getPropertyValue("--navi-route-row-pin")) {
         return;
       }
-      const landing = landingOf(pages[index]);
-      pane.style.setProperty("--navi-route-row-pin", `${offset - landing}px`);
-      pane.style.setProperty("--navi-route-row-landing", `${landing}px`);
+      pinPane(pane, pages[index], offset);
     });
     return offset;
+  };
+  const pinPane = (pane, page, offset) => {
+    const landing = landingOf(page, pane);
+    pane.style.setProperty("--navi-route-row-pin", `${offset - landing}px`);
+    pane.style.setProperty("--navi-route-row-landing", `${landing}px`);
+  };
+  // The page of the address, rendered: in a commit of its own after the one
+  // that moves the address, and within reach only after it (see route.jsx). So
+  // it is read again for where it lands, under its address and on the element
+  // its fragment names (see landingOf), before the frame paints it.
+  const pinPageArrived = (movement) => {
+    const row = rowRef.current;
+    const { pages, currentIndex } = latestRef.current;
+    if (movementRef.current !== movement || currentIndex === -1) {
+      return;
+    }
+    if (windowed) {
+      pinLive(movement, currentIndex);
+      return;
+    }
+    const pane = panesOf(row)[currentIndex];
+    if (pane && isPinnedByCss(row, pane)) {
+      pinPane(pane, pages[currentIndex], movement.pinOffset);
+    }
   };
   const unpinPanes = (row) => {
     for (const pane of panesOf(row)) {
@@ -577,9 +604,10 @@ export const RouteTravel = ({
       return;
     }
     const picture = movement.pictures.get(index);
-    liveRef.current.style.top = picture
+    const live = liveRef.current;
+    live.style.top = picture
       ? picture.style.top
-      : `${window.scrollY - landingOf(latestRef.current.pages[index])}px`;
+      : `${window.scrollY - landingOf(latestRef.current.pages[index], live)}px`;
   };
 
   // The page asked for, until the address comes, and what follows when it does not:
@@ -1058,10 +1086,12 @@ export const RouteTravel = ({
     }
     if (movement.scrollsDocument) {
       unpinPanes(row);
-      const { pages, currentIndex } = latestRef.current;
-      if (currentIndex !== -1) {
-        const { route, params } = pages[currentIndex];
-        arriveAtScrollPosition(route.buildUrl(params));
+      if (latestRef.current.currentIndex !== -1) {
+        // The address, not the page: what its offset is kept under, and the
+        // element its fragment lands an arrival on (see landingOf).
+        const address = documentUrlSignal.peek();
+        arriveAtScrollPosition(address);
+        landRowOnUrlTarget(address);
       }
       movement.resumeScrollRecording();
     }
@@ -1204,6 +1234,9 @@ export const RouteTravel = ({
       { travelling: true, cut: navigationAskedToCut() },
       panesOf(row)[answeredIndex],
     );
+    if (movement.scrollsDocument) {
+      whenPageRendered(() => pinPageArrived(movement));
+    }
     if (movementNow?.byHand && !movementNow.rowTaken) {
       sayRowMoves();
       takeRowFromHand(movement);
@@ -1236,27 +1269,27 @@ export const RouteTravel = ({
     [],
   );
 
-  // The same navigation, for the document: a page of the row arrived at or
-  // returned to is landed by the row once it rests (endMovement), when the
-  // document is what it scrolls (see registerRowLanding). By the movement under
-  // way, or by the one the render of an address moved along the row sets off.
+  // The same navigation, for the scroll: a page of the row arrived at or
+  // returned to is brought in by the row (see registerRow), and landed by it
+  // once it rests (endMovement) when the document is what it scrolls. By the
+  // movement under way, or by the one the render of an address moved along the
+  // row sets off.
   useLayoutEffect(
     () =>
-      registerRowLanding((url) => {
+      registerRow((url) => {
         const { pages, currentIndex } = latestRef.current;
         const index = pages.findIndex((page) => pageIsAt(page, url));
         if (index === -1) {
-          return false;
+          return null;
         }
         const movement = movementRef.current;
         if (movement) {
-          return movement.scrollsDocument;
+          return { landsDocument: movement.scrollsDocument };
         }
-        return (
-          currentIndex !== -1 &&
-          index !== currentIndex &&
-          rowFollowsDocument(rowRef.current)
-        );
+        if (currentIndex === -1 || index === currentIndex) {
+          return null;
+        }
+        return { landsDocument: rowFollowsDocument(rowRef.current) };
       }),
     [],
   );
@@ -1265,7 +1298,7 @@ export const RouteTravel = ({
   // window's picture is taken now, while it still shows the page being left. A
   // row of <Route> children is set out by the commit that renders the address,
   // at the offset the reader left: the routing leaves the landing to the row
-  // (see registerRowLanding). The recording is deaf until that render, or the
+  // (see registerRow). The recording is deaf until that render, or the
   // routing writes the offset of the page left for the page arriving
   // (stayInPlace).
   useLayoutEffect(() => {
@@ -1690,8 +1723,46 @@ const rowFollowsDocument = (row) =>
   document.documentElement;
 
 // The document offset a page of the row is given once the row rests on it (see
-// endMovement).
-const landingOf = (page) => landingOffsetOf(page.route.buildUrl(page.params));
+// endMovement). The page of the address is given the address's own: the offset
+// it was left at under it (its fragment, a param the page does not name), or,
+// arrived at, the element its fragment names, once `box` holds it: the pane the
+// page is in, or the live page of a window.
+const landingOf = (page, box) => {
+  if (!pageIsCurrent(page)) {
+    return landingOffsetOf(page.route.buildUrl(page.params));
+  }
+  const address = documentUrlSignal.peek();
+  const onTarget = box ? readUrlTargetLanding(address, box) : null;
+  if (onTarget === null) {
+    return landingOffsetOf(address);
+  }
+  const end = readRestEnd(box);
+  return onTarget > end ? end : onTarget;
+};
+// The furthest the document scrolls once the row rests on the page `box`
+// holds: what stands above the row, the page as long as what it holds (uncut
+// at rest, see the CSS), what stands below the row.
+const readRestEnd = (box) => {
+  const scroller = document.scrollingElement;
+  const boxRect = box.getBoundingClientRect();
+  let contentBottom = boxRect.top;
+  for (const child of box.children) {
+    const { bottom } = child.getBoundingClientRect();
+    if (bottom > contentBottom) {
+      contentBottom = bottom;
+    }
+  }
+  const boxStyle = window.getComputedStyle(box);
+  const boxOffset =
+    boxStyle.position === "relative" ? parseFloat(boxStyle.top) || 0 : 0;
+  const boxTop = boxRect.top + window.scrollY - boxOffset;
+  const rowBottom =
+    box.parentElement.getBoundingClientRect().bottom + window.scrollY;
+  const below = scroller.scrollHeight - rowBottom;
+  const end =
+    boxTop + (contentBottom - boxRect.top) + below - scroller.clientHeight;
+  return end < 0 ? 0 : end;
+};
 
 // What a clone does not take: where what scrolls inside was left.
 const copyScrollPositions = (from, to) => {

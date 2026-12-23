@@ -708,8 +708,8 @@ is the order the children are written; the row is on the **first** of its pages
 that matches, like a `<Route>`; a page left out of the row does not travel. A swipe
 **replaces** the current entry, as `<Link replace>` does for a tab pressed: two
 gestures towards the same neighbour must not write two different histories — and a
-row of tabs is the one place a replace moves the scroll
-([below](#a-row-of-tabs-where-a-replace-is-an-arrival)).
+replace along the row gives each tab back where it was read
+([below](#a-row-of-tabs-each-tab-where-it-was-read)).
 
 Pushed or replaced, a navigation from the page the row rests on to another of its
 pages plays the row's travel alone: a default route transition stands down for it,
@@ -861,9 +861,12 @@ The gesture itself: [drag_to_travel.md](./drag_to_travel.md). Demos:
 
 Five cases, and they are not a policy to configure but five different facts:
 
-- **Going somewhere new** (a push to another path) lands at the top. It is an
-  arrival: left alone, the new entry would be born holding the previous page's
-  offset, which the browser would then hand back as this page's own. A push that
+- **Going somewhere new** (a push or a replace to another path) lands at the
+  top. It is an arrival: left alone, the new entry would be born holding the
+  previous page's offset, which the browser would then hand back as this page's
+  own. A replace changes what the back button finds, not where the reader goes:
+  `<Link replace>` or `route.redirectTo()` to another page arrive like a push.
+  A push that
   keeps the path — a [layer](#a-layer-over-the-screen-what-its-address-may-say)
   opening, a [state whose values are places](#a-state-whose-values-are-places-history-push)
   — stacks an entry over the page the reader is scrolled in, and moves nothing.
@@ -875,11 +878,12 @@ Five cases, and they are not a policy to configure but five different facts:
   page is really rendered. The browser restores at the instant the entry changes,
   while the document still holds the page being left, and clamps away anything
   further down than that page is tall.
-- **Replacing the entry** (`<Link replace>`, `route.redirectTo()`, a param
-  settling) moves nothing: the same place said differently — except in a row of
-  tabs, below. A link or a `navTo()` to the place the document is at replaces
-  too, as the browser answers a link to the address it shows: stacked, it
-  would leave an entry that Back returns to without moving. The place, however
+- **Replacing the entry on the same path** (a param settling, a state
+  written) moves nothing: the same place said differently. A row of tabs,
+  below, gives each of its tabs back where it was read. A link or a `navTo()`
+  to the place the document is at replaces too, as the browser answers a link
+  to the address it shows: stacked, it would leave an entry that Back returns
+  to without moving. The place, however
   the address spells it: a param at its default is the same named or left out.
 - **A reload** lands where one was, as it would have without navi, once the
   page is there ([below](#a-page-that-is-not-whole-yet)) — and so does a tab the
@@ -895,7 +899,8 @@ and lands like any other, at the top. A press that IS a way back says so:
 `navBack()` gives back the screen the reader came from, `navBackTo(url)` leads
 to one address, by going back when the entry behind is that place and by taking
 the place of the current entry otherwise
-([above](#the-back-arrow-navback)).
+([above](#the-back-arrow-navback)). Either way it lands like a back, as an
+`asReturn` does (below), and so does `navBack()`'s `fallback`.
 
 **One whose destination is the entry right ahead becomes a real traversal**,
 one step forward: the page a back has just left, pressed for again. That entry
@@ -916,10 +921,12 @@ thread whose address names the item one was reading
 (`/games?at=<id>`) is, by its path, a new arrival at the top — the same push from
 a notification would be one. Only the link knows, and it says so:
 `<Link asReturn>`, `navTo(url, { asReturn: true })`. The push still stacks its
-entry, and lands like a back: the document where that address was last left,
-its lists on the positions they kept there
+entry (with `replace`, it takes the place of the current one), and lands like a
+back: the document where that address was last left, its lists on the
+positions they kept there
 ([scroll.md](./scroll.md#where-the-list-opens-and-where-it-is)). An address never
-left opens at its top as usual. Positions are kept for the addresses the
+left opens at its top as usual, and so does one whose search has changed since:
+the address is matched as written, and another param shows something else. Positions are kept for the addresses the
 history holds, and for the last fifty others (the tab of a row left, the page
 an `asReturn` goes back to); an address left further back than that opens at
 its top too.
@@ -986,7 +993,7 @@ useHoldScrollRestoration(games === undefined);
 
 A read that fails leaves it `true`, and nothing is written, for the same reason
 as above. A row of tabs is not held: it gives a tab its position as it travels,
-and measures right after (see [below](#a-row-of-tabs-where-a-replace-is-an-arrival)).
+and measures right after (see [below](#a-row-of-tabs-each-tab-where-it-was-read)).
 
 **The reader taking over cancels it.** A finger, a click, a wheel or a key
 while the position is pending, and it is not written again: moved afterwards,
@@ -1024,8 +1031,8 @@ any other arrival:
   before a route transition photographs it, so the page slides in with the
   element in view. With its data still on its way, the page arrives at its top
   and the element is landed on once it is there, a jump. A tab a `RouteTravel`
-  row slides in, the document scrolling, arrives where the row lands it, and
-  the element is landed on once the row rests: a jump too;
+  row slides in, the document scrolling, slides in already on the element and
+  rests there; with its data on its way, it slides in at its top;
 - **it waits for the element, and for the page.** The element must exist and
   show something (`checkVisibility`): one inside a closed tab or a folded
   `<details>` has not arrived, and navi opens nothing to reach it. And no route
@@ -1084,14 +1091,14 @@ wants more room before it says so with a scroll-margin (`scrollMarginBlock` on a
 `Box`), which every alignment honours — never a margin computed to push it
 towards the middle, right for one height of row only.
 
-### A row of tabs, where a replace IS an arrival
+### A row of tabs, each tab where it was read
 
-The tabs of a `<RouteTravel>` navigate by replacing, and yet each one is another
-route, sharing one scrollport — the document — that the tab on screen makes
-tall: the moment the arriving tab is shorter, the browser clamps, and the
-reader's place is gone. The row is the only thing that knows this, so on every
-movement — a tab pressed, a hand, a page let go of and coming back — it gives the
-arriving tab the offset it was read at, once it is really rendered; opens a tab
+The tabs of a `<RouteTravel>` navigate by replacing, each one another route the
+reader browses rather than arrives at, sharing one scrollport — the document —
+that the tab on screen makes tall: the moment the arriving tab is shorter, the
+browser clamps, and the reader's place is gone. The row is the only thing that
+knows this, so on every movement — a tab pressed, a hand, a page let go of and
+coming back — it gives the arriving tab the offset it was read at, once it is really rendered; opens a tab
 never read at its **top**, not wherever its neighbour happened to be; and never
 records the clamp, which, recorded against the arriving tab's url, would destroy
 that tab's own position.

@@ -82,6 +82,8 @@ const writtenScrollerSet = new WeakSet();
 const writtenFlightEndMap = new Map();
 let fingersDown = 0;
 let wheelTimeStamp = -Infinity;
+let wheelDeltaX = 0;
+let wheelDeltaY = 0;
 let wheelTarget = null;
 // The scroller a wheel moved last: what it was over, or what that chained to.
 let wheelScroller = null;
@@ -190,17 +192,23 @@ export const forgetFlight = (scrollerEl) => {
 };
 
 /**
- * The scroller the wheel moved last, and when the wheel last turned. A wheel
- * gesture scrolls the scroller it started on until it ends, a trackpad's
- * momentum included: while it goes on, its next event moves that one.
+ * The scroller the wheel moved last, and when and how far the wheel last
+ * turned. A wheel gesture scrolls the scroller it started on until it ends, a
+ * trackpad's momentum included: while it goes on, its next event moves that
+ * one.
  *
- * @returns {{ scroller: Element, timeStamp: number } | null}
+ * @returns {{ scroller: Element, timeStamp: number, deltaX: number, deltaY: number } | null}
  */
 export const readWheelHand = () => {
   if (!scrollFlightsFollowed || !wheelScroller) {
     return null;
   }
-  return { scroller: wheelScroller, timeStamp: wheelTimeStamp };
+  return {
+    scroller: wheelScroller,
+    timeStamp: wheelTimeStamp,
+    deltaX: wheelDeltaX,
+    deltaY: wheelDeltaY,
+  };
 };
 
 // A finger moved it around the time it started or since (see the top of this
@@ -291,6 +299,8 @@ const followScrollFlights = () => {
     "wheel",
     (e) => {
       wheelTimeStamp = e.timeStamp;
+      wheelDeltaX = e.deltaX;
+      wheelDeltaY = e.deltaY;
       wheelTarget = e.target;
     },
     { capture: true, passive: true },

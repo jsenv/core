@@ -237,8 +237,9 @@ export const setupBrowserIntegrationViaHistory = ({
 
   const applyRoutingTask = (url, options) => {
     // Read before the history is written: the url the reader is being taken
-    // away from, which is what decides where a push lands (see startAtTop) and
-    // whether it carries the state (see resolveEffectiveDocumentState).
+    // away from, which is what decides where a push or a replace lands (see
+    // prepareLanding) and whether it carries the state (see
+    // resolveEffectiveDocumentState).
     const urlLeft = readAddress();
     const {
       reason,
@@ -742,8 +743,9 @@ export const setupBrowserIntegrationViaHistory = ({
     }
     // Replace, not push: pushing the fallback would put the screen just left
     // one press ahead, and the device's own back button would walk straight
-    // back into it — a loop with no way out of the app.
-    navTo(fallback, { replace: true });
+    // back into it — a loop with no way out of the app. A back all the same:
+    // it lands where the fallback was last left (see link_return.js).
+    navTo(fallback, { replace: true, asReturn: true });
     return undefined;
   };
 

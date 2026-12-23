@@ -4,8 +4,9 @@
  * via_navigation.js (the Navigation API, meant to take over). The same presses,
  * in the same order, on the same app; after each one, what the history holds —
  * the address, the number of entries, navi's depth — whether a sheet kept in
- * the entry is open, and how many navigations were announced (the rendering
- * hold and route transitions listen to those).
+ * the entry is open, how many navigations were announced (the rendering hold
+ * and route transitions listen to those), and on a page tall enough to scroll,
+ * where the document stands.
  *
  * Each sequence lists the steps where the two integrations differ: none is the
  * contract held. A difference is a decision to take, not a snapshot to accept.
@@ -35,7 +36,15 @@ const jsenvPluginRouteFallback = () => ({
     }
     const { pathname, search } = new URL(reference.url);
     for (const integration of ["history", "navigation"]) {
-      for (const page of ["", "a", "b", "to_home"]) {
+      for (const page of [
+        "",
+        "a",
+        "b",
+        "to_home",
+        "long_a",
+        "long_b",
+        "to_long_b",
+      ]) {
         if (
           pathname.endsWith(
             `/tests/browser_integration_contract/client/${integration}/${page}`,
@@ -64,6 +73,10 @@ const readHistory = () => ({
   depth: window.readNavDepth(),
   sheet_open: Boolean(document.querySelector("#sheet")),
   announced: `${window.announced.before} before / ${window.announced.after} after`,
+  // A page too short to scroll is always at its top.
+  ...(document.documentElement.scrollHeight > window.innerHeight
+    ? { scroll_y: Math.round(window.scrollY) }
+    : null),
 });
 /* eslint-enable no-undef */
 
@@ -84,6 +97,16 @@ const evaluate = (fn) => async (page) => {
 const back = evaluate(() => history.back());
 const forward = evaluate(() => history.forward());
 const reloadRoutes = evaluate(() => window.reloadRoutes());
+const scrollDocumentTo = (top) => async (page) => {
+  await page.evaluate((y) => window.scrollTo(0, y), top);
+};
+// Targets are relative to the address the document is at.
+const navBackTo = (target) => async (page) => {
+  await page.evaluate((url) => window.navBackTo(url), target);
+};
+const navBackFallingBackOn = (fallback) => async (page) => {
+  await page.evaluate((url) => window.navBack({ fallback: url }), fallback);
+};
 /* eslint-enable no-undef */
 
 const SEQUENCES = {
@@ -160,6 +183,32 @@ const SEQUENCES = {
     ["press home, its default named", click("#link_home_default_named")],
     ["back", back],
     ["press home", click("#link_home")],
+  ],
+  // Where the document lands. Another page is an arrival, at its top, pushed
+  // or replaced. A back with no entry to go back to lands where its address
+  // was last left, and at the top under an address that has changed since.
+  "a replace to another page, then navBackTo": [
+    ["press long a", click("#link_long_a")],
+    ["scroll to 1000", scrollDocumentTo(1000)],
+    ["press long b (replace)", click("#link_long_b_replace")],
+    ["scroll to 500", scrollDocumentTo(500)],
+    // home is behind, not long a: long a takes the place of long b
+    ["navBackTo long a", navBackTo("long_a")],
+    ["press long b (replace)", click("#link_long_b_replace")],
+    ["navBackTo long a, another search", navBackTo("long_a?filter=other")],
+  ],
+  "navBack with nothing behind, to its fallback": [
+    ["press long a (replace)", click("#link_long_a_replace")],
+    ["scroll to 1000", scrollDocumentTo(1000)],
+    ["press long b (replace)", click("#link_long_b_replace")],
+    ["navBack, falling back on long a", navBackFallingBackOn("long_a")],
+  ],
+  // Answered by a replace under the Navigation API, by a push of the
+  // destination under the History API.
+  "a press redirected, from a page scrolled": [
+    ["press long a", click("#link_long_a")],
+    ["scroll to 1000", scrollDocumentTo(1000)],
+    ["press to long b", click("#link_to_long_b")],
   ],
 };
 

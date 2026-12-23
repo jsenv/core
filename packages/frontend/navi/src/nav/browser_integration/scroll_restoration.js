@@ -42,14 +42,14 @@
  * does not load in node: it imports box/box_mount.jsx.
  */
 
-import { effect } from "@preact/signals";
+import { effect, untracked } from "@preact/signals";
 import { useContext, useLayoutEffect } from "preact/hooks";
 
 import { FAILED, IDLE, RUNNING } from "../../action/action_run_states.js";
 import { buildDeferredBoxesAbove } from "../../box/box_mount.jsx";
 import { afterPaint } from "../../utils/after_paint.js";
 import { observeReaderReach } from "../../utils/reader_reach.js";
-import { holdOffWheelTail } from "../../utils/wheel_tail.js";
+import { holdOffWheelTail, isWheelTailHeld } from "../../utils/wheel_tail.js";
 import { whenPageRendered } from "../rendering_hold.js";
 import {
   activeRouteActionsSignal,
@@ -194,29 +194,41 @@ export const isDocumentHeld = () => {
   return isScrollerHeld(document.scrollingElement);
 };
 
-// A row of pages the document scrolls (see route_travel.jsx) shows the page it
-// brings in at the offset that page lands on, keeps the one it rests on where
-// the reader left it, and writes the landing itself once it rests (see
-// arriveAtScrollPosition). An arrival at one of its pages, or a return to one,
-// is the row's to land: written by the routing, or by the landing on the
-// element its fragment designates (see url_target.js), it moves the page being
-// left for the whole travel. Each row answers for itself, with the address
-// arrived at, once the routing has applied it.
-const rowLandings = new Set();
-export const registerRowLanding = (landsAt) => {
-  rowLandings.add(landsAt);
+// A row of pages (see route_travel.jsx) brings in the pages it holds, from
+// the one it rests on: a replace along it is the reader browsing the row,
+// which keeps each page where it was read (see prepareLanding). When the
+// document is what it scrolls, it shows the page it brings in at the offset
+// that page lands on, keeps the one it rests on where the reader left it, and
+// writes the landing itself once it rests (see arriveAtScrollPosition). An
+// arrival at one of its pages, or a return to one, is then the row's to land:
+// written by the routing, or by the landing on the element its fragment
+// designates (see url_target.js), it moves the page being left for the whole
+// travel. Each row answers for itself, with the address, from the
+// navigation's announcement on: `bringsIn(url)` is null for an address it does
+// not bring in, `{ landsDocument }` otherwise.
+const rows = new Set();
+export const registerRow = (bringsIn) => {
+  rows.add(bringsIn);
   return () => {
-    rowLandings.delete(landsAt);
+    rows.delete(bringsIn);
   };
 };
-export const isLandedByRow = (url) => {
-  for (const landsAt of rowLandings) {
-    if (landsAt(url)) {
-      return true;
+export const isBroughtInByRow = (url) => someRowBringsIn(url, () => true);
+export const isLandedByRow = (url) =>
+  someRowBringsIn(url, (bringing) => bringing.landsDocument);
+// Untracked, as isPageChangeAlongRow is (see page_change.js): a row builds its
+// pages' urls from signals, and the navigation asking may be written by an
+// effect, which would be subscribed to every route of the row.
+const someRowBringsIn = (url, answers) =>
+  untracked(() => {
+    for (const bringsIn of rows) {
+      const bringing = bringsIn(url);
+      if (bringing && answers(bringing)) {
+        return true;
+      }
     }
-  }
-  return false;
-};
+    return false;
+  });
 
 // A position waiting for the page to be whole is written after the reader has
 // seen the page at its top, and seen as a jump — after the movement, when a
@@ -341,6 +353,7 @@ export const installScrollRestoration = ({ readAddress }) => {
   // takeDocumentFromWheelTail).
   observeReaderReach(window, () => {
     pendingRestoration = null;
+    landedAt = null;
     endReturnOnReaderReach();
   });
   const urlOnLoad = readShownUrl();
@@ -535,11 +548,49 @@ const restoreScrollPosition = (url) => {
 // its momentum once the page has changed (see wheel_tail.js). They carry the
 // page arriving off where it lands, and, heard as the reader's hand, cancel
 // what a return puts back (see installScrollRestoration). So the document is
-// taken from that wheel as a page lands, until the wheel is over. Not where
-// the room of its scrollbar cannot be kept (Chrome's classic scrollbars): the
-// tail is left to it there.
+// taken from that wheel as a page lands, until the wheel is over. Where the
+// room of its scrollbar cannot be kept (Chrome's classic scrollbars), padding
+// takes it: the page is changing anyway, and the scrollbar comes back with the
+// wheel's end, the content at the same width.
 const takeDocumentFromWheelTail = () => {
-  holdOffWheelTail(document.scrollingElement);
+  const { scrollingElement } = document;
+  landedAt = null;
+  holdOffWheelTail(scrollingElement, { padRoom: true });
+  if (isWheelTailHeld(scrollingElement)) {
+    landAgainOverWheelSteps();
+  }
+};
+// Where the document was put as a page landed, for the frames after the hold
+// (see landAgainOverWheelSteps). Null when something else places it — a list
+// holding it, a row bringing the page in — and once the reader reaches for the
+// page.
+let landedAt = null;
+// Chrome scrolls the tail off the main thread, and the hold reaches it at a
+// commit: the steps already on their way still land, after what the landing
+// wrote (Chrome 161: 49 to 76px, over the two frames after the hold). So the
+// landing is written again over those frames; past them, the wheel no longer
+// moves the document.
+const WHEEL_STEP_FRAMES = 4;
+const landAgainOverWheelSteps = () => {
+  let frames = 0;
+  const check = () => {
+    frames++;
+    if (
+      landedAt &&
+      (Math.abs(window.scrollX - landedAt.x) >= 1 ||
+        Math.abs(window.scrollY - landedAt.y) >= 1)
+    ) {
+      window.scrollTo({
+        top: landedAt.y,
+        left: landedAt.x,
+        behavior: "instant",
+      });
+    }
+    if (frames < WHEEL_STEP_FRAMES) {
+      requestAnimationFrame(check);
+    }
+  };
+  requestAnimationFrame(check);
 };
 
 // A traversal back to `url`. The offset is written once the page returned to is
@@ -565,10 +616,10 @@ export const restoreScrollPositionOnReturn = (url) => {
 };
 
 // A page one arrives at for the first time starts at its top. Only a document
-// navigation does that on its own: a pushState creates its entry with whatever
-// scroll happened to be there, so without this the page opens at the offset of
-// the one before it — and that borrowed offset is what is then remembered FOR
-// it, and handed back on the way forward.
+// navigation does that on its own: a pushState or a replaceState writes its
+// entry with whatever scroll happened to be there, so without this the page
+// opens at the offset of the one before it — and that borrowed offset is what
+// is then remembered FOR it, and handed back on the way forward.
 //
 // Arrived at, which a push does not always mean. A push that keeps the pathname
 // stacks an entry over the document the reader is scrolled in — a layer opened
@@ -604,26 +655,25 @@ export const startAtTop = (url, { from } = {}) => {
   // Called before the page arriving renders (see whenRenderingResumes), so not
   // one of its lists: one on a page the arrival carries over, or outside every
   // route container. A row bringing the page in lands it as it rests (see
-  // registerRowLanding).
+  // registerRow).
   if (isDocumentHeld() || isLandedByRow(url)) {
     return;
   }
   window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  landedAt = { x: 0, y: 0 };
 };
 // Where an arrival landed on the element its address designates (see
 // landOnUrlTarget), written down for the reason startAtTop writes its top: a
 // placement leaving the document at the offset it was at fires no scroll
 // event, and the url would keep that top.
 export const keepArrivalOffset = (url) => {
-  writeLatest(positionByUrl, keyOf(url), {
-    x: window.scrollX,
-    y: window.scrollY,
-  });
+  landedAt = { x: window.scrollX, y: window.scrollY };
+  writeLatest(positionByUrl, keyOf(url), landedAt);
 };
-// A url the page is shown under without changing: a replace, a push that
-// keeps the page (see startAtTop). Nothing scrolls, so nothing says where the
-// document stands under it — written down here, or a return to it would find
-// nothing and keep the offset of the page being left.
+// A url the page is shown under without changing: a push or a replace that
+// keeps the page (see startAtTop, prepareLanding). Nothing scrolls, so nothing
+// says where the document stands under it — written down here, or a return to
+// it would find nothing and keep the offset of the page being left.
 //
 // The offset as its scroll events last told it, not read again: a read here
 // would lay the page out in the middle of a routing, once per address a
@@ -659,10 +709,12 @@ const moveRestoration = (href) => {
   writeLatest(positionByUrl, href, pendingRestoration.position);
 };
 
-// A push that reads as a return (see link_return.js) lands where its address
-// was last left, as a traversal does (restoreScrollPositionOnReturn) — when it
-// was ever left: an address never read is an arrival like any other, and a push
-// that keeps the page moves nothing either way.
+// A push or a replace that reads as a return (see link_return.js) lands where
+// its address was last left, as a traversal does
+// (restoreScrollPositionOnReturn) — when it was ever left: an address never
+// read is an arrival like any other, and one that keeps the page moves nothing
+// either way. The address as written, search included: a param changed since
+// shows something else, which opens like an arrival.
 export const hasScrollPositionToReturnTo = (url, { from }) => {
   if (!isArrival(url, { from })) {
     return false;
@@ -704,4 +756,5 @@ export const landingOffsetOf = (url) => {
 const scrollTo = ({ x, y }) => {
   buildDeferredBoxesAbove(y + window.innerHeight);
   window.scrollTo({ top: y, left: x, behavior: "instant" });
+  landedAt = { x, y };
 };
