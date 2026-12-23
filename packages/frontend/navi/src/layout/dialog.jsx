@@ -884,6 +884,10 @@ const css = /* css */ `
  *   docked.
  * @param {string} [props.minHeight] - Never past the container.
  * @param {string} [props.maxHeight]
+ * @param {string} [props.overflow="auto"] - `"visible"` lets what it holds be
+ *   drawn past its edges (a card swiped out of it). It then scrolls nothing, and
+ *   `header`/`footer`/`body` inside it do nothing. A `layer="local"` dialog is
+ *   still clipped by its container.
  * @param {"auto"|"frozen"} [props.sizing="auto"] - `"auto"`: follows its
  *   content while open. `"frozen"`: measured once and held until it closes, for
  *   a surface acted upon while it is open. The measure is taken at the first
@@ -2299,10 +2303,11 @@ const useDialogProps = (props) => {
     "popover": isTopLayerPopover ? "manual" : undefined,
     "baseClassName": "navi_dialog",
     "pseudoClasses": DIALOG_PSEUDO_CLASSES,
-    // A popup scrolls, and asking Box for that overflow is also what lets what
-    // it contains claim header/footer/body (see box.jsx) — a popup is always a
-    // scrolling area, so it says so once, here.
-    "overflow": "auto",
+    // A popup scrolls unless told otherwise, and asking Box for that overflow is
+    // also what lets what it contains claim header/footer/body (see box.jsx).
+    // Always written: the UA stylesheet gives a modal dialog and a [popover]
+    // overflow: auto, so an overflow left out would not read as "visible".
+    "overflow": rest.overflow ?? "auto",
     // A popup opens at its start. Its `id` would have Box keep where it was
     // scrolled, and nothing would forget it at the close: the element stays.
     "scrollResetOnNavigation": true,
