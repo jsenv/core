@@ -192,7 +192,8 @@ ways, whatever scrolls. Elsewhere:
 - **Content pulled down** scrolls first, and shrinks the sheet once it is at
   its top (rule 2 above).
 - **Content pushed up** grows a sheet below its full height, wherever it is
-  scrolled to, and scrolls it only once it is as tall as its box. A head that
+  scrolled to, and scrolls it only once it is as tall as it goes (its box, or
+  its `maxHeight`). A head that
   scrolls away with the content leaves it the only hold on the sheet: content
   that could only shrink it would let it grow again only once scrolled back to
   the head.

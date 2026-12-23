@@ -301,6 +301,41 @@
         </div>
       );
 
+      const MaxHeightDemo = () => (
+        <div className="demo-section">
+          <h2 id="max_height">
+            <a href="#max_height">
+              <code>maxHeight</code>
+            </a>
+          </h2>
+          <p className="caption">
+            Ouvertes en grand (<code>openHeight="100%"</code>).
+          </p>
+          <div className="demo-row">
+            {[
+              ["100%", <code>maxHeight="100%" (défaut)</code>],
+              ["90%", <code>maxHeight="90%"</code>],
+              [240, <code>maxHeight={"{240}"}</code>],
+            ].map(([maxHeight, caption]) => (
+              <Column key={maxHeight} caption={caption}>
+                <Stage>
+                  <BottomSheet
+                    defaultOpen
+                    openHeight="100%"
+                    maxHeight={maxHeight}
+                  >
+                    <BottomSheet.Head alignX="center" paddingBottom="s">
+                      <Count />
+                    </BottomSheet.Head>
+                    <Clubs />
+                  </BottomSheet>
+                </Stage>
+              </Column>
+            ))}
+          </div>
+        </div>
+      );
+
       const HeadDemo = () => (
         <div className="demo-section">
           <h2 id="tete">
@@ -608,6 +643,7 @@
           <NominalDemo />
           <StatesDemo />
           <OpenHeightDemo />
+          <MaxHeightDemo />
           <HeadDemo />
           <GripDemo />
           <RowsDemo />

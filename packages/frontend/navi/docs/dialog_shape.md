@@ -196,7 +196,10 @@ component of its own, and no set of `Dialog` props makes one.
 ```
 
 - **It belongs to a box, not to the screen.** It sits at the bottom of its
-  positioned ancestor, and that box's height is its full height. Nothing is
+  positioned ancestor, and that box's height is its full height, unless
+  `maxHeight` keeps part of the box in view: `maxHeight="90%"` leaves a tenth
+  of the map above it at any height, whatever the finger does. Its heights stay
+  shares of the box: `openHeight="50%"` is half the map either way. Nothing is
   laid over the app, and nothing below the map moves.
 - **Collapsed, it is its head.** The strip is exactly as tall as
   `BottomSheet.Head`, measured, so no height has to be kept in step with the

@@ -53,7 +53,12 @@
  * Where a body scrolls in its place, all of this is said of that body: the
  * content that grows the sheet first, the scroll held at its start and sent
  * back there, the list. Several can be there, one per slide: the one under the
- * finger answers the press, and collapsing sends them all back.
+ * finger answers the press, and collapsing sends them all back. While a finger
+ * moves the sheet, the bodies of the slides off screen stay at the height it
+ * found them at, and take the sheet's once it lifts: its stroke runs along y
+ * alone, so nothing can bring them in before. Stretched at every frame, each
+ * would have its list mount the items the growth uncovers, in the frames of
+ * the gesture, for nobody.
  *
  * So can several heads, one per slide. The strip is as tall as the tallest, as
  * a SlideContainer is as big as its largest slide: it does not resize as one
@@ -65,6 +70,7 @@
 import {
   getPositionedParent,
   keepTouchRefusable,
+  resolveCSSSize,
   scrollRoomTowards,
   startDragToTravel,
   stringifyStyle,
@@ -102,13 +108,14 @@ const css = /* css */ `
     bottom: 0;
     left: 0;
     box-sizing: border-box;
-    /* Its head at least, its container at most: the collapsed height is the
-       head's, measured (see BottomSheet), and what it rests at is a share of
-       the container, so a container that changes size keeps the proportion. */
+    /* Its head at least, its maxHeight at most, never above its container:
+       the collapsed height is the head's, measured (see BottomSheet), and what
+       it rests at is a share of the container, so a container that changes
+       size keeps the proportion. The finger reads the same top (fullHeight). */
     height: clamp(
       var(--x-bottom-sheet-collapsed-height, 0px),
       var(--x-bottom-sheet-height),
-      100%
+      min(var(--x-bottom-sheet-max-height), 100%)
     );
     color: var(--navi-popup-color);
     background-color: var(--navi-popup-background-color);
@@ -164,6 +171,12 @@ const css = /* css */ `
     min-height: 0;
     max-height: 100%;
     flex: 0 1 auto;
+  }
+  /* Off screen while a finger moves the sheet (see holdBodiesOffScreen). The
+     [inert] is matched here rather than read once: a slide brought on screen
+     meanwhile follows the sheet at once. */
+  .navi_bottom_sheet [inert] .navi_bottom_sheet_body[data-grab-height] {
+    max-height: min(100%, var(--x-bottom-sheet-body-grab-height));
   }
 
   /* The rounded top is the head's: once a head that scrolls has gone, the
@@ -266,9 +279,9 @@ const BottomSheetContext = createContext(null);
  * Its content scrolls inside it, the head included unless it is a `header`
  * (sticky); a `header` + `body` pair scrolls only the body, as in any
  * scrolling `Box`. Pushed up by a finger, the content first grows the sheet to
- * the full height of its container, and scrolls from there. Content that
- * scrolls in a box of its own deeper in the sheet, one per slide, does it in a
- * `BottomSheet.Body`.
+ * its full height, its container's or its `maxHeight`, and scrolls from there.
+ * Content that scrolls in a box of its own deeper in the sheet, one per slide,
+ * does it in a `BottomSheet.Body`.
  *
  * @example
  * <BottomSheet id="slots_sheet" signal={listOpenSignal} openHeight="50%">
@@ -284,6 +297,7 @@ const BottomSheetContext = createContext(null);
  *   navState?: boolean | string | { id?: string, type?: "push" | "replace" },
  *   onClose?: (event: Event) => void,
  *   openHeight?: string | number,
+ *   maxHeight?: string | number,
  *   id?: string,
  *   children?: import("preact").ComponentChildren,
  * }>}
@@ -299,6 +313,14 @@ const BottomSheetContext = createContext(null);
  *   its head pressed, `--navi-open`, the signal. A share of the container
  *   (`"50%"`) or a length; a number is px. Defaults to `"50%"`. Let go by a
  *   finger, the sheet rests where it was put instead, until it collapses.
+ * @param maxHeight - As high as the sheet goes, for a sheet that leaves part of
+ *   its container in view: `"90%"` keeps a tenth of a map above it at any
+ *   height. The finger stops there, a throw lands there at most, and content
+ *   pushed up scrolls from there. A share of the container or px (a number,
+ *   `"320px"`): the finger reads it in px. Never above the container, the
+ *   default (`"100%"`). An `openHeight` above it opens the sheet there.
+ *   `openHeight` and the height kept for a return stay shares of the
+ *   container, not of this.
  * @param id - Also names the sheet in the memory of the page: given one, a
  *   return to the page (back) finds the sheet open at the height a finger left
  *   it at, as a `List` with an `id` comes back where it was scrolled.
@@ -318,6 +340,7 @@ export const BottomSheet = (props) => {
     ownSignals,
     onClose,
     openHeight = "50%",
+    maxHeight = "100%",
     children,
     ...rest
   } = props;
@@ -434,8 +457,47 @@ export const BottomSheet = (props) => {
     }
     return null;
   };
+  // The unit of every share the sheet rests at, and of the glide's speed.
   const containerHeight = () =>
     getPositionedParent(sheetRef.current).clientHeight;
+
+  // The bodies off screen, held at their height for as long as a finger moves
+  // the sheet (see the top of the file). Read before any is written, so the
+  // layout is read once.
+  const bodiesHeldRef = useRef([]);
+  const holdBodiesOffScreen = () => {
+    letBodiesFollow();
+    const sheetEl = sheetRef.current;
+    const heldHeights = [];
+    for (const bodyEl of getBottomSheetBodies(sheetEl)) {
+      const inertEl = bodyEl.closest("[inert]");
+      if (inertEl && sheetEl.contains(inertEl)) {
+        heldHeights.push([bodyEl, getComputedStyle(bodyEl).height]);
+      }
+    }
+    for (const [bodyEl, height] of heldHeights) {
+      bodyEl.style.setProperty("--x-bottom-sheet-body-grab-height", height);
+      bodyEl.setAttribute("data-grab-height", "");
+    }
+    bodiesHeldRef.current = heldHeights.map(([bodyEl]) => bodyEl);
+  };
+  const letBodiesFollow = () => {
+    for (const bodyEl of bodiesHeldRef.current) {
+      bodyEl.removeAttribute("data-grab-height");
+      bodyEl.style.removeProperty("--x-bottom-sheet-body-grab-height");
+    }
+    bodiesHeldRef.current = [];
+  };
+  // The top of the css clamp, in px: what a finger and its throw stop at, and
+  // what decides whether a push up grows the sheet or scrolls its content.
+  const fullHeight = () => {
+    const span = containerHeight();
+    const max = resolveCSSSize(maxHeight, { availableSize: span });
+    if (max > span) {
+      return span;
+    }
+    return max;
+  };
 
   // Chromium can keep a rounding remainder of a scroll a finger made: the box
   // sent back to its start says 0, and is held at -0.00002 by what moves it on
@@ -640,7 +702,7 @@ export const BottomSheet = (props) => {
     let startHeight;
     let room;
     // A wall leaned on gives way past the ends of the course: down to nothing
-    // under a collapsed strip, never above the container.
+    // under a collapsed strip, never above its full height.
     const heightAt = (pulled) => {
       const height = startHeight - pulled;
       if (height < 0) {
@@ -660,7 +722,7 @@ export const BottomSheet = (props) => {
         // place: the walk then stops there (it stops below the element it is
         // given), and only a box scrolling inside the content is asked.
         // Otherwise that scroll is asked too.
-        const growing = sign < 0 && heightOnScreen() < containerHeight() - 0.5;
+        const growing = sign < 0 && heightOnScreen() < fullHeight() - 0.5;
         const stopEl = growing
           ? closestBottomSheetBody(target, sheetEl) || sheetEl
           : sheetEl.parentElement;
@@ -668,15 +730,16 @@ export const BottomSheet = (props) => {
           return false;
         }
         startHeight = heightOnScreen();
+        holdBodiesOffScreen();
         glideRef.current?.cancel();
         glideRef.current = null;
         sheetEl.style.height = `${startHeight}px`;
         sheetEl.setAttribute("data-moving", "");
-        room = containerHeight();
+        room = fullHeight();
         return {
           size: room,
           // A finger going down shrinks it to its head, going up grows it to
-          // the top of its container.
+          // its full height.
           travelBack: startHeight - collapsedHeight(),
           travelOn: room - startHeight,
         };
@@ -685,6 +748,9 @@ export const BottomSheet = (props) => {
         sheetEl.style.height = `${heightAt(pulled)}px`;
       },
       onEnd: ({ pulled, rest: restPulled, event }) => {
+        // At the lift, not once at rest: a stroke that can bring a slide in
+        // may start while the sheet still glides.
+        letBodiesFollow();
         restAt(startHeight - restPulled, heightAt(pulled), event);
       },
     });
@@ -759,6 +825,7 @@ export const BottomSheet = (props) => {
         "--x-bottom-sheet-height": opened
           ? (dropped ?? stringifyStyle(openHeight, "height"))
           : "0px",
+        "--x-bottom-sheet-max-height": stringifyStyle(maxHeight, "height"),
         ...rest.style,
       }}
     >
