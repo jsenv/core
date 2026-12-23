@@ -32,6 +32,8 @@ chromium console.error > Failed to load resource: the server responded with a st
 
 
 # 3/3 resolve
+  <details>
+  <summary>details</summary>
 
 ```js
 {
@@ -83,7 +85,22 @@ chromium console.error > Failed to load resource: the server responded with a st
           "column": undefined,
           "serverUrl": "http://127.0.0.1/main.js"
         },
-        "text": "Error while loading module"
+        "text": "Error while loading module",
+        "cause": {
+          "code": "NOT_FOUND",
+          "name": "FETCH_URL_CONTENT_ERROR",
+          "message": 'Failed to fetch url content\nbase/client/intermediate.js:2:7\n1 | // eslint-disable-next-line import-x/no-unresolved\n2 | import "./not_found.js";\n          ^\nno entry on filesystem\n--- plugin name ---\n"jsenv:file_url_fetching"',
+          "reason": "no entry on filesystem",
+          "stack": 'FETCH_URL_CONTENT_ERROR: Failed to fetch url content\nbase/client/intermediate.js:2:7\n1 | // eslint-disable-next-line import-x/no-unresolved\n2 | import "./not_found.js";\n          ^\nno entry on filesystem\n--- plugin name ---\n"jsenv:file_url_fetching"\n    at createFailedToFetchUrlContentError (@jsenv/core/src/kitchen/errors.js:98:24)\n    at createFetchUrlContentError (@jsenv/core/src/kitchen/errors.js:140:14)\n    at Object.fetchUrlContent (@jsenv/core/src/kitchen/kitchen.js:585:13)\n    at async timePhase (@jsenv/core/src/kitchen/kitchen.js:659:13)\n    at async @jsenv/core/src/kitchen/kitchen.js:664:11\n    at async Object.startCollecting (@jsenv/core/src/kitchen/url_graph/references.js:29:7)\n    at async @jsenv/core/src/kitchen/kitchen.js:653:9\n    at async Object.cook (@jsenv/core/src/kitchen/kitchen.js:828:7)\n    at async Object.fetch (@jsenv/core/src/dev/dev_server_plugins/dev_server_plugin_serve_source_files.js:479:15)\n    at async matchRoutes (@jsenv/core/packages/backend/server/src/router/router.js:495:30)',
+          "trace": {
+            "url": "base/client/intermediate.js",
+            "line": 2,
+            "column": 7,
+            "codeFrame": '1 | // eslint-disable-next-line import-x/no-unresolved\n2 | import "./not_found.js";\n          ^',
+            "message": 'base/client/intermediate.js:2:7\n1 | // eslint-disable-next-line import-x/no-unresolved\n2 | import "./not_found.js";\n          ^'
+          },
+          "isJsenvCookingError": true
+        }
       },
       "value": null,
       "timings": {
@@ -94,6 +111,8 @@ chromium console.error > Failed to load resource: the server responded with a st
   }
 }
 ```
+
+</details>
 
 ---
 

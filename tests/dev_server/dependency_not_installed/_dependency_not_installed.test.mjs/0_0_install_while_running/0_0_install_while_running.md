@@ -4,10 +4,9 @@
 run()
 ```
 
-# 1/3 logs
+# 1/3 console.error
 
 ```console
-chromium console.error > Failed to load resource: the server responded with a status of 404 ("foo" is declared in package.json but not installed)
 chromium console.error > Failed to load resource: the server responded with a status of 404 ("foo" is declared in package.json but not installed)
 ```
 

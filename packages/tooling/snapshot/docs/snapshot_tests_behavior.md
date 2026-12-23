@@ -126,9 +126,9 @@ renders a comparison table of two implementations over ~80 inputs, snapshot in
 
 `console.debug/trace/info/log/warn/error` and `process.stdout/stderr` are
 hooked while the test runs. Captured lines are grouped into a single `logs`
-section rendered as a `console` block. Note: a `console.log` is captured both
-as a console call and as the stdout write it performs, so each line currently
-appears twice in snapshots.
+section rendered as a `console` block; a log on its own is titled after what
+produced it (`console.log`). The stdout/stderr write performed by a console call
+is part of that call and is not captured separately.
 
 Options via `logEffects`:
 

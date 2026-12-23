@@ -4,21 +4,11 @@
 run()
 ```
 
-# 1/4 write 3 files into "./.jsenv/chrome@161.0.0/"
+# 1/2 write 4 files into "./"
 
-see [./.jsenv/chrome@161.0.0/](./.jsenv/chrome@161.0.0/)
+see [./](./)
 
-# 2/4 console.error
-
-```console
-TypeError: Failed to construct 'HTMLElement': Illegal constructor
-```
-
-# 3/4 write file "./main_after_exec.html"
-
-see [./main_after_exec.html](./main_after_exec.html)
-
-# 4/4 resolve
+# 2/2 resolve
 
 ```js
 undefined
