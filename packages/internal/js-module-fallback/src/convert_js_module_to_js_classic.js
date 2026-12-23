@@ -64,6 +64,7 @@ export const convertJsModuleToJsClassic = async ({
               babelPluginTransformImportSpecifiers,
               { transformImportSpecifier },
             ],
+            babelPluginKeepDeclaratorComments,
             require("@babel/plugin-transform-modules-systemjs"),
             [
               babelPluginAsyncToPromises,
@@ -171,6 +172,41 @@ const babelPluginTransformImportSpecifiers = (babel) => {
         const sourcePath = path.get("source");
         if (sourcePath.node.type === "StringLiteral") {
           replaceSpecifierAtPath(sourcePath, state);
+        }
+      },
+    },
+  };
+};
+
+/*
+ * "@babel/plugin-transform-modules-systemjs" removes top level declarators without
+ * value ("b" in "var a = 1, b") and the comments attached to them, which can be
+ * license comments. Attach these comments to the declaration, where they are preserved.
+ */
+const babelPluginKeepDeclaratorComments = () => {
+  return {
+    name: "keep-declarator-comments",
+    visitor: {
+      Program: (programPath) => {
+        for (const { node } of programPath.get("body")) {
+          if (node.type !== "VariableDeclaration") {
+            continue;
+          }
+          for (const declarator of node.declarations) {
+            if (declarator.init) {
+              continue;
+            }
+            for (const commentedNode of [declarator, declarator.id]) {
+              const { leadingComments } = commentedNode;
+              if (leadingComments) {
+                commentedNode.leadingComments = null;
+                node.leadingComments = [
+                  ...(node.leadingComments || []),
+                  ...leadingComments,
+                ];
+              }
+            }
+          }
         }
       },
     },

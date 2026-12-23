@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-supervisor",
-  "version": "1.8.41",
+  "version": "1.8.42",
   "type": "module",
   "repository": {
     "type": "git",
@@ -27,8 +27,8 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@jsenv/ast": "6.10.21",
-    "@jsenv/sourcemap": "1.4.22"
+    "@jsenv/ast": "6.10.22",
+    "@jsenv/sourcemap": "1.4.23"
   },
   "devDependencies": {
     "@jsenv/core": "../../../",

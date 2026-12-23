@@ -1,47 +1,39 @@
 /* @minVersion 7.14.0 */
 
-function _getRequireWildcardCache(nodeInterop) {
-  if (typeof WeakMap !== "function") return null;
-
-  var cacheBabelInterop = new WeakMap();
-  var cacheNodeInterop = new WeakMap();
-  return (_getRequireWildcardCache = function (nodeInterop) {
-    return nodeInterop ? cacheNodeInterop : cacheBabelInterop;
-  })(nodeInterop);
-}
+var cache;
 
 export default function _interopRequireWildcard(obj, nodeInterop) {
   if (!nodeInterop && obj && obj.__esModule) {
     return obj;
   }
 
-  if (obj === null || (typeof obj !== "object" && typeof obj !== "function")) {
-    return { default: obj };
+  // Temporary variable for output size
+  var defineProp = Object.defineProperty;
+  var newObj = { __proto__: null, default: obj };
+  var desc;
+  var key;
+
+  if (Object(obj) !== obj) {
+    return newObj;
   }
 
-  var cache = _getRequireWildcardCache(nodeInterop);
-  if (cache && cache.has(obj)) {
-    return cache.get(obj);
+  if (!cache && typeof WeakMap === "function") {
+    cache = new WeakMap();
+  }
+  if (cache) {
+    if (cache.has(obj)) return cache.get(obj);
+    cache.set(obj, newObj);
   }
 
-  var newObj = { __proto__: null };
-  var hasPropertyDescriptor =
-    Object.defineProperty && Object.getOwnPropertyDescriptor;
-  for (var key in obj) {
-    if (key !== "default" && Object.prototype.hasOwnProperty.call(obj, key)) {
-      var desc = hasPropertyDescriptor
-        ? Object.getOwnPropertyDescriptor(obj, key)
-        : null;
+  for (key in obj) {
+    if (key !== "default" && {}.hasOwnProperty.call(obj, key)) {
+      desc = defineProp && Object.getOwnPropertyDescriptor(obj, key);
       if (desc && (desc.get || desc.set)) {
-        Object.defineProperty(newObj, key, desc);
+        defineProp(newObj, key, desc);
       } else {
         newObj[key] = obj[key];
       }
     }
-  }
-  newObj.default = obj;
-  if (cache) {
-    cache.set(obj, newObj);
   }
   return newObj;
 }

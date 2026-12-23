@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/cli",
-  "version": "0.3.243",
+  "version": "0.3.244",
   "type": "module",
   "description": "Command Line Interface for jsenv",
   "repository": {

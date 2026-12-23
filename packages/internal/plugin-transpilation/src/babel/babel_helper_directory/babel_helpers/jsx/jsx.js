@@ -1,3 +1,5 @@
+/* @minVersion 7.0.0-beta.0 */
+
 var REACT_ELEMENT_TYPE;
 
 export default function _createRawReactElement(type, props, key, children) {
@@ -19,12 +21,13 @@ export default function _createRawReactElement(type, props, key, children) {
     props = { children: void 0 };
   }
 
-  if (childrenLength === 1) {
-    props.children = children;
-  } else if (childrenLength > 1) {
-    var childArray = new Array(childrenLength);
-    for (var i = 0; i < childrenLength; i++) {
-      childArray[i] = arguments[i + 3];
+  if (childrenLength > 0) {
+    var childArray = children;
+    if (childrenLength > 1) {
+      childArray = new Array(childrenLength);
+      for (var i = 0; i < childrenLength; i++) {
+        childArray[i] = arguments[i + 3];
+      }
     }
     props.children = childArray;
   }

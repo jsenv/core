@@ -1,6 +1,6 @@
 ;(function() {
   var __versionMappings__ = {
-    "/jsenv_core_packages.js": "/jsenv_core_packages.js?v=0b5beb48"
+    "/jsenv_core_packages.js": "/jsenv_core_packages.js?v=fc0de65f"
   };
   self.__v__ = function (specifier) {
     return __versionMappings__[specifier] || specifier

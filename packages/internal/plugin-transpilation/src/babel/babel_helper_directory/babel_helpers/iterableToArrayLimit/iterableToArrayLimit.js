@@ -2,52 +2,54 @@
 
 export default function _iterableToArrayLimit(arr, i) {
   // this is an expanded form of \`for...of\` that properly supports abrupt completions of
-  // iterators etc. variable names have been minimised to reduce the size of this massive
-  // helper. sometimes spec compliance is annoying :(
-  //
-  // _n = _iteratorNormalCompletion
-  // _d = _didIteratorError
-  // _e = _iteratorError
-  // _i = _iterator
-  // _s = _step
-  // _x = _next
-  // _r = _return
+  // iterators etc.
 
-  var _i =
+  var iterator =
     arr == null
       ? null
       : (typeof Symbol !== "undefined" && arr[Symbol.iterator]) ||
         arr["@@iterator"];
-  if (_i == null) return;
+  // fast path, but not for arrays (or proxies) with a custom iterator
+  if (
+    Array.isArray(arr) &&
+    (iterator == null ||
+      iterator === (typeof Symbol !== "undefined" && [][Symbol.iterator]) ||
+      iterator === []["@@iterator"])
+  ) {
+    return arr;
+  }
+  if (iterator == null) return;
 
   var _arr = [];
-  var _n = true;
-  var _d = false;
-  var _s, _e, _x, _r;
+  var iteratorNormalCompletion = true;
+  var didIteratorError = false;
+  var step, iteratorError, next, _return;
   try {
-    _x = (_i = _i.call(arr)).next;
+    next = (iterator = iterator.call(arr)).next;
     if (i === 0) {
-      if (Object(_i) !== _i) return;
-      _n = false;
+      if (Object(iterator) !== iterator) return;
+      iteratorNormalCompletion = false;
     } else {
-      for (; !(_n = (_s = _x.call(_i)).done); _n = true) {
-        _arr.push(_s.value);
+      for (
+        ;
+        !(iteratorNormalCompletion = (step = next.call(iterator)).done);
+        iteratorNormalCompletion = true
+      ) {
+        _arr.push(step.value);
         if (_arr.length === i) break;
       }
     }
   } catch (err) {
-    _d = true;
-    _e = err;
+    didIteratorError = true;
+    iteratorError = err;
   } finally {
     try {
-      if (!_n && _i["return"] != null) {
-        _r = _i["return"]();
-        // eslint-disable-next-line no-unsafe-finally
-        if (Object(_r) !== _r) return;
+      if (!iteratorNormalCompletion && (_return = iterator["return"]) != null) {
+        _return = _return.call(iterator);
+        if (Object(_return) !== _return) return;
       }
     } finally {
-      // eslint-disable-next-line no-unsafe-finally
-      if (_d) throw _e;
+      if (didIteratorError) throw iteratorError;
     }
   }
   return _arr;

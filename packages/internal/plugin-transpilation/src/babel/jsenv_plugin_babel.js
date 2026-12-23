@@ -2,6 +2,7 @@ import { applyBabelPlugins } from "@jsenv/ast";
 
 import { babelPluginBabelHelpersAsJsenvImports } from "./babel_plugin_babel_helpers_as_jsenv_imports.js";
 import { getBaseBabelPluginStructure } from "./babel_plugin_structure.js";
+import { babelPluginTopLevelAwaitInFunction } from "./babel_plugin_top_level_await_in_function.js";
 import { babelPluginNewStylesheetInjector } from "./new_stylesheet/babel_plugin_new_stylesheet_injector.js";
 import { analyzeConstructableStyleSheetUsage } from "./new_stylesheet/constructable_stylesheet_usage.js";
 import { newStylesheetClientFileUrl } from "./new_stylesheet/new_stylesheet_client_file_url.js";
@@ -21,12 +22,25 @@ export const jsenvPluginBabel = ({ babelHelpersAsImport = true } = {}) => {
       return JSON.parse(jsImportReference.generatedSpecifier);
     };
     const isSupported = urlInfo.context.isSupportedOnCurrentClients;
-    const babelPluginStructure = getBaseBabelPluginStructure({
-      url: urlInfo.originalUrl,
-      isSupported,
-      // isJsModule,
-      // getImportSpecifier,
-    });
+    const babelPluginStructure = {};
+    if (
+      isJsModule &&
+      !isSupported("top_level_await") &&
+      urlInfo.content.includes("await")
+    ) {
+      // must be first: the async functions it creates are transformed by the other plugins
+      babelPluginStructure["top-level-await-in-function"] =
+        babelPluginTopLevelAwaitInFunction;
+    }
+    Object.assign(
+      babelPluginStructure,
+      getBaseBabelPluginStructure({
+        url: urlInfo.originalUrl,
+        isSupported,
+        // isJsModule,
+        // getImportSpecifier,
+      }),
+    );
 
     if (!isSupported("async_generator_function")) {
       const regeneratorRuntimeUsage = analyzeRegeneratorRuntimeUsage(urlInfo);

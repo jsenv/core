@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/core",
-  "version": "41.5.62",
+  "version": "41.5.63",
   "type": "module",
   "description": "Tool to develop, test and build js projects",
   "repository": {
@@ -73,19 +73,19 @@
     "test:snapshot_clear": "npx @jsenv/filesystem clear **/tests/**/side_effects/"
   },
   "dependencies": {
-    "@jsenv/ast": "6.10.21",
-    "@jsenv/js-module-fallback": "1.6.25",
-    "@jsenv/plugin-bundling": "2.10.45",
-    "@jsenv/plugin-minification": "1.8.4",
-    "@jsenv/plugin-supervisor": "1.8.41",
-    "@jsenv/plugin-transpilation": "1.7.26",
-    "@jsenv/server": "17.7.4",
-    "@jsenv/sourcemap": "1.4.22",
+    "@jsenv/ast": "6.10.22",
+    "@jsenv/js-module-fallback": "1.6.26",
+    "@jsenv/plugin-bundling": "2.10.46",
+    "@jsenv/plugin-minification": "1.8.5",
+    "@jsenv/plugin-supervisor": "1.8.42",
+    "@jsenv/plugin-transpilation": "1.7.27",
+    "@jsenv/server": "17.7.5",
+    "@jsenv/sourcemap": "1.4.23",
     "react-table": "7.8.0"
   },
   "devDependencies": {
-    "@babel/plugin-syntax-decorators": "8.0.1",
-    "@babel/plugin-syntax-optional-chaining-assign": "8.0.1",
+    "@babel/plugin-syntax-decorators": "8.1.5",
+    "@babel/plugin-syntax-optional-chaining-assign": "8.1.5",
     "@jsenv/abort": "workspace:*",
     "@jsenv/assert": "workspace:*",
     "@jsenv/cli": "workspace:*",
@@ -116,11 +116,11 @@
     "@playwright/browser-chromium": "1.66.1",
     "@playwright/browser-firefox": "1.66.1",
     "@playwright/browser-webkit": "1.66.1",
-    "eslint": "10.10.0",
-    "eslint-plugin-import-x": "4.17.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-import-x": "4.20.4",
     "eslint-plugin-react": "7.37.5",
-    "eslint-plugin-regexp": "3.3.0",
-    "globals": "17.15.0",
+    "eslint-plugin-regexp": "3.3.3",
+    "globals": "17.15.1",
     "open": "11.0.4",
     "playwright": "1.66.1",
     "preact": "11.3.0",
@@ -135,7 +135,7 @@
   },
   "overrides": {
     "babel-plugin-transform-hook-names": {
-      "@babel/core": "8.0.1"
+      "@babel/core": "8.1.9"
     },
     "eslint": "$eslint",
     "rollup-plugin-polyfill-node": {

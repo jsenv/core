@@ -490,7 +490,7 @@ System.register([], function (_export, _context) {
     setters: [],
     execute: async function () {
       testServiceWorker = async serviceWorker => {
-        return _await(new Promise(resolve => {
+        const inspectResponse = await new Promise(resolve => {
           const {
             port1,
             port2
@@ -499,9 +499,10 @@ System.register([], function (_export, _context) {
             resolve(event.data);
           };
           serviceWorker.postMessage("inspect", [port2]);
-        }));
+        });
+        return inspectResponse;
       };
-      serviceWorker = await window.navigator.serviceWorker.register(new URL("/sw.nomodule.js", _context.meta.url), {
+      return _await(window.navigator.serviceWorker.register(new URL("/sw.nomodule.js", _context.meta.url), {
         type: "classic"
       }).then(registration => {
         const {
@@ -510,9 +511,15 @@ System.register([], function (_export, _context) {
           active
         } = registration;
         return installing || waiting || active;
-      });
-      window.resolveResultPromise({
-        inspectResponse: await testServiceWorker(serviceWorker)
+      }), function (_window$navigator$ser) {
+        serviceWorker = _window$navigator$ser;
+        const _window = window,
+          _resolveResultPromise = _window.resolveResultPromise;
+        return _await(testServiceWorker(serviceWorker), function (_testServiceWorker) {
+          _resolveResultPromise.call(_window, {
+            inspectResponse: _testServiceWorker
+          });
+        });
       });
     }
   };

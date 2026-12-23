@@ -61,11 +61,11 @@ export default function _regenerator() {
         if (!delegateIterator) {
           if (!method) {
             ctx.v = arg;
-          } else if (method < 3) {
-            if (method > 1) ctx.n = -1;
-            Context_dispatchExceptionOrFinishOrAbrupt(method, arg);
           } else {
-            ctx.n = arg;
+            if (method > 1) {
+              ctx.n = method < 3 ? -1 : arg;
+            }
+            Context_dispatchExceptionOrFinishOrAbrupt(method, arg);
           }
         }
         try {

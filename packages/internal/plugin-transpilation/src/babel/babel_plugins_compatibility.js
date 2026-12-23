@@ -84,7 +84,7 @@ export const babelPluginCompatMap = {
     samsung: "5",
     electron: "0.37",
   },
-  "proposal-async-generator-functions": {
+  "transform-async-generator-functions": {
     chrome: "63",
     opera: "50",
     edge: "79",
@@ -424,11 +424,6 @@ export const babelPluginCompatMap = {
     electron: "0.20",
   },
 };
-
-// copy of transform-async-to-generator
-// so that async is not transpiled when supported
-babelPluginCompatMap["transform-async-to-promises"] =
-  babelPluginCompatMap["transform-async-to-generator"];
 
 babelPluginCompatMap["regenerator-transform"] =
   babelPluginCompatMap["transform-regenerator"];

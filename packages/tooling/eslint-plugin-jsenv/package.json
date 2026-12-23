@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@jsenv/eslint-import-resolver": "../eslint-import-resolver",
-    "eslint": "10.9.1",
+    "eslint": "10.17.0",
     "espree": "11.2.0"
   },
   "publishConfig": {

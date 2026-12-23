@@ -1,4 +1,3 @@
-import { babelPluginAsyncToPromises } from "@jsenv/ast";
 import { createRequire } from "node:module";
 
 import { getBabelHelperFileUrl } from "./babel_helper_directory/babel_helper_directory.js";
@@ -48,19 +47,14 @@ export const getBaseBabelPluginStructure = ({
   //     },
   //   ];
   // }
-  if (isBabelPluginNeeded("transform-async-to-promises")) {
-    babelPluginStructure["transform-async-to-promises"] = [
-      babelPluginAsyncToPromises,
-      {
-        topLevelAwait: "ignore", // will be handled by "jsenv:top_level_await" plugin
-        externalHelpers: false,
-        // enable once https://github.com/rpetrich/babel-plugin-transform-async-to-promises/pull/83
-        // externalHelpers: isJsModule,
-        // externalHelpersPath: isJsModule ? getImportSpecifier(
-        //     "babel-plugin-transform-async-to-promises/helpers.mjs",
-        //   ) : null
-      },
-    ];
+  if (isBabelPluginNeeded("transform-async-generator-functions")) {
+    babelPluginStructure["transform-async-generator-functions"] =
+      requireBabelPlugin("@babel/plugin-transform-async-generator-functions");
+  }
+  if (isBabelPluginNeeded("transform-async-to-generator")) {
+    babelPluginStructure["transform-async-to-generator"] = requireBabelPlugin(
+      "@babel/plugin-transform-async-to-generator",
+    );
   }
   if (isBabelPluginNeeded("transform-arrow-functions")) {
     babelPluginStructure["transform-arrow-functions"] = requireBabelPlugin(

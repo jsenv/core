@@ -1,5 +1,4 @@
 import { urlToFileSystemPath } from "@jsenv/urls";
-import { createRequire } from "node:module";
 
 export const serverPluginOpenFile = () => {
   return {
@@ -9,7 +8,7 @@ export const serverPluginOpenFile = () => {
         endpoint: "GET /.internal/open_file/*",
         description: "Can be used to open a given file in your editor.",
         declarationSource: import.meta.url,
-        fetch: (request) => {
+        fetch: async (request) => {
           const file = request.params[0];
           if (!file) {
             return {
@@ -27,9 +26,8 @@ export const serverPluginOpenFile = () => {
             };
           }
           const filePath = urlToFileSystemPath(fileUrl);
-          const require = createRequire(import.meta.url);
-          const launch = require("launch-editor");
-          launch(filePath, () => {
+          const { default: launchEditor } = await import("launch-editor");
+          launchEditor(filePath, () => {
             // ignore error for now
           });
           return {

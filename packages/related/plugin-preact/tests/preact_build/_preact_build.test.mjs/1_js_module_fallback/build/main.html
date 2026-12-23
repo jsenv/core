@@ -18,56 +18,15 @@
       })();
     </script>
     <script>
-      function _await(value, then, direct) {
-        if (direct) {
-          return then ? then(value) : value;
-        }
-        if (!value || !value.then) {
-          value = Promise.resolve(value);
-        }
-        return then ? value.then(then) : value;
-      }
-      function _async(f) {
-        return function () {
-          for (var args = [], i = 0; i < arguments.length; i++) {
-            args[i] = arguments[i];
-          }
-          try {
-            return Promise.resolve(f.apply(this, args));
-          } catch (e) {
-            return Promise.reject(e);
-          }
-        };
-      }
-      function _empty() {}
-      function _awaitIgnored(value, direct) {
-        if (!direct) {
-          return value && value.then ? value.then(_empty) : Promise.resolve();
-        }
-      }
-      function _invoke(body, then) {
-        var result = body();
-        if (result && result.then) {
-          return result.then(then);
-        }
-        return then(result);
-      }
-      function _catch(body, recover) {
-        try {
-          var result = body();
-        } catch (e) {
-          return recover(e);
-        }
-        if (result && result.then) {
-          return result.then(void 0, recover);
-        }
-        return result;
-      }
       function _slicedToArray(e, i) { return _iterableToArrayLimit(e, i) || _unsupportedIterableToArray(e, i) || _nonIterableRest(); }
       function _nonIterableRest() { throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
       function _unsupportedIterableToArray(t, e) { if (t) { if ("string" == typeof t) return _arrayLikeToArray(t, e); var o = {}.toString.call(t).slice(8, -1); return "Object" === o && t.constructor && (o = t.constructor.name), "Map" === o || "Set" === o ? Array.from(t) : "Arguments" === o || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(o) ? _arrayLikeToArray(t, e) : void 0; } }
       function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
-      function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (Array.isArray(r) && (null == e || e === ("undefined" != typeof Symbol && [][Symbol.iterator]) || e === []["@@iterator"])) return r; if (null != e) { var l, n, i, a, u = [], o = !0, f = !1; try { if (i = (e = e.call(r)).next, 0 === t) { if (Object(e) !== e) return; o = !1; } else for (; !(o = (l = i.call(e)).done) && (u.push(l.value), u.length !== t); o = !0); } catch (r) { f = !0, n = r; } finally { try { if (!o && null != e.return && (a = e.return(), Object(a) !== a)) return; } finally { if (f) throw n; } } return u; } }
+      function _iterableToArrayLimit(r, l) { var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (Array.isArray(r) && (null == t || t === ("undefined" != typeof Symbol && [][Symbol.iterator]) || t === []["@@iterator"])) return r; if (null != t) { var e, n, i, a, o = [], u = !0, f = !1; try { if (i = (t = t.call(r)).next, 0 === l) { if (Object(t) !== t) return; u = !1; } else for (; !(u = (e = i.call(t)).done) && (o.push(e.value), o.length !== l); u = !0); } catch (r) { f = !0, n = r; } finally { try { if (!u && null != (a = t.return) && (a = a.call(t), Object(a) !== a)) return; } finally { if (f) throw n; } } return o; } }
+      function _regenerator() {                                                                                                                                                                    var r, e, o = "function" == typeof Symbol ? Symbol : {}, n = o.iterator || "@@iterator", a = o.toStringTag || "@@toStringTag"; function i(o, n, a, i) { var u = n && n.prototype instanceof Generator ? n : Generator, f = Object.create(u.prototype); return _regeneratorDefine2(f, "_invoke", function (t, o, n) { var a, i, u, f = 0, p = n || [], y = !1, G = { p: 0, n: 0, v: r, a: l, f: l.bind(r, 4), d: function d(t, e) { return a = t, i = 0, u = r, G.n = e, c; } }; function l(t, o) { for (i = t, u = o, e = 0; !y && f && !n && e < p.length; e++) { var n, a = p[e], l = G.p, F = a[2]; t > 3 ? (n = F === o) && (u = a[(i = a[4]) ? 5 : (i = 3, 3)], a[4] = a[5] = r) : a[0] <= l && ((n = t < 2 && l < a[1]) ? (i = 0, G.v = o, G.n = a[1]) : l < F && (n = t < 3 || a[0] > o || o > F) && (a[4] = t, a[5] = o, G.n = F, i = 0)); } if (n || t > 1) return c; throw y = !0, o; } return function (n, p, F) { if (f > 1) throw TypeError("Generator is already running"); for (y && 1 === p && l(p, F), i = p, u = F; (e = i < 2 ? r : u) || !y;) { a || (i ? (i > 1 && (G.n = i < 3 ? -1 : u), l(i, u)) : G.v = u); try { if (f = 2, a) { if (i || (n = "next"), e = a[n]) { if (!(e = e.call(a, u))) throw TypeError("iterator result is not an object"); if (!e.done) return e; u = e.value, i < 2 && (i = 0); } else 1 === i && (e = a.return) && e.call(a), i < 2 && (u = TypeError("The iterator does not provide a '" + n + "' method"), i = 1); a = r; } else if ((e = (y = G.n < 0) ? u : t.call(o, G)) !== c) break; } catch (t) { a = r, i = 1, u = t; } finally { f = 1; } } return { value: e, done: y }; }; }(o, a, i), !0), f; } var c = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} e = Object.getPrototypeOf; var u = [][n] ? e(e([][n]())) : (_regeneratorDefine2(e = {}, n, function () { return this; }), e), f = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(u); function p(r) { return Object.setPrototypeOf ? Object.setPrototypeOf(r, GeneratorFunctionPrototype) : (r.__proto__ = GeneratorFunctionPrototype, _regeneratorDefine2(r, a, "GeneratorFunction")), r.prototype = Object.create(f), r; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, _regeneratorDefine2(f, "constructor", GeneratorFunctionPrototype), _regeneratorDefine2(GeneratorFunctionPrototype, "constructor", GeneratorFunction), GeneratorFunction.displayName = "GeneratorFunction", _regeneratorDefine2(GeneratorFunctionPrototype, a, "GeneratorFunction"), _regeneratorDefine2(f), _regeneratorDefine2(f, a, "Generator"), _regeneratorDefine2(f, n, function () { return this; }), _regeneratorDefine2(f, "toString", function () { return "[object Generator]"; }), (_regenerator = function _regenerator() { return { w: i, m: p }; })(); }
+      function _regeneratorDefine2(e, r, n, t) { var i = Object.defineProperty; try { i({}, "", {}); } catch (e) { i = 0; } _regeneratorDefine2 = function _regeneratorDefine(e, r, n, t) { function o(r, n) { _regeneratorDefine2(e, r, function (e) { return this._invoke(r, n, e); }); } r ? i ? i(e, r, { value: n, enumerable: !t, configurable: !t, writable: !t }) : e[r] = n : (o("next", 0), o("throw", 1), o("return", 2)); }, _regeneratorDefine2(e, r, n, t); }
+      function asyncGeneratorStep(n, t, e, r, o, a, c) { try { var i = n[a](c), u = i.value; } catch (n) { return void e(n); } i.done ? t(u) : Promise.resolve(u).then(r, o); }
+      function _asyncToGenerator(n) { return function () { var t = this, e = arguments; return new Promise(function (r, o) { var a = n.apply(t, e); function _next(n) { asyncGeneratorStep(a, r, o, _next, _throw, "next", n); } function _throw(n) { asyncGeneratorStep(a, r, o, _next, _throw, "throw", n); } _next(void 0); }); }; }
       
       
       
@@ -222,40 +181,73 @@
               });
             });
           }
-          System.register = _async(function (deps, declare) {
-            System.register = () => {
-              throw new Error("unexpected call to System.register (called outside url instantiation)");
-            };
-            const url = self.location.href;
-            registerRegistry[url] = [deps, declare];
-            return _await(_import2(url), function (namespace) {
-              firstImportCallbacks.forEach(firstImportCallback => {
-                firstImportCallback();
-              });
-              firstImportCallbacks.length = 0;
-              return namespace;
-            });
-          });
-          System.instantiate = _async(function (url) {
-            return _await(self.fetch(url, {
-              credentials: "same-origin"
-            }), function (response) {
-              if (!response.ok) {
-                throw Error("Failed to fetch module at ".concat(url));
-              }
-              return _await(response.text(), function (source) {
-                if (source.indexOf("//# sourceURL=") < 0) {
-                  source += "\n//# sourceURL=".concat(url);
+          System.register =              function () {
+            var _ref = _asyncToGenerator(             _regenerator().m(function _callee(deps, declare) {
+              var url, namespace;
+              return _regenerator().w(function (_context) {
+                while (1) switch (_context.n) {
+                  case 0:
+                    System.register = () => {
+                      throw new Error("unexpected call to System.register (called outside url instantiation)");
+                    };
+                    url = self.location.href;
+                    registerRegistry[url] = [deps, declare];
+                    _context.n = 1;
+                    return _import2(url);
+                  case 1:
+                    namespace = _context.v;
+                    firstImportCallbacks.forEach(firstImportCallback => {
+                      firstImportCallback();
+                    });
+                    firstImportCallbacks.length = 0;
+                    return _context.a(2, namespace);
                 }
-                const register = System.register;
-                System.register = (deps, declare) => {
-                  registerRegistry[url] = [deps, declare];
-                };
-                (0, self.eval)(source);
-                System.register = register;
-              });
-            });
-          });
+              }, _callee);
+            }));
+            return function (_x, _x2) {
+              return _ref.apply(this, arguments);
+            };
+          }();
+          System.instantiate =              function () {
+            var _ref2 = _asyncToGenerator(             _regenerator().m(function _callee2(url) {
+              var response, source, register;
+              return _regenerator().w(function (_context2) {
+                while (1) switch (_context2.n) {
+                  case 0:
+                    _context2.n = 1;
+                    return self.fetch(url, {
+                      credentials: "same-origin"
+                    });
+                  case 1:
+                    response = _context2.v;
+                    if (response.ok) {
+                      _context2.n = 2;
+                      break;
+                    }
+                    throw Error("Failed to fetch module at ".concat(url));
+                  case 2:
+                    _context2.n = 3;
+                    return response.text();
+                  case 3:
+                    source = _context2.v;
+                    if (source.indexOf("//# sourceURL=") < 0) {
+                      source += "\n//# sourceURL=".concat(url);
+                    }
+                    register = System.register;
+                    System.register = (deps, declare) => {
+                      registerRegistry[url] = [deps, declare];
+                    };
+                    (0, self.eval)(source);
+                    System.register = register;
+                  case 4:
+                    return _context2.a(2);
+                }
+              }, _callee2);
+            }));
+            return function (_x3) {
+              return _ref2.apply(this, arguments);
+            };
+          }();
         }
         const _import2 = (specifier, parentUrl) => {
           const url = resolveUrl(specifier, parentUrl);
@@ -290,135 +282,210 @@
             namespace
           };
           loadRegistry[url] = load;
-          load.instantiatePromise = _async(function () {
-            return _catch(function () {
-              let registration = registerRegistry[url];
-              return _invoke(function () {
-                if (!registration) {
-                  const instantiateReturnValue = System.instantiate(url, firstParentUrl);
-                  return _invoke(function () {
-                    if (instantiateReturnValue) {
-                      return _awaitIgnored(instantiateReturnValue);
-                    }
-                  }, function () {
-                    registration = registerRegistry[url];
-                  });
-                }
-              }, function () {
-                if (!registration) {
+          load.instantiatePromise = _asyncToGenerator(             _regenerator().m(function _callee3() {
+            var registration, instantiateReturnValue, _export, _registration, _registration2, deps, declare, _declare, setters, _declare$execute, execute, _t;
+            return _regenerator().w(function (_context3) {
+              while (1) switch (_context3.p = _context3.n) {
+                case 0:
+                  _context3.p = 0;
+                  registration = registerRegistry[url];
+                  if (registration) {
+                    _context3.n = 2;
+                    break;
+                  }
+                  instantiateReturnValue = System.instantiate(url, firstParentUrl);
+                  if (!instantiateReturnValue) {
+                    _context3.n = 1;
+                    break;
+                  }
+                  _context3.n = 1;
+                  return instantiateReturnValue;
+                case 1:
+                  registration = registerRegistry[url];
+                case 2:
+                  if (registration) {
+                    _context3.n = 3;
+                    break;
+                  }
                   throw new Error("System.register() not called after executing ".concat(url));
-                }
-                const _export = (firstArg, secondArg) => {
-                  load.hoistedExports = true;
-                  let changed = false;
-                  if (typeof firstArg === "string") {
-                    const name = firstArg;
-                    const value = secondArg;
-                    if (!(name in namespace) || namespace[name] !== value) {
-                      namespace[name] = value;
-                      changed = true;
-                    }
-                  } else {
-                    Object.keys(firstArg).forEach(name => {
-                      const value = firstArg[name];
+                case 3:
+                  _export = (firstArg, secondArg) => {
+                    load.hoistedExports = true;
+                    let changed = false;
+                    if (typeof firstArg === "string") {
+                      const name = firstArg;
+                      const value = secondArg;
                       if (!(name in namespace) || namespace[name] !== value) {
                         namespace[name] = value;
                         changed = true;
                       }
-                    });
-                    if (firstArg && firstArg.__esModule) {
-                      namespace.__esModule = firstArg.__esModule;
-                    }
-                  }
-                  if (changed) {
-                    load.importerSetters.forEach(importerSetter => {
-                      if (importerSetter) {
-                        importerSetter(namespace);
+                    } else {
+                      Object.keys(firstArg).forEach(name => {
+                        const value = firstArg[name];
+                        if (!(name in namespace) || namespace[name] !== value) {
+                          namespace[name] = value;
+                          changed = true;
+                        }
+                      });
+                      if (firstArg && firstArg.__esModule) {
+                        namespace.__esModule = firstArg.__esModule;
                       }
-                    });
-                  }
-                  return secondArg;
-                };
-                const _registration = registration,
-                  _registration2 = _slicedToArray(_registration, 2),
-                  deps = _registration2[0],
-                  declare = _registration2[1];
-                const _declare = declare(_export, {
+                    }
+                    if (changed) {
+                      load.importerSetters.forEach(importerSetter => {
+                        if (importerSetter) {
+                          importerSetter(namespace);
+                        }
+                      });
+                    }
+                    return secondArg;
+                  };
+                  _registration = registration, _registration2 = _slicedToArray(_registration, 2), deps = _registration2[0], declare = _registration2[1];
+                  _declare = declare(_export, {
                     import: importId => _import2(importId, url),
                     meta: createMeta(url)
-                  }),
-                  setters = _declare.setters,
-                  _declare$execute = _declare.execute,
-                  execute = _declare$execute === void 0 ? () => {} : _declare$execute;
-                load.deps = deps;
-                load.setters = setters;
-                load.execute = execute;
-              });
-            }, function (e) {
-              load.error = e;
-              load.execute = null;
-            });
-          })();
-          load.linkPromise = _async(function () {
-            return _await(load.instantiatePromise, function () {
-              return _await(Promise.all(load.deps.map(_async(function (dep, index) {
-                const setter = load.setters[index];
-                const dependencyUrl = resolveUrl(dep, url);
-                const dependencyLoad = getOrCreateLoad(dependencyUrl, url);
-                return _invoke(function () {
-                  if (dependencyLoad.instantiatePromise) {
-                    return _awaitIgnored(dependencyLoad.instantiatePromise);
-                  }
-                }, function () {
-                  if (setter) {
-                    dependencyLoad.importerSetters.push(setter);
-                    if (dependencyLoad.hoistedExports || !dependencyLoad.instantiatePromise) {
-                      setter(dependencyLoad.namespace);
-                    }
-                  }
-                  return dependencyLoad;
-                });
-              }))), function (dependencyLoads) {
-                load.dependencyLoads = dependencyLoads;
-              });
-            });
-          })();
+                  }), setters = _declare.setters, _declare$execute = _declare.execute, execute = _declare$execute === void 0 ? () => {} : _declare$execute;
+                  load.deps = deps;
+                  load.setters = setters;
+                  load.execute = execute;
+                  _context3.n = 5;
+                  break;
+                case 4:
+                  _context3.p = 4;
+                  _t = _context3.v;
+                  load.error = _t;
+                  load.execute = null;
+                case 5:
+                  return _context3.a(2);
+              }
+            }, _callee3, null, [[0, 4]]);
+          }))();
+          load.linkPromise = _asyncToGenerator(             _regenerator().m(function _callee5() {
+            var dependencyLoads;
+            return _regenerator().w(function (_context5) {
+              while (1) switch (_context5.n) {
+                case 0:
+                  _context5.n = 1;
+                  return load.instantiatePromise;
+                case 1:
+                  _context5.n = 2;
+                  return Promise.all(load.deps.map(             function () {
+                    var _ref5 = _asyncToGenerator(             _regenerator().m(function _callee4(dep, index) {
+                      var setter, dependencyUrl, dependencyLoad;
+                      return _regenerator().w(function (_context4) {
+                        while (1) switch (_context4.n) {
+                          case 0:
+                            setter = load.setters[index];
+                            dependencyUrl = resolveUrl(dep, url);
+                            dependencyLoad = getOrCreateLoad(dependencyUrl, url);
+                            if (!dependencyLoad.instantiatePromise) {
+                              _context4.n = 1;
+                              break;
+                            }
+                            _context4.n = 1;
+                            return dependencyLoad.instantiatePromise;
+                          case 1:
+                            if (setter) {
+                              dependencyLoad.importerSetters.push(setter);
+                              if (dependencyLoad.hoistedExports || !dependencyLoad.instantiatePromise) {
+                                setter(dependencyLoad.namespace);
+                              }
+                            }
+                            return _context4.a(2, dependencyLoad);
+                        }
+                      }, _callee4);
+                    }));
+                    return function (_x4, _x5) {
+                      return _ref5.apply(this, arguments);
+                    };
+                  }()));
+                case 2:
+                  dependencyLoads = _context5.v;
+                  load.dependencyLoads = dependencyLoads;
+                case 3:
+                  return _context5.a(2);
+              }
+            }, _callee5);
+          }))();
           return load;
         };
-        const startExecution = _async(function (load, importerUrl) {
-          load.completionPromise = function () {
-            return _await(instantiateAll(load, load, {}), function () {
-              return _await(postOrderExec(load, importerUrl ? [importerUrl] : []), function () {
-                return load.namespace;
-              });
-            });
-          }();
-          return load.completionPromise;
-        });
-        const instantiateAll = _async(function (load, parent, loaded) {
-          if (loaded[load.url]) {
-            return;
-          }
-          loaded[load.url] = true;
-          return _catch(function () {
-            return _invoke(function () {
-              if (load.linkPromise) {
-      
-                return _awaitIgnored(load.linkPromise);
+        const startExecution =              function () {
+          var _startExecution = _asyncToGenerator(             _regenerator().m(function _callee7(load, importerUrl) {
+            return _regenerator().w(function (_context7) {
+              while (1) switch (_context7.n) {
+                case 0:
+                  load.completionPromise = _asyncToGenerator(             _regenerator().m(function _callee6() {
+                    return _regenerator().w(function (_context6) {
+                      while (1) switch (_context6.n) {
+                        case 0:
+                          _context6.n = 1;
+                          return _instantiateAll(load, load, {});
+                        case 1:
+                          _context6.n = 2;
+                          return postOrderExec(load, importerUrl ? [importerUrl] : []);
+                        case 2:
+                          return _context6.a(2, load.namespace);
+                      }
+                    }, _callee6);
+                  }))();
+                  return _context7.a(2, load.completionPromise);
               }
-            }, function () {
-              return _awaitIgnored(Promise.all(load.dependencyLoads.map(dependencyLoad => {
-                return instantiateAll(dependencyLoad, parent, loaded);
-              })));
-            });
-          }, function (error) {
-            if (load.error) {
-              throw error;
-            }
-            load.execute = null;
-            throw error;
-          });
-        });
+            }, _callee7);
+          }));
+          function startExecution(_x6, _x7) {
+            return _startExecution.apply(this, arguments);
+          }
+          return startExecution;
+        }();
+        const _instantiateAll =              function () {
+          var _instantiateAll2 = _asyncToGenerator(             _regenerator().m(function _callee8(load, parent, loaded) {
+            var _t2;
+            return _regenerator().w(function (_context8) {
+              while (1) switch (_context8.p = _context8.n) {
+                case 0:
+                  if (!loaded[load.url]) {
+                    _context8.n = 1;
+                    break;
+                  }
+                  return _context8.a(2);
+                case 1:
+                  loaded[load.url] = true;
+                  _context8.p = 2;
+                  if (!load.linkPromise) {
+                    _context8.n = 3;
+                    break;
+                  }
+                  _context8.n = 3;
+                  return load.linkPromise;
+                case 3:
+                  _context8.n = 4;
+                  return Promise.all(load.dependencyLoads.map(dependencyLoad => {
+                    return _instantiateAll(dependencyLoad, parent, loaded);
+                  }));
+                case 4:
+                  _context8.n = 7;
+                  break;
+                case 5:
+                  _context8.p = 5;
+                  _t2 = _context8.v;
+                  if (!load.error) {
+                    _context8.n = 6;
+                    break;
+                  }
+                  throw _t2;
+                case 6:
+                  load.execute = null;
+                  throw _t2;
+                case 7:
+                  return _context8.a(2);
+              }
+            }, _callee8, null, [[2, 5]]);
+          }));
+          function instantiateAll(_x8, _x9, _x0) {
+            return _instantiateAll2.apply(this, arguments);
+          }
+          return instantiateAll;
+        }();
         const postOrderExec = (load, importStack) => {
           if (importStack.indexOf(load.url) > -1) {
             return undefined;
@@ -450,16 +517,25 @@
               throw err;
             }
           });
-          return _async(function () {
-            return _invoke(function () {
-              if (depLoadPromises.length) {
-                const allDepPromise = Promise.all(depLoadPromises);
-                return _awaitIgnored(allDepPromise);
-              }
-            }, function () {
-              try {
-                const executeReturnValue = execute.call(nullContext);
-                if (executeReturnValue) {
+          return _asyncToGenerator(             _regenerator().m(function _callee9() {
+            var allDepPromise, executeReturnValue, _t3;
+            return _regenerator().w(function (_context9) {
+              while (1) switch (_context9.p = _context9.n) {
+                case 0:
+                  if (!depLoadPromises.length) {
+                    _context9.n = 1;
+                    break;
+                  }
+                  allDepPromise = Promise.all(depLoadPromises);
+                  _context9.n = 1;
+                  return allDepPromise;
+                case 1:
+                  _context9.p = 1;
+                  executeReturnValue = execute.call(nullContext);
+                  if (!executeReturnValue) {
+                    _context9.n = 2;
+                    break;
+                  }
                   load.executePromise = executeReturnValue.then(() => {
                     load.executePromise = null;
                     load.completionPromise = load.namespace;
@@ -468,19 +544,27 @@
                     load.error = error;
                     throw error;
                   });
-                  return;
-                }
-                load.instantiatePromise = null;
-                load.linkPromise = null;
-                load.completionPromise = load.namespace;
-              } catch (error) {
-                load.error = error;
-                throw error;
-              } finally {
-                load.execute = null;
+                  return _context9.a(2);
+                case 2:
+                  load.instantiatePromise = null;
+                  load.linkPromise = null;
+                  load.completionPromise = load.namespace;
+                  _context9.n = 4;
+                  break;
+                case 3:
+                  _context9.p = 3;
+                  _t3 = _context9.v;
+                  load.error = _t3;
+                  throw _t3;
+                case 4:
+                  _context9.p = 4;
+                  load.execute = null;
+                  return _context9.f(4);
+                case 5:
+                  return _context9.a(2);
               }
-            });
-          })();
+            }, _callee9, null, [[1, 3, 4, 5]]);
+          }))();
         };
       
       

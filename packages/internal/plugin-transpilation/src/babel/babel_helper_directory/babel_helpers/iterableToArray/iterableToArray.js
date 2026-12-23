@@ -1,7 +1,25 @@
+/* @minVersion 7.0.0-beta.0 */
+
 export default function _iterableToArray(iter) {
+  // no == null check: reading the property of null/undefined must throw,
+  // like it does when spreading them
+  var iterator =
+    (typeof Symbol !== "undefined" && iter[Symbol.iterator]) ||
+    iter["@@iterator"];
+  // fast path, but not for arrays (or proxies) with a custom iterator
   if (
-    (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null) ||
-    iter["@@iterator"] != null
-  )
-    return Array.from(iter);
+    Array.isArray(iter) &&
+    (iterator == null ||
+      iterator === (typeof Symbol !== "undefined" && [][Symbol.iterator]) ||
+      iterator === []["@@iterator"])
+  ) {
+    return iter;
+  }
+  if (iterator == null) return;
+  // don't use Array.from, it would read the iterator a second time
+  var arr = [];
+  for (var it = iterator.call(iter), step; !(step = it.next()).done;) {
+    arr.push(step.value);
+  }
+  return arr;
 }

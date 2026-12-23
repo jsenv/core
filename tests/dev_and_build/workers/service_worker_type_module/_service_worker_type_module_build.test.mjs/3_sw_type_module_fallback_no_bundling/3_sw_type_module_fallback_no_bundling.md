@@ -19,7 +19,7 @@ see [./build/](./build/)
     "order": [],
     "resourcesFromJsenvBuild": {
       "/main.html": {
-        "version": "68e878de"
+        "version": "196d6321"
       },
       "/css/style.css": {
         "version": "2e9d11a2",

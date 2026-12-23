@@ -669,16 +669,6 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                 value = newValue;
             }
         }
-        if (continuation &&
-            !directExpression &&
-            types.isCallExpression(value) &&
-            types.isMemberExpression(value.callee) &&
-            helperNameMap.get(value.callee) === "_yield") {
-            return {
-                declarators,
-                expression: callThenMethod(value, continuation),
-            };
-        }
         if (readConfigKey(state.opts, "inlineHelpers")) {
             if (directExpression) {
                 const resolvedValue = types.callExpression(promiseResolve(), [value]);
@@ -1806,7 +1796,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
             else {
                 break;
             }
-            const otherAwaitPath = findAwaitOrYieldPath(other);
+            const otherAwaitPath = findAwaitPath(other);
             if (otherAwaitPath === other || !otherAwaitPath) {
                 path = parent;
             }
@@ -1832,7 +1822,6 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
         }
         originalAwaitPath.replaceWith(types.isIdentifier(resultIdentifier) ? resultIdentifier : types.numericLiteral(0));
         let declarations = [];
-        const isYield = originalAwaitPath.isYieldExpression();
         let directExpression = booleanLiteral(false, readConfigKey(state.opts, "minify"));
         for (;;) {
             const parent = awaitPath.parentPath;
@@ -1860,7 +1849,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
             else if (parent.isLogicalExpression()) {
                 const left = parent.get("left");
                 if (awaitPath !== left) {
-                    if (!isYield && !isExpressionOfLiterals(left, additionalConstantNames)) {
+                    if (!isExpressionOfLiterals(left, additionalConstantNames)) {
                         const leftIdentifier = generateIdentifierForPath(left);
                         declarations = declarations.map((declaration) => declaration.init
                             ? types.variableDeclarator(declaration.id, logicalAnd(parent.node.operator === "||" ? logicalNot(leftIdentifier) : leftIdentifier, declaration.init))
@@ -1870,9 +1859,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                     }
                     const isOr = parent.node.operator === "||";
                     awaitExpression = (isOr ? logicalOr : logicalAnd)(left.node, awaitExpression);
-                    if (!isYield) {
-                        directExpression = logicalOrLoose(isOr ? left.node : logicalNot(left.node), directExpression, readConfigKey(state.opts, "minify"));
-                    }
+                    directExpression = logicalOrLoose(isOr ? left.node : logicalNot(left.node), directExpression, readConfigKey(state.opts, "minify"));
                     if (awaitPath === originalAwaitPath) {
                         if (resultIdentifier) {
                             parent.replaceWith(resultIdentifier);
@@ -1919,7 +1906,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                     const consequent = parent.get("consequent");
                     const alternate = parent.get("alternate");
                     const other = consequent === awaitPath ? alternate : consequent;
-                    const otherAwaitPath = findAwaitOrYieldPath(other);
+                    const otherAwaitPath = findAwaitPath(other);
                     let testIdentifier;
                     const isBoth = consequent === awaitPath && otherAwaitPath === alternate;
                     if (!(isBoth && awaitPath === originalAwaitPath) &&
@@ -1944,9 +1931,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                         parent.replaceWith(resultIdentifier);
                     }
                     else {
-                        if (!isYield) {
-                            directExpression = logicalOrLoose(consequent !== awaitPath ? testNode : logicalNot(testNode), directExpression, readConfigKey(state.opts, "minify"));
-                        }
+                        directExpression = logicalOrLoose(consequent !== awaitPath ? testNode : logicalNot(testNode), directExpression, readConfigKey(state.opts, "minify"));
                         if (otherAwaitPath) {
                             awaitExpression =
                                 consequent !== awaitPath
@@ -2101,13 +2086,9 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
             this.result = path;
             path.stop();
         },
-        YieldExpression(path) {
-            this.result = path;
-            path.stop();
-        },
     };
-    function findAwaitOrYieldPath(path) {
-        if (path.isAwaitExpression() || path.isYieldExpression()) {
+    function findAwaitPath(path) {
+        if (path.isAwaitExpression()) {
             return path;
         }
         const state = Object.create(null);
@@ -2429,16 +2410,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
             addConstantNames(additionalConstantNames, node.argument);
         }
     }
-    function yieldOnExpression(state, expression) {
-        const generatorIdentifier = state.generatorIdentifier;
-        if (typeof generatorIdentifier === "undefined") {
-            throw new Error("Encountered a yield expression outside a generator function!");
-        }
-        const callee = types.memberExpression(generatorIdentifier, types.identifier("_yield"));
-        helperNameMap.set(callee, "_yield");
-        return types.callExpression(callee, [expression]);
-    }
-    function rewriteAwaitOrYieldPath(rewritePath) {
+    function rewriteAwaitPath(rewritePath) {
         const state = this;
         const pluginState = state.generatorState.state;
         const path = state.path;
@@ -2446,7 +2418,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
         let awaitPath;
         let processExpressions;
         const rewritePathCopy = rewritePath;
-        if (rewritePath.isAwaitExpression() || rewritePath.isYieldExpression()) {
+        if (rewritePath.isAwaitExpression()) {
             awaitPath = rewritePath;
             processExpressions = true;
         }
@@ -2547,14 +2519,10 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
         }
         for (const { targetPath, explicitExits, breakIdentifiers, parent, exitIdentifier, cases, forToIdentifiers, } of paths) {
             if (parent.isExpressionStatement() &&
-                (targetPath.isAwaitExpression() || targetPath.isYieldExpression()) &&
+                targetPath.isAwaitExpression() &&
                 processExpressions) {
                 processExpressions = false;
-                relocateTail(state.generatorState, targetPath.isYieldExpression()
-                    ? yieldOnExpression(state.generatorState, targetPath.node.argument || types.identifier("undefined"))
-                    : targetPath.node.argument, undefined, parent, additionalConstantNames, undefined, undefined, targetPath.isYieldExpression()
-                    ? undefined
-                    : booleanLiteral(false, readConfigKey(pluginState.opts, "minify")), state.skipReturns);
+                relocateTail(state.generatorState, targetPath.node.argument, undefined, parent, additionalConstantNames, undefined, undefined, booleanLiteral(false, readConfigKey(pluginState.opts, "minify")), state.skipReturns);
             }
             else if (parent.isIfStatement()) {
                 const test = parent.get("test");
@@ -2591,7 +2559,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                     const fn = catchClause.body.body.length
                         ? rewriteAsyncNode(state.generatorState, parent, functionize(pluginState, paramIsUsed && param != null ? [param] : [], catchClause.body, targetPath), additionalConstantNames, exitIdentifier)
                         : emptyFunction(pluginState, parent);
-                    expression = types.callExpression(helperReference(pluginState, path, state.generatorState.generatorIdentifier ? "_catchInGenerator" : "_catch"), [
+                    expression = types.callExpression(helperReference(pluginState, path, "_catch"), [
                         unwrapReturnCallWithEmptyArguments(functionize(pluginState, [], expression, targetPath), path.scope, additionalConstantNames),
                         fn,
                     ]);
@@ -2756,7 +2724,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                 const testPaths = parent.get("cases").map((casePath) => casePath.get("test"));
                 if (awaitPath !== discriminant &&
                     !(explicitExits.all &&
-                        !testPaths.some((testPath) => testPath.node ? findAwaitOrYieldPath(testPath) !== undefined : false))) {
+                        !testPaths.some((testPath) => testPath.node ? findAwaitPath(testPath) !== undefined : false))) {
                     let resultIdentifier;
                     if (!explicitExits.all && explicitExits.any) {
                         resultIdentifier = path.scope.generateUidIdentifier("result");
@@ -2820,10 +2788,10 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
             }
         }
         if (processExpressions) {
-            if (awaitPath.isAwaitExpression() || awaitPath.isYieldExpression()) {
+            if (awaitPath.isAwaitExpression()) {
                 const originalArgument = awaitPath.node.argument;
                 let parent = getStatementOrArrowBodyParent(awaitPath);
-                const { declarationKind, declarations, awaitExpression, directExpression, reusingExisting, resultIdentifier, } = extractDeclarations(pluginState, awaitPath, originalArgument || types.identifier("undefined"), additionalConstantNames);
+                const { declarationKind, declarations, awaitExpression, directExpression, reusingExisting, resultIdentifier, } = extractDeclarations(pluginState, awaitPath, originalArgument, additionalConstantNames);
                 if (resultIdentifier) {
                     addConstantNames(additionalConstantNames, resultIdentifier);
                 }
@@ -2854,20 +2822,17 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                     }
                 }
                 const parentNode = parent.node;
-                relocateTail(state.generatorState, awaitPath.isYieldExpression()
-                    ? yieldOnExpression(state.generatorState, awaitExpression)
-                    : awaitExpression, types.isStatement(parentNode) ? parentNode : types.returnStatement(parentNode), parent, additionalConstantNames, resultIdentifier, undefined, awaitPath.isYieldExpression() ? undefined : directExpression, state.skipReturns);
+                relocateTail(state.generatorState, awaitExpression, types.isStatement(parentNode) ? parentNode : types.returnStatement(parentNode), parent, additionalConstantNames, resultIdentifier, undefined, directExpression, state.skipReturns);
             }
         }
     }
     const rewriteAsyncBlockVisitor = {
         Function: skipNode,
-        AwaitExpression: rewriteAwaitOrYieldPath,
-        YieldExpression: rewriteAwaitOrYieldPath,
-        ForAwaitStatement: rewriteAwaitOrYieldPath,
+        AwaitExpression: rewriteAwaitPath,
+        ForAwaitStatement: rewriteAwaitPath,
         ForOfStatement(path) {
             if (path.node.await) {
-                rewriteAwaitOrYieldPath.call(this, path);
+                rewriteAwaitPath.call(this, path);
             }
         },
         CallExpression(path) {
@@ -3184,7 +3149,6 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                 case "_invoke":
                 case "_invokeIgnored":
                 case "_catch":
-                case "_catchInGenerator":
                 case "_finally":
                 case "_finallyRethrows":
                     return helperName;
@@ -3299,7 +3263,6 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                             this.canThrow = true;
                         }
                     case "_catch":
-                    case "_catchInGenerator":
                     case "_finally":
                     case "_finallyRethrows":
                         if (args[1]) {
@@ -3478,7 +3441,16 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
             if (!sibling.isFunctionDeclaration() && !sibling.isImportDeclaration()) {
                 const newNode = targetPath.node;
                 targetPath.remove();
-                reregisterDeclarations(sibling.insertBefore(newNode));
+                const insertedPaths = sibling.insertBefore(newNode);
+                reregisterDeclarations(insertedPaths);
+                // insertBefore queues the inserted paths in the contexts of the sibling.
+                // A sibling replaced by another plugin can have none, babel then falls back to
+                // the contexts of the program: the function would be visited after Program.exit,
+                // too late for the helpers it uses to be inserted.
+                // Queue them where the function is being visited.
+                for (const insertedPath of insertedPaths) {
+                    targetPath.requeue(insertedPath);
+                }
                 return;
             }
         }
@@ -3570,8 +3542,10 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
     };
     const findAwaitExpressionVisitor = {
         AwaitExpression(path) {
-            this.awaitPath = path;
-            path.stop();
+            if (path.node === this.awaitNode) {
+                this.awaitPath = path;
+                path.stop();
+            }
         },
     };
     return {
@@ -3583,6 +3557,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
             AwaitExpression(path) {
                 if (!path.getFunctionParent() && !this.hasTopLevelAwait) {
                     this.hasTopLevelAwait = true;
+                    this.topLevelAwaitNode = path.node;
                 }
             },
             ImportDeclaration: {
@@ -3602,7 +3577,8 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
             Program: {
                 exit(path) {
                     if (this.hasTopLevelAwait) {
-                        let rediscoverState = {};
+                        // another plugin might have moved the top level code into a function
+                        let rediscoverState = { awaitNode: this.topLevelAwaitNode };
                         path.traverse(findAwaitExpressionVisitor, rediscoverState);
                         if (rediscoverState.awaitPath !== undefined) {
                             const functionParent = rediscoverState.awaitPath.getFunctionParent();
@@ -3650,8 +3626,8 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                     return
                 }
                 const node = path.node;
-                if (node.async) {
-                    const expression = types.functionExpression(undefined, node.params, node.body, node.generator, node.async);
+                if (node.async && !node.generator) {
+                    const expression = types.functionExpression(undefined, node.params, node.body, false, node.async);
                     if (node.id === null || node.id === undefined) {
                         path.replaceWith(expression);
                         reregisterDeclarations(path);
@@ -3697,12 +3673,12 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                 if (!readConfigKey(this.opts, 'asyncAwait')) {
                     return
                 }
-                if (path.node.async) {
+                if (path.node.async && !path.node.generator) {
                     const id = path.node.id;
                     if (path.parentPath.isExportDefaultDeclaration() && id !== null && id !== undefined) {
                         const targetPath = path.parentPath;
                         targetPath.replaceWith(types.variableDeclaration("const", [
-                            types.variableDeclarator(id, types.functionExpression(undefined, path.node.params, path.node.body, path.node.generator, path.node.async)),
+                            types.variableDeclarator(id, types.functionExpression(undefined, path.node.params, path.node.body, false, path.node.async)),
                         ]));
                         reregisterDeclarations(targetPath);
                         reregisterDeclarations(targetPath.insertAfter(types.exportDefaultDeclaration(id)));
@@ -3712,68 +3688,53 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                     rewriteDefaultArguments(path);
                     rewriteThisArgumentsAndHoistFunctions(path, path, false);
                     const bodyPath = path.get("body");
-                    if (path.node.generator) {
-                        const generatorIdentifier = path.scope.generateUidIdentifier("generator");
-                        path.scope.push({ kind: "const", id: generatorIdentifier, unique: true });
-                        const generatorBinding = path.scope.getBinding(generatorIdentifier.name);
-                        if (typeof generatorBinding === "undefined") {
-                            throw path.buildCodeFrameError(`Could not find newly created binding for ${generatorIdentifier.name}!`, Error);
-                        }
-                        rewriteAsyncBlock({ state: this, generatorIdentifier }, bodyPath, []);
-                        generatorBinding.path.remove();
-                        path.replaceWith(functionize(this, path.node.params, types.newExpression(helperReference(this, path, "_AsyncGenerator"), [
-                            functionize(this, [generatorIdentifier], bodyPath.node, path),
-                        ]), path, id));
+                    rewriteAsyncBlock({ state: this }, path, []);
+                    const inlineHelpers = readConfigKey(this.opts, "inlineHelpers");
+                    const canThrow = checkForErrorsAndRewriteReturns(bodyPath, this, inlineHelpers || (id !== null && id !== undefined));
+                    const parentPath = path.parentPath;
+                    const skipReturn = parentPath.isCallExpression() &&
+                        parentPath.node.callee === path.node &&
+                        parentPath.parentPath.isExpressionStatement();
+                    if (!skipReturn && !pathsReturnOrThrowCurrentNodes(bodyPath).all) {
+                        const awaitHelper = inlineHelpers
+                            ? promiseResolve()
+                            : helperReference(this, path, "_await");
+                        path.node.body.body.push(types.returnStatement(types.callExpression(awaitHelper, [])));
                     }
-                    else {
-                        rewriteAsyncBlock({ state: this }, path, []);
-                        const inlineHelpers = readConfigKey(this.opts, "inlineHelpers");
-                        const canThrow = checkForErrorsAndRewriteReturns(bodyPath, this, inlineHelpers || (id !== null && id !== undefined));
-                        const parentPath = path.parentPath;
-                        const skipReturn = parentPath.isCallExpression() &&
-                            parentPath.node.callee === path.node &&
-                            parentPath.parentPath.isExpressionStatement();
-                        if (!skipReturn && !pathsReturnOrThrowCurrentNodes(bodyPath).all) {
-                            const awaitHelper = inlineHelpers
-                                ? promiseResolve()
-                                : helperReference(this, path, "_await");
-                            path.node.body.body.push(types.returnStatement(types.callExpression(awaitHelper, [])));
-                        }
-                        if (skipReturn) {
-                            path.traverse(unwrapReturnPromiseVisitor);
-                        }
-                        if (canThrow) {
-                            if (inlineHelpers || id) {
-                                if (!id &&
-                                    skipReturn &&
-                                    parentPath.isCallExpression() &&
-                                    parentPath.node.arguments.length === 0 &&
-                                    !pathsReturn(bodyPath).any) {
-                                    parentPath.parentPath.replaceWith(types.tryStatement(bodyPath.node, types.catchClause(types.identifier("e"), blockStatement([
-                                        types.expressionStatement(types.callExpression(types.memberExpression(types.identifier("Promise"), types.identifier("reject")), [types.identifier("e")])),
-                                    ]))));
-                                }
-                                else {
-                                    path.replaceWith(functionize(this, path.node.params, blockStatement(types.tryStatement(bodyPath.node, types.catchClause(types.identifier("e"), blockStatement([
-                                        (skipReturn
-                                            ? types.expressionStatement
-                                            : types.returnStatement)(types.callExpression(types.memberExpression(types.identifier("Promise"), types.identifier("reject")), [types.identifier("e")])),
-                                    ])))), path, id));
-                                }
+                    if (skipReturn) {
+                        path.traverse(unwrapReturnPromiseVisitor);
+                    }
+                    if (canThrow) {
+                        if (inlineHelpers || id) {
+                            if (!id &&
+                                skipReturn &&
+                                parentPath.isCallExpression() &&
+                                parentPath.node.arguments.length === 0 &&
+                                !pathsReturn(bodyPath).any) {
+                                parentPath.parentPath.replaceWith(types.tryStatement(bodyPath.node, types.catchClause(types.identifier("e"), blockStatement([
+                                    types.expressionStatement(types.callExpression(types.memberExpression(types.identifier("Promise"), types.identifier("reject")), [types.identifier("e")])),
+                                ]))));
                             }
                             else {
-                                bodyPath.traverse(rewriteTopLevelReturnsVisitor);
-                                path.replaceWith(types.callExpression(helperReference(this, path, "_async"), [
-                                    functionize(this, path.node.params, bodyPath.node, path),
-                                ]));
+                                path.replaceWith(functionize(this, path.node.params, blockStatement(types.tryStatement(bodyPath.node, types.catchClause(types.identifier("e"), blockStatement([
+                                    (skipReturn
+                                        ? types.expressionStatement
+                                        : types.returnStatement)(types.callExpression(types.memberExpression(types.identifier("Promise"), types.identifier("reject")), [types.identifier("e")])),
+                                ])))), path, id));
                             }
                         }
                         else {
-                            if (!inlineHelpers) {
-                                checkForErrorsAndRewriteReturns(bodyPath, this, true);
-                            }
-                            path.replaceWith(functionize(this, path.node.params, bodyPath.node, path, id));
+                            bodyPath.traverse(rewriteTopLevelReturnsVisitor);
+                            path.replaceWith(types.callExpression(helperReference(this, path, "_async"), [
+                                functionize(this, path.node.params, bodyPath.node, path),
+                            ]));
                         }
+                    }
+                    else {
+                        if (!inlineHelpers) {
+                            checkForErrorsAndRewriteReturns(bodyPath, this, true);
+                        }
+                        path.replaceWith(functionize(this, path.node.params, bodyPath.node, path, id));
                     }
                     nodeIsAsyncSet.add(path.node);
                 }
@@ -3782,7 +3743,7 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                 if (!readConfigKey(this.opts, 'asyncAwait')) {
                     return
                 }
-                if (path.node.async) {
+                if (path.node.async && !path.node.generator) {
                     const body = path.get("body");
                     if (path.node.kind === "method") {
                         rewriteDefaultArguments(path);
@@ -3791,50 +3752,30 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                         if (!target.isBlockStatement()) {
                             throw path.buildCodeFrameError(`Expected a BlockStatement, got a ${target.type}`, TypeError);
                         }
-                        if (path.node.generator) {
-                            const generatorIdentifier = target.scope.generateUidIdentifier("generator");
-                            target.scope.push({
-                                kind: "const",
-                                id: generatorIdentifier,
-                                init: generatorIdentifier,
-                                unique: true,
-                            });
-                            const generatorBinding = target.scope.getBinding(generatorIdentifier.name);
-                            if (typeof generatorBinding === "undefined") {
-                                throw path.buildCodeFrameError(`Could not find newly created binding for ${generatorIdentifier.name}!`, Error);
-                            }
-                            rewriteAsyncBlock({ state: this, generatorIdentifier }, target, []);
-                            generatorBinding.path.remove();
-                            target.replaceWith(types.returnStatement(types.newExpression(helperReference(this, path, "_AsyncGenerator"), [
-                                functionize(this, [generatorIdentifier], target.node, target),
-                            ])));
+                        const inlineHelpers = readConfigKey(this.opts, "inlineHelpers");
+                        rewriteThisArgumentsAndHoistFunctions(target, inlineHelpers ? target : body, true);
+                        rewriteAsyncBlock({ state: this }, target, []);
+                        const statements = target.get("body");
+                        const lastStatement = statements[statements.length - 1];
+                        if (!lastStatement || !lastStatement.isReturnStatement()) {
+                            const awaitHelper = inlineHelpers
+                                ? promiseResolve()
+                                : helperReference(this, path, "_await");
+                            target.node.body.push(types.returnStatement(types.callExpression(awaitHelper, [])));
+                        }
+                        const canThrow = checkForErrorsAndRewriteReturns(body, this, true);
+                        if (!canThrow) {
+                            target.replaceWithMultiple(target.node.body);
+                        }
+                        else if (inlineHelpers) {
+                            target.replaceWith(types.tryStatement(target.node, types.catchClause(types.identifier("e"), blockStatement([
+                                types.returnStatement(types.callExpression(types.memberExpression(types.identifier("Promise"), types.identifier("reject")), [types.identifier("e")])),
+                            ]))));
                         }
                         else {
-                            const inlineHelpers = readConfigKey(this.opts, "inlineHelpers");
-                            rewriteThisArgumentsAndHoistFunctions(target, inlineHelpers ? target : body, true);
-                            rewriteAsyncBlock({ state: this }, target, []);
-                            const statements = target.get("body");
-                            const lastStatement = statements[statements.length - 1];
-                            if (!lastStatement || !lastStatement.isReturnStatement()) {
-                                const awaitHelper = inlineHelpers
-                                    ? promiseResolve()
-                                    : helperReference(this, path, "_await");
-                                target.node.body.push(types.returnStatement(types.callExpression(awaitHelper, [])));
-                            }
-                            const canThrow = checkForErrorsAndRewriteReturns(body, this, true);
-                            if (!canThrow) {
-                                target.replaceWithMultiple(target.node.body);
-                            }
-                            else if (inlineHelpers) {
-                                target.replaceWith(types.tryStatement(target.node, types.catchClause(types.identifier("e"), blockStatement([
-                                    types.returnStatement(types.callExpression(types.memberExpression(types.identifier("Promise"), types.identifier("reject")), [types.identifier("e")])),
-                                ]))));
-                            }
-                            else {
-                                target.replaceWith(types.returnStatement(types.callExpression(helperReference(this, path, "_call"), [
-                                    functionize(this, [], target.node, path),
-                                ])));
-                            }
+                            target.replaceWith(types.returnStatement(types.callExpression(helperReference(this, path, "_call"), [
+                                functionize(this, [], target.node, path),
+                            ])));
                         }
                     }
                     path.replaceWith(types.classMethod(path.node.kind, path.node.key, path.node.params, path.node.body, path.node.computed, path.node.static));
@@ -3844,9 +3785,9 @@ function default_1({ types, traverse, parseSync, transformFromAstSync, }) {
                 if (!readConfigKey(this.opts, 'asyncAwait')) {
                     return
                 }
-                if (path.node.async) {
+                if (path.node.async && !path.node.generator) {
                     if (path.node.kind === "method") {
-                        path.replaceWith(types.objectProperty(path.node.key, types.functionExpression(undefined, path.node.params, path.node.body, path.node.generator, path.node.async), path.node.computed, false, path.node.decorators));
+                        path.replaceWith(types.objectProperty(path.node.key, types.functionExpression(undefined, path.node.params, path.node.body, false, path.node.async), path.node.computed, false, path.node.decorators));
                     }
                 }
             },

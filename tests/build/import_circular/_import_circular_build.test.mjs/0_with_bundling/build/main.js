@@ -4,10 +4,14 @@ var executionOrder = [];
 
 executionOrder.push("index");
 
+/* eslint-enable import-x/no-cycle */
+
 executionOrder.push("tag");
 function Tag() {
   return "Tag ".concat(data());
 }
+
+/* eslint-enable import-x/no-cycle */
 
 executionOrder.push("data");
 var data = function data() {

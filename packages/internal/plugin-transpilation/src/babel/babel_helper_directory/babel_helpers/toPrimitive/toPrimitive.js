@@ -2,13 +2,33 @@
 
 // https://tc39.es/ecma262/#sec-toprimitive
 export default function toPrimitive(input, hint) {
-  if (typeof input !== "object" || !input) return input;
-  // @ts-expect-error Symbol.toPrimitive might not index {}
-  var prim = input[Symbol.toPrimitive];
-  if (prim !== undefined) {
-    var res = prim.call(input, hint || "default");
-    if (typeof res !== "object") return res;
-    throw new TypeError("@@toPrimitive must return a primitive value.");
+  // `typeof` is used so that polyfilled symbols are primitives
+  if ((typeof input !== "object" && typeof input !== "function") || !input) {
+    return input;
   }
-  return (hint === "string" ? String : Number)(input);
+  var call = toPrimitive.call;
+  var method, res;
+  var exotic =
+    typeof Symbol !== "undefined" &&
+    (method = input[Symbol.toPrimitive]) != null;
+  for (var remaining = exotic ? 1 : 2; remaining--;) {
+    if (
+      exotic ||
+      typeof (method =
+        (hint === "string") === !remaining ? input.valueOf : input.toString) ===
+        "function"
+    ) {
+      res = exotic
+        ? call.call(method, input, hint || "default")
+        : call.call(method, input);
+      if ((typeof res !== "object" && typeof res !== "function") || !res) {
+        return res;
+      }
+    }
+  }
+  throw new TypeError(
+    exotic
+      ? "@@toPrimitive must return a primitive value."
+      : "Cannot convert object to primitive value",
+  );
 }

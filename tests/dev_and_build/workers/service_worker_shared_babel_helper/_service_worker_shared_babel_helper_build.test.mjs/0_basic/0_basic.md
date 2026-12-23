@@ -4,7 +4,7 @@
 run()
 ```
 
-# 1/2 write 14 files into "./build/"
+# 1/2 write 13 files into "./build/"
 
 see [./build/](./build/)
 

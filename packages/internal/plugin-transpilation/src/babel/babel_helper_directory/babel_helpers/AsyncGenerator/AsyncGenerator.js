@@ -45,7 +45,9 @@ export default function AsyncGenerator(gen) {
             //      first one `done: true` was hidden in the promise and thus
             //      not visible to the (sync) yield*.
             //      The other part of this implementation is in asyncGeneratorDelegate.
-            var nextKey = key === "return" ? "return" : "next";
+            // "return" is only forwarded for yield*: an await resumes with
+            // "next", otherwise "finally { await x }" would return again.
+            var nextKey = key === "return" && value.k ? "return" : "next";
             if (!value.k || arg.done) {
               // await or end of yield*
               return resume(nextKey, arg);

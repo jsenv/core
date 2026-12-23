@@ -1,13 +1,11 @@
-/* eslint-disable eqeqeq, no-eq-null */
+/* @minVersion 7.9.0 */
+
 import unsupportedIterableToArray from "../unsupportedIterableToArray/unsupportedIterableToArray.js";
 
-// s: start (create the iterator)
-// n: next
-// e: error (called whenever something throws)
-// f: finish (always called at the end)
 export default function _createForOfIteratorHelper(o, allowArrayLike) {
   var it =
     (typeof Symbol !== "undefined" && o[Symbol.iterator]) || o["@@iterator"];
+
   if (!it) {
     // Fallback for engines without symbol support
     if (
@@ -21,7 +19,11 @@ export default function _createForOfIteratorHelper(o, allowArrayLike) {
       return {
         s: F,
         n: function () {
-          if (i >= o.length) return { done: true };
+          // After "Array.isArray" check, unsupportedIterableToArray to array, and allow arraylike
+          if (i >= o.length) {
+            // explicit missing the "value" (undefined) to reduce the bundle size
+            return { done: true };
+          }
           return { done: false, value: o[i++] };
         },
         e: function (e) {
@@ -30,21 +32,29 @@ export default function _createForOfIteratorHelper(o, allowArrayLike) {
         f: F,
       };
     }
+
     throw new TypeError(
-      "Invalid attempt to iterate non-iterable instance.\\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.",
+      "Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.",
     );
   }
+
   var normalCompletion = true,
-    didErr = false,
+    // Left undefined (falsy) instead of false to reduce the bundle size
+    didErr,
     err;
+
+  // "it" is being reassigned multiple times to reduce the variables (bundle size)
   return {
     s: function () {
       it = it.call(o);
     },
     n: function () {
+      normalCompletion = true;
       var step = it.next();
-      normalCompletion = step.done;
-      return step;
+      return step.done
+        ? // Return a fresh object so that the caller doesn't call the done getter again
+          { done: true }
+        : { value: step.value, done: (normalCompletion = false) };
     },
     e: function (e) {
       didErr = true;
@@ -52,7 +62,15 @@ export default function _createForOfIteratorHelper(o, allowArrayLike) {
     },
     f: function () {
       try {
-        if (!normalCompletion && it.return != null) it.return();
+        if (!normalCompletion) {
+          var result = it["return"];
+          if (result != null) {
+            result = result.call(it);
+            if (Object(result) !== result) {
+              throw TypeError("iterator result is not an object");
+            }
+          }
+        }
       } finally {
         if (didErr) throw err;
       }

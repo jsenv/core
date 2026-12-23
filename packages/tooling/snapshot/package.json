@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/snapshot",
-  "version": "2.20.0",
+  "version": "2.20.1",
   "type": "module",
   "description": "Snapshot testing",
   "repository": {
@@ -29,11 +29,11 @@
   ],
   "dependencies": {
     "@jsenv/assert": "4.5.8",
-    "@jsenv/ast": "6.10.21",
+    "@jsenv/ast": "6.10.22",
     "@jsenv/exception": "1.2.3",
     "@jsenv/filesystem": "4.15.37",
     "@jsenv/humanize": "1.8.13",
-    "@jsenv/terminal-recorder": "1.5.87",
+    "@jsenv/terminal-recorder": "1.5.88",
     "@jsenv/url-meta": "8.5.8",
     "@jsenv/urls": "2.9.24",
     "@jsenv/utils": "2.3.2",

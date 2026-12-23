@@ -1,31 +1,41 @@
 /* @minVersion 7.23.0 */
+/* @mangleFns */
+
 export default function _importDeferProxy(init) {
-  var ns = null;
-  var constValue = function (v) {
-    return function () {
-      return v;
+  var ns;
+
+  function constFalse() {
+    return false;
+  }
+
+  function proxy(run) {
+    return function (target, p, receiver) {
+      // Symbols and "then" do not trigger evaluation of a deferred namespace.
+      // Symbols are detected without comparing `typeof p` to "symbol", so
+      // that @babel/plugin-transform-typeof-symbol does not add `_typeof`.
+      // `p` is undefined for `ownKeys`, which triggers evaluation.
+      if (p === "then" || (p && typeof p !== "string")) {
+        return run(target, p, receiver);
+      }
+      return run(ns || (ns = init()), p, receiver);
     };
-  };
-  var proxy = function (run) {
-    return function (arg1, arg2, arg3) {
-      if (ns === null) ns = init();
-      return run(ns, arg2, arg3);
-    };
-  };
+  }
+
   return new Proxy(
-    {},
+    { __proto__: null },
     {
-      defineProperty: constValue(false),
-      deleteProperty: constValue(false),
+      defineProperty: constFalse,
+      deleteProperty: constFalse,
       get: proxy(Reflect.get),
       getOwnPropertyDescriptor: proxy(Reflect.getOwnPropertyDescriptor),
-      getPrototypeOf: constValue(null),
-      isExtensible: constValue(false),
+      isExtensible: constFalse,
       has: proxy(Reflect.has),
       ownKeys: proxy(Reflect.ownKeys),
-      preventExtensions: constValue(true),
-      set: constValue(false),
-      setPrototypeOf: constValue(false),
+      preventExtensions: function () {
+        return true;
+      },
+      set: constFalse,
+      setPrototypeOf: constFalse,
     },
   );
 }
