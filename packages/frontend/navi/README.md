@@ -205,7 +205,7 @@ Creating something, then editing it, puts all of this together: see [docs/create
 
 ### Table
 
-A `Table` for spreadsheet-like screens: columns reordered by drag, columns and rows resized, sticky leading rows and columns, and cell, row and column selection with keyboard shortcuts.
+A `Table` for spreadsheet-like screens: columns reordered by drag, columns and rows resized, sticky leading rows and columns, and cell, row and column selection with keyboard shortcuts. See [docs/table.md](./docs/table.md).
 
 ### Popups
 

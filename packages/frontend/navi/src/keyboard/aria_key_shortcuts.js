@@ -3,7 +3,8 @@ import { isMac } from "./os.js";
 
 /**
  * The `aria-keyshortcuts` value of a shortcut: `KeyboardEvent.key` names joined
- * by "+". Undefined for what the attribute cannot say, a range such as "a-z".
+ * by "+". Undefined for what the attribute cannot say: a range such as "a-z",
+ * or "character".
  *
  * https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-keyshortcuts
  */
@@ -17,7 +18,7 @@ export const generateAriaKeyShortcuts = (key) => {
     actualCombination = key;
   }
 
-  if (!actualCombination) {
+  if (!actualCombination || actualCombination === "character") {
     return undefined;
   }
   const ariaKeys = [];

@@ -159,8 +159,8 @@ export const useEditionController = () => {
  *
  * @param {Function} [onEditEnd]
  *   Called once edition is over, whichever way it went: `success` after the
- *   action, `cancelled` on Escape, on a blur that changed nothing, or on a blur
- *   leaving an invalid value.
+ *   action, `cancelled` on Escape, on Enter or a blur when nothing changed, or on
+ *   a blur leaving an invalid value.
  *
  * @param {import("@preact/signals").Signal} [valueSignal]
  *   The value as a signal, when what is typed must be readable live by the rest
@@ -292,10 +292,27 @@ export const Editable = (props) => {
       if (valueSignal) {
         valueSignal.value = valueWhenEditStartRef.current;
       }
-      onEditEnd({
+      onEditEnd?.({
         cancelled: true,
         event: e,
       });
+    },
+    onKeyDown: (e) => {
+      rest.onKeyDown?.(e);
+      // Enter saves, and a value that did not change has nothing to save: the
+      // action does not run, so nothing else would end the edition.
+      if (
+        editing &&
+        e.key === "Enter" &&
+        !multiline &&
+        !e.isComposing &&
+        fieldHoldsValue(e.target, valueWhenEditStartRef.current)
+      ) {
+        onEditEnd?.({
+          cancelled: true,
+          event: e,
+        });
+      }
     },
     onBlur: (e) => {
       if (!editing) {
@@ -303,20 +320,8 @@ export const Editable = (props) => {
         // the edition is already over, this blur is its consequence.
         return;
       }
-      let inputValue;
-      const valueWhenEditStart = valueWhenEditStartRef.current;
-      let inputValueWhenEditStart;
-      if (type === "number") {
-        inputValue = e.target.valueAsNumber;
-        inputValueWhenEditStart = valueWhenEditStart;
-      } else {
-        inputValue = e.target.value;
-        inputValueWhenEditStart = Number.isNaN(valueWhenEditStart)
-          ? valueWhenEditStart
-          : String(valueWhenEditStart);
-      }
-      if (inputValue === inputValueWhenEditStart) {
-        onEditEnd({
+      if (fieldHoldsValue(e.target, valueWhenEditStartRef.current)) {
+        onEditEnd?.({
           cancelled: true,
           event: e,
         });
@@ -326,7 +331,7 @@ export const Editable = (props) => {
     action: action || (() => {}),
     actionAfterChange: true,
     onActionEnd: (e) => {
-      onEditEnd({
+      onEditEnd?.({
         success: true,
         event: e,
       });
@@ -381,4 +386,25 @@ export const Editable = (props) => {
       </Box>
     </>
   );
+};
+
+// Whether the field shows `value` as it was given. No value (undefined, null,
+// NaN) is an empty field.
+const fieldHoldsValue = (field, value) => {
+  const valueIsEmpty =
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    Number.isNaN(value);
+  if (field.value === "") {
+    // A number field reads "" too for a text it cannot read as a number.
+    return valueIsEmpty && !field.validity.badInput;
+  }
+  if (valueIsEmpty) {
+    return false;
+  }
+  if (field.type === "number") {
+    return field.valueAsNumber === Number(value);
+  }
+  return field.value === String(value);
 };

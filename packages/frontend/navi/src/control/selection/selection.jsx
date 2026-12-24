@@ -44,20 +44,20 @@ export const useSelectionController = ({
   const currentValueRef = useRef(value);
   currentValueRef.current = value;
 
-  const lastInternalValueRef = useRef(null);
+  // The controller outlives the render it is made in, onChange may come later.
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const selectionController = useMemo(() => {
-    const innerOnChange = (newValue, ...args) => {
-      lastInternalValueRef.current = newValue;
-      onChange?.(newValue, ...args);
+    const callOnChange = (newValue, event) => {
+      onChangeRef.current?.(newValue, event);
     };
-
     const getCurrentValue = () => currentValueRef.current;
 
     if (layout === "grid") {
       return createGridSelectionController({
         getCurrentValue,
-        onChange: innerOnChange,
+        onChange: callOnChange,
         enabled: Boolean(onChange),
         multiple,
         selectAllName,
@@ -65,7 +65,7 @@ export const useSelectionController = ({
     }
     return createLinearSelectionController({
       getCurrentValue,
-      onChange: innerOnChange,
+      onChange: callOnChange,
       layout,
       elementRef,
       multiple,
@@ -81,18 +81,6 @@ export const useSelectionController = ({
   useLayoutEffect(() => {
     selectionController.enabled = Boolean(onChange);
   }, [selectionController, onChange]);
-
-  // update selection when value changes externally
-  useEffect(() => {
-    // Check if this is an external change (not from our internal onChange)
-    const isExternalChange = !compareTwoJsValues(
-      value,
-      lastInternalValueRef.current,
-    );
-    if (isExternalChange && selectionController.enabled) {
-      selectionController.update(value);
-    }
-  }, [value, selectionController]);
 
   return selectionController;
 };
@@ -140,68 +128,70 @@ const createBaseSelectionController = ({
     });
   };
 
-  const getElementByValue = (valueToFind) => {
-    for (const element of registry) {
-      if (compareTwoJsValues(getElementValue(element), valueToFind)) {
-        return element;
-      }
+  // A selection value is a primitive (see getElementValue), so a Set finds it.
+  // Built once per selection: asking whether an element is selected is what
+  // every element does each time the selection changes.
+  let selectedSet;
+  let selectedSetSource;
+  const getSelectedSet = () => {
+    const currentValue = getCurrentValue();
+    if (!selectedSet || selectedSetSource !== currentValue) {
+      selectedSet = new Set(currentValue);
+      selectedSetSource = currentValue;
     }
-    return null;
+    return selectedSet;
   };
 
-  const update = (newValue, event) => {
+  /**
+   * Some elements stand for others (`_selectionImpact`: a column header, for
+   * the cells of its column) and bring them along, in or out.
+   *
+   * @param {any[]} newValue The selection asked for.
+   * @param {Event|null} event
+   * @param {object} [options]
+   * @param {any[]} [options.entering=newValue] The values that bring along what
+   *   they stand for: all of them for a selection replacing the current one, and
+   *   only those added when it is amended. What was already there says nothing
+   *   again, or a cell could not be taken out of a selected row.
+   * @param {any[]} [options.leaving] The values taking out what they stand for.
+   */
+  const update = (
+    newValue,
+    event,
+    { entering = newValue, leaving = [] } = {},
+  ) => {
     if (!baseSelection.enabled) {
       console.warn("cannot change selection: no onChange provided");
       return;
     }
-
-    const currentValue = getCurrentValue();
-    if (compareTwoJsValues(newValue, currentValue)) {
+    if (compareTwoJsValues(newValue, getCurrentValue())) {
       return;
     }
 
     const allValues = [];
+    const elementByValue = new Map();
     for (const element of registry) {
       const value = getElementValue(element);
       allValues.push(value);
+      if (!elementByValue.has(value)) {
+        elementByValue.set(value, element);
+      }
     }
+    // A value may have no element: a row filtered out, or gone.
+    const readImpactedValues = (value) => {
+      const element = elementByValue.get(value);
+      return element?._selectionImpact?.(allValues) || [];
+    };
 
-    const oldSelectedSet = new Set(currentValue);
-    const newSelectedSet = new Set(newValue);
-    const willBeUnselectedSet = new Set();
-    for (const item of oldSelectedSet) {
-      if (!newSelectedSet.has(item)) {
-        willBeUnselectedSet.add(item);
-      }
-    }
     const selectionSet = new Set(newValue);
-    for (const newSelected of newSelectedSet) {
-      const element = getElementByValue(newSelected);
-      if (element._selectionImpact) {
-        const impactedValues = element._selectionImpact(allValues);
-        for (const impactedValue of impactedValues) {
-          selectionSet.add(impactedValue);
-        }
+    for (const value of leaving) {
+      for (const impactedValue of readImpactedValues(value)) {
+        selectionSet.delete(impactedValue);
       }
     }
-    for (const willBeUnselected of willBeUnselectedSet) {
-      if (pendingRemovalSet.has(willBeUnselected)) {
-        // This value is already pending removal due to an unmounted element
-        // getElementByValue would return undefined
-        continue;
-      }
-      const element = getElementByValue(willBeUnselected);
-      if (element._selectionImpact) {
-        const impactedValues = element._selectionImpact(allValues);
-        for (const impactedValue of impactedValues) {
-          if (selectionSet.has(impactedValue)) {
-            // want to be selected -> keep it
-            // - might be explicit : initially part of newValue/selectionSet)
-            // - or implicit: added to selectionSet by selectionImpact
-            continue;
-          }
-          selectionSet.delete(impactedValue);
-        }
+    for (const value of entering) {
+      for (const impactedValue of readImpactedValues(value)) {
+        selectionSet.add(impactedValue);
       }
     }
 
@@ -214,6 +204,7 @@ const createBaseSelectionController = ({
     onChange(finalValue, event);
     publishChange(finalValue, event);
   };
+  // Where a range starts: the last element selected without Shift.
   let anchorElement = null;
   let activeElement = null;
 
@@ -239,6 +230,9 @@ const createBaseSelectionController = ({
     const elementValue = getElementValue(element);
     debug("registration", `${type} unregisterElement:`);
     registry.delete(element);
+    if (anchorElement === element) {
+      anchorElement = null;
+    }
     if (isElementSelected(element)) {
       pendingRemovalSet.add(elementValue);
       scheduleFlushRemovals();
@@ -264,21 +258,7 @@ const createBaseSelectionController = ({
     return valueIsSelected;
   };
   const isValueSelected = (value) => {
-    const selectedValueIndex = getValueIndex(value);
-    const valueIsSelected = selectedValueIndex !== -1;
-    return valueIsSelected;
-  };
-  const getValueIndex = (value) => {
-    let index = 0;
-    const selectedValues = getCurrentValue();
-    while (index < selectedValues.length) {
-      const selectedValue = selectedValues[index];
-      if (compareTwoJsValues(selectedValue, value)) {
-        return index;
-      }
-      index++;
-    }
-    return -1;
+    return getSelectedSet().has(value);
   };
   // Selection manipulation methods
   const setSelection = (newSelection, event = null) => {
@@ -317,33 +297,25 @@ const createBaseSelectionController = ({
       return;
     }
     const selectionWithValues = [...selectedValues, ...newValues];
-    update(selectionWithValues, event);
+    update(selectionWithValues, event, { entering: newValues });
   };
   const removeFromSelection = (arrayOfValuesToRemove, event = null) => {
     const toRemoveSet = new Set();
     for (const valueToRemove of arrayOfValuesToRemove) {
-      const index = getValueIndex(valueToRemove);
-      if (index === -1) {
-        continue;
+      if (isValueSelected(valueToRemove)) {
+        toRemoveSet.add(valueToRemove);
       }
-      toRemoveSet.add(index);
     }
-
     if (toRemoveSet.size === 0) {
       return;
     }
-
-    const selectionWithoutValues = [];
-    const selectedValues = baseSelection.value;
-    let index = 0;
-    while (index < selectedValues.length) {
-      const selectedValue = selectedValues[index];
-      if (!toRemoveSet.has(index)) {
-        selectionWithoutValues.push(selectedValue);
-      }
-      index++;
-    }
-    update(selectionWithoutValues, event);
+    const selectionWithoutValues = baseSelection.value.filter(
+      (value) => !toRemoveSet.has(value),
+    );
+    update(selectionWithoutValues, event, {
+      entering: [],
+      leaving: toRemoveSet,
+    });
   };
   const toggleElement = (element, event = null) => {
     const elementValue = getElementValue(element);
@@ -355,12 +327,10 @@ const createBaseSelectionController = ({
   };
   const selectFromAnchorTo = (element, event = null) => {
     if (anchorElement) {
-      const currentAnchor = anchorElement; // Preserve the current anchor
       const range = getElementRange(anchorElement, element);
       baseSelection.setSelection(range, event);
-      // Restore the original anchor (setSelection changes it to the last element)
-      anchorElement = currentAnchor;
     } else {
+      anchorElement = element;
       baseSelection.setSelection([getElementValue(element)], event);
     }
   };
@@ -428,164 +398,52 @@ const createBaseSelectionController = ({
 // Grid Selection Provider - for 2D layouts like tables
 const createGridSelectionController = ({ ...options }) => {
   const registry = new Set();
+  const getElementAt = (element, xMove, yMove) => {
+    const position = getElementPosition(element);
+    if (!position) {
+      return null;
+    }
+    const { table, x, y } = position;
+    return findElementInCell(
+      registry,
+      table.rows[y + yMove]?.cells[x + xMove],
+      getElementSelectionName(element),
+    );
+  };
   const navigationMethods = {
     getElementRange: (fromElement, toElement) => {
       const fromPos = getElementPosition(fromElement);
       const toPos = getElementPosition(toElement);
-
       if (!fromPos || !toPos) {
         return [];
       }
-
-      // Check selection types to ensure we only select compatible elements
-      const fromSelectionName = getElementSelectionName(fromElement);
-      const toSelectionName = getElementSelectionName(toElement);
-
-      // Calculate rectangular selection area
-      const { x: fromX, y: fromY } = fromPos;
-      const { x: toX, y: toY } = toPos;
-      const minX = Math.min(fromX, toX);
-      const maxX = Math.max(fromX, toX);
-      const minY = Math.min(fromY, toY);
-      const maxY = Math.max(fromY, toY);
-
-      // Find all registered elements within the rectangular area
+      // Only elements of one type are selected together.
+      const selectionName = getElementSelectionName(fromElement);
+      if (selectionName !== getElementSelectionName(toElement)) {
+        return [];
+      }
+      const [minX, maxX] =
+        fromPos.x < toPos.x ? [fromPos.x, toPos.x] : [toPos.x, fromPos.x];
+      const [minY, maxY] =
+        fromPos.y < toPos.y ? [fromPos.y, toPos.y] : [toPos.y, fromPos.y];
+      const { rows } = fromPos.table;
       const valuesInRange = [];
-      for (const element of registry) {
-        const pos = getElementPosition(element);
-        if (
-          pos &&
-          pos.x >= minX &&
-          pos.x <= maxX &&
-          pos.y >= minY &&
-          pos.y <= maxY
-        ) {
-          const elementSelectionName = getElementSelectionName(element);
-          // Only include elements with matching selection type
-          if (
-            elementSelectionName === fromSelectionName &&
-            elementSelectionName === toSelectionName
-          ) {
-            valuesInRange.push(getElementValue(element));
+      for (let y = minY; y <= maxY; y++) {
+        const { cells } = rows[y];
+        for (let x = minX; x <= maxX; x++) {
+          for (const element of elementsInCell(registry, cells[x])) {
+            if (getElementSelectionName(element) === selectionName) {
+              valuesInRange.push(getElementValue(element));
+            }
           }
         }
       }
-
       return valuesInRange;
     },
-
-    getElementAfter: (element) => {
-      const currentPos = getElementPosition(element);
-      if (!currentPos) {
-        return null;
-      }
-
-      const { x, y } = currentPos;
-      const nextX = x + 1;
-      const currentSelectionName = getElementSelectionName(element);
-      let fallbackElement = null;
-      // Single loop: prioritize same selection name
-      for (const candidateElement of registry) {
-        const pos = getElementPosition(candidateElement);
-        const candidateSelectionName =
-          getElementSelectionName(candidateElement);
-
-        if (pos && pos.x === nextX && pos.y === y) {
-          if (candidateSelectionName === currentSelectionName) {
-            return candidateElement;
-          }
-          if (!fallbackElement) {
-            fallbackElement = candidateElement;
-          }
-        }
-      }
-      return fallbackElement;
-    },
-
-    getElementBefore: (element) => {
-      const currentPos = getElementPosition(element);
-      if (!currentPos) {
-        return null;
-      }
-
-      const { x, y } = currentPos;
-      const prevX = x - 1;
-      const currentSelectionName = getElementSelectionName(element);
-      let fallbackElement = null;
-      // Single loop: prioritize same selection name
-      for (const candidateElement of registry) {
-        const pos = getElementPosition(candidateElement);
-        const candidateSelectionName =
-          getElementSelectionName(candidateElement);
-
-        if (pos && pos.x === prevX && pos.y === y) {
-          if (candidateSelectionName === currentSelectionName) {
-            return candidateElement;
-          }
-          if (!fallbackElement) {
-            fallbackElement = candidateElement;
-          }
-        }
-      }
-      return fallbackElement;
-    },
-
-    getElementBelow: (element) => {
-      const currentPos = getElementPosition(element);
-      if (!currentPos) {
-        return null;
-      }
-
-      const { x, y } = currentPos;
-      const nextY = y + 1;
-      const currentSelectionName = getElementSelectionName(element);
-
-      let fallbackElement = null;
-      // Single loop: prioritize same selection name
-      for (const candidateElement of registry) {
-        const pos = getElementPosition(candidateElement);
-        const candidateSelectionName =
-          getElementSelectionName(candidateElement);
-
-        if (pos && pos.x === x && pos.y === nextY) {
-          if (candidateSelectionName === currentSelectionName) {
-            return candidateElement;
-          }
-          if (!fallbackElement) {
-            fallbackElement = candidateElement;
-          }
-        }
-      }
-      return fallbackElement;
-    },
-
-    getElementAbove: (element) => {
-      const currentPos = getElementPosition(element);
-      if (!currentPos) {
-        return null;
-      }
-
-      const { x, y } = currentPos;
-      const prevY = y - 1;
-      const currentSelectionName = getElementSelectionName(element);
-      let fallbackElement = null;
-      // Single loop: prioritize same selection name
-      for (const candidateElement of registry) {
-        const pos = getElementPosition(candidateElement);
-        const candidateSelectionName =
-          getElementSelectionName(candidateElement);
-
-        if (pos && pos.x === x && pos.y === prevY) {
-          if (candidateSelectionName === currentSelectionName) {
-            return candidateElement;
-          }
-          if (!fallbackElement) {
-            fallbackElement = candidateElement;
-          }
-        }
-      }
-      return fallbackElement;
-    },
+    getElementAfter: (element) => getElementAt(element, 1, 0),
+    getElementBefore: (element) => getElementAt(element, -1, 0),
+    getElementBelow: (element) => getElementAt(element, 0, 1),
+    getElementAbove: (element) => getElementAt(element, 0, -1),
   };
   const gridSelectionController = createBaseSelectionController({
     ...options,
@@ -832,209 +690,110 @@ const getJumpToEndElement = (selection, element, keydownEvent) => {
   }
   return null;
 };
+// The furthest element that way in the row or the column, one of the same
+// selection name first.
 const getJumpToEndElementGrid = (selection, element, keydownEvent) => {
-  const currentPos = getElementPosition(element);
-  if (!currentPos) {
+  const position = getElementPosition(element);
+  if (!position) {
     return null;
   }
+  const { table, x, y } = position;
   const { key } = keydownEvent;
-
-  const { x, y } = currentPos;
-  const currentSelectionName = getElementSelectionName(element);
-
-  if (key === "ArrowRight") {
-    // Jump to last element in current row with matching selection name
-    let lastInRow = null;
-    let fallbackElement = null;
-    let maxX = -1;
-    let fallbackMaxX = -1;
-
-    for (const candidateElement of selection.registry) {
-      const candidateSelectionName = getElementSelectionName(candidateElement);
-      const pos = getElementPosition(candidateElement);
-
-      if (pos && pos.y === y) {
-        if (candidateSelectionName === currentSelectionName && pos.x > maxX) {
-          maxX = pos.x;
-          lastInRow = candidateElement;
-        } else if (
-          candidateSelectionName !== currentSelectionName &&
-          pos.x > fallbackMaxX
-        ) {
-          fallbackMaxX = pos.x;
-          fallbackElement = candidateElement;
-        }
-      }
-    }
-    return lastInRow || fallbackElement;
+  let cells;
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    cells = Array.from(table.rows[y].cells);
+  } else if (key === "ArrowUp" || key === "ArrowDown") {
+    cells = Array.from(table.rows, (row) => row.cells[x]);
+  } else {
+    return null;
   }
-
-  if (key === "ArrowLeft") {
-    // Jump to first element in current row with matching selection name
-    let firstInRow = null;
-    let fallbackElement = null;
-    let minX = Infinity;
-    let fallbackMinX = Infinity;
-
-    for (const candidateElement of selection.registry) {
-      const candidateSelectionName = getElementSelectionName(candidateElement);
-      const pos = getElementPosition(candidateElement);
-
-      if (pos && pos.y === y) {
-        if (candidateSelectionName === currentSelectionName && pos.x < minX) {
-          minX = pos.x;
-          firstInRow = candidateElement;
-        } else if (
-          candidateSelectionName !== currentSelectionName &&
-          pos.x < fallbackMinX
-        ) {
-          fallbackMinX = pos.x;
-          fallbackElement = candidateElement;
-        }
-      }
-    }
-    return firstInRow || fallbackElement;
+  if (key === "ArrowRight" || key === "ArrowDown") {
+    cells.reverse();
   }
-
-  if (key === "ArrowDown") {
-    // Jump to last element in current column with matching selection name
-    let lastInColumn = null;
-    let fallbackElement = null;
-    let maxY = -1;
-    let fallbackMaxY = -1;
-
-    for (const candidateElement of selection.registry) {
-      const candidateSelectionName = getElementSelectionName(candidateElement);
-      const pos = getElementPosition(candidateElement);
-
-      if (pos && pos.x === x) {
-        if (candidateSelectionName === currentSelectionName && pos.y > maxY) {
-          maxY = pos.y;
-          lastInColumn = candidateElement;
-        } else if (
-          candidateSelectionName !== currentSelectionName &&
-          pos.y > fallbackMaxY
-        ) {
-          fallbackMaxY = pos.y;
-          fallbackElement = candidateElement;
-        }
-      }
+  const selectionName = getElementSelectionName(element);
+  let fallbackElement = null;
+  for (const cell of cells) {
+    const candidate = findElementInCell(
+      selection.registry,
+      cell,
+      selectionName,
+    );
+    if (!candidate) {
+      continue;
     }
-    return lastInColumn || fallbackElement;
-  }
-
-  if (key === "ArrowUp") {
-    // Jump to first element in current column with matching selection name
-    let firstInColumn = null;
-    let fallbackElement = null;
-    let minY = Infinity;
-    let fallbackMinY = Infinity;
-
-    for (const candidateElement of selection.registry) {
-      const candidateSelectionName = getElementSelectionName(candidateElement);
-      const pos = getElementPosition(candidateElement);
-
-      if (pos && pos.x === x) {
-        if (candidateSelectionName === currentSelectionName && pos.y < minY) {
-          minY = pos.y;
-          firstInColumn = candidateElement;
-        } else if (
-          candidateSelectionName !== currentSelectionName &&
-          pos.y < fallbackMinY
-        ) {
-          fallbackMinY = pos.y;
-          fallbackElement = candidateElement;
-        }
-      }
+    if (getElementSelectionName(candidate) === selectionName) {
+      return candidate;
     }
-    return firstInColumn || fallbackElement;
+    if (!fallbackElement) {
+      fallbackElement = candidate;
+    }
   }
-
-  return null;
+  return fallbackElement;
 };
-const getJumpToEndElementLinear = (selection, element, direction) => {
-  const currentSelectionName = getElementSelectionName(element);
-
-  if (direction === "ArrowDown" || direction === "ArrowRight") {
-    // Jump to last element in the registry with matching selection name
-    let lastElement = null;
-    let fallbackElement = null;
-
-    for (const candidateElement of selection.registry) {
-      const candidateSelectionName = getElementSelectionName(candidateElement);
-
-      if (candidateSelectionName === currentSelectionName) {
-        if (
-          !lastElement ||
-          candidateElement.compareDocumentPosition(lastElement) &
-            Node.DOCUMENT_POSITION_FOLLOWING
-        ) {
-          lastElement = candidateElement;
-        }
-      } else if (!fallbackElement) {
-        if (
-          !fallbackElement ||
-          candidateElement.compareDocumentPosition(fallbackElement) &
-            Node.DOCUMENT_POSITION_FOLLOWING
-        ) {
-          fallbackElement = candidateElement;
-        }
-      }
-    }
-    return lastElement || fallbackElement;
+// The first or the last element of the document order, one of the same
+// selection name first.
+const getJumpToEndElementLinear = (selection, element, keydownEvent) => {
+  const { key } = keydownEvent;
+  const toLast = key === "ArrowDown" || key === "ArrowRight";
+  if (!toLast && key !== "ArrowUp" && key !== "ArrowLeft") {
+    return null;
   }
-
-  if (direction === "ArrowUp" || direction === "ArrowLeft") {
-    // Jump to first element in the registry with matching selection name
-    let firstElement = null;
-    let fallbackElement = null;
-
-    for (const candidateElement of selection.registry) {
-      const candidateSelectionName = getElementSelectionName(candidateElement);
-
-      if (candidateSelectionName === currentSelectionName) {
-        if (
-          !firstElement ||
-          firstElement.compareDocumentPosition(candidateElement) &
-            Node.DOCUMENT_POSITION_FOLLOWING
-        ) {
-          firstElement = candidateElement;
-        }
-      } else if (!fallbackElement) {
-        if (
-          !fallbackElement ||
-          fallbackElement.compareDocumentPosition(candidateElement) &
-            Node.DOCUMENT_POSITION_FOLLOWING
-        ) {
-          fallbackElement = candidateElement;
-        }
-      }
+  const isFurther = (candidate, furthest) => {
+    if (!furthest) {
+      return true;
     }
-    return firstElement || fallbackElement;
-  }
-
-  return null;
-};
-
-// Helper function for grid positioning (moved here from createGridSelection)
-const getElementPosition = (element) => {
-  // Get position by checking element's position in table structure
-  const cell = element.closest("td, th");
-  if (!cell) return null;
-
-  const row = cell.closest("tr");
-  if (!row) return null;
-
-  const table = row.closest("table");
-  if (!table) return null;
-
-  const rows = Array.from(table.rows);
-  const cells = Array.from(row.cells);
-
-  return {
-    x: cells.indexOf(cell),
-    y: rows.indexOf(row),
+    const position = furthest.compareDocumentPosition(candidate);
+    return Boolean(
+      position &
+      (toLast
+        ? Node.DOCUMENT_POSITION_FOLLOWING
+        : Node.DOCUMENT_POSITION_PRECEDING),
+    );
   };
+  const selectionName = getElementSelectionName(element);
+  let furthestElement = null;
+  let fallbackElement = null;
+  for (const candidate of selection.registry) {
+    if (getElementSelectionName(candidate) === selectionName) {
+      if (isFurther(candidate, furthestElement)) {
+        furthestElement = candidate;
+      }
+    } else if (isFurther(candidate, fallbackElement)) {
+      fallbackElement = candidate;
+    }
+  }
+  return furthestElement || fallbackElement;
+};
+
+// Where an element stands in its table: the cell it is, or the one it is in.
+const getElementPosition = (element) => {
+  const cell = element?.closest("td, th");
+  const table = cell?.closest("table");
+  if (!table) {
+    return null;
+  }
+  return { table, x: cell.cellIndex, y: cell.parentElement.rowIndex };
+};
+// The selectable elements of a cell: itself, or what it holds.
+const elementsInCell = (registry, cell) => {
+  if (!cell) {
+    return [];
+  }
+  if (registry.has(cell)) {
+    return [cell];
+  }
+  return Array.from(cell.querySelectorAll("[data-selectable]")).filter(
+    (element) => registry.has(element),
+  );
+};
+const findElementInCell = (registry, cell, selectionName) => {
+  const elements = elementsInCell(registry, cell);
+  for (const element of elements) {
+    if (getElementSelectionName(element) === selectionName) {
+      return element;
+    }
+  }
+  return elements[0] || null;
 };
 
 export const useSelectableElement = (
@@ -1161,10 +920,12 @@ export const useSelectableElement = (
           "mousedown: single select, setting selection to:",
           [value],
         );
+        selectionController.setAnchorElement(element);
         selectionController.setSelection([value], e);
       } else if (isMultiSelect && !isShiftSelect) {
         // Multi select without shift - toggle element
         debug("interaction", "mousedown: multi select, toggling element");
+        selectionController.setAnchorElement(element);
         selectionController.toggleElement(element, e);
       } else if (isShiftSelect) {
         e.preventDefault(); // Prevent navigation
@@ -1276,11 +1037,7 @@ export const useSelectableElement = (
             "multi-select drag: adding range to selection",
             rangeValues,
           );
-          const currentSelection = [...selectionController.value];
-          const newSelection = [
-            ...new Set([...currentSelection, ...rangeValues]),
-          ];
-          selectionController.setSelection(newSelection, e);
+          selectionController.addToSelection(rangeValues, e);
           return;
         }
         // For normal drag, replace selection
@@ -1326,38 +1083,40 @@ export const useSelectableElement = (
   };
 };
 
-// Helper function to handle cross-type navigation
-const handleCrossTypeNavigation = (
-  currentElement,
-  targetElement,
-  isMultiSelect,
-) => {
-  const currentSelectionName = getElementSelectionName(currentElement);
-  const targetSelectionName = getElementSelectionName(targetElement);
-
-  // Check if we're switching between different selection types
-  if (currentSelectionName !== targetSelectionName) {
-    debug(
-      "navigation",
-      "Cross-type navigation detected:",
-      currentSelectionName,
-      "->",
-      targetSelectionName,
-    );
-
-    // Return info about cross-type navigation for caller to handle
-    return {
-      isCrossType: true,
-      shouldClearPreviousSelection: !isMultiSelect,
-    };
-  }
-
-  return {
-    isCrossType: false,
-    shouldClearPreviousSelection: false,
-  };
-};
-
+const ARROW_SHORTCUTS = [
+  {
+    key: "up",
+    axis: "y",
+    method: "getElementAbove",
+    toEnd: "Extend selection to the first element above",
+    extend: "Extend selection to the element above",
+    move: "Select element above",
+  },
+  {
+    key: "down",
+    axis: "y",
+    method: "getElementBelow",
+    toEnd: "Extend selection to the last element below",
+    extend: "Extend selection to the element below",
+    move: "Select element below",
+  },
+  {
+    key: "left",
+    axis: "x",
+    method: "getElementBefore",
+    toEnd: "Extend selection to the first element on the left",
+    extend: "Extend selection to the left element",
+    move: "Select left element",
+  },
+  {
+    key: "right",
+    axis: "x",
+    method: "getElementAfter",
+    toEnd: "Extend selection to the last element on the right",
+    extend: "Extend selection to the right element",
+    move: "Select right element",
+  },
+];
 export const createSelectionKeyboardShortcuts = (
   selectionController,
   { toggleEnabled, enabled, toggleKey = "space" } = {},
@@ -1377,56 +1136,27 @@ export const createSelectionKeyboardShortcuts = (
     }
 
     const { key } = keyboardEvent;
-    const isMetaOrCtrlPressed = keyboardEvent.metaKey || keyboardEvent.ctrlKey;
-    const isShiftSelect = keyboardEvent.shiftKey;
-    const isMultiSelect = isMetaOrCtrlPressed && isShiftSelect; // Only add to selection when BOTH are pressed
-    const targetValue = getElementValue(elementToSelect);
-    const { isCrossType, shouldClearPreviousSelection } =
-      handleCrossTypeNavigation(
-        selectableElement,
-        elementToSelect,
-        isMultiSelect,
-      );
-
-    if (isShiftSelect) {
+    if (keyboardEvent.shiftKey) {
       debug(
         "interaction",
         `keydownToSelect: ${key} with Shift - selecting from anchor to target element`,
       );
+      if (!selectionController.anchorElement) {
+        selectionController.setAnchorElement(selectableElement);
+      }
       selectionController.setActiveElement(elementToSelect);
       selectionController.selectFromAnchorTo(elementToSelect, keyboardEvent);
-      return true;
-    }
-    if (isMultiSelect && !isCrossType) {
-      debug(
-        "interaction",
-        `keydownToSelect: ${key} with multi-select - adding to selection`,
-      );
-      selectionController.addToSelection([targetValue], keyboardEvent);
-      return true;
-    }
-    // Handle cross-type navigation
-    if (shouldClearPreviousSelection) {
-      debug(
-        "interaction",
-        `keydownToSelect: ${key} - cross-type navigation, clearing and setting new selection`,
-      );
-      selectionController.setSelection([targetValue], keyboardEvent);
-      return true;
-    }
-    if (isCrossType && !shouldClearPreviousSelection) {
-      debug(
-        "interaction",
-        `keydownToSelect: ${key} - cross-type navigation with Cmd, adding to selection`,
-      );
-      selectionController.addToSelection([targetValue], keyboardEvent);
       return true;
     }
     debug(
       "interaction",
       `keydownToSelect: ${key} - setting selection to target element`,
     );
-    selectionController.setSelection([targetValue], keyboardEvent);
+    selectionController.setAnchorElement(elementToSelect);
+    selectionController.setSelection(
+      [getElementValue(elementToSelect)],
+      keyboardEvent,
+    );
     return true;
   };
 
@@ -1436,184 +1166,51 @@ export const createSelectionKeyboardShortcuts = (
   }
 
   return [
-    {
-      description: "Add element above to selection",
-      key: "command+shift+up",
-      enabled: () => {
+    ...ARROW_SHORTCUTS.flatMap(({ key, axis, method, toEnd, extend, move }) => {
+      const arrowEnabled = () => {
         if (!selectionController.enabled) {
           return false;
         }
-        if (!selectionController.axis.y) {
+        if (!selectionController.axis[axis]) {
           return false;
         }
         if (enabled && !enabled()) {
           return false;
         }
         return true;
-      },
-      handler: (keyboardEvent) => {
-        return moveSelection(keyboardEvent, getJumpToEndElement);
-      },
-    },
-    {
-      description: "Select element above",
-      key: "up",
-      enabled: () => {
-        if (!selectionController.enabled) {
-          return false;
-        }
-        if (!selectionController.axis.y) {
-          return false;
-        }
-        if (enabled && !enabled()) {
-          return false;
-        }
-        return true;
-      },
-      handler: (keyboardEvent) => {
-        return moveSelection(keyboardEvent, (selectableElement) =>
-          selectionController.getElementAbove(selectableElement),
+      };
+      const moveByOne = (keyboardEvent) =>
+        moveSelection(keyboardEvent, (selectableElement) =>
+          selectionController[method](selectableElement),
         );
-      },
-    },
-    {
-      description: "Add element below to selection",
-      key: "command+shift+down",
-      enabled: () => {
-        if (!selectionController.enabled) {
-          return false;
-        }
-        if (!selectionController.axis.y) {
-          return false;
-        }
-        if (enabled && !enabled()) {
-          return false;
-        }
-        return true;
-      },
-      handler: (keyboardEvent) => {
-        return moveSelection(keyboardEvent, getJumpToEndElement);
-      },
-    },
-    {
-      description: "Select element below",
-      key: "down",
-      enabled: () => {
-        if (!selectionController.enabled) {
-          return false;
-        }
-        if (!selectionController.axis.y) {
-          return false;
-        }
-        if (enabled && !enabled()) {
-          return false;
-        }
-        return true;
-      },
-      handler: (keyboardEvent) => {
-        return moveSelection(keyboardEvent, (selectableElement) => {
-          return selectionController.getElementBelow(selectableElement);
-        });
-      },
-    },
-    {
-      description: "Add left element to selection",
-      key: "command+shift+left",
-      enabled: () => {
-        if (!selectionController.enabled) {
-          return false;
-        }
-        if (!selectionController.axis.x) {
-          return false;
-        }
-        if (enabled && !enabled()) {
-          return false;
-        }
-        return true;
-      },
-      handler: (keyboardEvent) => {
-        return moveSelection(keyboardEvent, getJumpToEndElement);
-      },
-    },
-    {
-      description: "Select left element",
-      key: "left",
-      enabled: () => {
-        if (!selectionController.enabled) {
-          return false;
-        }
-        if (!selectionController.axis.x) {
-          return false;
-        }
-        if (enabled && !enabled()) {
-          return false;
-        }
-        return true;
-      },
-      handler: (keyboardEvent) => {
-        return moveSelection(keyboardEvent, (selectableElement) => {
-          return selectionController.getElementBefore(selectableElement);
-        });
-      },
-    },
-    {
-      description: "Add right element to selection",
-      key: "command+shift+right",
-      enabled: () => {
-        if (!selectionController.enabled) {
-          return false;
-        }
-        if (!selectionController.axis.x) {
-          return false;
-        }
-        if (enabled && !enabled()) {
-          return false;
-        }
-        return true;
-      },
-      handler: (keyboardEvent) => {
-        return moveSelection(keyboardEvent, getJumpToEndElement);
-      },
-    },
-    {
-      description: "Select right element",
-      key: "right",
-      enabled: () => {
-        if (!selectionController.enabled) {
-          return false;
-        }
-        if (!selectionController.axis.x) {
-          return false;
-        }
-        if (enabled && !enabled()) {
-          return false;
-        }
-        return true;
-      },
-      handler: (keyboardEvent) => {
-        return moveSelection(keyboardEvent, (selectableElement) => {
-          return selectionController.getElementAfter(selectableElement);
-        });
-      },
-    },
-    {
-      description: "Set element as anchor for shift selections",
-      key: "shift",
-      enabled: () => {
-        if (!selectionController.enabled) {
-          return false;
-        }
-        if (enabled && !enabled()) {
-          return false;
-        }
-        return true;
-      },
-      handler: (keyboardEvent) => {
-        const element = getSelectableElement(keyboardEvent);
-        selectionController.setAnchorElement(element);
-        return true;
-      },
-    },
+      return [
+        {
+          description: toEnd,
+          key: `command+shift+${key}`,
+          enabled: arrowEnabled,
+          handler: (keyboardEvent) =>
+            moveSelection(keyboardEvent, (selectableElement) =>
+              getJumpToEndElement(
+                selectionController,
+                selectableElement,
+                keyboardEvent,
+              ),
+            ),
+        },
+        {
+          description: extend,
+          key: `shift+${key}`,
+          enabled: arrowEnabled,
+          handler: moveByOne,
+        },
+        {
+          description: move,
+          key,
+          enabled: arrowEnabled,
+          handler: moveByOne,
+        },
+      ];
+    }),
     {
       description: "Select all",
       key: "command+a",
@@ -1656,6 +1253,7 @@ export const createSelectionKeyboardShortcuts = (
         const element = getSelectableElement(keyboardEvent);
         const elementValue = getElementValue(element);
         const isSelected = selectionController.isValueSelected(elementValue);
+        selectionController.setAnchorElement(element);
         if (isSelected) {
           selectionController.removeFromSelection(
             [elementValue],

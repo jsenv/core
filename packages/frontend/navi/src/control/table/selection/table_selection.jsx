@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { useSelectionController } from "../../selection/selection.jsx";
 
@@ -115,13 +115,18 @@ export const useTableSelectionController = ({
     selectAllName: "cell",
   });
 
+  const borderedCellsRef = useRef([]);
   useLayoutEffect(() => {
     const table = tableRef.current;
     if (!table) {
       return;
     }
-    updateSelectionBorders(table, selectionController);
-  }, [selectionController.value]);
+    borderedCellsRef.current = updateSelectionBorders(
+      table,
+      selection,
+      borderedCellsRef.current,
+    );
+  }, [selection]);
 
   useLayoutEffect(() => {
     const table = tableRef.current;
@@ -138,73 +143,44 @@ export const useTableSelectionController = ({
   return selectionController;
 };
 
-const updateSelectionBorders = (tableElement, selectionController) => {
-  // Find all selected cells
-  const cells = Array.from(tableElement.querySelectorAll(".navi_table_cell"));
+const SELECTION_BORDERS = [
+  ["data-selection-border-top", 0, -1],
+  ["data-selection-border-right", 1, 0],
+  ["data-selection-border-bottom", 0, 1],
+  ["data-selection-border-left", -1, 0],
+];
+// A selected cell draws a border on each side where its neighbour is not
+// selected, so any shape gets its own outline. Returns the selected cells, the
+// only ones the next update has borders to take from.
+const updateSelectionBorders = (tableElement, selection, borderedCells) => {
   const selectedCells = [];
-  for (const cell of cells) {
-    if (selectionController.isElementSelected(cell)) {
-      selectedCells.push(cell);
+  if (selection.length > 0) {
+    const valueSet = new Set(selection);
+    for (const row of tableElement.rows) {
+      for (const cell of row.cells) {
+        if (valueSet.has(cell.getAttribute("data-value"))) {
+          selectedCells.push(cell);
+        }
+      }
     }
   }
-
-  // Clear all existing selection border attributes
-  tableElement
-    .querySelectorAll(
-      "[data-selection-border-top], [data-selection-border-right], [data-selection-border-bottom], [data-selection-border-left]",
-    )
-    .forEach((cell) => {
-      cell.removeAttribute("data-selection-border-top");
-      cell.removeAttribute("data-selection-border-right");
-      cell.removeAttribute("data-selection-border-bottom");
-      cell.removeAttribute("data-selection-border-left");
-    });
-
-  if (selectedCells.length === 0) {
-    return;
+  const selectedCellSet = new Set(selectedCells);
+  for (const cell of borderedCells) {
+    if (selectedCellSet.has(cell)) {
+      continue;
+    }
+    for (const [attribute] of SELECTION_BORDERS) {
+      cell.removeAttribute(attribute);
+    }
   }
-
-  // Convert NodeList to array and get cell positions
-
-  const cellPositions = selectedCells.map((cell) => {
-    const row = cell.parentElement;
-    const allRows = Array.from(tableElement.querySelectorAll(".navi_tr"));
-    return {
-      element: cell,
-      rowIndex: allRows.indexOf(row),
-      columnIndex: Array.from(row.children).indexOf(cell),
-    };
-  });
-
-  // Create a set for fast lookup of selected cell positions
-  const selectedPositions = new Set(
-    cellPositions.map((pos) => `${pos.rowIndex},${pos.columnIndex}`),
-  );
-
-  // Apply selection borders based on actual neighbors (for proper L-shaped selection support)
-  cellPositions.forEach(({ element, rowIndex, columnIndex }) => {
-    // Top border: if cell above is NOT selected or doesn't exist
-    const cellAbove = `${rowIndex - 1},${columnIndex}`;
-    if (!selectedPositions.has(cellAbove)) {
-      element.setAttribute("data-selection-border-top", "");
+  for (const cell of selectedCells) {
+    const { rows } = tableElement;
+    const x = cell.cellIndex;
+    const y = cell.parentElement.rowIndex;
+    for (const [attribute, xMove, yMove] of SELECTION_BORDERS) {
+      const neighbour = rows[y + yMove]?.cells[x + xMove];
+      cell.toggleAttribute(attribute, !selectedCellSet.has(neighbour));
     }
-
-    // Bottom border: if cell below is NOT selected or doesn't exist
-    const cellBelow = `${rowIndex + 1},${columnIndex}`;
-    if (!selectedPositions.has(cellBelow)) {
-      element.setAttribute("data-selection-border-bottom", "");
-    }
-
-    // Left border: if cell to the left is NOT selected or doesn't exist
-    const cellLeft = `${rowIndex},${columnIndex - 1}`;
-    if (!selectedPositions.has(cellLeft)) {
-      element.setAttribute("data-selection-border-left", "");
-    }
-
-    // Right border: if cell to the right is NOT selected or doesn't exist
-    const cellRight = `${rowIndex},${columnIndex + 1}`;
-    if (!selectedPositions.has(cellRight)) {
-      element.setAttribute("data-selection-border-right", "");
-    }
-  });
+  }
+  return selectedCells;
 };

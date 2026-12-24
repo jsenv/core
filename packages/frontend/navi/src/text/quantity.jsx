@@ -139,10 +139,15 @@ export const Quantity = ({
       : valueRounded;
   const unitBottom = unitPosition === "bottom";
   // The language's rule, never `> 1`: "0 billet" in French, "0 tickets" in
-  // English.
+  // English. Asked about the number as it is written: 1.4 written "1" is
+  // "1 ticket".
+  const valueCounted =
+    typeof valueRounded === "number" && maximumFractionDigits !== undefined
+      ? Number(valueRounded.toFixed(maximumFractionDigits))
+      : valueRounded;
   const isPlural =
-    typeof value === "number"
-      ? pluralCategory(value, { lang }) !== "one"
+    typeof valueCounted === "number"
+      ? pluralCategory(valueCounted, { lang }) !== "one"
       : false;
   const unitResolved = Array.isArray(unit)
     ? isPlural
@@ -183,7 +188,7 @@ export const Quantity = ({
         {unit && (
           <Unit
             unit={unitResolved}
-            count={typeof value === "number" ? value : undefined}
+            count={typeof valueCounted === "number" ? valueCounted : undefined}
             lang={lang}
             size={unitSize}
             sizeRatio={unitSizeRatio}
@@ -206,7 +211,8 @@ const QuantityPseudoClasses = [
 ];
 
 const parseQuantityValue = (children) => {
-  if (typeof children !== "string") {
+  // Number("") is 0: a text with nothing in it is not a count of zero.
+  if (typeof children !== "string" || children.trim() === "") {
     return children;
   }
   const parsed = Number(children);

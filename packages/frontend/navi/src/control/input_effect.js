@@ -199,11 +199,13 @@ const listenInputStateChange = (input, callback, { getState }) => {
   // refuses for a field answering Enter for itself). The "change" the browser
   // fires for that Enter carries the committed value and is swallowed below.
   // Committed only when the user typed since the last commit, which is when
-  // the browser would fire one.
+  // the browser would fire one, or when code wrote a value nothing sent yet
+  // (see programmatic_change below).
   let typedSinceCommit = false;
   // A "change" carrying this value was answered by a key already: committed by
   // Enter, or given up by Escape.
   let stateAtInteraction;
+  let holdsUnsentProgrammaticState;
   const commit = (e) => {
     typedSinceCommit = false;
     callback(e);
@@ -216,8 +218,9 @@ const listenInputStateChange = (input, callback, { getState }) => {
   };
   const onkeydown = (e) => {
     if (e.key === "Enter") {
+      const toCommit = typedSinceCommit || holdsUnsentProgrammaticState();
       stateAtInteraction = getState();
-      if (typedSinceCommit) {
+      if (toCommit) {
         commit(e);
       }
       return;
@@ -267,7 +270,7 @@ const listenInputStateChange = (input, callback, { getState }) => {
     // - But when they don't type anything else, the browser considers it as "no user interaction"
     //   even though the programmatic initial value represents a meaningful change
     //
-    // We achieve this by checking if the input value has changed between focus and blur without any user interaction
+    // We achieve this by checking if the input value has changed between focus and blur (or Enter) without any user interaction
     // if yes we fire the callback because input value did change
     let stateAtStart = getState();
     let interacted = false;
@@ -293,15 +296,22 @@ const listenInputStateChange = (input, callback, { getState }) => {
       }
       interacted = true;
     };
-    const onblur = (e) => {
+    holdsUnsentProgrammaticState = () => {
       if (interacted) {
-        return;
+        return false;
       }
       const state = getState();
-      if (state === stateAtStart || state === stateSent) {
-        return;
+      return (
+        state !== stateAtStart &&
+        state !== stateSent &&
+        // Enter committed it already, or Escape gave it up.
+        state !== stateAtInteraction
+      );
+    };
+    const onblur = (e) => {
+      if (holdsUnsentProgrammaticState()) {
+        callback(e);
       }
-      callback(e);
     };
 
     input.addEventListener("focus", onfocus);

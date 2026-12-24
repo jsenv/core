@@ -214,7 +214,10 @@ export const BadgeCount = ({
   useAccentColorAttributes(ref, null);
 
   let valueRequested = (() => {
-    if (typeof children !== "string") return children;
+    // Number("") is 0: a text with nothing in it is not a count of zero.
+    if (typeof children !== "string" || children.trim() === "") {
+      return children;
+    }
     const parsed = Number(children);
     return Number.isNaN(parsed) ? children : parsed;
   })();

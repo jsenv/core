@@ -66,11 +66,9 @@ export const compareTwoJsValues = (
       return false;
     }
     if (!aIsIsTruthy && !bIsTruthy) {
-      // null, undefined, 0, false, NaN
-      if (isNaN(a) && isNaN(b)) {
-        return true;
-      }
-      return a === b;
+      // null, undefined, 0, 0n, "", false, NaN: not the same one, as reference
+      // equality came first, and only NaN is not equal to itself.
+      return Number.isNaN(a) && Number.isNaN(b);
     }
     const aType = typeof a;
     const bType = typeof b;
@@ -186,7 +184,10 @@ export const compareTwoJsValues = (
       return false;
     }
     if (aIsDate) {
-      return a.getTime() === b.getTime();
+      const aTime = a.getTime();
+      const bTime = b.getTime();
+      // Two invalid dates hold the same time, NaN.
+      return aTime === bTime || (Number.isNaN(aTime) && Number.isNaN(bTime));
     }
     // A signal is a source of truth, not a value: two of them holding the same
     // thing right now say nothing about the next tick, and one may change while

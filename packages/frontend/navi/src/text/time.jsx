@@ -10,7 +10,6 @@ import {
   formatMonth,
   formatMonthPlaceholder,
   formatSecondDuration,
-  formatTime,
   formatTimeOfDay,
   formatTimeRelative,
   formatWeekPlaceholder,
@@ -397,15 +396,10 @@ const TimeMinute = ({
     );
   }
 
-  const totalHours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  const hh = String(totalHours).padStart(2, "0");
-  const mm = String(remainingMinutes).padStart(2, "0");
-  const dateTime = `${hh}:${mm}`;
+  const dateTime = formatHourMinuteClock(minutes);
   let text;
   if (format === "timestring") {
-    const date = new Date(1970, 0, 1, totalHours, remainingMinutes, 0);
-    text = formatTime(date, { lang });
+    text = dateTime;
   } else {
     text = formatMinuteDuration(minutes, { lang, format, forceUnit });
   }
@@ -470,18 +464,9 @@ const TimeHour = ({
 
   const dateTime = formatClock(hours * 3600);
   if (format === "timestring") {
-    const totalMinutes = Math.round(hours * 60);
-    const date = new Date(
-      1970,
-      0,
-      1,
-      Math.floor(totalMinutes / 60),
-      totalMinutes % 60,
-      0,
-    );
     return (
       <TimeText dateTime={dateTime} {...props}>
-        {formatTime(date, { lang })}
+        {formatHourMinuteClock(Math.round(hours * 60))}
       </TimeText>
     );
   }
@@ -742,6 +727,14 @@ export const TimeRange = ({
   );
 };
 
+// "HH:MM" for an amount of whole minutes, the hours going past 24 ("25:00"):
+// an amount is no time of day, which starts again at midnight and is written
+// with AM or PM in some languages.
+const formatHourMinuteClock = (minutes) => {
+  const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const mm = String(minutes % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
+};
 // "HH:MM:SS", the fraction of a second after a period ("00:00:01.234"): the
 // shape a `datetime` attribute reads, which takes up to 3 decimals.
 const formatClock = (seconds, decimals = 3) => {

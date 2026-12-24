@@ -89,6 +89,8 @@ const removeShortcuts = (element) => {
  *   onEnd?: Function,
  * }>} shortcuts - The same number of them at every render: use `enabled` to turn one off.
  *   - `key`: a combination, `"command+shift+z"`. `command` is Control outside a Mac.
+ *     `"a-z"` and `"0-9"` are ranges, pressed without a modifier; `"character"` is any
+ *     key writing one, capitals and punctuation included, space excepted.
  *   - `action`: receives the keyboard event; while one runs, the others are not heard
  *     (`allowConcurrentActions`). `handler` replaces it: returning `false` prevents the
  *     browser's default.
@@ -409,6 +411,9 @@ const keyboardEventIsMatchingKeyCombination = (event, keyCombination) => {
     // when a native autofill/search suggestion is clicked. No key, no match.
     return false;
   }
+  if (keyCombination === "character") {
+    return typesCharacter(event);
+  }
   const keys = keyCombination.toLowerCase().split("+");
   const activeModifiers = new Set();
   for (const eventProperty of Object.keys(modifierKeyMapping)) {
@@ -486,6 +491,21 @@ const keyboardEventIsMatchingKeyCombination = (event, keyCombination) => {
   }
 
   return true;
+};
+// Whether the key writes a character, space aside, whatever it takes to write
+// it: Shift for a capital, Option on a Mac, AltGr elsewhere (which reads as
+// Control and Alt on Windows).
+const typesCharacter = (event) => {
+  if (event.key === " " || Array.from(event.key).length !== 1) {
+    return false;
+  }
+  if (event.metaKey) {
+    return false;
+  }
+  if (event.getModifierState("AltGraph")) {
+    return true;
+  }
+  return !event.ctrlKey && (isMac || !event.altKey);
 };
 // Configuration for mapping shortcut key names to browser event properties
 const modifierKeyMapping = {

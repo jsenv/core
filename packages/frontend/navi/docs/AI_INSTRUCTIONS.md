@@ -112,6 +112,12 @@ which export solves a problem.
 - `create_and_edit.md`: the create/edit loop assembled. Before writing a create
   or edit screen.
 
+### Tables
+
+- `table.md`: the table holds no state, ids are the identity, what a selection
+  contains, editing, no render window. Before a `Table`, and before reading or
+  writing a selection value.
+
 ### Popups
 
 - `popup_open.md`: a popup owns its open state; opening, closing, its name, a

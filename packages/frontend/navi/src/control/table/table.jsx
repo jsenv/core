@@ -40,14 +40,18 @@
  * Note how border disappear for sticky elements when using border-collapse (https://bugzilla.mozilla.org/show_bug.cgi?id=1727594)
  */
 
-import { useActiveElement } from "@jsenv/dom";
+import { addActiveElementEffect } from "@jsenv/dom";
 import { createContext, toChildArray } from "preact";
-import { useContext, useRef } from "preact/hooks";
+import { memo } from "preact/compat";
+import { useContext, useLayoutEffect, useRef } from "preact/hooks";
 
 import { useKeyboardShortcuts } from "../../keyboard/keyboard_shortcuts.js";
+import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
 import { useFocusGroup } from "../../utils/focus/use_focus_group.js";
 import { createIsolatedItemTracker } from "../../utils/item_tracker/isolated_item_tracker.jsx";
 import { useItemTracker } from "../../utils/item_tracker/use_item_tracker.js";
+import { useGeneratedId } from "../../utils/use_generated_id.js";
+import { useStableCallback } from "../../utils/use_stable_callback.js";
 import { withPropsClassName } from "../../utils/with_props_class_name.js";
 import { Editable, useEditionController } from "../edition/editable.jsx";
 import {
@@ -72,10 +76,11 @@ import {
   useTableSizeContextValue,
 } from "./resize/table_size.js";
 import {
-  parseTableSelectionValue,
+  readCellValues,
   stringifyTableSelectionValue,
   TableSelectionContext,
   useTableSelectionContextValue,
+  useTableSelectionPart,
 } from "./selection/table_selection.js";
 import { useTableSelectionController } from "./selection/table_selection.jsx";
 import { useStickyGroup } from "./sticky/sticky_group.js";
@@ -87,7 +92,6 @@ import "./sticky/table_sticky.jsx";
 import { TableStickyFrontier } from "./sticky/table_sticky.jsx";
 import { installTableCss } from "./table_css.js";
 import { TableUI } from "./table_ui.jsx";
-import { useGeneratedId } from "../../utils/use_generated_id.js";
 
 const [useColumnTrackerProviders, useRegisterColumn, useColumnByIndex] =
   /*#__PURE__*/ createIsolatedItemTracker();
@@ -104,10 +108,12 @@ const useRowByIndex = (index) => {
 
 const ColumnProducerProviderContext = createContext();
 const ColumnConsumerProviderContext = createContext();
-const ColumnContext = createContext();
 const RowContext = createContext();
 const ColumnIndexContext = createContext();
 const RowIndexContext = createContext();
+
+// One array for every render without a selection: a new one says it changed.
+const NO_SELECTION = [];
 
 const TableSectionContext = createContext();
 const useIsInTableHead = () => useContext(TableSectionContext) === "head";
@@ -155,7 +161,7 @@ export const Table = (props) => {
   const tableDefaultId = `table-${useGeneratedId()}`;
   const {
     id = tableDefaultId,
-    selection = [],
+    selection = NO_SELECTION,
     selectionColor,
     onSelectionChange,
     onColumnSizeChange,
@@ -189,9 +195,11 @@ export const Table = (props) => {
   const selectionContextValue = useTableSelectionContextValue(
     selection,
     selectionController,
+    Boolean(onSelectionChange),
   );
 
   useFocusGroup(ref);
+  useFocusedCellAttribute(ref);
 
   // sticky
   useStickyGroup(tableContainerRef, {
@@ -227,20 +235,25 @@ export const Table = (props) => {
   // Edition starts from a cell holding the focus itself. Once started, the
   // focus is in the cell's field and its keys are the field's: an Enter there
   // validates, it must not start edition again.
-  const canStartEditing = () =>
-    dragContextValue.grabTarget === null &&
-    document.activeElement.tagName === "TD";
+  // Asked of the cell the key was pressed in: by the time it is heard here, the
+  // field may have ended its edition and given the focus back to its cell.
+  const canStartEditing = (e) =>
+    dragContextValue.grabTarget === null && e.target.tagName === "TD";
   // The key starting edition is its first keystroke, typed by Editable
   // (initialValue). Its default is prevented: the browser would type it a
   // second time into the field that takes the focus during this keydown.
+  // Only a cell that takes the request does so: any other leaves the key to
+  // the browser.
   const startEditingWithKey = (e) => {
-    e.preventDefault();
-    document.activeElement.dispatchEvent(
-      new CustomEvent("editrequested", {
-        bubbles: false,
-        detail: { initialValue: e.key },
-      }),
-    );
+    const editRequestedEvent = new CustomEvent("editrequested", {
+      bubbles: false,
+      cancelable: true,
+      detail: { initialValue: e.key },
+    });
+    document.activeElement.dispatchEvent(editRequestedEvent);
+    if (editRequestedEvent.defaultPrevented) {
+      e.preventDefault();
+    }
     return true;
   };
   useKeyboardShortcuts(ref, [
@@ -260,13 +273,7 @@ export const Table = (props) => {
       },
     },
     {
-      key: "a-z",
-      description: "Start editing table cell content",
-      enabled: canStartEditing,
-      handler: startEditingWithKey,
-    },
-    {
-      key: "0-9",
+      key: "character",
       description: "Start editing table cell content",
       enabled: canStartEditing,
       handler: startEditingWithKey,
@@ -300,7 +307,10 @@ export const Table = (props) => {
           ref={ref}
           id={id}
           className="navi_table"
-          aria-multiselectable="true"
+          // What aria-selected and aria-multiselectable are valid in, and what
+          // the arrow keys walking the cells make of the table.
+          role="grid"
+          aria-multiselectable={onSelectionChange ? "true" : undefined}
           data-multiselection={selection.length > 1 ? "" : undefined}
           data-border-collapse={borderCollapse ? "" : undefined}
           data-droppable=""
@@ -341,6 +351,42 @@ export const Table = (props) => {
     </div>
   );
 };
+// The cell holding the focus wears [data-focus], an attribute so that it is
+// copied to the dragged copy of the cell. Written on the element: rendered, each
+// move of the focus would render every cell of the table to change two.
+const useFocusedCellAttribute = (tableRef) => {
+  useLayoutEffect(() => {
+    let focusedCell = null;
+    const removeActiveElementEffect = addActiveElementEffect(
+      (activeElement) => {
+        focusedCell?.removeAttribute("data-focus");
+        focusedCell = null;
+        if (
+          activeElement?.matches(".navi_table_cell") &&
+          activeElement.closest(".navi_table") === tableRef.current
+        ) {
+          focusedCell = activeElement;
+          focusedCell.setAttribute("data-focus", "");
+        }
+      },
+    );
+    return () => {
+      removeActiveElementEffect();
+      focusedCell?.removeAttribute("data-focus");
+    };
+  }, []);
+};
+
+// The same object as long as it says the same thing: a column and a row are
+// props of their cells, a new object would render them all.
+const useStableDescription = (description) => {
+  const descriptionRef = useRef(description);
+  if (!compareTwoJsValues(descriptionRef.current, description)) {
+    descriptionRef.current = description;
+  }
+  return descriptionRef.current;
+};
+
 /** Holds one `<Col>` per column, as many as each row has cells. */
 export const Colgroup = ({ children }) => {
   const ColumnProducerProvider = useContext(ColumnProducerProviderContext);
@@ -378,20 +424,17 @@ export const Col = ({
   selfAlignX,
   selfAlignY,
 }) => {
-  const columnIndex = useRegisterColumn(
+  const column = useStableDescription({
     id,
-    {
-      id,
-      width,
-      minWidth,
-      maxWidth,
-      immovable,
-      backgroundColor,
-      selfAlignX,
-      selfAlignY,
-    },
-    index,
-  );
+    width,
+    minWidth,
+    maxWidth,
+    immovable,
+    backgroundColor,
+    selfAlignX,
+    selfAlignY,
+  });
+  const columnIndex = useRegisterColumn(id, column, index);
   const { stickyLeftFrontierColumnIndex } = useContext(TableStickyContext);
   const isStickyLeft = columnIndex <= stickyLeftFrontierColumnIndex;
 
@@ -440,7 +483,8 @@ export const Tbody = ({ children }) => {
  *   backgroundColor?: string,
  *   children?: import("preact").ComponentChildren,
  * }>}
- * @param {string} [props.id] Required as soon as the table has a selection.
+ * @param {string} [props.id] Required as soon as the table has a selection, which
+ *   names its cells with it.
  * @param {number} [props.minHeight] In px, with `maxHeight`: how far a resize goes.
  * @param {string} [props.backgroundColor] For its cells; the one of a cell or of
  *   its column wins.
@@ -454,31 +498,41 @@ export const Tr = ({
   backgroundColor,
   children,
 }) => {
-  const { selectedRowIds, selectionController } = useContext(
-    TableSelectionContext,
-  );
+  const { selectionEnabled } = useContext(TableSelectionContext);
   const { stickyTopFrontierRowIndex } = useContext(TableStickyContext);
-  if (selectionController.enabled) {
-    if (!id) {
-      console.warn("<Tr /> must have an id prop to enable selection");
+  const generatedId = useGeneratedId();
+  if (id === undefined || id === null) {
+    if (import.meta.dev && selectionEnabled) {
+      console.warn(
+        `<Tr> needs an "id" in a table with a selection: the values of its cells are made of it.`,
+      );
     }
+    // The rows are tracked by id: without one of their own they would all be
+    // the same row.
+    id = generatedId;
+  }
+  if (selectionEnabled) {
     // we need strings as this value is going to be used in data attributes and when generating cell ids
     id = String(id);
   }
-  const rowIndex = useRegisterRow({
-    id,
-    index,
-    height,
-    minHeight,
-    maxHeight,
-    backgroundColor,
-  });
+  const rowIndex = useRegisterRow(
+    useStableDescription({
+      id,
+      index,
+      height,
+      minHeight,
+      maxHeight,
+      backgroundColor,
+    }),
+  );
   const row = useRowByIndex(rowIndex);
   const ColumnConsumerProvider = useContext(ColumnConsumerProviderContext);
 
   const isStickyTop = rowIndex <= stickyTopFrontierRowIndex;
   const isStickyTopFrontier = rowIndex === stickyTopFrontierRowIndex;
-  const isRowSelected = selectedRowIds.includes(id);
+  const isRowSelected = useTableSelectionPart(({ rowIdSet }) =>
+    rowIdSet.has(id),
+  );
 
   children = toChildArray(children);
 
@@ -488,8 +542,8 @@ export const Tr = ({
   return (
     <tr
       className="navi_tr"
-      data-row-id={id ? id : undefined}
-      aria-selected={isRowSelected}
+      data-row-id={id}
+      aria-selected={selectionEnabled ? isRowSelected : undefined}
       data-sticky-top={isStickyTop ? "" : undefined}
       data-drag-sticky-top-frontier={isStickyTopFrontier ? "" : undefined}
       style={{
@@ -507,28 +561,26 @@ export const Tr = ({
 };
 
 const TableRowCells = ({ children, rowIndex, row }) => {
-  return children.map((child, columnIndex) => {
-    const column = useColumnByIndex(columnIndex);
-    if (!column) {
-      throw new Error(
-        `No column for cell ${columnIndex}:${rowIndex}.
+  return (
+    <RowContext.Provider value={row}>
+      <RowIndexContext.Provider value={rowIndex}>
+        {children.map((child, columnIndex) => {
+          const column = useColumnByIndex(columnIndex);
+          if (!column) {
+            throw new Error(
+              `No column for cell ${columnIndex}:${rowIndex}.
 Make sure the number of <Col> in the <Colgroup> matches the number of cells in each row.`,
-      );
-    }
-    const columnId = column.id;
-
-    return (
-      <RowContext.Provider key={columnId} value={row}>
-        <RowIndexContext.Provider value={rowIndex}>
-          <ColumnIndexContext.Provider value={columnIndex}>
-            <ColumnContext.Provider value={column}>
+            );
+          }
+          return (
+            <ColumnIndexContext.Provider key={column.id} value={columnIndex}>
               {child}
-            </ColumnContext.Provider>
-          </ColumnIndexContext.Provider>
-        </RowIndexContext.Provider>
-      </RowContext.Provider>
-    );
-  });
+            </ColumnIndexContext.Provider>
+          );
+        })}
+      </RowIndexContext.Provider>
+    </RowContext.Provider>
+  );
 };
 
 /**
@@ -567,12 +619,77 @@ Make sure the number of <Col> in the <Colgroup> matches the number of cells in e
  *   values selecting this cell selects.
  */
 export const TableCell = (props) => {
-  const column = useContext(ColumnContext);
-  const row = useContext(RowContext);
   const columnIndex = useContext(ColumnIndexContext);
+  const column = useColumnByIndex(columnIndex);
+  const row = useContext(RowContext);
   const rowIndex = useContext(RowIndexContext);
+  // Functions are written inline by the caller, new at each of its renders:
+  // stable here, they do not make the cell render.
+  const { action, onClick, selectionImpact } = props;
+  const actionIsPlainFunction =
+    typeof action === "function" && !action.isAction;
+  const actionStable = useStableCallback(
+    actionIsPlainFunction ? action : undefined,
+  );
+
+  return (
+    <TableCellUI
+      {...props}
+      action={actionIsPlainFunction ? actionStable : action}
+      onClick={useStableCallback(onClick)}
+      selectionImpact={useStableCallback(selectionImpact)}
+      column={column}
+      row={row}
+      columnIndex={columnIndex}
+      rowIndex={rowIndex}
+    />
+  );
+};
+// The caller holds the selection, so moving it renders the whole table: a cell
+// whose props say the same thing is left alone.
+const areCellPropsEqual = (prevProps, nextProps) => {
+  const nextKeys = Object.keys(nextProps);
+  if (nextKeys.length !== Object.keys(prevProps).length) {
+    return false;
+  }
+  for (const key of nextKeys) {
+    if (!Object.hasOwn(prevProps, key)) {
+      return false;
+    }
+    const prev = prevProps[key];
+    const next = nextProps[key];
+    if (prev === next) {
+      continue;
+    }
+    if (key === "style" && compareTwoJsValues(prev, next)) {
+      continue;
+    }
+    if (key === "children" && isSameText(prev, next)) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+};
+// `{count} items` is an array, new at each render.
+const isSameText = (prev, next) => {
+  if (!Array.isArray(prev) || !Array.isArray(next)) {
+    return false;
+  }
+  if (prev.length !== next.length) {
+    return false;
+  }
+  return next.every(
+    (child, index) => child === prev[index] && typeof child !== "object",
+  );
+};
+const TableCellUI = /*#__PURE__*/ memo((props) => {
   const cellDefaultRef = useRef();
   const {
+    column,
+    row,
+    columnIndex,
+    rowIndex,
     className = "",
     canSelectAll,
     canDragColumn,
@@ -607,10 +724,12 @@ export const TableCell = (props) => {
   const stickyLeft = columnIndex <= stickyLeftFrontierColumnIndex;
   const stickyTop = rowIndex <= stickyTopFrontierRowIndex;
   const isStickyLeftFrontier = columnIndex === stickyLeftFrontierColumnIndex;
+  // Without a frontier (-1), the first column is after none.
   const isAfterStickyLeftFrontier =
-    columnIndex === stickyLeftFrontierColumnIndex + 1;
+    columnIndex > 0 && columnIndex === stickyLeftFrontierColumnIndex + 1;
   const isStickyTopFrontier = rowIndex === stickyTopFrontierRowIndex;
-  const isAfterStickyTopFrontier = rowIndex === stickyTopFrontierRowIndex + 1;
+  const isAfterStickyTopFrontier =
+    rowIndex > 0 && rowIndex === stickyTopFrontierRowIndex + 1;
 
   // selection
   const rowId = row.id;
@@ -620,52 +739,35 @@ export const TableCell = (props) => {
     rowId,
     columnId,
   });
-  const {
-    selection,
-    selectionController,
-    columnIdWithSomeSelectedCellSet,
-    rowIdWithSomeSelectedCellSet,
-  } = useContext(TableSelectionContext);
-  const innerSelectionImpact =
-    selectionImpact === undefined
-      ? isFirstRow && isFirstColumn && canSelectAll
-        ? (allValues) => {
-            const cells = allValues.filter(
-              (v) => parseTableSelectionValue(v).type === "cell",
-            );
-            return cells;
-          }
-        : isFirstRow
-          ? (allValues) => {
-              const columnCells = allValues.filter((v) => {
-                const selectionValueInfo = parseTableSelectionValue(v);
-                return (
-                  selectionValueInfo.type === "cell" &&
-                  selectionValueInfo.columnId === columnId
-                );
-              });
-              return columnCells;
-            }
-          : isFirstColumn
-            ? (allValues) => {
-                const rowCells = allValues.filter((v) => {
-                  const selectionValueInfo = parseTableSelectionValue(v);
-                  return (
-                    selectionValueInfo.type === "cell" &&
-                    selectionValueInfo.rowId === rowId
-                  );
-                });
-                return rowCells;
-              }
-            : undefined
-      : selectionImpact;
+  const { selectionController, selectionEnabled } = useContext(
+    TableSelectionContext,
+  );
+  let innerSelectionImpact = selectionImpact;
+  if (selectionImpact === undefined) {
+    if (isFirstRow && isFirstColumn && canSelectAll) {
+      innerSelectionImpact = (allValues) => readCellValues(allValues).cells;
+    } else if (isFirstRow) {
+      innerSelectionImpact = (allValues) =>
+        readCellValues(allValues).byColumnId.get(columnId);
+    } else if (isFirstColumn) {
+      innerSelectionImpact = (allValues) =>
+        readCellValues(allValues).byRowId.get(rowId);
+    }
+  }
 
-  const { selected } = useSelectableElement(ref, {
-    selection,
+  useSelectableElement(ref, {
     selectionController,
     selectionImpact: innerSelectionImpact,
-    // value: selectionId,
   });
+  const selected = useTableSelectionPart(({ valueSet }) =>
+    valueSet.has(selectionValue),
+  );
+  // A header stands for its column or its row.
+  const containSelectedCell = useTableSelectionPart(
+    ({ columnIdWithSomeSelectedCellSet, rowIdWithSomeSelectedCellSet }) =>
+      (isFirstRow && columnIdWithSomeSelectedCellSet.has(columnId)) ||
+      (isFirstColumn && rowIdWithSomeSelectedCellSet.has(rowId)),
+  );
 
   // moving column
   const {
@@ -693,13 +795,6 @@ export const TableCell = (props) => {
   const innerStyle = {
     ...style,
   };
-
-  const columnContainsSelectedCell =
-    columnIdWithSomeSelectedCellSet.has(columnId);
-  const rowContainsSelectedCell = rowIdWithSomeSelectedCellSet.has(rowId);
-  const containSelectedCell =
-    (isFirstRow && columnContainsSelectedCell) ||
-    (isFirstColumn && rowContainsSelectedCell);
 
   // appeareance
   // The selection is drawn over a color of the caller's, on a header as on a
@@ -734,7 +829,6 @@ export const TableCell = (props) => {
     innerStyle.fontWeight = "bold";
   }
 
-  const activeElement = useActiveElement();
   const TagName = isInTableHead ? "th" : "td";
 
   return (
@@ -744,9 +838,6 @@ export const TableCell = (props) => {
       style={innerStyle}
       data-align-x={innerAlignX}
       data-align-y={innerAlignY}
-      // we use [data-focus] so that the attribute can be copied
-      // to the dragged cell copies
-      data-focus={activeElement === ref.current ? "" : undefined}
       data-first-row={isFirstRow ? "" : undefined}
       data-first-column={isFirstColumn ? "" : undefined}
       data-sticky-left={stickyLeft ? "" : undefined}
@@ -770,7 +861,7 @@ export const TableCell = (props) => {
       }
       data-selection-name={isInTableHead ? "column" : "cell"}
       data-selection-keyboard-toggle
-      aria-selected={selected}
+      aria-selected={selectionEnabled ? selected : undefined}
       data-value={selectionValue}
       data-editing={editing ? "" : undefined}
       data-grabbed={columnGrabbed ? "" : undefined}
@@ -806,6 +897,7 @@ export const TableCell = (props) => {
         if (!editable) {
           return;
         }
+        e.preventDefault();
         startEditing(e);
       }}
     >
@@ -850,7 +942,7 @@ export const TableCell = (props) => {
       />
     </TagName>
   );
-};
+}, areCellPropsEqual);
 
 /** The column of the row numbers, first in the `<Colgroup>`. */
 export const RowNumberCol = ({

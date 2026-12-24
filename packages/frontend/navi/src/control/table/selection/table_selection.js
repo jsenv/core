@@ -1,46 +1,88 @@
 import { createContext } from "preact";
-import { useMemo } from "preact/hooks";
+import {
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "preact/hooks";
 
 export const TableSelectionContext = createContext();
+// The context says nothing of what is selected: it would render every cell each
+// time the selection moves. Rows and cells read their own part of it with
+// useTableSelectionPart.
 export const useTableSelectionContextValue = (
   selection,
   selectionController,
+  selectionEnabled,
 ) => {
-  const selectionContextValue = useMemo(() => {
-    const selectedColumnIds = [];
-    const selectedRowIds = [];
-    const columnIdWithSomeSelectedCellSet = new Set();
-    const rowIdWithSomeSelectedCellSet = new Set();
-    for (const selectedValue of selection) {
-      const selectionValueInfo = parseTableSelectionValue(selectedValue);
-      if (selectionValueInfo.type === "row") {
-        const { rowId } = selectionValueInfo;
-        selectedRowIds.push(rowId);
-        continue;
-      }
-      if (selectionValueInfo.type === "column") {
-        const { columnId } = selectionValueInfo;
-        selectedColumnIds.push(columnId);
-        continue;
-      }
-      if (selectionValueInfo.type === "cell") {
-        const { columnId, rowId } = selectionValueInfo;
-        columnIdWithSomeSelectedCellSet.add(columnId);
-        rowIdWithSomeSelectedCellSet.add(rowId);
-        continue;
-      }
+  const parts = useMemo(() => readSelectionParts(selection), [selection]);
+  const partsRef = useRef(parts);
+  partsRef.current = parts;
+  const [subscriberSet] = useState(() => new Set());
+  useLayoutEffect(() => {
+    for (const subscriber of subscriberSet) {
+      subscriber();
     }
-    return {
-      selection,
-      selectionController,
-      selectedColumnIds,
-      selectedRowIds,
-      columnIdWithSomeSelectedCellSet,
-      rowIdWithSomeSelectedCellSet,
-    };
-  }, [selection]);
+  }, [parts]);
 
-  return selectionContextValue;
+  return useMemo(() => {
+    return {
+      selectionController,
+      selectionEnabled,
+      partsRef,
+      subscriberSet,
+    };
+  }, [selectionController, selectionEnabled]);
+};
+const readSelectionParts = (selection) => {
+  const valueSet = new Set(selection);
+  const rowIdSet = new Set();
+  const columnIdWithSomeSelectedCellSet = new Set();
+  const rowIdWithSomeSelectedCellSet = new Set();
+  for (const selectedValue of selection) {
+    const { type, columnId, rowId } = parseTableSelectionValue(selectedValue);
+    if (type === "row") {
+      rowIdSet.add(rowId);
+      continue;
+    }
+    if (type === "cell") {
+      columnIdWithSomeSelectedCellSet.add(columnId);
+      rowIdWithSomeSelectedCellSet.add(rowId);
+    }
+  }
+  return {
+    valueSet,
+    rowIdSet,
+    columnIdWithSomeSelectedCellSet,
+    rowIdWithSomeSelectedCellSet,
+  };
+};
+/**
+ * What `read` answers about the selection. The component renders again when
+ * that answer changes, and only then.
+ *
+ * @param {(parts: object) => boolean} read
+ */
+export const useTableSelectionPart = (read) => {
+  const { partsRef, subscriberSet } = useContext(TableSelectionContext);
+  const [, forceRender] = useState(null);
+  const part = read(partsRef.current);
+  const renderedRef = useRef();
+  renderedRef.current = { read, part };
+  useLayoutEffect(() => {
+    const subscriber = () => {
+      const rendered = renderedRef.current;
+      if (rendered.read(partsRef.current) !== rendered.part) {
+        forceRender({});
+      }
+    };
+    subscriberSet.add(subscriber);
+    return () => {
+      subscriberSet.delete(subscriber);
+    };
+  }, [subscriberSet]);
+  return part;
 };
 
 export const parseTableSelectionValue = (selectionValue) => {
@@ -55,6 +97,39 @@ export const parseTableSelectionValue = (selectionValue) => {
   const cellId = selectionValue.slice("cell:".length);
   const [columnId, rowId] = cellId.split("/").map(decodeURIComponent);
   return { type: "cell", cellId, columnId, rowId };
+};
+// The cells among the table's values, by column and by row. Read once for a
+// given array: selecting every cell asks each row header for its row, and each
+// would go through the whole table.
+const cellValuesByTableValues = new WeakMap();
+export const readCellValues = (allValues) => {
+  const known = cellValuesByTableValues.get(allValues);
+  if (known) {
+    return known;
+  }
+  const cells = [];
+  const byColumnId = new Map();
+  const byRowId = new Map();
+  const add = (map, id, value) => {
+    const values = map.get(id);
+    if (values) {
+      values.push(value);
+    } else {
+      map.set(id, [value]);
+    }
+  };
+  for (const value of allValues) {
+    const { type, columnId, rowId } = parseTableSelectionValue(value);
+    if (type !== "cell") {
+      continue;
+    }
+    cells.push(value);
+    add(byColumnId, columnId, value);
+    add(byRowId, rowId, value);
+  }
+  const cellValues = { cells, byColumnId, byRowId };
+  cellValuesByTableValues.set(allValues, cellValues);
+  return cellValues;
 };
 export const stringifyTableSelectionValue = (type, value) => {
   if (type === "cell") {
