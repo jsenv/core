@@ -206,14 +206,15 @@ it. An element that already holds the pages can wear
 
 **What each thing around the pages does**
 
-| what                                                                  | during the movement               | to write                                |
-| --------------------------------------------------------------------- | --------------------------------- | --------------------------------------- |
-| a `FixedBar` both pages have (the same element)                       | holds still                       | nothing                                 |
-| a `FixedBar` only one page has                                        | travels with its page             | nothing                                 |
-| a modal `Dialog` open on a page, a popup in the top layer             | same two cases, its wall included | nothing                                 |
-| a sticky strip above the area, not a `FixedBar`                       | the pages would slide over it     | `useTransitionCover(ref, edge)`         |
-| an element of yours floating over the pages (a button, a mini-player) | hidden under the pictures         | `data-navi-furniture`, or the top layer |
-| an element inside the area                                            | part of its page                  | nothing                                 |
+| what                                                                   | during the movement                               | to write                                                                                                                   |
+| ---------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| a `FixedBar` both pages have (the same element)                        | holds still                                       | nothing                                                                                                                    |
+| a `FixedBar` only one page has                                         | travels with its page                             | nothing                                                                                                                    |
+| a modal `Dialog` open on a page, a popup in the top layer              | same two cases, its wall included                 | nothing                                                                                                                    |
+| a sticky strip above the area, not a `FixedBar`                        | the pages would slide over it                     | `useTransitionCover(ref, edge)`                                                                                            |
+| an element of yours outside the area, over the pages (a mini-player)   | hidden under the pictures                         | `data-navi-furniture`, or the top layer                                                                                    |
+| an element inside the area                                             | part of its page                                  | nothing                                                                                                                    |
+| a `position: fixed` element inside the area (a page's floating button) | missing on Android, once the page is scrolled far | `position: sticky` in a rail ([how](./view_transitions.md#on-android-a-fixed-element-is-missing-from-a-page-scrolled-far)) |
 
 A bar each page renders for itself is two bars: each travels with its page. A bar
 the app gives its own `view-transition-name` keeps its name and its keyframes; the

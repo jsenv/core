@@ -457,7 +457,9 @@ const css = /* css */ `
          being drawn over its bar. What such a bar paints outside its box is
          cut by its page for the length of the movement: the bar cannot be
          both over its own page and under the other one, the two pictures
-         being one group.
+         being one group. Negative, for a bar rendered inside the area: where
+         groups are nested, its group is a child of the pages', beside their
+         pictures, and drawn over them at 0.
 
          An open popup stands in the top layer, over everything the document
          paints, so its picture stands over all of them — a page sliding under
@@ -492,12 +494,12 @@ const css = /* css */ `
       }
       &[data-navi-route-transition-covered="old"] {
         &::view-transition-group(.navi_furniture_leaving) {
-          z-index: 0;
+          z-index: -1;
         }
       }
       &[data-navi-route-transition-covered="new"] {
         &::view-transition-group(.navi_furniture_arriving) {
-          z-index: 0;
+          z-index: -1;
         }
       }
 
@@ -579,6 +581,57 @@ const css = /* css */ `
           var(--navi-route-transition-clip-left)
       );
       animation-name: none;
+    }
+    /* A bar rendered by a page is a group inside this one, where groups are
+       nested. It stands in the very band that is cut, so the cut goes on the
+       pictures alone, whose box is the group's. What else is nested is then
+       not cut at the band, and runs under the bar as it does at rest.
+
+       And the browser places a nested group from the corner of the area: as it
+       stood in the state being left for a bar only that state has, as it
+       stands in the state arriving for the others. This group stands at the
+       window's corner, so each is offset as the picture of its page is (below).
+       A bar both states have would travel from one corner to the other: it is
+       fixed, so it is held where it ends. */
+    @supports (view-transition-group: contain) {
+      &[data-navi-route-transition-bar-inside] {
+        &::view-transition-group(navi-route-transition) {
+          clip-path: none;
+        }
+        &::view-transition-image-pair(navi-route-transition) {
+          clip-path: inset(
+            var(--navi-route-transition-clip-top)
+              var(--navi-route-transition-clip-right)
+              var(--navi-route-transition-clip-bottom)
+              var(--navi-route-transition-clip-left)
+          );
+        }
+        &::view-transition-group(.navi_bar_inside) {
+          top: calc(
+            var(--navi-transition-window-new-top) - var(
+                --navi-transition-window-top
+              )
+          );
+          left: calc(
+            var(--navi-transition-window-new-left) - var(
+                --navi-transition-window-left
+              )
+          );
+          animation-name: none;
+        }
+        &::view-transition-group(.navi_bar_inside.navi_furniture_leaving) {
+          top: calc(
+            var(--navi-transition-window-old-top) - var(
+                --navi-transition-window-top
+              )
+          );
+          left: calc(
+            var(--navi-transition-window-old-left) - var(
+                --navi-transition-window-left
+              )
+          );
+        }
+      }
     }
     /* Once the pictures exist the group owes nothing to the live area: the
        browser paints the group where IT puts the area, which is not always

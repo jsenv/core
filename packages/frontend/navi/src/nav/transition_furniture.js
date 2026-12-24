@@ -1,6 +1,6 @@
 /**
- * The furniture around the pages — the fixed bars, and the popups standing
- * over them in the top layer — photographed with them for the length of a
+ * The furniture of the pages — the fixed bars, and the popups standing over
+ * them in the top layer — photographed with them for the length of a
  * route transition, so that a piece of it belonging to ONE of the two states
  * takes part in the movement instead of appearing or vanishing in a frame.
  *
@@ -36,6 +36,12 @@
  * selector cannot say "the bars that have no counterpart" — the names are per
  * element, so there is nothing static to write — so the rule is written for
  * the length of the movement, over the names this one turned out to have.
+ *
+ * A bar is furniture wherever it is rendered, by the shell around the area or by
+ * a page inside it. It gives its room back in both cases, and the pages'
+ * pictures are cut at that band (route_transition.jsx): left in its page's
+ * picture, a bar would be cut away with it. Chrome on Android also leaves what is
+ * fixed out of the picture of a page scrolled far (docs/view_transitions.md).
  *
  * The name is per ELEMENT and kept for the element's whole life, which is what
  * makes "shared" mean shared: several bars can live on one edge
@@ -100,9 +106,10 @@ const TOP_LAYER_SELECTOR = ":modal, :popover-open";
 export const FURNITURE_MARKER_ATTRIBUTE = "data-navi-furniture";
 // What counts as furniture: what is pinned to an edge of the window and gives
 // its room back to the content (layout/fixed_bar/fixed_bar.jsx), what stands
-// over the pages in the top layer, and what the application marked. A sticky row
-// inside the pages needs none of this — it lives in the area, so it is already
-// part of the pages' own picture, and so is a popup rendered with layer="local".
+// over the pages in the top layer, and what the application marked outside the
+// area (see isApartFromPages). A sticky row inside the pages needs none of this
+// — it lives in the area, so it is already part of the pages' own picture, and
+// so is a popup rendered with layer="local".
 const FURNITURE_SELECTOR = `.navi_fixed_bar, .navi_popover:is(${TOP_LAYER_SELECTOR}), .navi_dialog:is(${TOP_LAYER_SELECTOR}), .navi_popup_group:is(${TOP_LAYER_SELECTOR}), [${FURNITURE_MARKER_ATTRIBUTE}]`;
 // What wears its side as a class of navi's (see FURNITURE_ATTRIBUTE): a popup's
 // class is written by layout/popup_css.js, and a second rule on the same
@@ -144,6 +151,10 @@ const WALL_FILTERS_ATTRIBUTE = "data-navi-transition-wall-filters";
 // route_transition.jsx is written on these three. A bar, or what the
 // application marked as furniture — not a popup (see SIDE_CLASSED_SELECTOR).
 const FURNITURE_ATTRIBUTE = "data-navi-transition-furniture";
+// Worn by a bar rendered inside the area, and by the root while there is one: in
+// a browser with nested groups, that bar's group is inside the pages' own, which
+// cuts and places it (see "A bar rendered by a page" in route_transition.jsx).
+const BAR_INSIDE_ATTRIBUTE = "data-navi-route-transition-bar-inside";
 // What the wall paints, resolved on the matched element in both cases (the
 // dialog for its ::backdrop, the popover's wall for itself), and what a colour
 // in it depends on: color-scheme for light-dark() and the system colours,
@@ -179,6 +190,17 @@ const TRANSITION_FURNITURE_CSS = /* css */ `
     [data-navi-furniture]
   )[data-navi-transition-furniture="shared"] {
     view-transition-class: navi_furniture_shared;
+  }
+  .navi_fixed_bar[data-navi-route-transition-bar-inside] {
+    &[data-navi-transition-furniture="leaving"] {
+      view-transition-class: navi_furniture_leaving navi_bar_inside;
+    }
+    &[data-navi-transition-furniture="arriving"] {
+      view-transition-class: navi_furniture_arriving navi_bar_inside;
+    }
+    &[data-navi-transition-furniture="shared"] {
+      view-transition-class: navi_furniture_shared navi_bar_inside;
+    }
   }
 
   /* Laid over the area's rectangle from wherever its containing block turns
@@ -309,6 +331,7 @@ export const nameTransitionFurniture = (owner, areaElement) => {
     furnitureOwner = owner;
     namedElements = new Set();
     sideByElement = new Map();
+    document.documentElement.removeAttribute(BAR_INSIDE_ATTRIBUTE);
   }
   furnitureHeld = false;
   nameFurnitureAround(areaElement, "leaving");
@@ -405,11 +428,7 @@ const nameFurnitureAround = (areaElement, side) => {
     if (namedElements.has(element)) {
       continue;
     }
-    // Inside the area it is not furniture, it is the page: naming it would
-    // punch a hole in the picture the movement is played on. Standing in the
-    // top layer takes it out of that picture though, so there is no hole to
-    // punch — which is exactly the case of a modal dialog rendered by a page.
-    if (areaElement.contains(element) && !element.matches(TOP_LAYER_SELECTOR)) {
+    if (!isApartFromPages(element, areaElement)) {
       continue;
     }
     let name = nameByElement.get(element);
@@ -434,11 +453,34 @@ const nameFurnitureAround = (areaElement, side) => {
     ) {
       element.setAttribute(FURNITURE_ATTRIBUTE, side);
     }
+    if (element.matches(FIXED_BAR_SELECTOR) && areaElement.contains(element)) {
+      element.setAttribute(BAR_INSIDE_ATTRIBUTE, "");
+      document.documentElement.setAttribute(BAR_INSIDE_ATTRIBUTE, "");
+    }
     sideByElement.set(element, side);
     namedElements.add(element);
     namesAdded.push(name);
   }
   return namesAdded;
+};
+
+// Inside the area, an element is the page: naming it would punch a hole in the
+// picture the movement is played on. Except what that picture does not show
+// anyway: what stands in the top layer (a modal dialog rendered by a page), and
+// a fixed bar, whose band is cut out of it. A bar in a popup of the top layer is
+// in the popup's picture. What the application marked stays in its page's: under
+// a page covering its own, it would be hidden by its own page, which has a cut
+// for the bars alone.
+const isApartFromPages = (element, areaElement) => {
+  if (!areaElement.contains(element)) {
+    return true;
+  }
+  if (element.matches(TOP_LAYER_SELECTOR)) {
+    return true;
+  }
+  return (
+    element.matches(FIXED_BAR_SELECTOR) && !element.closest(TOP_LAYER_SELECTOR)
+  );
 };
 
 // The movement, played on pictures no static rule can name. The keyframes are
@@ -488,10 +530,12 @@ export const releaseTransitionFurniture = (owner) => {
   }
   furnitureOwner = null;
   furnitureHeld = false;
+  document.documentElement.removeAttribute(BAR_INSIDE_ATTRIBUTE);
   for (const element of namedElements) {
     element.style.removeProperty(NAME_PROPERTY);
     element.style.removeProperty(GROUP_PROPERTY);
     element.removeAttribute(FURNITURE_ATTRIBUTE);
+    element.removeAttribute(BAR_INSIDE_ATTRIBUTE);
   }
   namedElements = new Set();
   sideByElement = new Map();
@@ -548,12 +592,10 @@ export const pressLandsOnFurniture = (element, x, y) => {
 };
 
 // One stand-in per open wall over the pages, and one filter per open wall on
-// every bar outside them, walls in document order: they stack in the top
-// layer, and what dims the document is all of them. A wall open anywhere
+// every bar photographed apart from them, walls in document order: they stack in
+// the top layer, and what dims the document is all of them. A wall open anywhere
 // covers everything the document paints, so the sources are looked for in the
-// whole document — a dialog opened from a bar dims the pages too. A bar inside
-// the area is part of the pages' picture, and the area's stand-in answers for
-// it.
+// whole document — a dialog opened from a bar dims the pages too.
 const paintTransitionWalls = (areaElement) => {
   removeTransitionWalls();
   const sources = Array.from(
@@ -578,7 +620,7 @@ const paintTransitionWalls = (areaElement) => {
     wall.style.height = `${areaRect.height}px`;
     wallElements.push(wall);
   }
-  for (const bar of barsOutside(areaElement)) {
+  for (const bar of barsApart(areaElement)) {
     dimBarPicture(bar, sources);
   }
   return sources;
@@ -601,15 +643,15 @@ const removeTransitionWalls = () => {
 };
 
 // What is photographed on its own and carries the wall in its picture: the
-// pages, and every bar outside them.
+// pages, and every bar.
 const pictureTargets = (areaElement) => {
-  return [areaElement, ...barsOutside(areaElement)];
+  return [areaElement, ...barsApart(areaElement)];
 };
 
-const barsOutside = (areaElement) => {
+const barsApart = (areaElement) => {
   const bars = [];
   for (const bar of document.querySelectorAll(FIXED_BAR_SELECTOR)) {
-    if (!areaElement.contains(bar)) {
+    if (isRendered(bar) && isApartFromPages(bar, areaElement)) {
       bars.push(bar);
     }
   }

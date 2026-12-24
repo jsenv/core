@@ -24,6 +24,7 @@ rejection a skipped transition leaves behind.
 - [The top layer is painted through the root's picture](#the-top-layer-is-painted-through-the-roots-picture)
 - [Two frames show the live document](#two-frames-show-the-live-document)
 - [On Android, a captured element can be blank at either end](#on-android-a-captured-element-can-be-blank-at-either-end)
+- [On Android, a fixed element is missing from a page scrolled far](#on-android-a-fixed-element-is-missing-from-a-page-scrolled-far)
 - [What makes a transition restyle the whole document](#what-makes-a-transition-restyle-the-whole-document)
 - [A hidden element is not photographed, even in the top layer](#a-hidden-element-is-not-photographed-even-in-the-top-layer)
 - [A change made on a control: `viewTransition`](#a-change-made-on-a-control-viewtransition)
@@ -154,6 +155,43 @@ inside would be placed against it.
 ends. navi holds their layers for 300ms after a route transition. An app doing so for
 a movement of its own must not let go in `finished`, nor a frame later (on the phone
 measured, 16ms was too early).
+
+## On Android, a fixed element is missing from a page scrolled far
+
+On Chrome for Android, a `position: fixed` element inside a captured one is left out of
+its picture once the page is scrolled far (seen from about 2000px). A page's floating
+button vanishes as a route transition starts and is back as it ends. Desktop Chrome
+does not show it, and `will-change` does not help. A `FixedBar` is not concerned: a route
+transition photographs it on its own.
+
+`sticky` and `absolute` elements are photographed. So hold what floats over one page
+with `position: sticky`, in a rail as tall as that page:
+
+```css
+.page {
+  position: relative;
+}
+.page_rail {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.page_rail > .floating_button {
+  position: sticky;
+  bottom: 16px;
+  margin-top: auto;
+  margin-right: 16px;
+  pointer-events: auto;
+}
+```
+
+It stands where the fixed one would, as long as nothing between it and what scrolls the
+page has an `overflow` of its own. Not a `view-transition-name` on the button: it would
+stay behind while its page slides away
+([above](#a-name-is-unique-per-document)).
 
 ## What makes a transition restyle the whole document
 
