@@ -73,7 +73,6 @@
         Tr,
         RowNumberCol,
         RowNumberTableCell,
-        useCellGridFromRows,
         useOrderedColumns,
         stringifyTableSelectionValue,
       } from "@jsenv/navi";
@@ -94,8 +93,6 @@
       const TableDemo = () => {
         const [selection, setSelection] = useState([]);
         const [orderedColumns] = useOrderedColumns(columnsConfig);
-        const orderedColumnIds = orderedColumns.map((col) => col.id);
-        const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
 
         return (
           <div className="demo-container">
@@ -119,7 +116,7 @@
               <Colgroup>
                 <RowNumberCol />
                 {orderedColumns.map((col) => (
-                  <Col key={col.id} id={col.id} />
+                  <Col key={col.id} id={col.id} width={160} />
                 ))}
               </Colgroup>
               <Thead>
@@ -130,17 +127,15 @@
                   ))}
                 </Tr>
               </Thead>
-              <Tbody>
-                {cellGrid.map((rowCells, rowIndex) => (
-                  <Tr key={rows[rowIndex].id} id={rows[rowIndex].id}>
+              <Tbody rows={rows}>
+                {(row) => (
+                  <Tr>
                     <RowNumberTableCell />
-                    {rowCells.map((cellValue, columnIndex) => (
-                      <TableCell key={orderedColumns[columnIndex].id}>
-                        {cellValue}
-                      </TableCell>
+                    {orderedColumns.map((col) => (
+                      <TableCell key={col.id}>{row[col.id]}</TableCell>
                     ))}
                   </Tr>
-                ))}
+                )}
               </Tbody>
             </Table>
 

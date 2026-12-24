@@ -40,7 +40,6 @@
         RowNumberCol,
         RowNumberTableCell,
         Button,
-        useCellGridFromRows,
         useOrderedColumns,
       } from "@jsenv/navi";
       import { useRowsState } from "./table_demo_helpers.js";
@@ -221,8 +220,6 @@
         const [orderedColumns] = useOrderedColumns(columnsConfig, undefined, {
           columnIdKey: "name",
         });
-        const orderedColumnIds = orderedColumns.map((col) => col.name);
-        const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
 
         return (
           <div
@@ -246,7 +243,7 @@
               <Colgroup>
                 <RowNumberCol />
                 {orderedColumns.map((col) => (
-                  <Col key={col.name} id={col.name} />
+                  <Col key={col.name} id={col.name} width={150} />
                 ))}
               </Colgroup>
               <Thead>
@@ -281,20 +278,15 @@
                   ))}
                 </Tr>
               </Thead>
-              <Tbody>
-                {cellGrid.map((rowCells, dataRowIndex) => {
-                  const row = rows[dataRowIndex];
-                  return (
-                    <Tr id={row.id} key={row.id}>
-                      <RowNumberTableCell />
-                      {rowCells.map((cellValue, columnIndex) => (
-                        <TableCell key={orderedColumns[columnIndex].name}>
-                          {cellValue}
-                        </TableCell>
-                      ))}
-                    </Tr>
-                  );
-                })}
+              <Tbody rows={rows}>
+                {(row) => (
+                  <Tr>
+                    <RowNumberTableCell />
+                    {orderedColumns.map((col) => (
+                      <TableCell key={col.name}>{row[col.name]}</TableCell>
+                    ))}
+                  </Tr>
+                )}
               </Tbody>
             </Table>
             <div

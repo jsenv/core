@@ -120,6 +120,7 @@
 
 import { getScrollContainer } from "../interaction/scroll/scroll_container.js";
 import { getBorderSizes } from "../size/get_border_sizes.js";
+import { getBoundingRect } from "./bounding_rect.js";
 
 const { documentElement } =
   typeof document === "object" ? document : { documentElement: null };
@@ -142,7 +143,7 @@ export const getScrollRelativeRect = (
     top: topViewport,
     width,
     height,
-  } = element.getBoundingClientRect();
+  } = getBoundingRect(element);
 
   let fromFixed = false;
   let fromStickyLeft;

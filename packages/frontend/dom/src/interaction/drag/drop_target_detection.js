@@ -1,3 +1,5 @@
+import { getBoundingRect } from "../../position/bounding_rect.js";
+
 /**
  * Detects the drop target from what is under the CENTRE of the dragged element
  * (the copy when one is carried), not under the pointer.
@@ -12,12 +14,12 @@
  */
 export const getDropTargetInfo = (gestureInfo, targetElements) => {
   const dragElement = gestureInfo.elementImpacted || gestureInfo.element;
-  const dragElementRect = dragElement.getBoundingClientRect();
+  const dragElementRect = getBoundingRect(dragElement);
   const intersectingTargets = [];
   let someTargetIsCol;
   let someTargetIsTr;
   for (const targetElement of targetElements) {
-    const targetRect = targetElement.getBoundingClientRect();
+    const targetRect = getBoundingRect(targetElement);
     if (!rectangleAreIntersecting(dragElementRect, targetRect)) {
       continue;
     }
@@ -127,7 +129,7 @@ export const getDropTargetInfo = (gestureInfo, targetElements) => {
   //   - Not moving: center-vs-center fallback.
   //
   // This gives consistent, predictable thresholds regardless of element size.
-  const targetRect = targetElement.getBoundingClientRect();
+  const targetRect = getBoundingRect(targetElement);
   const targetCenterX = targetRect.left + targetRect.width / 2;
   const targetCenterY = targetRect.top + targetRect.height / 2;
   const { intentGoingDown, intentGoingUp, intentGoingRight, intentGoingLeft } =
@@ -178,7 +180,7 @@ const findTargetByGeometry = (targetElements, dragElementRect) => {
   let bestElement = null;
   let bestOverlapArea = -1;
   for (const targetElement of targetElements) {
-    const targetRect = targetElement.getBoundingClientRect();
+    const targetRect = getBoundingRect(targetElement);
     if (
       dragCenterX >= targetRect.left &&
       dragCenterX <= targetRect.right &&

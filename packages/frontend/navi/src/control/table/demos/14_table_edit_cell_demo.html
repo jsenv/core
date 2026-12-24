@@ -38,7 +38,6 @@
         Tr,
         RowNumberCol,
         RowNumberTableCell,
-        useCellGridFromRows,
         useOrderedColumns,
       } from "@jsenv/navi";
       import { useRowsState } from "./table_demo_helpers.js";
@@ -130,8 +129,6 @@
 
       const Frontend = ({ rows, onCellChange }) => {
         const [orderedColumns] = useOrderedColumns(columnsConfig);
-        const orderedColumnIds = orderedColumns.map((col) => col.id);
-        const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
 
         return (
           <div
@@ -156,7 +153,7 @@
               <Colgroup>
                 <RowNumberCol />
                 {orderedColumns.map((col) => (
-                  <Col key={col.id} id={col.id} />
+                  <Col key={col.id} id={col.id} width={150} />
                 ))}
               </Colgroup>
               <Thead>
@@ -167,13 +164,13 @@
                   ))}
                 </Tr>
               </Thead>
-              <Tbody>
-                {cellGrid.map((rowCells, rowIndex) => (
-                  <Tr key={rows[rowIndex].id} id={rows[rowIndex].id}>
+              <Tbody rows={rows}>
+                {(row, rowIndex) => (
+                  <Tr>
                     <RowNumberTableCell />
-                    {rowCells.map((cellValue, columnIndex) => (
+                    {orderedColumns.map((col, columnIndex) => (
                       <TableCell
-                        key={orderedColumns[columnIndex].id}
+                        key={col.id}
                         action={async (value) => {
                           await new Promise((resolve) =>
                             setTimeout(resolve, 1000),
@@ -181,11 +178,11 @@
                           onCellChange({ rowIndex, columnIndex }, value);
                         }}
                       >
-                        {cellValue}
+                        {row[col.id]}
                       </TableCell>
                     ))}
                   </Tr>
-                ))}
+                )}
               </Tbody>
             </Table>
           </div>

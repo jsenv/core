@@ -98,39 +98,6 @@ export const parseTableSelectionValue = (selectionValue) => {
   const [columnId, rowId] = cellId.split("/").map(decodeURIComponent);
   return { type: "cell", cellId, columnId, rowId };
 };
-// The cells among the table's values, by column and by row. Read once for a
-// given array: selecting every cell asks each row header for its row, and each
-// would go through the whole table.
-const cellValuesByTableValues = new WeakMap();
-export const readCellValues = (allValues) => {
-  const known = cellValuesByTableValues.get(allValues);
-  if (known) {
-    return known;
-  }
-  const cells = [];
-  const byColumnId = new Map();
-  const byRowId = new Map();
-  const add = (map, id, value) => {
-    const values = map.get(id);
-    if (values) {
-      values.push(value);
-    } else {
-      map.set(id, [value]);
-    }
-  };
-  for (const value of allValues) {
-    const { type, columnId, rowId } = parseTableSelectionValue(value);
-    if (type !== "cell") {
-      continue;
-    }
-    cells.push(value);
-    add(byColumnId, columnId, value);
-    add(byRowId, rowId, value);
-  }
-  const cellValues = { cells, byColumnId, byRowId };
-  cellValuesByTableValues.set(allValues, cellValues);
-  return cellValues;
-};
 export const stringifyTableSelectionValue = (type, value) => {
   if (type === "cell") {
     const { columnId, rowId } = value;

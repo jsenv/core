@@ -96,7 +96,6 @@
         Tr,
         RowNumberCol,
         RowNumberTableCell,
-        useCellGridFromRows,
         useOrderedColumns,
       } from "@jsenv/navi";
 
@@ -195,7 +194,6 @@
         const [orderedColumns, setColumnOrder] =
           useOrderedColumns(columnsConfig);
         const orderedColumnIds = orderedColumns.map((col) => col.id);
-        const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
 
         const resetColumns = () => {
           setColumnOrder(columnsConfig.map((c) => c.id));
@@ -260,17 +258,15 @@
                     ))}
                   </Tr>
                 </Thead>
-                <Tbody>
-                  {cellGrid.map((rowCells, rowIndex) => (
-                    <Tr key={rows[rowIndex].id} id={rows[rowIndex].id}>
+                <Tbody rows={rows}>
+                  {(row) => (
+                    <Tr>
                       <RowNumberTableCell />
-                      {rowCells.map((cellValue, columnIndex) => (
-                        <TableCell key={orderedColumns[columnIndex].id}>
-                          {cellValue}
-                        </TableCell>
+                      {orderedColumns.map((col) => (
+                        <TableCell key={col.id}>{row[col.id]}</TableCell>
                       ))}
                     </Tr>
-                  ))}
+                  )}
                 </Tbody>
               </Table>
             </div>

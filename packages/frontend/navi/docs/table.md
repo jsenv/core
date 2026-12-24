@@ -35,8 +35,9 @@ of a selected row on its own. The header's own value is in the array beside them
 you mean, not `selection.length`.
 
 A value whose row is not there (a selection restored before the rows arrive) is allowed, and
-stays until the app removes it. A row that was displayed and leaves, a filter included, takes its
-values out of the selection: keep a copy if it must survive the filter.
+stays until the app removes it. A row that was in the table and leaves it, a filter included,
+takes its values out of the selection: keep a copy if it must survive the filter. A row merely
+scrolled away keeps them, and so does a table leaving the page.
 
 ## Editing
 
@@ -48,12 +49,41 @@ starts from when the children are not plain text.
 The field of a cell is mounted the first time it is edited. With a `name`, it is there from the
 start: the form around the table counts on it.
 
+## Only the rows on screen
+
+Give the rows as data, and only those the screen shows are in the page, with some around them:
+
+```jsx
+<Tbody rows={users}>
+  {(user) => (
+    <Tr>
+      <TableCell>{user.name}</TableCell>
+      <TableCell action={(email) => saveEmail(user, email)}>
+        {user.email}
+      </TableCell>
+    </Tr>
+  )}
+</Tbody>
+```
+
+This is the form to use, unless the table is always a few rows. What it asks for:
+
+- **An `id` on each row of data.** The `<Tr>` takes it: no `id` nor `key` to write.
+- **A `width` on every `<Col>`**, or a column changes width with the rows scrolling by.
+- **One `<Tbody rows>` per table**, the last rows of it: a row written by hand goes in the `<Thead>`.
+
+Rows may have different heights, there is nothing to declare. Selection and keyboard reach every
+row, in the page or not. A row stays in the page while it holds the focus or is being edited.
+Scrolling is the one of the table with a `maxHeight` and `overflow="auto"`, or of whatever
+scrolls around it, the page included.
+
+What is lost: the browser's own search (Ctrl+F) and a printed page only see the rows in the page.
+
 ## What it costs
 
-**Every cell is in the page**: there is no render window as in `List`. Beyond a few hundred rows
-of ten columns, page or filter the rows.
+With children in place of `rows`, every cell is in the page: beyond a few hundred rows of ten
+columns it is felt.
 
 Moving the selection renders the component holding it, so keep that component to the table. A cell
 renders again only when what it shows changes. Text children, inline functions and an inline
-`style` cost nothing here; JSX children are new at each render and do render their cell, so give a
-plain text or number to the cells of a big table.
+`style` cost nothing here; JSX children are new at each render and do render their cell.

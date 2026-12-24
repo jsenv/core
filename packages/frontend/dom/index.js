@@ -96,7 +96,10 @@ export { findFocusDelegateTarget } from "./src/interaction/focus/find_focus_dele
 export { findFocusable } from "./src/interaction/focus/find_focusable.js";
 export { initFocusGroup } from "./src/interaction/focus/focus_group.js";
 export { preventFocusNavViaKeyboard } from "./src/interaction/focus/focus_nav.js";
-export { preventFocusNav } from "./src/interaction/focus/focus_nav_event_marker.js";
+export {
+  isFocusNavMarked,
+  preventFocusNav,
+} from "./src/interaction/focus/focus_nav_event_marker.js";
 export { trapFocusInside } from "./src/interaction/focus/focus_trap.js";
 export { performTabNavigation } from "./src/interaction/focus/tab_navigation.js";
 // interaction/keyboard
@@ -165,6 +168,7 @@ export {
   observeAncestorOpenState,
   onAncestorReopen,
 } from "./src/position/ancestor_open.js";
+export { getBoundingRect } from "./src/position/bounding_rect.js";
 export {
   getPositioningScrollOffset,
   getScrollBox,

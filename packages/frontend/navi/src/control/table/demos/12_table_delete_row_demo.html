@@ -39,7 +39,6 @@
         RowNumberCol,
         RowNumberTableCell,
         Button,
-        useCellGridFromRows,
         useOrderedColumns,
       } from "@jsenv/navi";
       import { useRowsState } from "./table_demo_helpers.js";
@@ -150,8 +149,6 @@
 
       const Frontend = ({ rows, onDeleteRow }) => {
         const [orderedColumns] = useOrderedColumns(columnsConfig);
-        const orderedColumnIds = orderedColumns.map((col) => col.id);
-        const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
 
         return (
           <div
@@ -174,9 +171,9 @@
               <Colgroup>
                 <RowNumberCol />
                 {orderedColumns.map((col) => (
-                  <Col key={col.id} id={col.id} />
+                  <Col key={col.id} id={col.id} width={130} />
                 ))}
-                <Col id="__delete__" />
+                <Col id="__delete__" width={100} />
               </Colgroup>
               <Thead>
                 <Tr id="head">
@@ -187,14 +184,12 @@
                   <TableCell />
                 </Tr>
               </Thead>
-              <Tbody>
-                {cellGrid.map((rowCells, rowIndex) => (
-                  <Tr key={rows[rowIndex].id} id={rows[rowIndex].id}>
+              <Tbody rows={rows}>
+                {(row, rowIndex) => (
+                  <Tr>
                     <RowNumberTableCell />
-                    {rowCells.map((cellValue, columnIndex) => (
-                      <TableCell key={orderedColumns[columnIndex].id}>
-                        {cellValue}
-                      </TableCell>
+                    {orderedColumns.map((col) => (
+                      <TableCell key={col.id}>{row[col.id]}</TableCell>
                     ))}
                     <TableCell>
                       <Button
@@ -209,7 +204,7 @@
                       </Button>
                     </TableCell>
                   </Tr>
-                ))}
+                )}
               </Tbody>
             </Table>
           </div>

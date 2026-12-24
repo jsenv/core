@@ -719,6 +719,14 @@ const createValueEffect = (value) => {
 const isDocumentElement = (node) =>
   node === node.ownerDocument.documentElement;
 
+// What the browser paints in the top layer: still a DOM descendant of whatever
+// it was written in, and nowhere near it on screen — it covers everything.
+const TOP_LAYER_SELECTOR = [
+  ":popover-open",
+  "dialog:modal",
+  ":fullscreen",
+].join(",");
+
 /**
  * elementToOwnerWindow returns the window owning the element.
  * Usually an element window will just be window.
@@ -5275,10 +5283,10 @@ const isScrollable = (element, { includeHidden } = {}) => {
   if (overflowGoesToViewport(element)) {
     return false;
   }
-  if (canHaveVerticalScroll(element, { includeHidden })) {
+  if (canHaveScroll(element, "overflow-y", { includeHidden })) {
     return true;
   }
-  if (canHaveHorizontalScroll(element, { includeHidden })) {
+  if (canHaveScroll(element, "overflow-x", { includeHidden })) {
     return true;
   }
   return false;
@@ -5398,7 +5406,7 @@ const pageScrolls = (document, axis) => {
       return false;
     }
   }
-  const scroller = getScrollingElement(document) || documentElement;
+  const scroller = document.scrollingElement || documentElement;
   const scrollSize =
     axis === "x" ? scroller.scrollWidth : scroller.scrollHeight;
   const clientSize =
@@ -5406,28 +5414,11 @@ const pageScrolls = (document, axis) => {
   return scrollSize - clientSize > 1;
 };
 
-const canHaveVerticalScroll = (element, { includeHidden }) => {
-  const verticalOverflow = getStyle(element, "overflow-y");
-  if (verticalOverflow === "visible") {
-    // browser returns "visible" on documentElement even if it is scrollable
-    if (isDocumentElement(element)) {
-      return true;
-    }
-    return false;
-  }
-  if (verticalOverflow === "clip") {
-    return false;
-  }
-  if (verticalOverflow === "hidden") {
-    return includeHidden;
-  }
-  const overflow = getStyle(element, "overflow");
+const canHaveScroll = (element, overflowProperty, { includeHidden }) => {
+  const overflow = getStyle(element, overflowProperty);
   if (overflow === "visible") {
     // browser returns "visible" on documentElement even if it is scrollable
-    if (isDocumentElement(element)) {
-      return true;
-    }
-    return false;
+    return isDocumentElement(element);
   }
   if (overflow === "clip") {
     return false;
@@ -5436,130 +5427,6 @@ const canHaveVerticalScroll = (element, { includeHidden }) => {
     return includeHidden;
   }
   return true; // "auto", "scroll"
-};
-const canHaveHorizontalScroll = (element, { includeHidden }) => {
-  const horizontalOverflow = getStyle(element, "overflow-x");
-  if (horizontalOverflow === "visible") {
-    // browser returns "visible" on documentElement even if it is scrollable
-    if (isDocumentElement(element)) {
-      return true;
-    }
-    return false;
-  }
-  if (horizontalOverflow === "clip") {
-    return false;
-  }
-  if (horizontalOverflow === "hidden") {
-    return includeHidden;
-  }
-  const overflow = getStyle(element, "overflow");
-  if (overflow === "visible") {
-    if (isDocumentElement(element)) {
-      // browser returns "visible" on documentElement even if it is scrollable
-      return true;
-    }
-    return false;
-  }
-  if (overflow === "clip") {
-    return false;
-  }
-  if (overflow === "hidden") {
-    return includeHidden;
-  }
-  return true; // "auto", "scroll"
-};
-
-const getScrollingElement = (document) => {
-  const { scrollingElement } = document;
-  if (scrollingElement) {
-    return scrollingElement;
-  }
-
-  if (isCompliant(document)) {
-    return document.documentElement;
-  }
-
-  const body = document.body;
-  const isFrameset = body && !/body/i.test(body.tagName);
-  const possiblyScrollingElement = isFrameset ? getNextBodyElement(body) : body;
-
-  // If `body` is itself scrollable, it is not the `scrollingElement`.
-  return possiblyScrollingElement && bodyIsScrollable(possiblyScrollingElement)
-    ? null
-    : possiblyScrollingElement;
-};
-
-const isHidden = (element) => {
-  const display = getStyle(element, "display");
-  if (display === "none") {
-    return false;
-  }
-
-  if (
-    display === "table-row" ||
-    display === "table-group" ||
-    display === "table-column"
-  ) {
-    return getStyle(element, "visibility") !== "collapsed";
-  }
-
-  return true;
-};
-const isCompliant = (document) => {
-  // Note: document.compatMode can be toggle at runtime by document.write
-  const isStandardsMode = /^CSS1/.test(document.compatMode);
-  if (isStandardsMode) {
-    return testScrollCompliance(document);
-  }
-  return false;
-};
-const testScrollCompliance = (document) => {
-  const iframe = document.createElement("iframe");
-  iframe.style.height = "1px";
-  const parentNode = document.body || document.documentElement || document;
-  parentNode.appendChild(iframe);
-  const iframeDocument = iframe.contentWindow.document;
-  iframeDocument.write('<!DOCTYPE html><div style="height:9999em">x</div>');
-  iframeDocument.close();
-  const scrollComplianceResult =
-    iframeDocument.documentElement.scrollHeight >
-    iframeDocument.body.scrollHeight;
-  iframe.parentNode.removeChild(iframe);
-  return scrollComplianceResult;
-};
-const getNextBodyElement = (frameset) => {
-  // We use this function to be correct per spec in case `document.body` is
-  // a `frameset` but there exists a later `body`. Since `document.body` is
-  // a `frameset`, we know the root is an `html`, and there was no `body`
-  // before the `frameset`, so we just need to look at siblings after the
-  // `frameset`.
-  let current = frameset;
-  while ((current = current.nextSibling)) {
-    if (current.nodeType === 1 && isBodyElement(current)) {
-      return current;
-    }
-  }
-  return null;
-};
-const isBodyElement = (element) => element.ownerDocument.body === element;
-const bodyIsScrollable = (body) => {
-  // a body element is scrollable if body and html are scrollable and rendered
-  if (!isScrollable(body)) {
-    return false;
-  }
-  if (isHidden(body)) {
-    return false;
-  }
-
-  const documentElement = body.ownerDocument.documentElement;
-  if (!isScrollable(documentElement)) {
-    return false;
-  }
-  if (isHidden(documentElement)) {
-    return false;
-  }
-
-  return true;
 };
 
 /**
@@ -7344,11 +7211,11 @@ const getScrollContainer = (arg, { includeHidden } = {}) => {
     if (placeholder) {
       return getScrollContainer(placeholder, { includeHidden });
     }
-    return getScrollingElement(element.ownerDocument);
+    return element.ownerDocument.scrollingElement;
   }
   return (
     findScrollContainer(element, { includeHidden }) ||
-    getScrollingElement(element.ownerDocument)
+    element.ownerDocument.scrollingElement
   );
 };
 
@@ -7523,6 +7390,42 @@ const getBorderSizes = (element) => {
 };
 
 /**
+ * Viewport rectangle of an element. The one of a <col> is where its column is laid out,
+ * from the first row to the last: Safari answers an empty rectangle for it.
+ */
+const getBoundingRect = (element) => {
+  const rect = element.getBoundingClientRect();
+  if (element.tagName !== "COL" || rect.width > 0 || rect.height > 0) {
+    return rect;
+  }
+  const rows = element.closest("table").rows;
+  if (rows.length === 0) {
+    return rect;
+  }
+  const columnIndex = Array.from(element.parentNode.children).indexOf(element);
+  let cellRow;
+  for (const row of rows) {
+    if (row.cells.length > columnIndex) {
+      cellRow = row;
+      break;
+    }
+  }
+  if (!cellRow) {
+    return rect;
+  }
+  const { top } = rows[0].getBoundingClientRect();
+  const { bottom } = rows[rows.length - 1].getBoundingClientRect();
+  // From the widths rather than the position of the cell: a sticky cell can be
+  // drawn away from its column.
+  let { left } = cellRow.getBoundingClientRect();
+  for (let i = 0; i < columnIndex; i++) {
+    left += cellRow.cells[i].getBoundingClientRect().width;
+  }
+  const { width } = cellRow.cells[columnIndex].getBoundingClientRect();
+  return new DOMRect(left, top, width, bottom - top);
+};
+
+/**
  * DOM Coordinate Systems: The Missing APIs Problem
  *
  * When positioning and moving DOM elements, we commonly need coordinate information.
@@ -7664,7 +7567,7 @@ const getScrollRelativeRect = (
     top: topViewport,
     width,
     height,
-  } = element.getBoundingClientRect();
+  } = getBoundingRect(element);
 
   let fromFixed = false;
   let fromStickyLeft;
@@ -7885,6 +7788,8 @@ const getScrollport = (scrollBox, scrollContainer) => {
  * when the element renders no scrollbar at all.
  */
 const measureScrollbar = (scrollableElement) => {
+  let scrollbarWidth;
+  let scrollbarHeight;
   if (
     scrollableElement === document.documentElement ||
     scrollableElement === document.scrollingElement
@@ -7892,22 +7797,24 @@ const measureScrollbar = (scrollableElement) => {
     // documentElement.clientWidth/Height report the viewport minus its
     // scrollbars, not this element's own box (which `max-width` can shrink), so
     // the border box to compare against is the window itself.
-    return [
-      snapToPixel(window.innerWidth - document.documentElement.clientWidth),
-      snapToPixel(window.innerHeight - document.documentElement.clientHeight),
-    ];
+    scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    scrollbarHeight =
+      window.innerHeight - document.documentElement.clientHeight;
+  } else {
+    const { left, right, top, bottom } = getBorderSizes(scrollableElement);
+    scrollbarWidth =
+      scrollableElement.offsetWidth -
+      scrollableElement.clientWidth -
+      left -
+      right;
+    scrollbarHeight =
+      scrollableElement.offsetHeight -
+      scrollableElement.clientHeight -
+      top -
+      bottom;
   }
-  const { left, right, top, bottom } = getBorderSizes(scrollableElement);
-  const scrollbarWidth =
-    scrollableElement.offsetWidth -
-    scrollableElement.clientWidth -
-    left -
-    right;
-  const scrollbarHeight =
-    scrollableElement.offsetHeight -
-    scrollableElement.clientHeight -
-    top -
-    bottom;
+  // A difference below zero is no scrollbar: a box whose borders round up, a
+  // window narrower than the viewport it reports (a page pinch-zoomed).
   return [
     scrollbarWidth > 0 ? snapToPixel(scrollbarWidth) : 0,
     scrollbarHeight > 0 ? snapToPixel(scrollbarHeight) : 0,
@@ -7954,8 +7861,8 @@ const preventIntermediateScrollbar = (
   }
 
   // Simulate worst case during transition - when both dimensions are at their maximum
-  const maxWidth = Math.max(fromWidth, toWidth);
-  const maxHeight = Math.max(fromHeight, toHeight);
+  const maxWidth = fromWidth > toWidth ? fromWidth : toWidth;
+  const maxHeight = fromHeight > toHeight ? fromHeight : toHeight;
   let availableWidth = scrollContainerWidth;
   let availableHeight = scrollContainerHeight;
   let wouldHaveXDuringTransition = maxWidth > availableWidth;
@@ -8134,11 +8041,12 @@ const getScrollIntoViewScopedOffsets = (
   const currentScrollLeft = container.scrollLeft;
 
   // Where the container shows its content, in the coordinates
-  // getBoundingClientRect speaks. The document scroller is a case apart: what
-  // it shows is the viewport, sitting at the origin of those coordinates,
-  // while its own box is the whole page and travels with the scroll — reading
-  // that box would count the scroll twice and compare the element to the
-  // height of the document rather than the height of the screen.
+  // getBoundingClientRect speaks: inside its borders, short of its scrollbars.
+  // The document scroller is a case apart: what it shows is the viewport,
+  // sitting at the origin of those coordinates, while its own box is the whole
+  // page and travels with the scroll — reading that box would count the scroll
+  // twice and compare the element to the height of the document rather than
+  // the height of the screen.
   let containerTop;
   let containerLeft;
   let containerHeight;
@@ -8150,10 +8058,10 @@ const getScrollIntoViewScopedOffsets = (
     containerWidth = container.clientWidth;
   } else {
     const containerRect = container.getBoundingClientRect();
-    containerTop = containerRect.top;
-    containerLeft = containerRect.left;
-    containerHeight = containerRect.height;
-    containerWidth = containerRect.width;
+    containerTop = containerRect.top + container.clientTop;
+    containerLeft = containerRect.left + container.clientLeft;
+    containerHeight = container.clientHeight;
+    containerWidth = container.clientWidth;
   }
 
   // The band the container keeps free at each of its edges for whatever is
@@ -8272,80 +8180,6 @@ const resolveScrollPadding = (value, scrollportSize) => {
   return number;
 };
 
-/**
- * DON'T USE THIS, use scroll-padding-top/bottom in CSS instead
- * better in every aspect
- */
-
-
-/**
- * Scrolls el into view (using the native "nearest" block behavior) and then
- * corrects for any sticky element that visually covers el inside its scroll
- * container.
- *
- * After the native scroll, this function iterates the siblings of el (children
- * of el's parent) and checks whether any of them uses `position: sticky` and
- * overlaps el. The largest overlap on each side is used to nudge scrollTop:
- * - sticky-top (top !== auto): subtract overlap so el appears below the header
- * - sticky-bottom (bottom !== auto): add overlap so el appears above the footer
- *
- * If el happens to be covered on both sides at once (extremely unlikely) the
- * correction picks whichever side was covered — the result may not be perfect
- * but avoids an infinite correction loop.
- *
- * @param {Element} el - The element to scroll into view.
- */
-const scrollIntoViewWithStickyAwareness = (
-  el,
-  { behavior, block = "nearest", inline, container } = {},
-) => {
-  el.scrollIntoView({ behavior, block, inline, container });
-  const scrollContainer = getScrollContainer(el);
-  if (!scrollContainer) {
-    return;
-  }
-  const elRect = el.getBoundingClientRect();
-  let topCover = 0;
-  let bottomCover = 0;
-  for (const sibling of el.parentNode.children) {
-    const style = getComputedStyle(sibling);
-    if (style.position !== "sticky") {
-      continue;
-    }
-    const rect = sibling.getBoundingClientRect();
-    if (style.top !== "auto") {
-      // Sticky-top: covers el from above — track the largest overlap.
-      const overlap = rect.bottom - elRect.top;
-      if (overlap > topCover) {
-        topCover = overlap;
-      }
-    } else if (style.bottom !== "auto") {
-      // Sticky-bottom: covers el from below — track the largest overlap.
-      // Only checked when top is "auto" so each element is attributed to one
-      // side only; both sides are still accumulated across all children.
-      const overlap = elRect.bottom - rect.top;
-      if (overlap > bottomCover) {
-        bottomCover = overlap;
-      }
-    }
-    if (topCover > 0 && bottomCover > 0) {
-      // Both sides already have coverage — no point checking further children.
-      break;
-    }
-  }
-  if (topCover > 0) {
-    // For block="center" the element is visually centered in the full viewport.
-    // A sticky header of height H shifts the available center upward by H/2,
-    // so we only need to correct by half the overlap to keep the element
-    // centered in the visible (uncovered) area.
-    scrollContainer.scrollTop -= block === "center" ? topCover / 2 : topCover;
-  }
-  if (bottomCover > 0) {
-    scrollContainer.scrollTop +=
-      block === "center" ? bottomCover / 2 : bottomCover;
-  }
-};
-
 const getPaddingSizes = (element) => {
   const { paddingLeft, paddingRight, paddingTop, paddingBottom } =
     window.getComputedStyle(element, null);
@@ -8357,14 +8191,6 @@ const getPaddingSizes = (element) => {
     bottom: snapToPixel(parseFloat(paddingBottom)),
   };
 };
-
-// A gesture on an element the browser paints in the top layer belongs to that
-// element, wherever it sits in the DOM.
-const TOP_LAYER_SELECTOR$1 = [
-  ":popover-open",
-  "dialog:modal",
-  ":fullscreen",
-].join(",");
 
 // The keys that scroll the document when nothing focusable holds them, and
 // the way each one goes, as a wheel would: [deltaX, deltaY].
@@ -8465,9 +8291,11 @@ const trapScrollGestureInside = (
     if (backdropElement && backdropElement.contains(target)) {
       return true;
     }
+    // A gesture on an element the browser paints in the top layer belongs to
+    // that element, wherever it sits in the DOM.
     let ancestorOrSelf = target;
     while (ancestorOrSelf && ancestorOrSelf.nodeType === 1) {
-      if (ancestorOrSelf.matches(TOP_LAYER_SELECTOR$1)) {
+      if (ancestorOrSelf.matches(TOP_LAYER_SELECTOR)) {
         return false;
       }
       ancestorOrSelf = ancestorOrSelf.parentNode;
@@ -8495,7 +8323,7 @@ const trapScrollGestureInside = (
         return false;
       }
       if (
-        node.matches(TOP_LAYER_SELECTOR$1) ||
+        node.matches(TOP_LAYER_SELECTOR) ||
         getComputedStyle(node).position === "fixed"
       ) {
         return false;
@@ -8583,19 +8411,23 @@ const trapScrollGestureInside = (
       touchMoveEvent.preventDefault();
     }
   };
+  // A key whose default scrolls, pressed on something of the background: what
+  // is focused says what the key does, as inside (onKeyDownInside). A field
+  // types with it; on a button, a link or the body, the key scrolls the page.
+  // Inside `element`, with containInside, onKeyDownInside asks the rest.
   const onKeyDown = (keydownEvent) => {
-    if (!SCROLL_KEY_DELTA_MAP.has(keydownEvent.key)) {
+    if (!readKeyScrollDelta(keydownEvent)) {
       return;
     }
     const { target } = keydownEvent;
-    // Anything else focused (a field, a scrollable box, a button) owns the key
-    // press; only a document with nothing focused scrolls on it. Inside
-    // `element`, with containInside, what really owns it is asked
-    // (onKeyDownInside).
-    if (
-      target !== ownerDocument.body &&
-      target !== ownerDocument.documentElement
-    ) {
+    if (keydownEvent.composedPath()[0] !== target) {
+      return;
+    }
+    if (target.matches(KEY_OWNER_SELECTOR)) {
+      return;
+    }
+    const defaultAction = getKeyboardEventDefaultAction(keydownEvent);
+    if (defaultAction !== "scroll" && defaultAction !== "scroll_self") {
       return;
     }
     if (isBackgroundGesture(target)) {
@@ -8803,21 +8635,15 @@ const trapScrollInside = (
     elementsToLock.push(scrollContainer);
   }
 
-  // Phase 1 — MEASURE. Batch every layout/style read (scrollTop, scrollbar
-  // size, padding) before any style write, so the layout that showModal
-  // invalidated is recomputed once rather than thrashing between each write and
-  // the next read. (measureScrollbar still forces its own reflow per element via
-  // its probe node — that one is inherent.)
+  // Phase 1 — MEASURE. Batch every layout/style read (scrollbar size, padding)
+  // before any style write, so the layout that showModal invalidated is
+  // recomputed once rather than thrashing between each write and the next read.
   const plans = elementsToLock.map((el) => {
-    const savedScrollTop = el.scrollTop;
-    const savedScrollLeft = el.scrollLeft;
     const scrollbarGutter = getStyle(el, "scrollbar-gutter");
     if (scrollbarGutter && scrollbarGutter !== "auto") {
       // The element manages its own gutter — just hide overflow, no padding.
       return {
         el,
-        savedScrollTop,
-        savedScrollLeft,
         styles: { overflow: "hidden" },
       };
     }
@@ -8825,8 +8651,6 @@ const trapScrollInside = (
     const { right, bottom } = getPaddingSizes(el);
     return {
       el,
-      savedScrollTop,
-      savedScrollLeft,
       styles: {
         "padding-right": `${right + scrollbarWidth}px`,
         "padding-bottom": `${bottom + scrollbarHeight}px`,
@@ -8836,12 +8660,16 @@ const trapScrollInside = (
   });
 
   // Phase 2 — MUTATE. All style writes together.
-  for (const { el, savedScrollTop, savedScrollLeft, styles } of plans) {
+  for (const { el, styles } of plans) {
     const removeScrollLockStyles = setStyles(el, styles);
     cleanupCallbackSet.add(() => {
+      // Where the scroller stands as the lock ends, kept across the release:
+      // the reader could not move it meanwhile, so whatever did (a navigation
+      // putting the page at its top) did it on purpose.
+      const { scrollTop, scrollLeft } = el;
       removeScrollLockStyles();
-      el.scrollTop = savedScrollTop;
-      el.scrollLeft = savedScrollLeft;
+      el.scrollTop = scrollTop;
+      el.scrollLeft = scrollLeft;
     });
   }
 
@@ -8937,6 +8765,8 @@ const releaseWheelGesture = (owner) => {
  * Creates intuitive scrolling behavior when scrolling over an element that needs to stay interactive
  * (we can't use pointer-events: none). Instead of scrolling the document unexpectedly,
  * finds and scrolls the appropriate scrollable container behind the overlay.
+ * `connectedElement` is the element the overlay is attached to (a callout's
+ * anchor): a wheel nothing under the pointer takes goes to its scroll container.
  */
 
 
@@ -8970,44 +8800,18 @@ const allowWheelThrough = (element, connectedElement) => {
       // let browser handle the scroll on the element itself
       return true;
     }
-    wheelEvent.preventDefault();
     applyWheelScrollThrough(element, wheelEvent);
     return true;
   };
 
-  if (connectedElement) {
-    const onWheel = (wheelEvent) => {
-      const connectedScrollContainer = getScrollContainer(connectedElement);
-      if (connectedScrollContainer === document.documentElement) {
-        // the connected scrollable parent is the document
-        // there is nothing to do, browser native scroll will work as we want
-        return;
-      }
-
-      const elementsBehindMouse = document.elementsFromPoint(
-        wheelEvent.clientX,
-        wheelEvent.clientY,
-      );
-      for (const elementBehindMouse of elementsBehindMouse) {
-        // try to scroll element itself
-        if (tryToScrollOne(elementBehindMouse, wheelEvent)) {
-          return;
-        }
-        const belongsToElement = isElementOrDescendant(elementBehindMouse);
-        // try to scroll what is behind
-        if (!belongsToElement) {
-          break;
-        }
-      }
-      // At this stage the element has no scrollable parts
-      // we can try to scroll the connected scrollable parent
-      tryToScrollOne(connectedScrollContainer, wheelEvent);
-    };
-    element.addEventListener("wheel", onWheel);
-    return;
-  }
-
   const onWheel = (wheelEvent) => {
+    const connectedScrollContainer = getScrollContainer(connectedElement);
+    if (connectedScrollContainer === document.documentElement) {
+      // the connected scrollable parent is the document
+      // there is nothing to do, browser native scroll will work as we want
+      return;
+    }
+
     const elementsBehindMouse = document.elementsFromPoint(
       wheelEvent.clientX,
       wheelEvent.clientY,
@@ -9018,16 +8822,14 @@ const allowWheelThrough = (element, connectedElement) => {
         return;
       }
       const belongsToElement = isElementOrDescendant(elementBehindMouse);
-      if (belongsToElement) {
-        // keep searching if something in our element is scrollable
-        continue;
-      }
-      // our element is not scrollable, try to scroll the container behind the mouse
-      const scrollContainer = getScrollContainer(elementBehindMouse);
-      if (tryToScrollOne(scrollContainer, wheelEvent)) {
-        return;
+      // try to scroll what is behind
+      if (!belongsToElement) {
+        break;
       }
     }
+    // At this stage the element has no scrollable parts
+    // we can try to scroll the connected scrollable parent
+    tryToScrollOne(connectedScrollContainer, wheelEvent);
   };
   element.addEventListener("wheel", onWheel);
 };
@@ -9360,7 +9162,7 @@ const createDragGestureController = (options = {}) => {
 
   const dragGestureController = {
     grab: null,
-    gravViaPointer: null,
+    grabViaPointer: null,
   };
 
   const grab = ({
@@ -10906,20 +10708,17 @@ const findSelfOrAncestorFixedPosition = (element) => {
 };
 
 /**
- * Creates a coordinate system positioner for drag operations.
- *
- * PURPOSE:
- * During a drag gesture, the system tracks mouse movement as "scrollable coordinates"
- * relative to the scroll container. This function converts those coordinates into
- * the actual CSS transform values needed to visually move an element (or a separate
- * elementToMove) to follow the mouse.
+ * During a drag gesture, mouse movement is tracked as "scrollable coordinates"
+ * relative to the scroll container. This converts them into the positioned
+ * coordinates needed to translate an element (or a separate elementToMove) so that
+ * it follows the mouse.
  *
  * PARAMETERS:
  * - element:          The element being grabbed / tracked for drag detection and auto-scroll.
  * - referenceElement: Optional. The element whose coordinate system defines the input space.
  *                     When provided, scrollable coords are relative to its scroll container.
  *                     Defaults to element itself.
- * - elementToMove:    Optional. A different element to apply the transform to (e.g. a clone
+ * - elementToMove:    Optional. A different element to translate (e.g. a clone
  *                     or a table that moves as a whole when a column is dragged).
  *                     When provided, its offsetParent is used as the positioning context.
  *
@@ -10927,7 +10726,7 @@ const findSelfOrAncestorFixedPosition = (element) => {
  *
  *   Mouse position
  *     → scrollable coords  (relative to referenceScrollContainer, scroll-independent)
- *     → positioned coords  (relative to elementToMove's offsetParent, for CSS transform)
+ *     → positioned coords  (relative to elementToMove's offsetParent)
  *
  * Two types of offsets bridge these spaces:
  *
@@ -10940,28 +10739,20 @@ const findSelfOrAncestorFixedPosition = (element) => {
  *
  * 2. SCROLL OFFSETS (getScrollOffsets):
  *    Account for the scroll position of the relevant scroll container(s).
- *    The math ensures that at grab time, the transform delta is zero (element
- *    stays at its visual position), and subsequent mouse movement maps 1:1
- *    to transform change.
+ *    At grab time the delta is zero (the element stays at its visual position),
+ *    and subsequent mouse movement maps 1:1 to it.
  *
  *    CRITICAL CASE — positionedParent outside referenceScrollContainer:
  *    When elementToMove's offsetParent is NOT inside the referenceScrollContainer
  *    (e.g. a clone appended to document.body while tracking an element inside
- *    an overflow:auto div), the scroll offset must be FROZEN at grab time.
- *    Using a live scroll value would double-move the clone during auto-scroll:
- *    the scrollable coordinate decreases (element appears to move up) AND the
- *    live scroll value increases — both applied to the same transform.
- *    Freezing the scroll at grab time cancels this out while still correctly
- *    placing the clone at the right initial position.
+ *    an overflow:auto div), or when what moves is pinned to the viewport, the
+ *    scroll offset must be FROZEN at grab time. Such an element does not travel
+ *    with the scroll, and the scrollable coordinate does not change when the
+ *    container scrolls under a still mouse: adding the live scroll would push the
+ *    element away from the mouse by the distance auto-scrolled.
  *
- * KEY SCENARIOS SUPPORTED:
- * 1. Same positioned parent, same scroll container        — minimal offsets
- * 2. Different positioned parents, same scroll container  — position offset compensation
- * 3. Same positioned parent, different scroll containers  — scroll offset bridging
- * 4. Different positioned parents, different containers   — full offset compensation
- * 5. Overlay elements (data-overlay-for)                  — specialized offset path
- * 6. Fixed positioned elements                            — special scroll handling
- * 7. elementToMove outside referenceScrollContainer       — frozen scroll offset at grab
+ * Overlays (data-overlay-for) have an offset path of their own: they reposition
+ * themselves on their target while it moves.
  *
  * API CONTRACT:
  * Returns [scrollableLeft, scrollableTop, convertScrollablePosition] where:
@@ -10972,10 +10763,8 @@ const findSelfOrAncestorFixedPosition = (element) => {
  *
  * - convertScrollablePosition(scrollableLeft, scrollableTop):
  *   Converts a scrollable coordinate (from the gesture layout) into a positioned
- *   coordinate suitable for CSS transform. The gesture system computes:
- *     topDelta = convertScrollablePosition(layout.scrollableTop) - topAtGrab
- *   and applies that as translateY. At grab time, delta = 0. As the mouse moves,
- *   delta tracks the movement exactly, regardless of scroll context differences.
+ *   coordinate. What the element is translated by is that coordinate minus
+ *   `leftAtGrab`/`topAtGrab`.
  */
 const createDragElementPositioner = (
   element,
@@ -11045,7 +10834,7 @@ const createDragElementPositioner = (
 
 const getScrollablePosition = (element, scrollContainer) => {
   const { left: elementViewportLeft, top: elementViewportTop } =
-    element.getBoundingClientRect();
+    getBoundingRect(element);
   const scrollContainerIsDocument = scrollContainer === documentElement;
   if (scrollContainerIsDocument) {
     return [elementViewportLeft, elementViewportTop];
@@ -11467,16 +11256,12 @@ const setupConstraintFeedbackLine = () => {
       return;
     }
 
-    const mouseX = dragEvent.clientX;
-    const mouseY = dragEvent.clientY;
-    // Use last known position if current position not available (e.g., during scroll)
-    const effectiveMouseX = mouseX !== null ? mouseX : lastMouseX;
-    const effectiveMouseY = mouseY !== null ? mouseY : lastMouseY;
-    if (effectiveMouseX === null || effectiveMouseY === null) {
+    // A scroll event has no position: the mouse is where it was.
+    const { clientX: mouseX = lastMouseX, clientY: mouseY = lastMouseY } =
+      dragEvent;
+    if (mouseX === null || mouseY === null) {
       return;
     }
-
-    // Store current mouse position for potential use during scroll
     lastMouseX = mouseX;
     lastMouseY = mouseY;
 
@@ -11484,8 +11269,8 @@ const setupConstraintFeedbackLine = () => {
     const grabClientY = grabEvent.clientY;
 
     // Calculate distance between mouse and current grab point
-    const deltaX = effectiveMouseX - grabClientX;
-    const deltaY = effectiveMouseY - grabClientY;
+    const deltaX = mouseX - grabClientX;
+    const deltaY = mouseY - grabClientY;
     const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
     // Show line only when distance is significant (> 20px threshold)
     const threshold = 20;
@@ -12189,7 +11974,6 @@ const initDragConstraints = (
       addConstraint(obstacleConstraintFunction);
     }
   }
-
   const applyConstraints = (
     layoutRequested,
     currentLayout,
@@ -12633,7 +12417,8 @@ const roundForConstraints = (value) => {
 };
 
 /**
- * Detects the drop target based on what element is actually under the mouse cursor.
+ * Detects the drop target from what is under the CENTRE of the dragged element
+ * (the copy when one is carried), not under the pointer.
  * Uses document.elementsFromPoint() to respect visual stacking order naturally,
  * and falls back on the rectangles alone when the hit test cannot answer — which
  * is not only "over nothing": during a view transition the browser hands back the
@@ -12645,12 +12430,12 @@ const roundForConstraints = (value) => {
  */
 const getDropTargetInfo = (gestureInfo, targetElements) => {
   const dragElement = gestureInfo.elementImpacted || gestureInfo.element;
-  const dragElementRect = dragElement.getBoundingClientRect();
+  const dragElementRect = getBoundingRect(dragElement);
   const intersectingTargets = [];
   let someTargetIsCol;
   let someTargetIsTr;
   for (const targetElement of targetElements) {
-    const targetRect = targetElement.getBoundingClientRect();
+    const targetRect = getBoundingRect(targetElement);
     if (!rectangleAreIntersecting(dragElementRect, targetRect)) {
       continue;
     }
@@ -12724,12 +12509,12 @@ const getDropTargetInfo = (gestureInfo, targetElements) => {
         break try_tr;
       }
       const tableRow = element.closest("tr");
-      const rowIndex = targetElements.indexOf(tableRow);
+      const rowIndex = intersectingTargets.indexOf(tableRow);
       if (rowIndex === -1) {
         break try_tr;
       }
       targetElement = tableRow;
-      intersectingIndex = intersectingTargets.indexOf(tableRow);
+      intersectingIndex = rowIndex;
       break;
     }
   }
@@ -12760,7 +12545,7 @@ const getDropTargetInfo = (gestureInfo, targetElements) => {
   //   - Not moving: center-vs-center fallback.
   //
   // This gives consistent, predictable thresholds regardless of element size.
-  const targetRect = targetElement.getBoundingClientRect();
+  const targetRect = getBoundingRect(targetElement);
   const targetCenterX = targetRect.left + targetRect.width / 2;
   const targetCenterY = targetRect.top + targetRect.height / 2;
   const { intentGoingDown, intentGoingUp, intentGoingRight, intentGoingLeft } =
@@ -12811,7 +12596,7 @@ const findTargetByGeometry = (targetElements, dragElementRect) => {
   let bestElement = null;
   let bestOverlapArea = -1;
   for (const targetElement of targetElements) {
-    const targetRect = targetElement.getBoundingClientRect();
+    const targetRect = getBoundingRect(targetElement);
     if (
       dragCenterX >= targetRect.left &&
       dragCenterX <= targetRect.right &&
@@ -12851,7 +12636,6 @@ const isTableCell = (el) => {
 /**
  * Find the corresponding <col> element for a given <td> or <th> cell
  * @param {Element} cellElement - The <td> or <th> element
- * @param {Element[]} targetColElements - Array of <col> elements to search in
  * @returns {Element|null} The corresponding <col> element or null if not found
  */
 const findTableCellCol = (cellElement) => {
@@ -12866,6 +12650,35 @@ const findTableCellCol = (cellElement) => {
   return correspondingCol;
 };
 
+/**
+ * Whether an element holds a caret and is typed in: a text-like input, a
+ * textarea, anything editable.
+ */
+const isEditableElement = (element) => {
+  if (!element) {
+    return false;
+  }
+  if (element.tagName === "TEXTAREA" || element.isContentEditable) {
+    return true;
+  }
+  if (element.tagName === "INPUT") {
+    return !NON_TYPING_INPUT_TYPES.has(element.type);
+  }
+  return false;
+};
+const NON_TYPING_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
 installImportMetaCssBuild(import.meta);
 
 // While a pointer is on something that travels: said on the document, because
@@ -12874,8 +12687,8 @@ installImportMetaCssBuild(import.meta);
 // cannot read, and it ships the whole stylesheet unparsed and uncompressed.
 const GESTURE_ATTRIBUTE = "data-drag-travel-gesture";
 
-// …and while one is actually travelling something, which is a later moment and
-// takes more away (see the CSS).
+// …and while a mouse or a pen is actually travelling something, which is a later
+// moment and takes more away (see the CSS).
 const WALKING_ATTRIBUTE = "data-drag-travel-walking";
 
 import.meta.css = /* css */ [`:root[data-drag-travel-gesture] {
@@ -12883,6 +12696,7 @@ import.meta.css = /* css */ [`:root[data-drag-travel-gesture] {
 }
 
 :root[data-drag-travel-walking] {
+  cursor: grabbing;
   user-select: none;
 }
 
@@ -13071,16 +12885,10 @@ const DRAG_AXES_ATTRIBUTE = "data-travel-by-drag";
 // runs on and leaves the other to whoever is above.
 const DRAG_SOURCE_AXES_ATTRIBUTE = "data-drag-source";
 
-// A surface the browser paints in the top layer: it is still a DOM descendant
-// of whatever it was written in, and it is nowhere near it on screen — it
-// covers everything. So a gesture that happened on it is not the gesture of any
-// box it merely sits on top of, and every walk up the tree from the pointer
-// ends here: the boxes above are behind, and behind is not under the finger.
-const TOP_LAYER_SELECTOR = [
-  ":popover-open",
-  "dialog:modal",
-  ":fullscreen",
-].join(",");
+// A gesture that happened on a surface painted in the top layer is not the
+// gesture of any box it merely sits on top of, and every walk up the tree from
+// the pointer ends there: the boxes above are behind, and behind is not under
+// the finger.
 const isTopLayer = (element) => {
   return element.matches(TOP_LAYER_SELECTOR);
 };
@@ -13509,10 +13317,14 @@ const startDragToTravel = (
               : covered,
         pulled: 0,
       };
-      document.documentElement.setAttribute(WALKING_ATTRIBUTE, axis);
-      // What the first pixels may have started selecting is not a selection:
-      // it is the beginning of this travel.
-      collapseSelection();
+      // Not for a finger: it shows no cursor and selects by holding still, never
+      // by moving. Both properties are inherited, so saying it and taking it
+      // back restyles the whole document, the second time in the frame the
+      // finger lifts, which has the most to do.
+      if (pointerDownEvent.pointerType !== "touch") {
+        document.documentElement.setAttribute(WALKING_ATTRIBUTE, axis);
+      }
+      dropPressSelection();
       // The travel exists: from here the pointer is this box's, and it is
       // followed wherever it goes.
       dragGesture.capturePointer();
@@ -13555,9 +13367,9 @@ const startDragToTravel = (
     // gesture that starts on its own is never STARTED — the moment that
     // installs the click it must swallow and the touch it must refuse would
     // never come.
-    // Nothing is being carried: the page keeps its focus, its scrolling and its
-    // cursor while a screen slides under the finger. That is the whole
-    // difference with a drag that moves an object.
+    // Nothing is being carried: the page keeps its focus and its scrolling, and
+    // nothing is laid over it, while a screen slides under the finger. That is
+    // the whole difference with a drag that moves an object.
     documentInteractions: "manual",
     // And a press on text is a selection until it has become a travel, which
     // is where the selection is refused (see where WALKING_ATTRIBUTE is set).
@@ -13673,6 +13485,26 @@ const startDragToTravel = (
       dragGesture?.release();
     },
   };
+};
+
+// What the press started selecting is not a selection: it is the beginning of
+// the travel. The caret a mouse press leaves where it landed is part of it, a
+// selection with nothing in it yet: the browser extends it while it handles the
+// very move that starts the travel, after this ran and whatever user-select says
+// by then, so it has to have nothing left to extend from.
+//
+// The caret of a field being typed in is not the press's: a finger leaves it
+// where it is, and so does a mouse press that keeps the focus there. Without it
+// the field keeps the focus and what is typed next lands elsewhere in the text.
+const dropPressSelection = () => {
+  const selection = window.getSelection();
+  if (!selection) {
+    return;
+  }
+  if (selection.isCollapsed && isEditableElement(document.activeElement)) {
+    return;
+  }
+  selection.removeAllRanges();
 };
 
 // The nearest word wins: what is excluded INSIDE the box takes the press away
@@ -14594,9 +14426,10 @@ const DRAG_IGNORED_SELECTOR =
  *
  * The returned controller exposes a `grab(options)` / `grabViaPointer(event, options)` method.
  * Key grab options:
- * - `element`: the element whose position drives layout calculations (scroll-container detection,
- *   constraints, auto-scroll). Sets `data-grabbed` during the drag.
- * - `referenceElement`: optional sticky-frontier / obstacle reference, defaults to `element`.
+ * - `element`: the element whose position drives layout calculations (constraints, auto-scroll).
+ *   Sets `data-grabbed` during the drag.
+ * - `referenceElement`: optional, defaults to `element`. The one whose scroll container is
+ *   scrolled, and whose stickiness decides when auto-scroll may go back.
  * - `elementToMove`: optional different element to actually translate (e.g. a drag clone).
  *   If omitted, `element` is translated. The translate is read from `dragStyleController`
  *   at grab time so any pre-existing translate is accumulated rather than reset.
@@ -14609,8 +14442,8 @@ const DRAG_IGNORED_SELECTOR =
  *
  * @param {object} [options]
  * @param {boolean} [options.stickyFrontiers=true]
- *   Shrinks the auto-scroll area at sticky boundaries (elements with `data-sticky-left` /
- *   `data-sticky-top`).
+ *   Shrinks the auto-scroll area at sticky boundaries (elements with
+ *   `data-drag-sticky-{left,right,top,bottom}-frontier`).
  * @param {boolean} [options.autoScroll=true]
  *   Whether the scroll container follows the element brought near its edge.
  *   `false` for a board whose places are all on screen and whose way out (a bin,
@@ -14648,8 +14481,8 @@ const DRAG_IGNORED_SELECTOR =
  *   - `"commit"`: bakes the translate into inline styles so the element stays put (default).
  *   - `"cancel"`: discards the translate so the element snaps back to its original position.
  *   - `"cancel-animated"`: same, travelling back to it over `cancelAnimationDuration`.
- *   - `"manual"`: does nothing — the caller is responsible for clearing or committing
- *     the transform via `dragStyleController`.
+ *   - `"manual"`: does nothing — the caller settles it with
+ *     `gestureInfo.cancelPosition()` or `gestureInfo.commitPosition()`.
  * @param {number} [options.cancelAnimationDuration=200]
  *   Duration (ms) of the way back for `"cancel-animated"`.
  * @param {string} [options.cancelAnimationEasing="ease-out"]
@@ -14764,7 +14597,7 @@ const createDragToMoveGestureController = ({
     let elementHeight;
     {
       const updateElementDimension = () => {
-        const elementRect = element.getBoundingClientRect();
+        const elementRect = getBoundingRect(element);
         elementWidth = elementRect.width;
         elementHeight = elementRect.height;
       };
@@ -15109,7 +14942,7 @@ const addPixels = (length, pixels) => {
  *   release. Told, not asked: what comes back is not waited on. Only on the move
  *   path — a copy is what travels for `reorder`/`land`/`toss`, and the original
  *   is not going anywhere to be told about.
- * @param {(detail: {gestureInfo: object, x: number, y: number, rect: DOMRect, toId: string|null|undefined}) => void} [options.onCarrying]
+ * @param {(detail: {gestureInfo: object, copy: Element, x: number, y: number, rect: DOMRect, toId: string|null|undefined}) => void} [options.onCarrying]
  *   The copy is being carried: told on every frame of a `reorder`, `land` or
  *   `toss` (and of a `leave` that carries a copy), with where the copy is and
  *   the place a release would take it to — what drawing something that
@@ -15117,8 +14950,10 @@ const addPixels = (length, pixels) => {
  *   `rect` is the copy's box and `x`/`y` its centre, in the viewport, the point
  *   places are found at. `toId` is what the answer would get: for `land` the
  *   place it would come down on, for `reorder` the item it would go before
- *   (`null` at the end), `undefined` over no place. Told, not asked: what
- *   comes back is not waited on.
+ *   (`null` at the end), `undefined` over no place. `copy` is the copy itself
+ *   (`[navi-drag-clone]`), for what is written on it as it goes — the time it
+ *   would land at. The same copy is handed to `onDragStart`, as its second
+ *   argument's `copy`. Told, not asked: what comes back is not waited on.
  * @param {(detail: {gestureInfo: object, x: number, y: number}) => Promise|void} [options.onMove]
  *   It was put somewhere. It is left where the hand let go of it while this
  *   runs, and travels back if the promise rejects. Once it resolves the position
@@ -15172,12 +15007,18 @@ const addPixels = (length, pixels) => {
  *   than a DOM index, because the two do not match: a list draws fewer rows than
  *   it has, a search reorders them, and the structure may have holes.
  * @param {function} [options.onReorder]
- *   `onReorder(fromId, toId, syncCloneWithDropTarget)` — see its own note below.
+ *   `onReorder(fromId, toId, syncCloneWithDropTarget, { ownToId })` — see its
+ *   own note below.
+ * @param {() => boolean} [options.isAnswerOut]
+ *   Whether the caller still waits on an earlier `onReorder` or `onLand` of this
+ *   same carry, its copy taken back in hand meanwhile. Let go of where the element
+ *   stands, the copy is then reported too: that answer may be about to move the
+ *   element.
  * @param {(detail: {gestureInfo: object}) => Promise|void} [options.onToss]
  *   It was thrown away. The copy leaves the screen while this runs and comes back
  *   if the promise rejects, because the thing still exists and the screen has to
  *   say so.
- * @param {(detail: {fromId: string, toId: string, x: number, y: number, width: number, height: number, syncCloneWithDropTarget: Function}) => Promise|void} [options.onLand]
+ * @param {(detail: {fromId: string, toId: string, x: number, y: number, width: number, height: number, syncCloneWithDropTarget: Function}, options: {onOwnPlace: boolean, findPlaceAgain: Function}) => Promise|void} [options.onLand]
  *   It came down on the element `toId` names, never null: nothing under the
  *   copy is a cancelled release. `x`/`y`/`width`/`height` say WHERE on it, which
  *   is the whole answer when the place is a surface — a plan, a map — with no
@@ -15185,6 +15026,10 @@ const addPixels = (length, pixels) => {
  *   settles, exactly like `onReorder`. `syncCloneWithDropTarget` takes an element
  *   when the place is not the shape of what stands on it: the copy then takes
  *   THAT box instead of the target's.
+ *   `onOwnPlace`: that element is the one carried, a place itself, let go of where
+ *   it stands — reported only under `isAnswerOut`. `findPlaceAgain()` is for a
+ *   caller that answers later: the part of the detail that says the place, as it
+ *   is by then, or null when nothing is there but the element.
  * @param {number} [options.tossDistance=110] How far a throw goes, in px.
  * @param {number} [options.tossSpeed=0.45] And how fast, in px/ms. BOTH are asked
  *   for: one without the other is moving the thing while hesitating, and nothing is
@@ -15223,6 +15068,8 @@ const addPixels = (length, pixels) => {
  * - `syncCloneWithDropTarget`: call it synchronously inside a
  *   `document.startViewTransition` callback, next to the DOM mutation, so the copy
  *   is captured at its landing position.
+ * - `ownToId`: the `toId` of the place the element stands at. Let go of there,
+ *   nothing changes: the two are the same only under `isAnswerOut`.
  * The gesture holds its copy until what `onReorder` returns settles, so returning
  * the transition is what makes the landing continuous.
  */
@@ -15658,6 +15505,7 @@ const startDragToCarryCopy = (
     itemFlow,
     getItemId,
     onReorder,
+    isAnswerOut,
     onLand,
     onToss,
     onLeave,
@@ -15726,6 +15574,12 @@ const startDragToCarryCopy = (
     return dragAfterIntent(
       pointerEvent,
       () => {
+        // What the pointer would be held on left the page during the wait:
+        // there is no grab (see grabViaPointer), so nothing is hidden for it.
+        const heldOn = handedTo ? draggedElement : pointerEvent.target;
+        if (!heldOn.isConnected) {
+          return null;
+        }
         // Here and nowhere else is where a press has turned into a carry — the
         // one moment both ways in (a finger held still, a mouse travelled)
         // agree on.
@@ -15759,6 +15613,15 @@ const startDragToCarryCopy = (
           releasePositionEffect: "manual",
           areaConstraint,
           ...options,
+          // What is held from here is the copy, and it is told with it: the
+          // element itself stays where it was.
+          onDragStart: options.onDragStart
+            ? (gestureInfo) => {
+                options.onDragStart(gestureInfo, {
+                  copy: cloneWrapper.firstElementChild,
+                });
+              }
+            : undefined,
         });
         const dragGesture = gestureController.grabViaPointer(
           pointerEvent,
@@ -15778,6 +15641,11 @@ const startDragToCarryCopy = (
             : {
                 element: draggedElement,
                 elementToMove: cloneWrapper,
+                // Caught, it is wherever it had got to, and how far it can be
+                // taken counts from there.
+                grabOffset: cloneWrapperCaught
+                  ? measureOffset(draggedElement, cloneWrapperCaught)
+                  : undefined,
               },
         );
         // getDropTargetInfo uses gestureInfo.elementImpacted to compute the dragged rect.
@@ -15814,6 +15682,8 @@ const startDragToCarryCopy = (
         // currentReleaseElement: the actual hovered drop target — used to snap the clone on release
         let currentBeforeElement;
         let currentReleaseElement;
+        // the item the grabbed one stands before (null = last), as the list is drawn
+        let ownBeforeElement;
 
         const clearDropHintDOM = () => {
           if (!dropHintEl) {
@@ -15835,29 +15705,17 @@ const startDragToCarryCopy = (
           clearDropHintDOM();
         };
 
-        dragGesture.addDragCallback((gestureInfo) => {
-          if (!dropHintEl) {
-            return;
-          }
-          // Brought to the hand, the copy starts over whatever the finger is on,
-          // and a place found there is one it was never taken to — the release
-          // frame included, which is how a hold let go of without moving would
-          // land. Around where it was brought is its own place, as the element's
-          // box is for a carry that starts there: nothing is under it yet.
-          if (hasNotLeftHand(gestureInfo)) {
-            clearDropHint();
-            gestureInfo.dropTargetInfo = null;
-            return;
-          }
+        const findItems = () => {
           const allItems = [];
           const items = [];
           for (const el of containerElement.querySelectorAll(itemSelector)) {
-            // The copy in hand is a clone of an item, attributes included, and it
-            // lives in this same parent: it matches the selector without being
-            // an item. Excluded here rather than by stripping attributes off the
-            // clone, because a custom itemSelector (a class, a tag) would still
-            // match it.
-            if (cloneWrapper.contains(el)) {
+            // A copy is a clone of an item, attributes included, and it lives in
+            // this same parent: it matches the selector without being an item.
+            // The one in hand, and those of earlier carries still waiting on
+            // their answer. Excluded here rather than by stripping attributes
+            // off the clone, because a custom itemSelector (a class, a tag)
+            // would still match it.
+            if (el.closest("[navi-drag-clone-wrapper]")) {
               continue;
             }
             // An item inside another item belongs to a list nested in it — the
@@ -15872,20 +15730,48 @@ const startDragToCarryCopy = (
               items.push(el);
             }
           }
+          return { allItems, items };
+        };
+        // The place of a board the copy is over. A piece that is a place too
+        // stands on its own, or the copy would be given to the neighbour it
+        // touches — after the others: a surface under it is what it is over.
+        const findPlaceOnBoard = (gestureInfo) => {
+          const { allItems, items } = findItems();
+          const places =
+            allItems.length === items.length
+              ? items
+              : [...items, draggedElement];
+          return getDropTargetInfo(gestureInfo, places);
+        };
 
-          const flow = canLand ? undefined : flowSaid || readItemFlow(allItems);
-          const dropTargetInfo = canLand
-            ? getDropTargetInfo(gestureInfo, items)
-            : findPlaceInList(gestureInfo, items, flow);
-          gestureInfo.dropTargetInfo = dropTargetInfo || null;
-          if (!dropTargetInfo) {
+        dragGesture.addDragCallback((gestureInfo) => {
+          if (!dropHintEl) {
+            return;
+          }
+          // Brought to the hand, the copy starts over whatever the finger is on,
+          // and a place found there is one it was never taken to — the release
+          // frame included, which is how a hold let go of without moving would
+          // land. Around where it was brought is its own place, as the element's
+          // box is for a carry that starts there: nothing is under it yet.
+          if (hasNotLeftHand(gestureInfo)) {
             clearDropHint();
+            gestureInfo.dropTargetInfo = null;
             return;
           }
           if (canLand) {
+            const placeInfo = findPlaceOnBoard(gestureInfo);
+            gestureInfo.dropTargetInfo = placeInfo || null;
             // The whole element is the target, so which of its edges the copy came
             // in by says nothing: there is no gap to be on one side of.
-            const dropElement = dropTargetInfo.element;
+            const dropElement = placeInfo ? placeInfo.element : null;
+            if (
+              !dropElement ||
+              // Where it stands already, and nothing is about to move it.
+              (dropElement === draggedElement && !isAnswerOut?.())
+            ) {
+              clearDropHint();
+              return;
+            }
             if (dropElement === currentReleaseElement) {
               return;
             }
@@ -15910,6 +15796,14 @@ const startDragToCarryCopy = (
             );
             return;
           }
+          const { allItems, items } = findItems();
+          const flow = flowSaid || readItemFlow(allItems);
+          const dropTargetInfo = findPlaceInList(gestureInfo, items, flow);
+          gestureInfo.dropTargetInfo = dropTargetInfo || null;
+          if (!dropTargetInfo) {
+            clearDropHint();
+            return;
+          }
           // Convert {element, side} to a beforeElement using the items array
           // (not nextElementSibling, which breaks if non-item elements exist between items).
           //   side "start" → insert before the hovered element
@@ -15919,11 +15813,11 @@ const startDragToCarryCopy = (
             dropTargetInfo.side === "start"
               ? dropTargetInfo.element
               : (items[hoveredIndex + 1] ?? null);
-          // Detect no-op: result would leave the grabbed element in the same position.
+          // Left where it stands, nothing changes — unless an earlier answer of
+          // this carry is still out, and about to move it.
           const elementIndex = allItems.indexOf(draggedElement);
-          const elementNextItem = allItems[elementIndex + 1] ?? null;
-          const isNoop = beforeElement === elementNextItem;
-          if (isNoop) {
+          ownBeforeElement = allItems[elementIndex + 1] ?? null;
+          if (beforeElement === ownBeforeElement && !isAnswerOut?.()) {
             clearDropHint();
             return;
           }
@@ -15990,6 +15884,7 @@ const startDragToCarryCopy = (
                   : null;
             onCarrying({
               gestureInfo,
+              copy: cloneWrapper.firstElementChild,
               x: rect.left + rect.width / 2,
               y: rect.top + rect.height / 2,
               rect,
@@ -16059,11 +15954,20 @@ const startDragToCarryCopy = (
           // What the answer said no with, once the copy is home: told with the
           // end of the carry, where the original stands again.
           let refusal = null;
+          const takeCopyHome = async () => {
+            if (copyLetGoOf.isCaught()) {
+              // Taken back in hand before the refusal came: it goes where that
+              // hand takes it.
+              return;
+            }
+            await settleCloneBack(cloneWrapper, draggedElement);
+          };
           // The copy stops where the hand left it, and the answer is given a way to
           // take it the rest of the way — synchronously, inside a view transition, so
           // it is captured where it lands rather than where it was let go of.
           const landCopyOn = async (targetElement, answer) => {
             const clone = cloneWrapper.firstElementChild;
+            let landingPlace = targetElement;
             // The place is the application's, and so is how long it lives: one
             // drawn only while something is carried may be taken away by the
             // release, before the answer lands the copy on it. Its box as the hand
@@ -16078,9 +15982,11 @@ const startDragToCarryCopy = (
             // has to keep its own size and land where the item will be. Said with
             // an element, because the caller has one — the piece already standing
             // there, the empty slot waiting.
-            const syncCloneWithDropTarget = (
-              landingElement = targetElement,
-            ) => {
+            const syncCloneWithDropTarget = (landingElement = landingPlace) => {
+              if (copyLetGoOf.isCaught()) {
+                // In a hand again: it is drawn where that hand has it.
+                return;
+              }
               if (
                 landingElement === targetElement &&
                 !targetElement.isConnected
@@ -16094,14 +16000,16 @@ const startDragToCarryCopy = (
               clone.removeAttribute("navi-drag-clone");
             };
             try {
-              await answer(syncCloneWithDropTarget);
+              await answer(syncCloneWithDropTarget, (otherPlace) => {
+                landingPlace = otherPlace;
+              });
             } catch (error) {
               // Coming down on a place can be a QUESTION, and the answer may be
               // no. Refused, the thing is still where it was and the screen has
               // to say so: the copy takes the same journey home a refused throw
               // takes — from wherever it got to, which is where it visibly is.
               refusal = { error };
-              await settleCloneBack(cloneWrapper, draggedElement);
+              await takeCopyHome();
             }
           };
 
@@ -16120,7 +16028,7 @@ const startDragToCarryCopy = (
               // over the original, and taking it away then reveals the row in
               // place.
               refusal = { error: tossed.error };
-              await settleCloneBack(cloneWrapper, draggedElement);
+              await takeCopyHome();
             }
           } else if (dropMeans === "leave") {
             setCloneViewportRect(cloneWrapper, cloneWrapper);
@@ -16128,20 +16036,58 @@ const startDragToCarryCopy = (
             const left = await letCloneGo(cloneWrapper, gestureInfo, onLeave);
             if (!left.gone) {
               refusal = { error: left.error };
-              await settleCloneBack(cloneWrapper, draggedElement);
+              await takeCopyHome();
             }
           } else if (dropMeans === "land") {
             // Read before the copy is put down: landing bakes its position and
             // drops the transform, and where it came down is where the hand let
             // go of it.
-            const landedAt = getRectInside(cloneWrapper, currentReleaseElement);
-            await landCopyOn(currentReleaseElement, (syncCloneWithDropTarget) =>
-              onLand({
-                fromId: getItemId(draggedElement),
-                toId: getItemId(currentReleaseElement),
-                ...landedAt,
-                syncCloneWithDropTarget,
-              }),
+            const releasePlace = currentReleaseElement;
+            const releasePlaceDetail = {
+              toId: getItemId(releasePlace),
+              ...getRectInside(cloneWrapper, releasePlace),
+            };
+            await landCopyOn(
+              releasePlace,
+              (syncCloneWithDropTarget, landOnOtherPlace) => {
+                // An answer that came in between may have moved a place that is a
+                // piece itself: what the copy was let go of on is then the one
+                // standing there. A zone is not moved by an answer, and stays the
+                // one that was chosen wherever it is drawn.
+                const findPlaceAgain = () => {
+                  const onOwnPlace = releasePlace === draggedElement;
+                  if (
+                    !onOwnPlace &&
+                    !releasePlace.hasAttribute("data-drag-source")
+                  ) {
+                    return releasePlaceDetail;
+                  }
+                  const placeInfo = findPlaceOnBoard({ element: cloneWrapper });
+                  if (!placeInfo) {
+                    return onOwnPlace ? null : releasePlaceDetail;
+                  }
+                  const placeElement = placeInfo.element;
+                  if (placeElement === draggedElement) {
+                    return null;
+                  }
+                  landOnOtherPlace(placeElement);
+                  return {
+                    toId: getItemId(placeElement),
+                    ...getRectInside(cloneWrapper, placeElement),
+                  };
+                };
+                return onLand(
+                  {
+                    fromId: getItemId(draggedElement),
+                    ...releasePlaceDetail,
+                    syncCloneWithDropTarget,
+                  },
+                  {
+                    onOwnPlace: releasePlace === draggedElement,
+                    findPlaceAgain,
+                  },
+                );
+              },
             );
           } else if (dropMeans === "reorder") {
             await landCopyOn(currentReleaseElement, (syncCloneWithDropTarget) =>
@@ -16149,6 +16095,11 @@ const startDragToCarryCopy = (
                 getItemId(draggedElement),
                 currentBeforeElement ? getItemId(currentBeforeElement) : null,
                 syncCloneWithDropTarget,
+                {
+                  ownToId: ownBeforeElement
+                    ? getItemId(ownBeforeElement)
+                    : null,
+                },
               ),
             );
           }
@@ -16540,6 +16491,9 @@ const whenAnimationDone = (animation) => {
   );
 };
 
+// The copies let go of and still on screen, in the order they were let go of:
+// each one is above those before it in the top layer.
+const copyLetGoOfArray = [];
 /**
  * The copy is let go of, and it is still there: flying home, coming down on a
  * place, waiting on an answer. It is still the object for all that time — a hand
@@ -16569,8 +16523,9 @@ const whenAnimationDone = (animation) => {
  * caught either way. Same reason, same shape as the box of travelling pages
  * (see route_travel.jsx in navi).
  *
- * @returns {{settled: function}} `settled()` resolves to whether the copy was
- * taken back in hand — and then it belongs to the new gesture, not to this one.
+ * @returns {{isCaught: function, settled: function}} `isCaught()` says whether the
+ * copy was taken back in hand — and then it belongs to the new gesture, not to this
+ * one. `settled()` resolves to the same, once no hand is on it.
  */
 const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   let caught = false;
@@ -16578,16 +16533,23 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   // From a press on the copy to its end, or to the carry it became, which refuses
   // its own moves from then on.
   let pressOnCopy = false;
+  const letGoOf = { cloneWrapper };
+  copyLetGoOfArray.push(letGoOf);
   const onPointerDown = (pointerDownEvent) => {
-    const { left, right, top, bottom } = cloneWrapper.getBoundingClientRect();
-    const { clientX, clientY } = pointerDownEvent;
-    if (
-      clientX < left ||
-      clientX > right ||
-      clientY < top ||
-      clientY > bottom
-    ) {
+    if (!isPressWithin(pointerDownEvent, cloneWrapper)) {
       // Somewhere else on the page: this press is not about the copy.
+      return;
+    }
+    const copiesAbove = copyLetGoOfArray.slice(
+      copyLetGoOfArray.indexOf(letGoOf) + 1,
+    );
+    if (
+      copiesAbove.some((above) =>
+        isPressWithin(pointerDownEvent, above.cloneWrapper),
+      )
+    ) {
+      // Two copies can stand on one place, each waiting on its answer: the hand
+      // takes the one it sees.
       return;
     }
     let pressIsOverResolve;
@@ -16644,6 +16606,7 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
   });
 
   return {
+    isCaught: () => caught,
     settled: async () => {
       // A hand that lets go and presses again while the copy is still there is
       // one more press to wait out, not a press that was already over.
@@ -16652,7 +16615,10 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
         awaited = pressIsOver;
         await awaited;
       }
-      cloneWrapper.removeAttribute("data-catchable");
+      if (!caught) {
+        cloneWrapper.removeAttribute("data-catchable");
+      }
+      copyLetGoOfArray.splice(copyLetGoOfArray.indexOf(letGoOf), 1);
       document.removeEventListener("pointerdown", onPointerDown, true);
       root.removeEventListener("touchmove", refusePanOfCopyPress, {
         capture: true,
@@ -16660,6 +16626,14 @@ const letCopyBeCaught = (cloneWrapper, carryAgain) => {
       return caught;
     },
   };
+};
+
+const isPressWithin = (pointerEvent, element) => {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  const { clientX, clientY } = pointerEvent;
+  return (
+    clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
+  );
 };
 
 // What a copy is given when it is picked up: the point it lifts FROM, and the
@@ -16684,6 +16658,12 @@ const measureReach = (element, pointer) => {
     x: pointer.clientX - (rect.left + rect.width / 2),
     y: pointer.clientY - (rect.top + rect.height / 2),
   };
+};
+
+const measureOffset = (element, otherElement) => {
+  const rect = element.getBoundingClientRect();
+  const otherRect = otherElement.getBoundingClientRect();
+  return { x: otherRect.left - rect.left, y: otherRect.top - rect.top };
 };
 
 let dragCloneCount = 0;
@@ -16828,7 +16808,6 @@ const startDragToResizeGesture = (
       onRelease?.(...args);
     },
   });
-  elementWithDataResizeHandle.setAttribute("data-active", "");
   const dragToResizeGesture = dragToResizeGestureController.grabViaPointer(
     pointerdownEvent,
     {
@@ -16843,6 +16822,10 @@ const startDragToResizeGesture = (
       ...options,
     },
   );
+  if (!dragToResizeGesture) {
+    return null;
+  }
+  elementWithDataResizeHandle.setAttribute("data-active", "");
   return dragToResizeGesture;
 };
 
@@ -17374,12 +17357,15 @@ const stickyAsRelativeCoords = (
   }
 
   // For container scrolling: check if element is currently stuck and calculate offset
+  // A sticky element sticks to the scrollport: inside the container's border,
+  // past a scrollbar on its start side (clientLeft/Top).
   const scrollContainerRect = scrollContainer.getBoundingClientRect();
+  const scrollportLeft = scrollContainerRect.left + scrollContainer.clientLeft;
+  const scrollportTop = scrollContainerRect.top + scrollContainer.clientTop;
   if (hasStickyLeftAttribute) {
     const cssLeftValue = parseFloat(computedStyle.left) || 0;
     // Check if element is stuck to the left edge of the scrollable container
-    const isStuckLeft =
-      elementRect.left <= scrollContainerRect.left + cssLeftValue;
+    const isStuckLeft = elementRect.left <= scrollportLeft + cssLeftValue;
     if (isStuckLeft) {
       // Element is stuck - calculate its offset relative to reference element
       const elementOffsetRelative =
@@ -17393,7 +17379,7 @@ const stickyAsRelativeCoords = (
   if (hasTopStickyAttribute) {
     const cssTopValue = parseFloat(computedStyle.top) || 0;
     // Check if element is stuck to the top edge of the scrollable container
-    const isStuckTop = elementRect.top <= scrollContainerRect.top + cssTopValue;
+    const isStuckTop = elementRect.top <= scrollportTop + cssTopValue;
     if (isStuckTop) {
       // Element is stuck - calculate its offset relative to reference element
       const elementOffsetRelative = elementRect.top - referenceElementRect.top;
@@ -17691,31 +17677,6 @@ const setPlacementViewportInsets = (getInsets) => {
   getPlacementViewportInsets = getInsets;
 };
 
-const isEditableElement = (element) => {
-  if (!element) {
-    return false;
-  }
-  if (element.tagName === "TEXTAREA" || element.isContentEditable) {
-    return true;
-  }
-  if (element.tagName === "INPUT") {
-    return !NON_TYPING_INPUT_TYPES.has(element.type);
-  }
-  return false;
-};
-const NON_TYPING_INPUT_TYPES = new Set([
-  "button",
-  "checkbox",
-  "color",
-  "file",
-  "hidden",
-  "image",
-  "radio",
-  "range",
-  "reset",
-  "submit",
-]);
-
 // Minimum fraction of element width/height that must be visible on the preferred side
 // before flipping to the opposite side. Prevents flickering near the flip threshold.
 const MIN_CONTENT_VISIBILITY_RATIO = 0.6;
@@ -17855,23 +17816,21 @@ const visibleRectEffect = (
     const visibleAreaLeft = scrollLeft;
     const visibleAreaTop = scrollTop;
 
-    // Get element position relative to its scrollable parent
-    let elementAbsoluteLeft;
-    let elementAbsoluteTop;
-    if (scrollContainerIsDocument) {
-      // For document scrolling, use offsetLeft/offsetTop relative to document
-      const rect = element.getBoundingClientRect();
-      elementAbsoluteLeft = rect.left + scrollLeft;
-      elementAbsoluteTop = rect.top + scrollTop;
-    } else {
-      // For custom container, get position relative to the container
-      const elementRect = element.getBoundingClientRect();
+    // Where the scrollport starts on screen: the viewport's origin for the
+    // document, and for a custom container the inside of its border, past a
+    // scrollbar on its start side (clientLeft/Top) — what scrollLeft/Top and
+    // clientWidth/Height measure from.
+    let scrollportLeft = 0;
+    let scrollportTop = 0;
+    if (!scrollContainerIsDocument) {
       const scrollContainerRect = scrollContainer.getBoundingClientRect();
-      elementAbsoluteLeft =
-        elementRect.left - scrollContainerRect.left + scrollLeft;
-      elementAbsoluteTop =
-        elementRect.top - scrollContainerRect.top + scrollTop;
+      scrollportLeft = scrollContainerRect.left + scrollContainer.clientLeft;
+      scrollportTop = scrollContainerRect.top + scrollContainer.clientTop;
     }
+    // Get element position relative to its scrollable parent
+    const elementRect = element.getBoundingClientRect();
+    const elementAbsoluteLeft = elementRect.left - scrollportLeft + scrollLeft;
+    const elementAbsoluteTop = elementRect.top - scrollportTop + scrollTop;
 
     const leftVisible =
       visibleAreaLeft < elementAbsoluteLeft
@@ -17882,17 +17841,11 @@ const visibleRectEffect = (
         ? elementAbsoluteTop - visibleAreaTop
         : 0;
     // Convert to overlay coordinates (adjust for custom scrollable container)
-    let overlayLeft = leftVisible;
-    let overlayTop = topVisible;
-    if (!scrollContainerIsDocument) {
-      const { left: scrollableLeft, top: scrollableTop } =
-        scrollContainer.getBoundingClientRect();
-      overlayLeft += scrollableLeft;
-      overlayTop += scrollableTop;
-    }
+    const overlayLeft = leftVisible + scrollportLeft;
+    const overlayTop = topVisible + scrollportTop;
 
     // 2. Calculate element visible width/height
-    const { width, height } = element.getBoundingClientRect();
+    const { width, height } = elementRect;
     lastMeasuredWidth = width;
     lastMeasuredHeight = height;
     const visibleAreaWidth = scrollContainer.clientWidth;
@@ -22325,7 +22278,8 @@ const initFlexDetailsSet = (
         const moveDiff = -yMove;
         applyMoveDiffToSizes(moveDiff, reason);
         applyAllocatedSpaces({
-          reason: gesture.isMouseUp ? "mouse_resize_end" : "mouse_resize",
+          reason:
+            gesture.status === "released" ? "mouse_resize_end" : "mouse_resize",
         });
         currentAllocatedSpaceMap = new Map(allocatedSpaceMap);
         allocatedSpaceMap = new Map(startAllocatedSpaceMap);
@@ -22366,8 +22320,7 @@ const initFlexDetailsSet = (
           start(gesture.element);
         },
         onDrag: (gesture) => {
-          const yMove = gesture.yMove;
-          move(yMove, gesture);
+          move(gesture.layout.yDelta, gesture);
         },
         onRelease: () => {
           end();
@@ -22968,4 +22921,4 @@ const useResizeStatus = (elementRef, { as = "number" } = {}) => {
   };
 };
 
-export { EASING, ELEMENT_SIZE_CHANGE, activeElementSignal, addActiveElementEffect, addAttributeEffect, allowWheelThrough, appendStyles, applyNewPosition, canScroll, captureScrollState, chainEvent, claimWheelGesture, clickIsSuppressed, closestOpenableAncestor, contrastColor, createBackgroundColorTransition, createBackgroundTransition, createBorderRadiusTransition, createBorderTransition, createDragGestureController, createDragToMoveGestureController, createEventGroupLogger, createGroupTransitionController, createHeightTransition, createInternalCustomEvent, createIterableWeakSet, createOpacityTransition, createPubSub, createStyleController, createTimelineTransition, createTransition, createTranslateXTransition, createValueEffect, createWidthTransition, cubicBezier, dispatchCustomEvent, dispatchInternalCustomEvent, dispatchPublicCustomEvent, dragAfterIntent, dragSourceThatStoodDown, elementIsFocusable, elementIsVisibleForFocus, elementIsVisuallyVisible, findAfter, findAncestor, findBefore, findDescendant, findEvent, findFocusDelegateTarget, findFocusable, findSelfOrAncestorFixedPosition, formatEventSideEffect, getAncestorOpenType, getAvailableHeight, getAvailableWidth, getBackground, getBackgroundColor, getBorder, getBorderRadius, getBorderSizes, getContrastRatio, getDefaultStyles, getDragCoordinates, getDropTargetInfo, getElementSignature, getFirstVisuallyVisibleAncestor, getFocusVisibilityInfo, getHeight, getHeightWithoutTransition, getInnerHeight, getInnerWidth, getKeyboardEventDefaultAction, getLuminance, getMarginSizes, getMaxHeight, getMaxWidth, getMinHeight, getMinWidth, getOpacity, getOpacityWithoutTransition, getPaddingSizes, getPositionedParent, getPositioningScrollOffset, getPreferedColorScheme, getScrollBox, getScrollContainer, getScrollContainerSet, getScrollIntoViewScopedOffsets, getScrollRelativeRect, getSelfAndAncestorScrolls, getStyle, getTranslateX, getTranslateXWithoutTransition, getTranslateY, getVirtualKeyboardOverlayHeight, getVisuallyVisibleInfo, getWidth, getWidthWithoutTransition, hasCSSSizeUnit, initFlexDetailsSet, initFocusGroup, initPositionSticky, installPanZoom, isAncestorOpen, isDisplayedDespiteClosedAncestor, isPressDisputedByDrag, isPressDrivenClick, isPrimaryButtonEvent, isSameColor, isScrollable, isTouchDrivenEvent, keepTouchRefusable, markDragSource, measureLongestVisualLineWidth, measureScrollbar, measureWidestChildRow, mergeOneStyle, mergeTwoStyles, normalizeKeyboardKey, normalizeStyle, normalizeStyles, observeAncestorOpenState, onAncestorReopen, overflowGoesToViewport, parsePositionArea, parseStyle, performTabNavigation, pickPositionRelativeTo, prefersDarkColors, prefersLightColors, preventFocusNav, preventFocusNavViaKeyboard, preventIntermediateScrollbar, refuseDragTo, releaseWheelGesture, resolveCSSColor, resolveCSSSize, resolveColorLuminance, resolveOklchLightness, scrollIntoViewScoped, scrollIntoViewThroughScrollables, scrollIntoViewWithStickyAwareness, scrollRoomTowards, setAttribute, setAttributes, setPlacementViewportInsets, setStyles, setVirtualKeyboardOverlaysContent, snapToPixel, startDragTo, startDragToResizeGesture, startDragToTravel, stickyAsRelativeCoords, stringifyStyle, subscribeVirtualKeyboardGeometryChange, subscribeVisualViewportResizeSettled, subscribeWindowResizeSettled, suppressClickAfterGesture, trapFocusInside, trapScrollInside, useActiveElement, useAvailableHeight, useAvailableWidth, useMaxHeight, useMaxWidth, useResizeStatus, visibleRectEffect, waitForPressHeld, waitForTap, wheelGestureIsTakenFrom };
+export { EASING, ELEMENT_SIZE_CHANGE, activeElementSignal, addActiveElementEffect, addAttributeEffect, allowWheelThrough, appendStyles, applyNewPosition, canScroll, captureScrollState, chainEvent, claimWheelGesture, clickIsSuppressed, closestOpenableAncestor, contrastColor, createBackgroundColorTransition, createBackgroundTransition, createBorderRadiusTransition, createBorderTransition, createDragGestureController, createDragToMoveGestureController, createEventGroupLogger, createGroupTransitionController, createHeightTransition, createInternalCustomEvent, createIterableWeakSet, createOpacityTransition, createPubSub, createStyleController, createTimelineTransition, createTransition, createTranslateXTransition, createValueEffect, createWidthTransition, cubicBezier, dispatchCustomEvent, dispatchInternalCustomEvent, dispatchPublicCustomEvent, dragAfterIntent, dragSourceThatStoodDown, elementIsFocusable, elementIsVisibleForFocus, elementIsVisuallyVisible, findAfter, findAncestor, findBefore, findDescendant, findEvent, findFocusDelegateTarget, findFocusable, findSelfOrAncestorFixedPosition, formatEventSideEffect, getAncestorOpenType, getAvailableHeight, getAvailableWidth, getBackground, getBackgroundColor, getBorder, getBorderRadius, getBorderSizes, getBoundingRect, getContrastRatio, getDefaultStyles, getDragCoordinates, getDropTargetInfo, getElementSignature, getFirstVisuallyVisibleAncestor, getFocusVisibilityInfo, getHeight, getHeightWithoutTransition, getInnerHeight, getInnerWidth, getKeyboardEventDefaultAction, getLuminance, getMarginSizes, getMaxHeight, getMaxWidth, getMinHeight, getMinWidth, getOpacity, getOpacityWithoutTransition, getPaddingSizes, getPositionedParent, getPositioningScrollOffset, getPreferedColorScheme, getScrollBox, getScrollContainer, getScrollContainerSet, getScrollIntoViewScopedOffsets, getScrollRelativeRect, getSelfAndAncestorScrolls, getStyle, getTranslateX, getTranslateXWithoutTransition, getTranslateY, getVirtualKeyboardOverlayHeight, getVisuallyVisibleInfo, getWidth, getWidthWithoutTransition, hasCSSSizeUnit, initFlexDetailsSet, initFocusGroup, initPositionSticky, installPanZoom, isAncestorOpen, isDisplayedDespiteClosedAncestor, isFocusNavMarked, isPressDisputedByDrag, isPressDrivenClick, isPrimaryButtonEvent, isSameColor, isScrollable, isTouchDrivenEvent, keepTouchRefusable, markDragSource, measureLongestVisualLineWidth, measureScrollbar, measureWidestChildRow, mergeOneStyle, mergeTwoStyles, normalizeKeyboardKey, normalizeStyle, normalizeStyles, observeAncestorOpenState, onAncestorReopen, overflowGoesToViewport, parsePositionArea, parseStyle, performTabNavigation, pickPositionRelativeTo, prefersDarkColors, prefersLightColors, preventFocusNav, preventFocusNavViaKeyboard, preventIntermediateScrollbar, refuseDragTo, releaseWheelGesture, resolveCSSColor, resolveCSSSize, resolveColorLuminance, resolveOklchLightness, scrollIntoViewScoped, scrollIntoViewThroughScrollables, scrollRoomTowards, setAttribute, setAttributes, setPlacementViewportInsets, setStyles, setVirtualKeyboardOverlaysContent, snapToPixel, startDragTo, startDragToResizeGesture, startDragToTravel, stickyAsRelativeCoords, stringifyStyle, subscribeVirtualKeyboardGeometryChange, subscribeVisualViewportResizeSettled, subscribeWindowResizeSettled, suppressClickAfterGesture, trapFocusInside, trapScrollInside, useActiveElement, useAvailableHeight, useAvailableWidth, useMaxHeight, useMaxWidth, useResizeStatus, visibleRectEffect, waitForPressHeld, waitForTap, wheelGestureIsTakenFrom };

@@ -2,6 +2,7 @@ import {
   createDragToMoveGestureController,
   createPubSub,
   dragAfterIntent,
+  getBoundingRect,
   getDropTargetInfo,
   getScrollContainer,
   stickyAsRelativeCoords,
@@ -360,15 +361,13 @@ export const initDragTableColumnViaPointer = (
 
       const updateDropTarget = (dropTargetInfo) => {
         const targetColumn = dropTargetInfo.element;
-        const targetColumnIndex = dropTargetInfo.index;
-        dropColumnIndex = targetColumnIndex;
+        dropColumnIndex = colElements.indexOf(targetColumn);
         if (dropColumnIndex === columnIndex) {
           dropPreview.removeAttribute("data-visible");
           return;
         }
         // Position the invisible container to match the target column
-        const { left, top, width, height } =
-          targetColumn.getBoundingClientRect();
+        const { left, top, width, height } = getBoundingRect(targetColumn);
         dropPreview.style.setProperty("--column-left", `${left}px`);
         dropPreview.style.setProperty("--column-top", `${top}px`);
         dropPreview.style.setProperty("--column-width", `${width}px`);

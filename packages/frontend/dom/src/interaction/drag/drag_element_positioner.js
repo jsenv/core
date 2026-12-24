@@ -1,3 +1,4 @@
+import { getBoundingRect } from "../../position/bounding_rect.js";
 import { getPositionedParent } from "../../position/offset_parent.js";
 import { findSelfOrAncestorFixedPosition } from "../../position/position_fixed.js";
 import { getScrollContainer } from "../scroll/scroll_container.js";
@@ -129,7 +130,7 @@ export const createDragElementPositioner = (
 
 const getScrollablePosition = (element, scrollContainer) => {
   const { left: elementViewportLeft, top: elementViewportTop } =
-    element.getBoundingClientRect();
+    getBoundingRect(element);
   const scrollContainerIsDocument = scrollContainer === documentElement;
   if (scrollContainerIsDocument) {
     return [elementViewportLeft, elementViewportTop];

@@ -63,7 +63,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
  *   its visible rank. Returns undefined when index is out of range.
  *
  *   setOrder(ids): gives each tracked item its position from its rank in
- *   `ids`.
+ *   `ids`, the ones not in it going last.
  *
  *   peekItems(): the items as they stand right now, without waiting for the
  *   deferred notification — what a sibling rendering after the items must read
@@ -371,20 +371,35 @@ const createItemTracker = (onChange) => {
   };
 
   const setOrder = (ids) => {
-    let changed = false;
+    const orderById = new Map();
     for (let i = 0; i < ids.length; i++) {
-      const key = idToKey.get(ids[i]);
-      if (key === undefined || !allRegistrations.has(key)) {
-        continue;
-      }
-      if (keyToExplicitOrder.get(key) === i) {
-        continue;
-      }
-      syncItem(key, i, allRegistrations.get(key));
-      changed = true;
+      orderById.set(ids[i], i);
     }
-    if (changed) {
-      notify();
+    let changed = false;
+    for (const key of allOrderedKeys) {
+      const order = orderById.get(allRegistrations.get(key).id) ?? Infinity;
+      if (keyToExplicitOrder.get(key) !== order) {
+        keyToExplicitOrder.set(key, order);
+        changed = true;
+      }
+    }
+    if (!changed) {
+      return;
+    }
+    // Sorted once every order is known: a binary insertion (see insertKey) needs
+    // the keys around it to be sorted already.
+    sortKeys(allOrderedKeys, keyToAllOrderedIndex);
+    sortKeys(orderedKeys, keyToOrderedIndex);
+    notify();
+  };
+  const sortKeys = (keys, keyToIndex) => {
+    keys.sort((a, b) => {
+      const orderA = keyToExplicitOrder.get(a);
+      const orderB = keyToExplicitOrder.get(b);
+      return orderA === orderB ? 0 : orderA < orderB ? -1 : 1;
+    });
+    for (let i = 0; i < keys.length; i++) {
+      keyToIndex.set(keys[i], i);
     }
   };
 

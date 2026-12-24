@@ -40,10 +40,15 @@
  * Note how border disappear for sticky elements when using border-collapse (https://bugzilla.mozilla.org/show_bug.cgi?id=1727594)
  */
 
-import { addActiveElementEffect } from "@jsenv/dom";
+import {
+  addActiveElementEffect,
+  getKeyboardEventDefaultAction,
+  isFocusNavMarked,
+  preventFocusNav,
+} from "@jsenv/dom";
 import { createContext, toChildArray } from "preact";
 import { memo } from "preact/compat";
-import { useContext, useLayoutEffect, useRef } from "preact/hooks";
+import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { useKeyboardShortcuts } from "../../keyboard/keyboard_shortcuts.js";
 import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
@@ -75,8 +80,9 @@ import {
   TableSizeContext,
   useTableSizeContextValue,
 } from "./resize/table_size.js";
+import { ARROW_MOVES, readTableGrid } from "./selection/table_grid.js";
 import {
-  readCellValues,
+  parseTableSelectionValue,
   stringifyTableSelectionValue,
   TableSelectionContext,
   useTableSelectionContextValue,
@@ -92,6 +98,11 @@ import "./sticky/table_sticky.jsx";
 import { TableStickyFrontier } from "./sticky/table_sticky.jsx";
 import { installTableCss } from "./table_css.js";
 import { TableUI } from "./table_ui.jsx";
+import {
+  TableRowWindowContext,
+  WindowRowContext,
+} from "./window/table_row_window.js";
+import { TableRowWindow } from "./window/table_row_window.jsx";
 
 const [useColumnTrackerProviders, useRegisterColumn, useColumnByIndex] =
   /*#__PURE__*/ createIsolatedItemTracker();
@@ -101,9 +112,74 @@ const useRegisterRow = (rowItem) => {
   const tracker = useContext(TableRowTrackerContext);
   return tracker.useTrackItem(rowItem);
 };
-const useRowByIndex = (index) => {
-  const tracker = useContext(TableRowTrackerContext);
-  return tracker.getTrackedItemByIndex(index);
+// A row learns its rank by rendering, and the DOM has the last word: a row added
+// between two others, sorted or following a removed one rendered with another.
+const TableRowRanksContext = createContext(null);
+const createRowRanks = (tableRef, rowTracker) => {
+  const rankedRowMap = new Map(); // <tr> → { id, rowIndex, render }
+  let checkScheduled = false;
+  const check = () => {
+    checkScheduled = false;
+    const table = tableRef.current;
+    if (!table) {
+      return;
+    }
+    const rankedRows = [];
+    for (const rowElement of table.rows) {
+      const rankedRow = rankedRowMap.get(rowElement);
+      if (rankedRow) {
+        rankedRows.push(rankedRow);
+      }
+    }
+    rowTracker.setOrder(rankedRows.map(({ id }) => id));
+    for (let i = 0; i < rankedRows.length; i++) {
+      const { id, rowIndex, render } = rankedRows[i];
+      if (rowIndex === i) {
+        continue;
+      }
+      // Two rows with the same id cannot both have their rank: rendering would
+      // not give it to them.
+      if (rowTracker.getTrackedItemByIndex(i)?.id === id) {
+        render();
+      }
+    }
+  };
+  const scheduleCheck = () => {
+    if (checkScheduled) {
+      return;
+    }
+    checkScheduled = true;
+    queueMicrotask(check);
+  };
+  return {
+    set: (rowElement, rankedRow) => {
+      rankedRowMap.set(rowElement, rankedRow);
+      scheduleCheck();
+    },
+    delete: (rowElement) => {
+      rankedRowMap.delete(rowElement);
+      scheduleCheck();
+    },
+  };
+};
+const useRowRank = (rowRef, id, rowIndex, { enabled }) => {
+  const rowRanks = useContext(TableRowRanksContext);
+  const [, setRenderCount] = useState(0);
+  useLayoutEffect(() => {
+    if (enabled) {
+      rowRanks.set(rowRef.current, {
+        id,
+        rowIndex,
+        render: () => setRenderCount((count) => count + 1),
+      });
+    }
+  });
+  useLayoutEffect(() => {
+    const rowElement = rowRef.current;
+    return () => {
+      rowRanks.delete(rowElement);
+    };
+  }, []);
 };
 
 const ColumnProducerProviderContext = createContext();
@@ -184,20 +260,39 @@ export const Table = (props) => {
   const [ColumnProducerProvider, ColumnConsumerProvider, columns] =
     useColumnTrackerProviders();
   const rowTracker = useItemTracker();
+  const [rowRanks] = useState(() => createRowRanks(ref, rowTracker));
 
   // selection
-  const selectionController = useTableSelectionController({
-    tableRef: ref,
-    selection,
-    onSelectionChange,
-    selectionColor,
-  });
+  const rowWindowRef = useRef(null);
+  const readGrid = useStableCallback(() =>
+    readTableGrid(ref.current, columns, rowWindowRef.current),
+  );
+  const [selectionController, updateSelectionBorders] =
+    useTableSelectionController({
+      tableRef: ref,
+      readGrid,
+      selection,
+      onSelectionChange,
+      selectionColor,
+    });
   const selectionContextValue = useTableSelectionContextValue(
     selection,
     selectionController,
     Boolean(onSelectionChange),
   );
 
+  const onRowsMounted = useStableCallback(updateSelectionBorders);
+  const [rowWindowContextValue] = useState(() => {
+    return {
+      tableRef: ref,
+      rowWindowRef,
+      rowTracker,
+      columns,
+      onRowsMounted,
+    };
+  });
+
+  useArrowsBetweenCells(ref, readGrid, rowWindowRef);
   useFocusGroup(ref);
   useFocusedCellAttribute(ref);
 
@@ -288,6 +383,7 @@ export const Table = (props) => {
     onRowSizeChange,
     columns,
     rowTracker,
+    rowWindowRef,
     columnResizerRef,
     rowResizerRef,
   });
@@ -326,7 +422,13 @@ export const Table = (props) => {
                       value={ColumnConsumerProvider}
                     >
                       <TableRowTrackerContext.Provider value={rowTracker}>
-                        {children}
+                        <TableRowRanksContext.Provider value={rowRanks}>
+                          <TableRowWindowContext.Provider
+                            value={rowWindowContextValue}
+                          >
+                            {children}
+                          </TableRowWindowContext.Provider>
+                        </TableRowRanksContext.Provider>
                       </TableRowTrackerContext.Provider>
                     </ColumnConsumerProviderContext.Provider>
                   </ColumnProducerProviderContext.Provider>
@@ -337,7 +439,7 @@ export const Table = (props) => {
         </table>
         <TableUI ref={tableUIRef} tableRef={ref} tableId={id}>
           <TableStickyContext.Provider value={stickyContextValue}>
-            <TableStickyFrontier tableRef={ref} />
+            <TableStickyFrontier tableRef={ref} rowWindowRef={rowWindowRef} />
           </TableStickyContext.Provider>
           <TableColumnResizer ref={columnResizerRef} />
           <TableRowResizer ref={rowResizerRef} />
@@ -350,6 +452,69 @@ export const Table = (props) => {
       </div>
     </div>
   );
+};
+// The arrows move the focus in the grid, to a cell found by its ids. Ahead of the
+// focus group, which answers for the rest: Tab, and what is in the table without
+// being one of its cells.
+const useArrowsBetweenCells = (tableRef, readGrid, rowWindowRef) => {
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    const onkeydown = (e) => {
+      const move = ARROW_MOVES[e.key];
+      if (!move || isFocusNavMarked(e)) {
+        return;
+      }
+      const defaultAction = getKeyboardEventDefaultAction(e);
+      if (
+        defaultAction &&
+        defaultAction !== "scroll" &&
+        defaultAction !== "focus_nav"
+      ) {
+        // The key is the one of a field: its caret, its value.
+        return;
+      }
+      const cell = document.activeElement.closest(".navi_table_cell");
+      if (!cell || cell.closest(".navi_table") !== table) {
+        return;
+      }
+      const grid = readGrid();
+      const value = cell.getAttribute("data-value");
+      const valueToFocus =
+        e.metaKey || e.ctrlKey
+          ? // With Shift, the focus stops where the selection does.
+            grid.getEnd(value, ...move, { sameSection: e.shiftKey })
+          : grid.getNeighbour(value, ...move);
+      if (valueToFocus === null) {
+        return;
+      }
+      let cellToFocus = findCellElement(table, valueToFocus);
+      if (!cellToFocus && rowWindowRef.current) {
+        const { rowId } = parseTableSelectionValue(valueToFocus);
+        rowWindowRef.current.reveal(rowId);
+        cellToFocus = findCellElement(table, valueToFocus);
+      }
+      if (!cellToFocus) {
+        return;
+      }
+      e.preventDefault();
+      preventFocusNav(e);
+      cellToFocus.focus();
+    };
+    table.addEventListener("keydown", onkeydown);
+    return () => {
+      table.removeEventListener("keydown", onkeydown);
+    };
+  }, []);
+};
+const findCellElement = (table, value) => {
+  for (const row of table.rows) {
+    for (const cell of row.cells) {
+      if (cell.getAttribute("data-value") === value) {
+        return cell;
+      }
+    }
+  }
+  return null;
 };
 // The cell holding the focus wears [data-focus], an attribute so that it is
 // copied to the dragged copy of the cell. Written on the element: rendered, each
@@ -462,7 +627,26 @@ export const Thead = ({ children }) => {
     </thead>
   );
 };
-export const Tbody = ({ children }) => {
+/**
+ * The rows. Given as children, they are all in the page. Given as data, only the
+ * ones on screen are, and some around.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   rows?: { id: string | number }[],
+ *   children: import("preact").ComponentChildren | ((row: any, index: number) => import("preact").VNode),
+ * }>}
+ * @param {object[]} [props.rows] What each row is about, with an `id` its `<Tr>`
+ *   takes. The children are then a function drawing the `<Tr>` of a row, and each
+ *   `<Col>` needs a `width`.
+ */
+export const Tbody = ({ rows, children }) => {
+  if (rows) {
+    return (
+      <TableSectionContext.Provider value="body">
+        <TableRowWindow rows={rows}>{children}</TableRowWindow>
+      </TableSectionContext.Provider>
+    );
+  }
   return (
     <tbody>
       <TableSectionContext.Provider value="body">
@@ -476,7 +660,6 @@ export const Tbody = ({ children }) => {
  *
  * @type {import("preact").FunctionComponent<{
  *   id?: string,
- *   index?: number,
  *   height?: number,
  *   minHeight?: number,
  *   maxHeight?: number,
@@ -491,7 +674,6 @@ export const Tbody = ({ children }) => {
  */
 export const Tr = ({
   id,
-  index,
   height,
   minHeight,
   maxHeight,
@@ -501,6 +683,10 @@ export const Tr = ({
   const { selectionEnabled } = useContext(TableSelectionContext);
   const { stickyTopFrontierRowIndex } = useContext(TableStickyContext);
   const generatedId = useGeneratedId();
+  const windowRow = useContext(WindowRowContext);
+  if (windowRow) {
+    id = windowRow.id;
+  }
   if (id === undefined || id === null) {
     if (import.meta.dev && selectionEnabled) {
       console.warn(
@@ -515,17 +701,24 @@ export const Tr = ({
     // we need strings as this value is going to be used in data attributes and when generating cell ids
     id = String(id);
   }
-  const rowIndex = useRegisterRow(
-    useStableDescription({
-      id,
-      index,
-      height,
-      minHeight,
-      maxHeight,
-      backgroundColor,
-    }),
+  const description = useStableDescription({
+    id,
+    height,
+    minHeight,
+    maxHeight,
+    backgroundColor,
+  });
+  // A row of a window has its place from the rows, those out of the page
+  // counted: the tracker, which ranks what is in it, leaves it out.
+  const rowIndexTracked = useRegisterRow(
+    windowRow ? { id, role: "presentation" } : description,
   );
-  const row = useRowByIndex(rowIndex);
+  const rowRef = useRef(null);
+  useRowRank(rowRef, id, rowIndexTracked, { enabled: !windowRow });
+  if (windowRow) {
+    windowRow.row = description;
+  }
+  const rowIndex = windowRow ? windowRow.rowIndex : rowIndexTracked;
   const ColumnConsumerProvider = useContext(ColumnConsumerProviderContext);
 
   const isStickyTop = rowIndex <= stickyTopFrontierRowIndex;
@@ -541,8 +734,10 @@ export const Tr = ({
 
   return (
     <tr
+      ref={rowRef}
       className="navi_tr"
       data-row-id={id}
+      aria-rowindex={windowRow ? rowIndex + 1 : undefined}
       aria-selected={selectionEnabled ? isRowSelected : undefined}
       data-sticky-top={isStickyTop ? "" : undefined}
       data-drag-sticky-top-frontier={isStickyTopFrontier ? "" : undefined}
@@ -552,7 +747,7 @@ export const Tr = ({
       }}
     >
       <ColumnConsumerProvider>
-        <TableRowCells rowIndex={rowIndex} row={row}>
+        <TableRowCells rowIndex={rowIndex} row={description}>
           {children}
         </TableRowCells>
       </ColumnConsumerProvider>
@@ -742,17 +937,15 @@ const TableCellUI = /*#__PURE__*/ memo((props) => {
   const { selectionController, selectionEnabled } = useContext(
     TableSelectionContext,
   );
+  // Left undefined, the grid says what a header stands for: its column, its row.
   let innerSelectionImpact = selectionImpact;
-  if (selectionImpact === undefined) {
-    if (isFirstRow && isFirstColumn && canSelectAll) {
-      innerSelectionImpact = (allValues) => readCellValues(allValues).cells;
-    } else if (isFirstRow) {
-      innerSelectionImpact = (allValues) =>
-        readCellValues(allValues).byColumnId.get(columnId);
-    } else if (isFirstColumn) {
-      innerSelectionImpact = (allValues) =>
-        readCellValues(allValues).byRowId.get(rowId);
-    }
+  if (
+    selectionImpact === undefined &&
+    isFirstRow &&
+    isFirstColumn &&
+    canSelectAll
+  ) {
+    innerSelectionImpact = selectEveryCell;
   }
 
   useSelectableElement(ref, {
@@ -945,6 +1138,8 @@ const TableCellUI = /*#__PURE__*/ memo((props) => {
     </TagName>
   );
 }, areCellPropsEqual);
+
+const selectEveryCell = (allValues) => allValues;
 
 /** The column of the row numbers, first in the `<Colgroup>`. */
 export const RowNumberCol = ({

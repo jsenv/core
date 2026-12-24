@@ -98,7 +98,6 @@
         Tr,
         TableCell,
         RowNumberTableCell,
-        useCellGridFromRows,
         useOrderedColumns,
       } from "@jsenv/navi";
 
@@ -117,9 +116,24 @@
       const ColumnReorderingDemo = () => {
         // Initial column configuration
         const columnConfig = [
-          { id: "col1", name: "Column A", backgroundColor: "#ffebee" },
-          { id: "col2", name: "Column B", backgroundColor: "#e8f5e8" },
-          { id: "col3", name: "Column C", backgroundColor: "#e3f2fd" },
+          {
+            id: "col1",
+            name: "Column A",
+            width: 160,
+            backgroundColor: "#ffebee",
+          },
+          {
+            id: "col2",
+            name: "Column B",
+            width: 160,
+            backgroundColor: "#e8f5e8",
+          },
+          {
+            id: "col3",
+            name: "Column C",
+            width: 160,
+            backgroundColor: "#e3f2fd",
+          },
         ];
 
         // Simple single row of data
@@ -132,7 +146,6 @@
           { columnIdKey: "id" },
         );
         const orderedColumnIds = orderedColumns.map((col) => col.id);
-        const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
 
         log(`🎬 Demo render - columnOrder: [${orderedColumnIds.join(", ")}]`);
 
@@ -202,7 +215,7 @@
               <div>
                 <strong>Cell Values:</strong>
               </div>
-              <pre>{JSON.stringify(cellGrid, null, 2)}</pre>
+              <pre>{JSON.stringify(rows, null, 2)}</pre>
             </div>
 
             <Table
@@ -239,13 +252,12 @@
                 </Tr>
               </Thead>
 
-              <Tbody>
-                {cellGrid.map((rowCells, rowIndex) => (
-                  <Tr key={rows[rowIndex].id} id={rows[rowIndex].id}>
+              <Tbody rows={rows}>
+                {(row) => (
+                  <Tr>
                     <RowNumberTableCell />
-                    {rowCells.map((cellValue, columnIndex) => {
-                      const col = orderedColumns[columnIndex];
-                      const row = rows[rowIndex];
+                    {orderedColumns.map((col) => {
+                      const cellValue = row[col.id];
                       log(
                         `🏗️ Rendering Cell: rowId=${row.id}, columnId=${col.id}, value="${cellValue}"`,
                       );
@@ -261,7 +273,7 @@
                       );
                     })}
                   </Tr>
-                ))}
+                )}
               </Tbody>
             </Table>
 

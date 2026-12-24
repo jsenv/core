@@ -115,8 +115,8 @@ which export solves a problem.
 ### Tables
 
 - `table.md`: the table holds no state, ids are the identity, what a selection
-  contains, editing, no render window. Before a `Table`, and before reading or
-  writing a selection value.
+  contains, editing, `<Tbody rows>` drawing only the rows on screen. Before a
+  `Table`, and before reading or writing a selection value.
 
 ### Popups
 

@@ -153,7 +153,6 @@
         Tr,
         TableCell,
         RowNumberTableCell,
-        useCellGridFromRows,
         useOrderedColumns,
         stringifyTableSelectionValue,
         isCellSelected,
@@ -221,8 +220,6 @@
         const [orderedColumns] = useOrderedColumns(columnConfig, undefined, {
           columnIdKey: "id",
         });
-        const orderedColumnIds = orderedColumns.map((col) => col.id);
-        const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
 
         // Selection state (controlled from outside)
         const [selectedCells, setSelectedCells] = useState([]);
@@ -316,9 +313,7 @@
           setupButton("select-1-1", () => selectCell("col2", "2"));
         }, []);
 
-        log(
-          `🎬 Demo render - cells: ${cellGrid.length}x${orderedColumns.length}`,
-        );
+        log(`🎬 Demo render - cells: ${rows.length}x${orderedColumns.length}`);
 
         return (
           <div>
@@ -346,13 +341,12 @@
                 </Tr>
               </Thead>
 
-              <Tbody>
-                {cellGrid.map((rowCells, rowIndex) => (
-                  <Tr key={rows[rowIndex].id} id={rows[rowIndex].id}>
+              <Tbody rows={rows}>
+                {(row) => (
+                  <Tr>
                     <RowNumberTableCell />
-                    {rowCells.map((cellValue, columnIndex) => {
-                      const col = orderedColumns[columnIndex];
-                      const row = rows[rowIndex];
+                    {orderedColumns.map((col) => {
+                      const cellValue = row[col.id];
                       const isSelected = isCellSelected(selectedCells, {
                         columnId: col.id,
                         rowId: row.id,
@@ -373,7 +367,7 @@
                       );
                     })}
                   </Tr>
-                ))}
+                )}
               </Tbody>
             </Table>
           </div>

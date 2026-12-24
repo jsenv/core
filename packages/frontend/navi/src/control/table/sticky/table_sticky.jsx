@@ -5,6 +5,7 @@
 
 import {
   createDragToMoveGestureController,
+  getBoundingRect,
   getDropTargetInfo,
   getScrollContainer,
 } from "@jsenv/dom";
@@ -22,7 +23,9 @@ import { TableStickyContext } from "./table_sticky.js";
 
 const css = /* css */ `
   @layer navi {
-    .navi_table {
+    /* The table, and the overlay the frontiers are drawn in, out of it. */
+    .navi_table,
+    .navi_table_ui {
       --sticky-frontier-color: #c0c0c0;
       --sticky-frontier-size: 12px;
       --sticky-frontier-ghost-size: 8px;
@@ -46,6 +49,14 @@ const css = /* css */ `
     z-index: ${Z_INDEX_STICKY_CORNER};
   }
 
+  /* Scrolled to, a cell is not left under the sticky ones. */
+  .navi_table_cell:not([data-sticky-top]) {
+    scroll-margin-top: var(--sticky-group-top, 0px);
+  }
+  .navi_table_cell:not([data-sticky-left]) {
+    scroll-margin-left: var(--sticky-group-left, 0px);
+  }
+
   /* Useful because drag gesture will read this value to detect <col>, <tr> virtual position */
   .navi_col {
     left: var(--sticky-group-item-left, 0);
@@ -61,10 +72,10 @@ const css = /* css */ `
   }
 
   .navi_table_sticky_frontier[data-left] {
-    top: calc(var(--table-visual-top) + var(--sticky-group-top));
-    left: calc(var(--table-visual-left) + var(--sticky-group-left));
+    top: calc(var(--table-visual-top) + var(--sticky-group-top, 0px));
+    left: calc(var(--table-visual-left) + var(--sticky-group-left, 0px));
     width: var(--sticky-frontier-size);
-    height: calc(var(--table-visual-height) - var(--sticky-group-top));
+    height: calc(var(--table-visual-height) - var(--sticky-group-top, 0px));
     background: linear-gradient(
       to right,
       rgba(0, 0, 0, 0.1) 0%,
@@ -73,9 +84,9 @@ const css = /* css */ `
   }
 
   .navi_table_sticky_frontier[data-top] {
-    top: calc(var(--table-visual-top) + var(--sticky-group-top));
-    left: calc(var(--table-visual-left) + var(--sticky-group-left));
-    width: calc(var(--table-visual-width) - var(--sticky-group-left));
+    top: calc(var(--table-visual-top) + var(--sticky-group-top, 0px));
+    left: calc(var(--table-visual-left) + var(--sticky-group-left, 0px));
+    width: calc(var(--table-visual-width) - var(--sticky-group-left, 0px));
     height: var(--sticky-frontier-size);
     background: linear-gradient(
       to bottom,
@@ -261,7 +272,7 @@ const css = /* css */ `
   }
 `;
 
-export const TableStickyFrontier = ({ tableRef }) => {
+export const TableStickyFrontier = ({ tableRef, rowWindowRef }) => {
   import.meta.css = css;
   const stickyLeftFrontierGhostRef = useRef();
   const stickyLeftFrontierPreviewRef = useRef();
@@ -277,6 +288,7 @@ export const TableStickyFrontier = ({ tableRef }) => {
       />
       <TableStickyTopFrontier
         tableRef={tableRef}
+        rowWindowRef={rowWindowRef}
         stickyTopFrontierGhostRef={stickyTopFrontierGhostRef}
         stickyTopFrontierPreviewRef={stickyTopFrontierPreviewRef}
       />
@@ -312,6 +324,9 @@ const TableStickyLeftFrontier = ({
   const { stickyLeftFrontierColumnIndex, onStickyLeftFrontierChange } =
     useContext(TableStickyContext);
   const canMoveFrontier = Boolean(onStickyLeftFrontierChange);
+  if (stickyLeftFrontierColumnIndex === -1 && !canMoveFrontier) {
+    return null;
+  }
 
   return (
     <div
@@ -349,12 +364,16 @@ const TableStickyLeftFrontier = ({
 };
 const TableStickyTopFrontier = ({
   tableRef,
+  rowWindowRef,
   stickyTopFrontierGhostRef,
   stickyTopFrontierPreviewRef,
 }) => {
   const { stickyTopFrontierRowIndex, onStickyTopFrontierChange } =
     useContext(TableStickyContext);
   const canMoveFrontier = Boolean(onStickyTopFrontierChange);
+  if (stickyTopFrontierRowIndex === -1 && !canMoveFrontier) {
+    return null;
+  }
 
   return (
     <div
@@ -369,7 +388,18 @@ const TableStickyTopFrontier = ({
         e.stopPropagation(); // prevent drag column
 
         const table = tableRef.current;
-        const rowElements = Array.from(table.querySelectorAll("tr"));
+        if (rowWindowRef.current) {
+          // The rows to choose from are the first ones.
+          getScrollContainer(table).scrollTop = 0;
+          rowWindowRef.current.update();
+        }
+        const rowElements = [];
+        for (const rowElement of table.rows) {
+          if (!rowElement.matches(".navi_tr")) {
+            break;
+          }
+          rowElements.push(rowElement);
+        }
         initMoveStickyFrontierViaPointer(e, {
           table,
           frontierGhost: stickyTopFrontierGhostRef.current,
@@ -434,7 +464,7 @@ const initMoveStickyFrontierViaPointer = (
     ghostElement.style.setProperty(ghostVariableName, "0px");
   } else {
     const element = elements[frontierIndex];
-    const elementRect = element.getBoundingClientRect();
+    const elementRect = getBoundingRect(element);
     const position = getPosition(elementRect);
     ghostElement.style.setProperty(ghostVariableName, `${position}px`);
   }
@@ -456,7 +486,7 @@ const initMoveStickyFrontierViaPointer = (
       previewPosition = 0;
     } else {
       const element = elements[index];
-      const elementRect = element.getBoundingClientRect();
+      const elementRect = getBoundingRect(element);
       previewPosition = getPosition(elementRect);
     }
     previewElement.style.setProperty(

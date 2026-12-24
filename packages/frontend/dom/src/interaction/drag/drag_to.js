@@ -47,6 +47,7 @@
  * frontier being moved).
  */
 
+import { getBoundingRect } from "../../position/bounding_rect.js";
 import { getScrollBox, getScrollport } from "../../position/dom_coords.js";
 import { createStyleController } from "../../style/style_controller.js";
 import { suppressClickAfterGesture } from "../click_suppression.js";
@@ -561,7 +562,7 @@ export const createDragToMoveGestureController = ({
     let elementHeight;
     {
       const updateElementDimension = () => {
-        const elementRect = element.getBoundingClientRect();
+        const elementRect = getBoundingRect(element);
         elementWidth = elementRect.width;
         elementHeight = elementRect.height;
       };

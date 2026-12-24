@@ -93,7 +93,6 @@
         Tr,
         RowNumberCol,
         RowNumberTableCell,
-        useCellGridFromRows,
         useOrderedColumns,
         stringifyTableSelectionValue,
       } from "@jsenv/navi";
@@ -116,12 +115,12 @@
         return data;
       };
 
-      // Create large dataset (50 rows x 10 columns = 500 cells)
-      const initialData = generateLargeDataset(50, 10);
+      // Create large dataset (1000 rows x 10 columns = 10000 cells)
+      const initialData = generateLargeDataset(1000, 10);
       const columnsConfig = Array.from({ length: 10 }, (_, i) => ({
         id: `col${i + 1}`,
         header: i === 7 ? "A larger header" : `Column ${i + 1}`,
-        width: i === 0 ? 50 : undefined,
+        width: i === 0 ? 50 : i === 7 ? 180 : 130,
       }));
 
       const FixedHeadersDemo = () => {
@@ -133,7 +132,6 @@
         const [orderedColumns, setColumnOrder] =
           useOrderedColumns(columnsConfig);
         const orderedColumnIds = orderedColumns.map((col) => col.id);
-        const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
         const setCellValue = (columnId, rowIndex, value) => {
           setRows((prev) =>
             prev.map((row, i) => {
@@ -183,10 +181,11 @@
               <div className="info">
                 <h3>Testing Fixed Row/Column Headers with Cell Editing</h3>
                 <p>
-                  This demo contains a large dataset (50 rows × 10 columns = 500
-                  cells) in a constrained container to force scrolling. The goal
-                  is to test and implement fixed first row (header) and first
-                  column behavior, plus cell editing functionality.
+                  This demo contains a large dataset (1000 rows × 10 columns =
+                  10000 cells) in a constrained container to force scrolling,
+                  with only the rows on screen in the page. The goal is to test
+                  and implement fixed first row (header) and first column
+                  behavior, plus cell editing functionality.
                 </p>
               </div>
 
@@ -341,35 +340,22 @@
                     ))}
                   </Tr>
                 </Thead>
-                <Tbody>
-                  {cellGrid.map((rowCells, dataRowIndex) => {
-                    const rowData = rows[dataRowIndex];
-                    return (
-                      <Tr
-                        id={rowData.id}
-                        key={rowData.id}
-                        height={rowHeights[dataRowIndex + 1]}
-                      >
-                        <RowNumberTableCell />
-                        {rowCells.map((cellValue, columnIndex) => {
-                          return (
-                            <TableCell
-                              key={orderedColumns[columnIndex].id}
-                              action={(value) => {
-                                setCellValue(
-                                  orderedColumns[columnIndex].id,
-                                  dataRowIndex,
-                                  value,
-                                );
-                              }}
-                            >
-                              {cellValue}
-                            </TableCell>
-                          );
-                        })}
-                      </Tr>
-                    );
-                  })}
+                <Tbody rows={rows}>
+                  {(row, rowIndex) => (
+                    <Tr height={rowHeights[rowIndex + 1]}>
+                      <RowNumberTableCell />
+                      {orderedColumns.map((col) => (
+                        <TableCell
+                          key={col.id}
+                          action={(value) => {
+                            setCellValue(col.id, rowIndex, value);
+                          }}
+                        >
+                          {row[col.id]}
+                        </TableCell>
+                      ))}
+                    </Tr>
+                  )}
                 </Tbody>
               </Table>
             </div>
@@ -378,8 +364,8 @@
               <div>
                 Dataset size:{" "}
                 <span>
-                  {cellGrid.length} rows × {orderedColumns.length} columns ={" "}
-                  {cellGrid.length * orderedColumns.length} cells
+                  {rows.length} rows × {orderedColumns.length} columns ={" "}
+                  {rows.length * orderedColumns.length} cells
                 </span>
               </div>
               <div>
@@ -397,7 +383,7 @@
               <div>
                 Editable cells:{" "}
                 <span>
-                  {cellGrid.length * orderedColumns.length} cells with editing
+                  {rows.length * orderedColumns.length} cells with editing
                   enabled
                 </span>
               </div>
@@ -446,7 +432,7 @@
                   setSelection(allCells);
                 }}
               >
-                Select All ({cellGrid.length * orderedColumns.length} cells)
+                Select All ({rows.length * orderedColumns.length} cells)
               </button>
               <button
                 onClick={() => {

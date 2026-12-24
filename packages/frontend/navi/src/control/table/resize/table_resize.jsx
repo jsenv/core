@@ -651,7 +651,8 @@ const findPreviousTableRow = (currentRow) => {
   // First, try to find previous sibling within the same table section
   const previousSibling = currentRow.previousElementSibling;
   if (previousSibling) {
-    return previousSibling;
+    // A filler stands for rows that are not in the page.
+    return previousSibling.matches(".navi_tr") ? previousSibling : null;
   }
 
   // Otherwise, get all rows in the table and find the previous one
