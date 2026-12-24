@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@jsenv/assert": "4.5.9",
-    "@jsenv/core": "41.5.64",
+    "@jsenv/core": "41.5.65",
     "@jsenv/eslint-config-relax": "2.0.19",
     "@jsenv/test": "3.7.67",
     "eslint": "10.17.0",

@@ -17,7 +17,7 @@
   "devDependencies": {
     "@jsenv/custom-elements-redefine": "0.1.1",
     "@jsenv/assert": "4.5.9",
-    "@jsenv/core": "41.5.64",
+    "@jsenv/core": "41.5.65",
     "@jsenv/plugin-bundling": "2.10.47",
     "@jsenv/plugin-minification": "1.8.6",
     "@jsenv/eslint-config-relax": "2.0.19",

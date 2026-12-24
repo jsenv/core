@@ -53,6 +53,8 @@ const EXECUTED_BY_TEST_PLAN = process.argv.includes("--jsenv-test");
  * @param {Object} [params={}]
  * @param {string|URL} params.sourceDirectoryUrl - Root directory to serve (required; must exist).
  * @param {string} [params.sourceMainFilePath="./index.html"] - File served for "/".
+ * @param {boolean} [params.spa=true] - Answer a url matching no file with the closest html file, so the routes of a single page application work on reload. A url with an extension or a trailing slash still gets a 404. `false`: a 404 for every url matching no file.
+ * @param {object} [params.ignore] - Urls left as they are written, as `{ urlPattern: boolean }`. Patterns are relative to sourceDirectoryUrl.
  * @param {number} [params.port=3456] - Port to listen on (0 = a free port).
  * @param {string} [params.hostname] - Hostname to bind to.
  * @param {boolean} [params.acceptAnyIp=false] - Also accept connections on the machine's IPs (so other devices on the network — a phone — can reach the server). Off by default: exposing the dev server beyond localhost is an explicit choice, not something a dev tool decides.
@@ -60,22 +62,42 @@ const EXECUTED_BY_TEST_PLAN = process.argv.includes("--jsenv-test");
  * @param {boolean} [params.http2=false] - HTTP/2 (requires https).
  * @param {Array} [params.plugins=[]] - jsenv plugins (transformUrlContent, serverRoutes, serverEvents, effect, …).
  * @param {Array} [params.serverPlugins=[]] - `@jsenv/server`-level plugins.
+ * @param {string} [params.logLevel="info"] - Logs of the dev server itself (`"warn"` when run by the test plan).
+ * @param {string} [params.serverLogLevel="warn"] - Logs of the underlying `@jsenv/server`, one per request with `"info"`.
+ * @param {string} [params.serverRouterLogLevel="warn"] - Logs of its router (which route answers a request).
  * @param {boolean|object} [params.clientAutoreload=true] - Live reload; also gates the server-events channel.
+ * @param {boolean} [params.clientAutoreloadOnServerRestart=true] - Reload the pages once the server is back after a restart.
+ * @param {object} [params.sourceFilesConfig] - Files to watch, as `{ urlPattern: boolean }`, merged with the defaults: everything inside sourceDirectoryUrl except `node_modules/` and what starts with a dot.
  * @param {boolean|object} [params.serverTiming={ minDuration: 0.5 }] - server-timing response headers; `minDuration` (ms) drops entries that took less (0 when run by the test plan, so tests see every entry).
  * @param {boolean|object} [params.ribbon=true] - The "ribbon" overlay marking the page as non-production. As an object: `text` (defaults to `"DEV"`), `color` (background, defaults to `"orange"`), `textColor` (defaults to dark or light depending on `color`), `href` (turns the ribbon into a link; only then does it capture clicks), `target` (defaults to `"_blank"`), `position` (`"top-right"` (default), `"top-left"`, `"bottom-right"`, `"bottom-left"` draw a diagonal corner ribbon; `"top"`, `"bottom"` draw a full width band), `htmlInclude` (defaults to `"/**\/*.html"`).
  * @param {boolean} [params.supervisor=true] - Script supervisor (better error reporting).
  * @param {boolean} [params.dependencyStatus=true] - The overlay saying a dependency installed in node_modules is not the version the package declares. It covers the page and takes its presses: a browser test that drives a page — and is not about that check — turns it off, or a version bump elsewhere in a workspace fails its clicks.
  * @param {boolean} [params.modulepreload=false] - Send `Link: <url>; rel=modulepreload` response headers listing the static import graph of a page (as far as the graph knows it). Off by default, to enable once the server runs on http/2 or http/3: over http/1.1 the preloads take the 6 connections per origin ahead of the render-blocking scripts, and pages get slower (the why, with measures, in jsenv_plugin_modulepreload.js).
  * @param {boolean|object} [params.directoryListing=true] - Directory listing pages.
+ * @param {boolean} [params.dropToOpen=true] - Open a file dropped on a page (from VSCode).
+ * @param {boolean} [params.customElementsRedefine=true] - Allow `customElements.define` to be called again with the same name, so that the file defining a custom element can hot reload.
+ * @param {boolean|object} [params.cacheControl=true] - Let the browser keep versioned urls (`?v=`, the files of node_modules) without asking again. As an object: `versionedUrls` (defaults to `true`), `maxAge` in seconds (defaults to 30 days).
+ * @param {boolean} [params.packageBundle=false] - Serve each workspace package as a single bundle instead of file by file.
+ * @param {object} [params.referenceAnalysis] - What is searched for urls: `inlineContent` (defaults to `true`), content written inside an other file, such as an inline script.
+ * @param {object} [params.nodeEsmResolution] - Node esm resolution per type of file, as `{ js_module: { preservesSymlink: true } }`.
+ * @param {object} [params.packageConditions] - Conditions used to read the "exports" of a package.json, as `{ condition: value }`. The value is a boolean, an object of url patterns or a function `(specifier, importer) => boolean`.
+ * @param {object} [params.packageConditionsConfig] - The exact conditions for some packages or files, as `{ [packageNameOrUrlPattern]: ["condition"] }`. Wins over packageConditions.
+ * @param {Array<string>} [params.magicExtensions=["inherit", ".js"]] - Extensions tried for an import without one (`"inherit"` is the extension of the importing file).
+ * @param {boolean} [params.magicDirectoryIndex=true] - Resolve an import leading to a directory to its index file.
+ * @param {object} [params.transpilation] - Configuration of what is transpiled for the browser.
  * @param {object} [params.patches] - Text patches applied to files as they are served, as `{ file: [{ from, to }] }`. A key is a url pattern relative to sourceDirectoryUrl (`"./main.js"`) or a path inside a package (`"preact/dist/preact.mjs"`, found in node_modules the way node does). Each `from` must occur exactly once in the file, otherwise the file fails to load and says which patch did not apply.
  * @param {object} [params.injections] - Values to inject into files, as `{ urlPattern: getInjections }`. Keys are url patterns relative to sourceDirectoryUrl (`"./index.html"`, `"**\/*.js"`), values are functions receiving `urlInfo` and returning (or resolving to) an object of placeholders to replace, named `__LIKE_THIS__` by convention. In JS the value is injected as a JS literal (a string brings its own quotes), everywhere else as-is so it can be concatenated: `href="__BACKEND_URL__/users/me"`. An html url pattern also covers what is inlined in that html, so `<script>window.backendUrl = __BACKEND_URL__;</script>` shares the value with every js file of the page. See `INJECTIONS.optional` and `INJECTIONS.global`.
  * @param {object} [params.runtimeCompat] - Target runtimes; warns when dev code wouldn't survive the build.
- * @param {string} [params.sourcemaps="inline"] - Sourcemap mode.
+ * @param {string} [params.sourcemaps="inline"] - Sourcemap mode: `"inline"`, `"file"`, `"programmatic"` or `"none"`.
+ * @param {boolean} [params.sourcemapsSourcesContent=true] - Put the source of the files in their sourcemap.
+ * @param {string|URL|null} [params.outDirectoryUrl] - Where a copy of the files sent to the browser is written, useful to debug (defaults to `.jsenv/` next to the closest package.json). `null` writes nothing.
  * @param {AbortSignal} [params.signal] - Abort to stop the server.
  * @param {boolean} [params.handleSIGINT=true] - Stop on SIGINT.
  * @param {boolean} [params.keepProcessAlive=true] - Keep the process alive while running.
+ * @param {Function} [params.onStop] - Called once the server is stopped.
+ * @param {Function} [params.onKitchenCreated] - Called with each kitchen: there is one per browser and version requesting files.
  *
- * @returns {Promise<{origin: string, sourceDirectoryUrl: URL, stop: () => Promise<void>, kitchenCache: object}>}
+ * @returns {Promise<{origin: string, sourceDirectoryUrl: string, stop: () => Promise<void>, kitchenCache: object}>}
  * @throws {TypeError} On unknown params.
  *
  * @example

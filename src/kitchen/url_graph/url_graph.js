@@ -282,38 +282,7 @@ const createUrlInfo = (url, context) => {
     get: () => urlInfo.packageJSON?.name,
   });
   urlInfo.dependencies = createDependencies(urlInfo);
-  urlInfo.isUsed = () => {
-    if (urlInfo.isRoot) {
-      return true;
-    }
-    for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
-      if (referenceFromOther.urlInfo !== urlInfo) {
-        continue;
-      }
-      if (referenceFromOther.ownerUrlInfo.isRoot) {
-        return true;
-      }
-      const ref = referenceFromOther.original || referenceFromOther;
-      if (ref.isWeak) {
-        // weak reference don't count as using the url
-        continue;
-      }
-      if (ref.gotInlined()) {
-        if (ref.ownerUrlInfo.isUsed()) {
-          return true;
-        }
-        // the url info was inlined, an other reference is required
-        // to consider the non-inlined urlInfo as used
-        continue;
-      }
-      return ref.ownerUrlInfo.isUsed();
-    }
-    // nothing uses this url anymore
-    // - versioning update inline content
-    // - file converted for import assertion or js_classic conversion
-    // - urlInfo for a file that is now inlined
-    return false;
-  };
+  urlInfo.isUsed = () => isUrlInfoUsed(urlInfo, new Set());
   urlInfo.findParentIfInline = () => {
     let currentUrlInfo = urlInfo;
     const graph = urlInfo.graph;
@@ -531,4 +500,38 @@ ${urlInfo.url}`,
 
   // Object.preventExtensions(urlInfo) // useful to ensure all properties are declared here
   return urlInfo;
+};
+
+// An url is used when a chain of strong references goes from the root to it
+const isUrlInfoUsed = (urlInfo, seenSet) => {
+  if (urlInfo.isRoot) {
+    return true;
+  }
+  if (seenSet.has(urlInfo)) {
+    // files referencing each other do not keep themselves alive
+    return false;
+  }
+  seenSet.add(urlInfo);
+  for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
+    if (referenceFromOther.urlInfo !== urlInfo) {
+      continue;
+    }
+    const { ownerUrlInfo } = referenceFromOther;
+    if (ownerUrlInfo.isRoot) {
+      return true;
+    }
+    const ref = referenceFromOther.original || referenceFromOther;
+    if (ref.isWeak) {
+      // weak reference don't count as using the url
+      continue;
+    }
+    if (isUrlInfoUsed(ref.ownerUrlInfo, seenSet)) {
+      return true;
+    }
+  }
+  // nothing uses this url anymore
+  // - versioning update inline content
+  // - file converted for import assertion or js_classic conversion
+  // - urlInfo for a file that is now inlined
+  return false;
 };

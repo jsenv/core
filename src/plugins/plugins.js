@@ -166,9 +166,9 @@ export const getCorePlugins = ({
       : []),
 
     jsenvPluginImportMetaCss(),
-    jsenvPluginCommonJsGlobals(),
+    jsenvPluginCommonJsGlobals({ dev }),
     jsenvPluginImportMetaScenarios({ dev }),
-    ...(scenarioPlaceholders ? [jsenvPluginGlobalScenarios()] : []),
+    ...(scenarioPlaceholders ? [jsenvPluginGlobalScenarios({ dev })] : []),
     jsenvPluginNodeRuntime({ runtimeCompat }),
 
     jsenvPluginImportMetaHot(),

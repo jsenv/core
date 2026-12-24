@@ -288,12 +288,13 @@ import.meta.hot.accept((namespace) => {
   console.log(namespace);
 });
 
-// Handle updates of a specific dependency
+// Re-execute this file when a specific dependency changes
+// and receive the new namespace of this file
 import.meta.hot.accept("./dependency.js", (namespace) => {
   console.log(namespace);
 });
 
-// Handle updates of several dependencies
+// Same with several dependencies
 import.meta.hot.accept(["./a.js", "./b.js"], (namespace) => {
   console.log(namespace);
 });

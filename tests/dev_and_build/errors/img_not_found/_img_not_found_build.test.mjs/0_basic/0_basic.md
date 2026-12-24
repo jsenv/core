@@ -25,7 +25,7 @@ when "./img.png" is answered by a server rather than a file, add "jsenv-ignore" 
   at async @jsenv/core/src/kitchen/kitchen.js:664:11
   at async Object.startCollecting (@jsenv/core/src/kitchen/url_graph/references.js:29:7)
   at async @jsenv/core/src/kitchen/kitchen.js:653:9
-  at async Object.cook (@jsenv/core/src/kitchen/kitchen.js:848:5)
+  at async Object.cook (@jsenv/core/src/kitchen/kitchen.js:851:5)
   at async cookSelfThenDependencies (@jsenv/core/src/kitchen/kitchen.js:753:7)
   at async Promise.all (index 0)
 ```

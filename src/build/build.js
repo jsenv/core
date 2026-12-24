@@ -90,7 +90,8 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  *        Object where keys are paths to source files and values are configuration objects for each entry point.
  *        Keys are relative to sourceDirectoryUrl or bare specifiers
  * @param {object} [params.logs]
- *        Configuration for build logging
+ *        Configuration for build logging: { level: "info", animated: true } by default,
+ *        a key left out keeps its default
  * @param {string|url} [params.outDirectoryUrl]
  *        Directory for temporary build files and cache
  * @param {object} [params.buildDirectoryCleanPatterns]
@@ -120,28 +121,92 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  * Entry point configuration (values in params.entryPoints):
  * @param {string} [entryPoint.buildRelativeUrl]
  *        Relative URL where this entry point will be written in the build directory
+ *        (defaults to its path in the source directory)
+ * @param {'package'} [entryPoint.mode]
+ *        "package" sets the defaults of a build meant to be published on npm: "./" as base,
+ *        no minification, no versioning, comments preserved, sourcemaps in files
+ *        and package dependencies kept as imports
+ * @param {Array} [entryPoint.plugins=[]]
+ *        jsenv plugins
+ * @param {object} [entryPoint.mappings]
+ *        Replace a file or package by an other, as { "react": "preact/compat" }
+ * @param {object} [entryPoint.ignore]
+ *        Urls left as they are written and kept out of the build, as { urlPattern: boolean }.
+ *        Patterns are relative to sourceDirectoryUrl
+ * @param {('auto'|'ignore'|'include')|object} [entryPoint.packageDependencies="auto"]
+ *        What to do of the "dependencies" and "optionalDependencies" of the package.json:
+ *        "include" puts them in the build, "ignore" keeps the imports,
+ *        "auto" ignores them when building a package or for node.
+ *        An object decides per dependency: { "*": "ignore", "lodash": "include" }
+ * @param {boolean|object} [entryPoint.http=false]
+ *        Put the http urls in the build: true for all, { include: { urlPattern: boolean } }
+ *        to choose. Otherwise they are left as they are written
  * @param {object} [entryPoint.runtimeCompat]
  *        Runtime compatibility configuration for this entry point
  * @param {boolean} [entryPoint.dev=false]
  *        Produce a dev-flavored build: import.meta.dev is replaced by true
- *        (instead of undefined) and dependencies resolve their "development"
+ *        (instead of undefined), process.env.NODE_ENV by "development"
+ *        (instead of "production"), __DEV__ by true and dependencies resolve their "development"
  *        package export condition (instead of "production"). Meant for packages
  *        publishing two flavors, the dev one exposed to consumers via the
  *        "development" condition in their package.json "exports"
  * @param {string} [entryPoint.assetsDirectory]
  *        Directory where asset files will be written for this entry point
+ *        (defaults to the directory of buildRelativeUrl)
  * @param {string|url} [entryPoint.base]
- *        Base URL prefix for references in this entry point (the trailing "/" is optional)
+ *        Base URL prefix for references in this entry point (the trailing "/" is optional).
+ *        Defaults to "/", or "./" when building a package or for node
  * @param {boolean|object} [entryPoint.bundling=true]
  *        Whether to enable bundling for this entry point
- * @param {boolean|object} [entryPoint.minification=true]
+ * @param {boolean|object} [entryPoint.minification]
  *        Whether to enable minification for this entry point
- * @param {boolean} [entryPoint.versioning=true]
+ *        (defaults to true, false when building a package or for node)
+ * @param {boolean} [entryPoint.preserveComments]
+ *        Whether comments are kept in the js files that are not minified
+ *        (defaults to true when building a package or for node)
+ * @param {boolean} [entryPoint.versioning]
  *        Whether to enable versioning for this entry point
+ *        (defaults to true, false when building a package or for node)
  * @param {('search_param'|'filename')} [entryPoint.versioningMethod]
  *        How URLs are versioned for this entry point (defaults to "search_param")
+ * @param {number} [entryPoint.versionLength=8]
+ *        Number of characters of a version
+ * @param {boolean} [entryPoint.versioningViaImportmap=true]
+ *        Write the versions of js modules in an importmap when the browsers support it, so that
+ *        a file changing does not change the version of the files importing it
+ * @param {boolean} [entryPoint.assetManifest]
+ *        Write a json file associating each build file to its versioned url
+ *        (defaults to true when versioningMethod is "filename")
+ * @param {string} [entryPoint.assetManifestFileRelativeUrl="asset-manifest.json"]
+ *        Where that file is written in the build directory
  * @param {('none'|'inline'|'file'|'programmatic')} [entryPoint.sourcemaps]
- *        Sourcemap generation strategy for this entry point (defaults to "none")
+ *        Sourcemap generation strategy for this entry point
+ *        (defaults to "none", "file" when building a package)
+ * @param {boolean} [entryPoint.sourcemapsSourcesContent=true]
+ *        Whether sourcemaps contain the source of the files
+ * @param {boolean} [entryPoint.packageSideEffects=true]
+ *        Whether the "sideEffects" field of package.json files is used to drop unused modules
+ * @param {('error'|'copy'|'preserve')|object|Function} [entryPoint.directoryReferenceEffect="error"]
+ *        What to do of an url leading to a directory: fail, copy the directory in the build or
+ *        keep the url as it is written. An object decides per url pattern
+ * @param {object} [entryPoint.referenceAnalysis]
+ *        See startDevServer
+ * @param {object} [entryPoint.nodeEsmResolution]
+ *        See startDevServer
+ * @param {object} [entryPoint.packageConditions]
+ *        See startDevServer
+ * @param {object} [entryPoint.packageConditionsConfig]
+ *        See startDevServer
+ * @param {Array<string>} [entryPoint.magicExtensions=["inherit", ".js"]]
+ *        See startDevServer
+ * @param {boolean} [entryPoint.magicDirectoryIndex=true]
+ *        See startDevServer
+ * @param {object} [entryPoint.transpilation]
+ *        Configuration of what is transpiled for runtimeCompat
+ * @param {boolean} [entryPoint.scenarioPlaceholders=true]
+ *        Whether __DEV__ and __BUILD__ are replaced in source files
+ * @param {boolean} [entryPoint.lineBreakNormalization]
+ *        Whether to write unix line breaks in the build files (defaults to true on windows)
  * @param {boolean|object} [entryPoint.ribbon=false]
  *        Inject a ribbon marking the page as non-production. Disabled by default
  *        because the ribbon ends up inside the build directory: enable it on the
@@ -185,7 +250,8 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  *        and INJECTIONS.global(value) to inject `Object.assign(globalThis, { ... })` instead of
  *        replacing a placeholder.
  *
- * @return {Promise<Object>} buildReturnValue
+ * @return {Promise<Object|Function>} buildReturnValue
+ *        With "watch", the function that stops watching
  * @return {Promise<Object>} [buildReturnValue.buildInlineContents]
  *        Contents that are inlined into build files (if returnBuildInlineContents is true)
  * @return {Promise<Object>} [buildReturnValue.buildManifest]
@@ -400,7 +466,7 @@ entryPoints: {
     if (logs === undefined) {
       logs = logsDefault;
     } else {
-      if (typeof logs !== "object") {
+      if (logs === null || typeof logs !== "object") {
         throw new TypeError(
           `The value "${logs}" is invalid for param logs: it must be an object.`,
         );
@@ -413,6 +479,7 @@ entryPoints: {
           `The param logs have unknown params: ${unexpectedLogsKeys.join(",")}.`,
         );
       }
+      logs = { ...logsDefault, ...logs };
     }
     if (outDirectoryUrl !== undefined) {
       outDirectoryUrl = assertAndNormalizeDirectoryUrl(
@@ -712,6 +779,9 @@ entryPoints: {
   const runBuild = async ({ signal }) => {
     const { onBuildEnd, onBuildError, onEntryPointBuildStart } =
       startBuildLogs();
+    // The same plugin object can be used by several entry points: plugins are
+    // destroyed once every entry point is done with them.
+    const jsenvPluginsControllerSet = new Set();
     try {
       const startDate = Date.now();
       const cpuUsageAtStart = process.cpuUsage();
@@ -770,6 +840,7 @@ entryPoints: {
               packageDirectory,
               buildUrlsGenerator,
               someEntryPointUseNode,
+              jsenvPluginsControllerSet,
             },
             entryPoint.params,
           );
@@ -974,6 +1045,10 @@ entryPoints: {
     } catch (e) {
       onBuildError();
       throw e;
+    } finally {
+      for (const jsenvPluginsController of jsenvPluginsControllerSet) {
+        await jsenvPluginsController.destroyAllPlugins();
+      }
     }
   };
 
@@ -1103,6 +1178,7 @@ const prepareEntryPointBuild = async (
     packageDirectory,
     buildUrlsGenerator,
     someEntryPointUseNode,
+    jsenvPluginsControllerSet,
   },
   entryPointParams,
 ) => {
@@ -1348,6 +1424,7 @@ const prepareEntryPointBuild = async (
     rawKitchen,
   );
   rawKitchen.setJsenvPluginsController(rawJsenvPluginsController);
+  jsenvPluginsControllerSet.add(rawJsenvPluginsController);
 
   const rawRootUrlInfo = rawKitchen.graph.rootUrlInfo;
   let entryReference;

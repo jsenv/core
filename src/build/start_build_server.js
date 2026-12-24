@@ -33,7 +33,21 @@ import { injectRibbonIntoHtml } from "../plugins/ribbon/ribbon_html_injection.js
  *        marking the page as non-production. The build directory itself is left untouched.
  *        As an object: `text`, `color`, `textColor`, `href`, `target`, `position`
  *        (see startDevServer "ribbon" param).
- * @return {Object} A build server object
+ * @param {string} [buildServerParameters.buildDirectoryMainFileRelativeUrl="index.html"] File served for "/"
+ *        and for the urls matching no file
+ * @param {number} [buildServerParameters.port=9779] Port to listen on (0 = a free port)
+ * @param {string} [buildServerParameters.hostname] Hostname to bind to
+ * @param {boolean} [buildServerParameters.acceptAnyIp=false] Also accept connections on the machine's IPs
+ * @param {object} [buildServerParameters.https] HTTPS as `{ certificate, privateKey }` (PEM strings)
+ * @param {boolean} [buildServerParameters.http2=false] HTTP/2 (requires https)
+ * @param {Array} [buildServerParameters.routes=[]] `@jsenv/server` routes, tried before the build files
+ * @param {Array} [buildServerParameters.serverPlugins=[]] `@jsenv/server` plugins
+ * @param {string} [buildServerParameters.logLevel="info"] Logs of the build server itself
+ * @param {string} [buildServerParameters.serverLogLevel="warn"] Logs of the underlying `@jsenv/server`
+ * @param {AbortSignal} [buildServerParameters.signal] Abort to stop the server
+ * @param {boolean} [buildServerParameters.handleSIGINT=true] Stop on SIGINT
+ * @param {boolean} [buildServerParameters.keepProcessAlive=true] Keep the process alive while running
+ * @return {Promise<{origin: string, stop: () => Promise<void>}>}
  */
 export const startBuildServer = async ({
   buildDirectoryUrl,

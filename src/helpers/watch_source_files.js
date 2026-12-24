@@ -101,7 +101,10 @@ export const watchSourceFiles = (
     for (const workspace of workspaces) {
       const workspaceDirectoryUrl = workspace.endsWith("*")
         ? new URL(workspace.slice(0, -1), packageDirectoryUrl)
-        : new URL(workspace, packageDirectoryUrl);
+        : new URL(
+            workspace.endsWith("/") ? workspace : `${workspace}/`,
+            packageDirectoryUrl,
+          );
       addDirectoryToWatch(workspaceDirectoryUrl, {
         // The source directory patterns already cover a workspace inside it.
         // Every pattern is tested against every file found while watching, so

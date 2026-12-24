@@ -1,4 +1,4 @@
-import e from"/js/react.js";var t={exports:{}},n=(typeof global<`u`?global:typeof self<`u`?self:typeof window<`u`?window:{}).performance||{};n.now||n.mozNow||n.msNow||n.oNow||n.webkitNow;var r={emit:function(){}},i={},a={exports:{}},o={},
+import e from"/js/react.js";var t={exports:{}},n=(typeof globalThis<`u`?globalThis:typeof self<`u`?self:typeof window<`u`?window:{}).performance||{};n.now||n.mozNow||n.msNow||n.oNow||n.webkitNow;var r={emit:function(){}},i={},a={exports:{}},o={},
 /**
 * @license React
 * scheduler.production.js

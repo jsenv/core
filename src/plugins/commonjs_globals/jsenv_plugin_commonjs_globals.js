@@ -13,7 +13,7 @@
 import { applyBabelPlugins } from "@jsenv/ast";
 import { createMagicSource } from "@jsenv/sourcemap";
 
-export const jsenvPluginCommonJsGlobals = () => {
+export const jsenvPluginCommonJsGlobals = ({ dev } = {}) => {
   const transformCommonJsGlobals = async (urlInfo) => {
     if (
       !urlInfo.content.includes("process.env.NODE_ENV") &&
@@ -33,7 +33,7 @@ export const jsenvPluginCommonJsGlobals = () => {
     }).pathname).replace(/^\\/(?=[a-zA-Z]:\\/)/, "")`;
     const replaceMap = {
       "process.env.NODE_ENV": `("${
-        urlInfo.context.dev ? "development" : "production"
+        dev || urlInfo.context.dev ? "development" : "production"
       }")`,
       "global": "globalThis",
       "__filename": filenameExpression,

@@ -3,11 +3,12 @@
  * - __DEV__
  * - __BUILD__
  * That will be replaced with true/false
+ * In a dev-flavored build (entryPoint.dev) both are true
  */
 
 import { INJECTIONS } from "../../kitchen/url_graph/url_info_injections.js";
 
-export const jsenvPluginGlobalScenarios = () => {
+export const jsenvPluginGlobalScenarios = ({ dev } = {}) => {
   const transformIfNeeded = (urlInfo) => {
     // Do not scan node modules for __DEV__/__BUILD__
     // - node modules won't have this in their code
@@ -19,7 +20,7 @@ export const jsenvPluginGlobalScenarios = () => {
     }
     return {
       contentInjections: {
-        __DEV__: INJECTIONS.optional(urlInfo.context.dev),
+        __DEV__: INJECTIONS.optional(Boolean(dev || urlInfo.context.dev)),
         __BUILD__: INJECTIONS.optional(urlInfo.context.build),
       },
     };

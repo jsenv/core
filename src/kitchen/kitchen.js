@@ -698,7 +698,7 @@ ${urlInfo.firstReference.trace.message}`;
           urlInfo.context.dev &&
           // but if we are explicitely requesting inline content file then we throw
           // to properly send 500 to the browser
-          urlInfo.context.reference !== urlInfo.url
+          urlInfo.context.requestedUrl !== urlInfo.url
         ) {
           logger.error(errorWrapperMessage);
           return;
@@ -827,7 +827,10 @@ const debounceCook = (cook) => {
     try {
       await promise;
     } finally {
-      pendingDishes.delete(url);
+      // a cook started since then, for a more recent modification, stays pending
+      if (pendingDishes.get(url)?.promise === promise) {
+        pendingDishes.delete(url);
+      }
     }
   };
 };

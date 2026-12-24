@@ -28,18 +28,14 @@ see [./.jsenv/chrome@161.0.0/main.noeslint.html](./.jsenv/chrome@161.0.0/main.no
 # 3/4 console.error
 
 ```console
-parse error on "js_module"
-base/client/main.noeslint.html:15:16
+Error while handling http://127.0.0.1/main.noeslint.html@L10C5-L18C14.js:
+  Unexpected token (6:15)
+  base/client/main.noeslint.html:15:16
 12 |       import { useEffect } from "preact/hooks";
 13 | 
 14 |       const App = () => {
 15 |         return <span>Hello world</span>;
                     ^
-Unexpected token (6:15)
---- first reference ---
-base/client/main.noeslint.html:10:5
---- plugin name ---
-"jsenv:js_reference_analysis"
 ```
 
 # 4/4 reject

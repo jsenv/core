@@ -101,7 +101,7 @@ export const collectHotDataFromHtmlAst = (htmlAst) => {
 };
 
 const nodeNamesWithHref = ["link", "a", "image", "use"];
-const nodeNamesWithSrc = ["script", "iframe", "img"];
+const nodeNamesWithSrc = ["script", "iframe", "img", "source"];
 const nodeNamesWithSrcset = ["img", "source"];
 
 const getNodeContext = (node) => {

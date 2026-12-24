@@ -452,7 +452,6 @@ Example of an url info object:
   url: "file:///Users/dmail/demo/main.js",
   contentType: "text/javascript",
   type: "js_module",
-  isWatched: true,
   content: `import "./file.js"`,
   contentEtag: `"12-WVFjnh0qBV6Fmkl3MwQURkLdIwI"`,
   referenceToOthersSet: new Set(), // references to other urls (dependencies)

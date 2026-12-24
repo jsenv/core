@@ -1,5 +1,4 @@
 /*
- * https://vitejs.dev/guide/api-hmr.html#hot-accept-deps-cb
  * https://modern-web.dev/docs/dev-server/plugins/hmr/
  */
 

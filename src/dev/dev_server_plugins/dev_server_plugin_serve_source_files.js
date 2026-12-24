@@ -361,6 +361,7 @@ export const devServerPluginServeSourceFiles = ({
               type: "http_request",
               specifier: request.resource,
             });
+            forgetPreviousRequests(reference);
             reference.urlInfo.context.requestedUrl = requestedUrl;
             rootUrlInfo.context.request = null;
             rootUrlInfo.context.requestedUrl = null;
@@ -632,6 +633,46 @@ export const devServerPluginServeSourceFiles = ({
   };
 
   return [devServerPluginRoutes, ...devServerJsenvPluginStore.allServerPlugins];
+};
+
+// The last request to an url stands for the previous ones: keeping a reference
+// per request would make the graph grow for as long as the server runs.
+// Nothing gets dereferenced, so this does not go through reference.remove().
+const forgetPreviousRequests = (reference) => {
+  const { urlInfo, ownerUrlInfo } = reference;
+  const replaceReference = (previousReference, newReference) => {
+    const { urlInfo } = previousReference;
+    previousReference.ownerUrlInfo.referenceToOthersSet.delete(
+      previousReference,
+    );
+    urlInfo.referenceFromOthersSet.delete(previousReference);
+    if (urlInfo.firstReference === previousReference) {
+      urlInfo.firstReference = newReference;
+    }
+  };
+  for (const previousReference of urlInfo.referenceFromOthersSet) {
+    if (
+      previousReference === reference ||
+      previousReference.type !== "http_request" ||
+      previousReference.isImplicit ||
+      previousReference.ownerUrlInfo !== ownerUrlInfo
+    ) {
+      continue;
+    }
+    const implicitReferences = Array.from(reference.implicitReferenceSet);
+    for (const previousImplicit of previousReference.implicitReferenceSet) {
+      const newImplicit = implicitReferences.find(
+        (implicitReference) =>
+          implicitReference.urlInfo === previousImplicit.urlInfo,
+      );
+      if (newImplicit) {
+        replaceReference(previousImplicit, newImplicit);
+      } else {
+        reference.implicitReferenceSet.add(previousImplicit);
+      }
+    }
+    replaceReference(previousReference, reference);
+  }
 };
 
 const forgetRequestFromContext = (context) => {
