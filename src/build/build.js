@@ -257,7 +257,10 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  * @return {Promise<Object>} [buildReturnValue.buildManifest]
  *        Map of build file paths without versioning to versioned file paths (if returnBuildManifest is true)
  * @return {Promise<Object>} [buildReturnValue.buildFileVersions]
- *        Version information for build files (if returnBuildFileVersions is true)
+ *        Version of each build file, by build relative url (if returnBuildFileVersions is true):
+ *        the one in its url, or for a file whose url is not versioned (an html) the hash of its
+ *        content, called `contentVersion` in the `resourcesFromJsenvBuild` of a service worker.
+ *        A server can compare it with the version a request asks for.
  */
 export const build = async ({
   sourceDirectoryUrl,

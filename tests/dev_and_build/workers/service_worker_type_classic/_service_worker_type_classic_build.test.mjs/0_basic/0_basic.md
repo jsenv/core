@@ -22,7 +22,8 @@ see [./build/](./build/)
     ],
     "resourcesFromJsenvBuild": {
       "/main.html": {
-        "version": "5364b54f"
+        "version": "5364b54f",
+        "contentVersion": "a2c5e55a"
       },
       "/css/style.css": {
         "version": "2e9d11a2",

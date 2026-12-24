@@ -1,6 +1,7 @@
 self.resourcesFromJsenvBuild = {
   "/main.html": {
-    "version": "22786ad3"
+    "version": "22786ad3",
+    "contentVersion": "e3dfb3c7"
   },
   "/js/app_loader.nomodule.js": {
     "version": "8988849e",

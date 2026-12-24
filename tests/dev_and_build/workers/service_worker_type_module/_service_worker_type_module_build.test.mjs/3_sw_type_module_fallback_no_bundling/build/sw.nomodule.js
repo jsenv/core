@@ -1,6 +1,7 @@
 self.resourcesFromJsenvBuild = {
   "/main.html": {
-    "version": "196d6321"
+    "version": "196d6321",
+    "contentVersion": "c10ac22a"
   },
   "/css/style.css": {
     "version": "2e9d11a2",

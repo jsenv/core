@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/service-worker",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "Service worker that can be integrated with jsenv build",
   "repository": {

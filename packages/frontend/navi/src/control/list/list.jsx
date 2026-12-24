@@ -4425,18 +4425,36 @@ const useListScrollSync = ({
     // fillers resizing, the placement catching up a commit later: framed on
     // such a moment, the window would be somewhere the screen is not by the
     // time it paints. The screen is then counted from the item, with the room
-    // the hold leaves above it, and the list goes forward from there.
+    // the scroller will leave above it, and the list goes forward from there.
     let bandStart;
     let bandEnd;
     let forward;
+    let heldAbove = 0;
     const hold = readHold(scrollerEl, listEl, screenSize, total);
     if (hold && hold.atEnd) {
       bandEnd = total;
       bandStart = walkBefore(total, screenSize, pixelsOf).index;
       forward = false;
     } else if (hold) {
-      bandStart = walkBefore(hold.index, hold.above, pixelsOf).index;
-      bandEnd = walkAfter(hold.index, screenSize - hold.above, pixelsOf).index;
+      // The scroller stops at its ends, as the placement does (see
+      // sendHeldScroll): short of a screen after it, the item stands lower than
+      // asked, and short of what is asked above it, higher.
+      heldAbove = hold.above;
+      const { roomBefore, roomAfter } = readRoomAroundList(
+        scrollerEl,
+        listEl,
+        getAxis(),
+      );
+      const after = walkAfter(hold.index, screenSize - heldAbove, pixelsOf);
+      if (after.sizeLeft > roomAfter) {
+        heldAbove += after.sizeLeft - roomAfter;
+      }
+      const before = walkBefore(hold.index, heldAbove, pixelsOf);
+      if (before.sizeLeft > roomBefore) {
+        heldAbove -= before.sizeLeft - roomBefore;
+      }
+      bandStart = walkBefore(hold.index, heldAbove, pixelsOf).index;
+      bandEnd = walkAfter(hold.index, screenSize - heldAbove, pixelsOf).index;
       forward = true;
     } else {
       bandStart = findBandStart(items, bandFrom, fillerSizeOf, total);
@@ -4530,7 +4548,7 @@ const useListScrollSync = ({
       if (forward && hold && !countsItems) {
         // Held on an item: the screen is that much above it, the rest below.
         newStart = bandStart;
-        newEnd = walkAfter(hold.index, budget - hold.above, sizeOf).index;
+        newEnd = walkAfter(hold.index, budget - heldAbove, sizeOf).index;
       } else if (forward) {
         const bandFirst = hold
           ? null
@@ -6194,6 +6212,25 @@ const readWindowGeometry = (scrollerEl, listEl, axis, roomOf) => {
     return null;
   }
   return { screenSize, bandFrom, bandTo, items };
+};
+// The room the scroller holds before the list and after it — a page's head, its
+// footer — in viewport pixels, like the items.
+const readRoomAroundList = (scrollerEl, listEl, axis) => {
+  const scale = readScrollerScale(scrollerEl, axis.horizontal);
+  const viewportRect = getScrollerViewportRect(scrollerEl);
+  const listRect = listEl.getBoundingClientRect();
+  const contentFrom =
+    axis.start(viewportRect) - axis.readScroll(scrollerEl) * scale;
+  const contentTo = contentFrom + axis.scrollSize(scrollerEl) * scale;
+  const roomBefore =
+    axis.start(listRect) -
+    contentFrom -
+    readScrollerStart(scrollerEl, listEl) * scale;
+  const roomAfter = contentTo - axis.end(listRect);
+  return {
+    roomBefore: roomBefore > 0 ? roomBefore : 0,
+    roomAfter: roomAfter > 0 ? roomAfter : 0,
+  };
 };
 // The items next to the window, standing where its fillers end: the last item
 // a filler before it holds, at that filler's end, and the first one a filler

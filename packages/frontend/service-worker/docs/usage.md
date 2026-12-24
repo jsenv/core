@@ -34,8 +34,11 @@ self.importScripts(
 for build outputs. Requests not listed in `resources` are untouched and
 handled by the browser as usual.
 
-`"/": {}` is listed by hand because the build lists the entry as
-`/main.html`, while a page reached at the origin root is a request for `/`.
+`"/"` is listed by hand because the build lists the entry as `/main.html`,
+while a page reached at the origin root is a request for `/`. When the server
+checks versions (see [Two builds answering at
+once](#two-builds-answering-at-once)), give it what the build says of that
+html: `"/": self.resourcesFromJsenvBuild["/main.html"]`.
 
 ### Single page app with path routes
 
@@ -100,7 +103,7 @@ point of its own:
 
 ```js
 self.resourcesFromJsenvBuild = {
-  "/main.html": { version: "e3b0c442" },
+  "/main.html": { version: "e3b0c442", contentVersion: "9f86d081" },
   "/css/style.css": {
     version: "0e312d1c",
     versionedUrl: "/css/style.css?v=0e312d1c",
@@ -115,6 +118,22 @@ from the HTTP cache at the next install instead of being downloaded again;
 unversioned urls (like `/main.html`) get a computed `version` so the
 worker script changes — and the browser detects an update — whenever their
 content changes. This relies on the build's versioning being on (the default).
+
+### Two builds answering at once
+
+While a deployment switches from one build to the next, a worker can install
+with the files of the new build and the html of the old one. The server is what
+can refuse: a versioned url says its version (`?v=`), and `/main.html` is asked
+with its `contentVersion` in an `accept-version` request header. Compare them
+with `buildFileVersions` (returned by `build()` with
+`returnBuildFileVersions: true`) and answer anything but a 200, a 409 for
+instance, to a version this server does not hold. The install fails, the
+current worker keeps serving, and a later update check tries again. A server
+ignoring the header is not protected.
+
+`contentVersion` is a hash of the exact bytes of the file. `version` is not:
+it leaves out the versions of other files the build writes in the html, so two
+different html can share it.
 
 A value the worker needs at build time goes through the build's `injections`
 (and the same option on `startDevServer` for dev):

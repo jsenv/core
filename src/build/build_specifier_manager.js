@@ -406,6 +406,29 @@ export const createBuildSpecifierManager = ({
       version: versionMap.get(urlInfo),
     });
 
+  // The version of a file leaves out what the build writes in it to resolve the
+  // versions of other files (importmap, global mappings). Its url says nothing
+  // about them when it is not versioned: this one identifies the exact bytes.
+  const contentVersionMap = new Map();
+  const getContentVersion = (urlInfo) => {
+    const contentVersionFromMap = contentVersionMap.get(urlInfo);
+    if (contentVersionFromMap) {
+      return contentVersionFromMap;
+    }
+    const contentVersion = generateVersion([urlInfo.content], versionLength);
+    contentVersionMap.set(urlInfo, contentVersion);
+    return contentVersion;
+  };
+  const hasContentVersion = (urlInfo) => {
+    if (!versioning) {
+      return false;
+    }
+    if (urlInfo.type === "directory" || urlInfo.type === "entry_build") {
+      return false;
+    }
+    return !versionedBuildUrlSet.has(urlInfoToBuildUrlMap.get(urlInfo));
+  };
+
   const referenceInSeparateContextSet = new Set();
   const referenceVersioningInfoMap = new Map();
   const _getReferenceVersioningInfo = (reference) => {
@@ -1193,10 +1216,17 @@ export const createBuildSpecifierManager = ({
               serviceWorkerBuildUrl,
             );
             const version = versionMap.get(urlInfo);
-            if (!canUseVersionedUrl(urlInfo)) {
+            if (hasContentVersion(urlInfo)) {
               // when url is not versioned we compute a "version" for that url anyway
               // so that service worker source still changes and navigator
               // detect there is a change
+              resourcesFromJsenvBuild[buildSpecifier] = {
+                version,
+                contentVersion: getContentVersion(urlInfo),
+              };
+              continue;
+            }
+            if (!canUseVersionedUrl(urlInfo)) {
               resourcesFromJsenvBuild[buildSpecifier] = { version };
               continue;
             }
@@ -1247,7 +1277,9 @@ export const createBuildSpecifierManager = ({
             buildUrl,
             buildDirectoryUrl,
           );
-          buildFileVersions[buildRelativeUrl] = versionMap.get(urlInfo);
+          buildFileVersions[buildRelativeUrl] = hasContentVersion(urlInfo)
+            ? getContentVersion(urlInfo)
+            : versionMap.get(urlInfo);
 
           let contentKey;
           // if to guard for html, never referenced by a versioned url

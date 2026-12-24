@@ -91,11 +91,15 @@ small and its JSDoc is right there. Each source of knowledge has one job:
     `importScripts` is copied to the build and versioned, referenced through
     `self.__v__(...)` — a classic worker is not bundled;
   - prepends `self.resourcesFromJsenvBuild = { ... }`: every file of the
-    build, `{ version, versionedUrl }` for versioned ones, `{ version }` for
-    the entry html (an entry's url stays stable). Spreading it into
-    `resources` is the whole integration; nothing to configure build-side.
-  - That list holds `/main.html` (the entry), not `/`: keep `"/": {}` by hand
-    when the page is reached at the origin root.
+    build, `{ version, versionedUrl }` for versioned ones,
+    `{ version, contentVersion }` for the entry html (an entry's url stays
+    stable). Spreading it into `resources` is the whole integration; nothing
+    to configure build-side. `contentVersion` is sent as `accept-version`
+    during install, for a server to refuse the html of another build
+    (`docs/usage.md`, "Two builds answering at once").
+  - That list holds `/main.html` (the entry), not `/`: list `"/"` by hand when
+    the page is reached at the origin root, as `{}` or, for a server checking
+    versions, as `self.resourcesFromJsenvBuild["/main.html"]`.
   - With `versioning: false` the entries carry no `version`: the worker bytes
     then don't change when a file's content does, so the browser finds no
     update. Keep versioning on (the default) for a worker to be useful.

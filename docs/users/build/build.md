@@ -736,7 +736,8 @@ self.addEventListener("install", (event) => {
 ```diff
 + self.resourcesFromJsenvBuild = {
 +  "/index.html": {
-+    "version": "a3b3b305"
++    "version": "a3b3b305",
++    "contentVersion": "5d41402a"
 +  },
 +  "/js/main.js": {
 +    "version": "54f517a9",

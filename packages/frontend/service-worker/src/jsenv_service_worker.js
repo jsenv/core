@@ -105,12 +105,21 @@ const sw = self.__sw__;
    *   - `{ version, versionedUrl }`: build output; `versionedUrl` is fetched
    *     normally (the HTTP cache may answer) and requests for either url are
    *     served from cache. A missing or null `versionedUrl` means unversioned.
+   *   - `{ version, contentVersion }`: build output whose url is not versioned
+   *     (an html). Fetched like `{}`, with `contentVersion` in an
+   *     `accept-version` request header (same origin only): while a
+   *     deployment has two builds answering on the same urls, a server
+   *     answering anything but a 200 to a version it does not hold makes the
+   *     install fail, where the html of the other build would be cached
+   *     beside the files of this one. A server ignoring the header is not
+   *     protected.
    *   `version` takes part in the cache name and in @jsenv/pwa's update diff.
    *   When built by jsenv, `self.resourcesFromJsenvBuild` holds every file of
    *   the build in this shape, minus the worker script — never list the worker
    *   itself: the browser must refetch it to detect an update. That object
-   *   lists the entry html (`/main.html`), not `/`: keep `"/": {}` when the
-   *   page is reached at the origin root.
+   *   lists the entry html (`/main.html`), not `/`: when the page is reached
+   *   at the origin root, give `/` what the build says of that html
+   *   (`"/": self.resourcesFromJsenvBuild["/main.html"]`).
    * @param {Function|null} [options.navigationFallback=null] Called with
    *   `{ url, request }` (`url` is a `URL`) for each navigation to an address
    *   absent from `resources`. Returns the url whose cached response answers
@@ -296,8 +305,18 @@ const sw = self.__sw__;
                 // otherwise we might (99% chances) hit previous worker cache
                 // and miss the new version
                 new Request(url, { cache: "reload" });
+            const { versionedUrl, contentVersion } = resource;
+            // On an other origin the header would trigger a CORS preflight
+            const expectedVersion =
+              !versionedUrl &&
+              contentVersion &&
+              new URL(url).origin === self.location.origin
+                ? contentVersion
+                : null;
             try {
-              const response = await fetchAndPutInCache(request, cache);
+              const response = await fetchAndPutInCache(request, cache, {
+                expectedVersion,
+              });
               if (response.status === 200) {
                 logger.info(`put "${asRelativeUrl(request.url)}" into cache`);
               } else {
@@ -583,8 +602,18 @@ const resolveResources = (resources) => {
   return resourcesResolved;
 };
 
-const fetchAndPutInCache = async (request, cache) => {
-  const response = await self.fetch(request);
+const fetchAndPutInCache = async (
+  request,
+  cache,
+  { expectedVersion = null } = {},
+) => {
+  // The header stays out of the request used as cache key: with a response
+  // varying on "accept-version", the requests of the page, which do not have
+  // it, would never match.
+  const requestToFetch = expectedVersion
+    ? new Request(request, { headers: { "accept-version": expectedVersion } })
+    : request;
+  const response = await self.fetch(requestToFetch);
   if (response.status === 200) {
     const responseToCache = await asResponseToPutInCache(response);
     await cache.put(request, responseToCache);
