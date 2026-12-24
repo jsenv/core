@@ -239,7 +239,8 @@ const createServerEvents = ({
         };
       }
       // "kick-oldest"
-      const oldestClient = clientArray.shift();
+      const [oldestClient] = clientArray;
+      removeClient(oldestClient);
       oldestClient.close();
     }
 
@@ -358,10 +359,11 @@ const createServerEvents = ({
       return;
     }
     logger.debug(`closing, number of client : ${clientArray.length}`);
-    for (const client of clientArray) {
+    // removing a client mutates clientArray
+    for (const client of [...clientArray]) {
+      removeClient(client);
       client.close();
     }
-    clientArray.length = 0;
     clearInterval(interval);
     eventHistory.reset();
     serverEventSource.closed = true;
@@ -406,9 +408,13 @@ const stringifySourceEvent = ({ data, type = "message", id, retry }) => {
     string += `event:${type}\n`;
   }
 
-  string += `data:${data}\n\n`;
+  // a line break ends a field: each line of data is a field of its own, the
+  // client joins them back
+  for (const line of String(data).split(/\r\n|\r|\n/)) {
+    string += `data:${line}\n`;
+  }
 
-  return string;
+  return `${string}\n`;
 };
 
 const createEventHistory = (limit) => {

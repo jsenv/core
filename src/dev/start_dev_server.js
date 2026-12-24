@@ -430,12 +430,14 @@ export const startDevServer = async ({
     // will allow to open file, provide more context on each route
     canExposeSensitiveData: true,
   });
-  server.stoppedPromise.then((reason) => {
+  const stopCallbacksPromise = server.stoppedPromise.then(async (reason) => {
     onStop();
+    const promises = [];
     for (const serverStopCallback of serverStopCallbackSet) {
-      serverStopCallback(reason);
+      promises.push(serverStopCallback(reason));
     }
     serverStopCallbackSet.clear();
+    await Promise.all(promises);
   });
   startDevServerTask.done();
   if (hostname) {
@@ -461,8 +463,9 @@ export const startDevServer = async ({
   return {
     origin: server.origin,
     sourceDirectoryUrl,
-    stop: () => {
-      server.stop();
+    stop: async () => {
+      await server.stop();
+      await stopCallbacksPromise;
     },
     kitchenCache,
   };

@@ -7,7 +7,11 @@ import {
   applyRedirectionToRequest,
   fromNodeRequest,
 } from "./interfacing_with_node/from_node_request.js";
-import { writeNodeResponse } from "./interfacing_with_node/write_node_response.js";
+import {
+  releaseResponseBody,
+  responseIsFullySent,
+  writeNodeResponse,
+} from "./interfacing_with_node/write_node_response.js";
 import { websocketSuffixColorized } from "./internal/colorize_response_status.js";
 import {
   composeTwoHeaders,
@@ -122,6 +126,9 @@ const TIMING_NOOP = () => {
  * @param {boolean} [params.stopOnSIGINT] - Stop on SIGINT (ctrl+c). Defaults to true, except
  *   inside a cluster worker where the primary process is in charge.
  * @param {boolean} [params.stopOnExit=true] - Stop on SIGHUP, SIGTERM, beforeExit and exit.
+ * @param {number} [params.stopGracePeriod=4000] - Ms given to the requests still running
+ *   when the server stops, before they are answered 503. `0` answers them at once. The default
+ *   fits the shortest delay hosting platforms leave between SIGTERM and SIGKILL (5 seconds).
  * @param {boolean} [params.stopOnInternalError=false] - Stop as soon as a route throws. The
  *   request that threw and every other pending request are answered 500 with no body, the
  *   "handleError" plugins' response is not sent.
@@ -156,7 +163,8 @@ const TIMING_NOOP = () => {
  * @returns {Promise<Object>} The server: `{ origin, origins, port, hostname, nodeServer,
  *   webSocketOrigin, stop, stoppedPromise, getStatus, addEffect }`.
  *   - `origins`: `{ local, localip, externalip }`, `origin` being `origins.local`.
- *   - `stop(reason)`: answers the pending requests with 503, closes every connection and
+ *   - `stop(reason)`: refuses new connections, lets the pending requests finish during
+ *     `stopGracePeriod`, answers the others with 503, closes every connection and
  *     resolves once done; `reason` can be anything, becomes the 503 status text and
  *     defaults to `STOP_REASON_NOT_SPECIFIED`.
  *   - `stoppedPromise`: resolves with the reason the server stopped for (one of the
@@ -190,6 +198,7 @@ export const startServer = async ({
   stopOnSIGINT = !cluster.isWorker,
   // auto close the server when the process exits
   stopOnExit = true,
+  stopGracePeriod = 4_000,
   // auto close when requestToResponse throw an error
   stopOnInternalError = false,
   keepProcessAlive = true,
@@ -390,12 +399,16 @@ export const startServer = async ({
   // (otherwise an AbortError is thrown to the code calling "startServer")
   // we can proceed to create a stop function to stop it gacefully
   // and add a request handler
-  stopCallbackSet.add(({ reason }) => {
+  // Stopping has two phases: what must happen at once (stopCallbackImmediateSet),
+  // then, once the pending requests are done, the rest: what those requests
+  // rely on must outlive them.
+  const stopCallbackImmediateSet = new Set();
+  stopCallbackImmediateSet.add(({ reason }) => {
     if (reason !== STOP_REASON_PROCESS_BEFORE_EXIT) {
       logger.info(`${serverName} stopping server (reason: ${reason})`);
     }
   });
-  stopCallbackSet.add(async () => {
+  stopCallbackImmediateSet.add(async () => {
     await stopListening(nodeServer);
   });
   let stoppedResolve;
@@ -405,6 +418,23 @@ export const startServer = async ({
   const stop = memoize(async (reason = STOP_REASON_NOT_SPECIFIED) => {
     status = "stopping";
     const promises = [];
+    for (const stopCallback of stopCallbackImmediateSet) {
+      promises.push(stopCallback({ reason }));
+    }
+    stopCallbackImmediateSet.clear();
+    // No time for that when the process exits, everything must be synchronous.
+    // And after an internal error the server is in an unknown state.
+    if (
+      stopGracePeriod > 0 &&
+      reason !== STOP_REASON_PROCESS_EXIT &&
+      reason !== STOP_REASON_INTERNAL_ERROR
+    ) {
+      const nonePendingPromise =
+        pendingRequestsTracker.waitForNonePending(stopGracePeriod);
+      if (nonePendingPromise) {
+        await nonePendingPromise;
+      }
+    }
     for (const stopCallback of stopCallbackSet) {
       promises.push(stopCallback({ reason }));
     }
@@ -431,7 +461,7 @@ export const startServer = async ({
       stop(PROCESS_TEARDOWN_EVENTS_MAP[winner.name]);
     },
   );
-  stopCallbackSet.add(cancelProcessTeardownRace);
+  stopCallbackImmediateSet.add(cancelProcessTeardownRace);
 
   const onError = (error) => {
     if (status === "stopping" && error.code === "ECONNRESET") {
@@ -479,27 +509,22 @@ export const startServer = async ({
     return request;
   };
 
-  const prepareHandleRequestOperations = (nodeRequest, nodeResponse) => {
-    const receiveRequestOperation = Abort.startOperation();
-    receiveRequestOperation.addAbortSignal(stopAbortSignal);
-    const sendResponseOperation = Abort.startOperation();
-    sendResponseOperation.addAbortSignal(stopAbortSignal);
-    receiveRequestOperation.addAbortSource((abort) => {
-      const closeEventCallback = () => {
-        if (nodeRequest.complete) {
-          receiveRequestOperation.end();
-        } else {
-          nodeResponse.destroy();
-          abort();
-        }
-      };
-      nodeRequest.once("close", closeEventCallback);
-      return () => {
-        nodeRequest.removeListener("close", closeEventCallback);
-      };
+  // Aborts when the server stops or when the connection closes before the
+  // response is fully sent: the client left. For an upgrade request the
+  // response stream is the socket, its end is always the client leaving.
+  const createRequestSignal = (responseStream, { isUpgrade = false } = {}) => {
+    const abortController = new AbortController();
+    const abort = () => {
+      abortController.abort();
+    };
+    stopAbortSignal.addEventListener("abort", abort);
+    responseStream.once("close", () => {
+      stopAbortSignal.removeEventListener("abort", abort);
+      if (isUpgrade || !responseIsFullySent(responseStream)) {
+        abort();
+      }
     });
-    sendResponseOperation.addAbortSignal(receiveRequestOperation.signal);
-    return [receiveRequestOperation, sendResponseOperation];
+    return abortController.signal;
   };
   const { serverTimingEnabled, serverTimingMinDuration } =
     resolveServerTiming(serverTiming);
@@ -575,9 +600,6 @@ export const startServer = async ({
           timingToServerTimingResponseHeaders(timingsWorthReading),
         );
       }
-      if (requestWaitingMs) {
-        clearTimeout(requestWaitingTimeout);
-      }
       if (
         request.method !== "HEAD" &&
         responseProperties.headers &&
@@ -620,6 +642,10 @@ export const startServer = async ({
 
     let timeout;
     let timedOut = false;
+    const clearTimeouts = () => {
+      clearTimeout(timeout);
+      clearTimeout(requestWaitingTimeout);
+    };
     try {
       request = applyRequestInternalRedirection(request);
       const timeoutResponsePropertiesPromise = new Promise((resolve) => {
@@ -672,29 +698,36 @@ export const startServer = async ({
         );
         return routerResponseProperties;
       })();
-      // once the 504 is sent the route keeps running: what it throws
-      // afterwards would have nobody to reject to
-      routerResponsePropertiesPromise.catch((e) => {
-        if (timedOut) {
-          logger.error(
-            createDetailedMessage(`error after the 504 timeout response`, {
-              "request url": request.url,
-              "error stack": e.stack,
-            }),
-          );
-        }
-      });
+      // once the 504 is sent the route keeps running: what it responds or
+      // throws afterwards has nobody to go to
+      routerResponsePropertiesPromise.then(
+        (lateResponseProperties) => {
+          if (timedOut) {
+            releaseResponseBody(lateResponseProperties.body);
+          }
+        },
+        (e) => {
+          if (timedOut) {
+            logger.error(
+              createDetailedMessage(`error after the 504 timeout response`, {
+                "request url": request.url,
+                "error stack": e?.stack,
+              }),
+            );
+          }
+        },
+      );
       const responseProperties = await Promise.race([
         timeoutResponsePropertiesPromise,
         routerResponsePropertiesPromise,
       ]);
-      clearTimeout(timeout);
+      clearTimeouts();
       return finalizeResponseProperties(responseProperties);
     } catch (e) {
-      clearTimeout(timeout);
-      if (e.name === "AbortError" && request.signal.aborted) {
-        // let it propagate to the caller that should catch this
-        throw e;
+      clearTimeouts();
+      if (request.signal.aborted && isErrorCausedByAbort(e)) {
+        // nobody waits for a response, and nothing went wrong
+        return null;
       }
       // an error carrying its own response (a request body too large for
       // instance) is not an internal error: it is answered as such, whatever
@@ -731,7 +764,7 @@ export const startServer = async ({
       }
       request.logger.error(
         createDetailedMessage(`internal error while handling request`, {
-          "error stack": e.stack,
+          "error stack": e?.stack,
         }),
       );
       const responseProperties = composeTwoResponses(
@@ -758,17 +791,47 @@ export const startServer = async ({
       return;
     }
     const lingerTimeout = setTimeout(() => {
-      nodeRequest.socket.destroy();
+      if (nodeRequest.stream) {
+        // the other requests of an http2 connection are left alone
+        nodeRequest.stream.close();
+      } else {
+        nodeRequest.socket.destroy();
+      }
     }, REQUEST_BODY_LINGER_MS).unref();
     nodeRequest.once("close", () => {
       clearTimeout(lingerTimeout);
     });
   };
+  // Event streams never end by themselves: they are cut as soon as the server
+  // stops, their clients reconnect elsewhere.
+  const eventStreamResponseSet = new Set();
+  stopCallbackImmediateSet.add(() => {
+    for (const responseStream of eventStreamResponseSet) {
+      responseStream.destroy();
+    }
+    eventStreamResponseSet.clear();
+  });
   const sendResponse = async (
     responseStream,
     responseProperties,
     { signal, request },
   ) => {
+    if (isEventStream(responseProperties)) {
+      if (status === "stopping") {
+        releaseResponseBody(responseProperties.body);
+        responseProperties = { status: 503, headers: {} };
+      } else {
+        eventStreamResponseSet.add(responseStream);
+        responseStream.once("close", () => {
+          eventStreamResponseSet.delete(responseStream);
+        });
+      }
+    }
+    if (status === "stopping" && !request.http2) {
+      // node adds "connection: close": the client must not send its next
+      // request on a connection about to be closed
+      responseStream.shouldKeepAlive = false;
+    }
     const ignoreBody = request.method === "HEAD";
     await writeNodeResponse(responseStream, responseProperties, {
       signal,
@@ -796,6 +859,32 @@ export const startServer = async ({
         request.logger.end();
       },
     });
+  };
+
+  // Returns false when the client left (or the server stopped) while the
+  // response was being made
+  const requestIsStillPending = (request, responseProperties) => {
+    if (!request.signal.aborted) {
+      return true;
+    }
+    if (responseProperties) {
+      releaseResponseBody(responseProperties.body);
+    }
+    request.logger.info(`request aborted`);
+    request.logger.end();
+    return false;
+  };
+  // A response that cannot be sent (a header value node refuses, a websocket
+  // response to a regular request...) concerns this request alone: the
+  // plugins have already had their say, it is answered 500 and the server
+  // goes on.
+  const logResponseFailure = (request, error) => {
+    request.logger.error(
+      createDetailedMessage(`response cannot be sent`, {
+        "error stack": error?.stack,
+      }),
+    );
+    request.logger.end();
   };
 
   request: {
@@ -836,12 +925,10 @@ export const startServer = async ({
         return;
       }
 
-      const [receiveRequestOperation, sendResponseOperation] =
-        prepareHandleRequestOperations(nodeRequest, nodeResponse);
       let request;
       try {
         request = fromNodeRequest(nodeRequest, {
-          signal: stopAbortSignal,
+          signal: createRequestSignal(nodeResponse),
           serverOrigin,
           logger,
           requestBodyMaxSize,
@@ -859,25 +946,33 @@ export const startServer = async ({
         return;
       }
 
+      const responseProperties = await getResponseProperties(request);
+      if (!requestIsStillPending(request, responseProperties)) {
+        return;
+      }
       try {
-        const responseProperties = await getResponseProperties(request);
-        const webSocketHandler = getWebSocketHandler(responseProperties);
-        if (webSocketHandler) {
+        if (getWebSocketHandler(responseProperties)) {
           throw new Error(
             "unexpected websocketResponse received for request that does not want to be upgraded to websocket. A regular response was expected.",
           );
         }
-        if (receiveRequestOperation.signal.aborted) {
-          return;
-        }
         await sendResponse(nodeResponse, responseProperties, {
-          signal: sendResponseOperation.signal,
+          signal: request.signal,
           request,
         });
-        lingerAfterEarlyResponse(nodeRequest);
-      } finally {
-        await sendResponseOperation.end();
+      } catch (e) {
+        logResponseFailure(request, e);
+        if (nodeResponse.headersSent) {
+          nodeResponse.destroy();
+          return;
+        }
+        for (const headerName of nodeResponse.getHeaderNames()) {
+          nodeResponse.removeHeader(headerName);
+        }
+        nodeResponse.writeHead(500);
+        nodeResponse.end();
       }
+      lingerAfterEarlyResponse(nodeRequest);
     };
     const removeRequestListener = listenRequest(
       nodeServer,
@@ -894,28 +989,29 @@ export const startServer = async ({
       : `ws://${hostname}:${port}`;
     server.webSocketOrigin = webSocketOrigin;
     const webSocketSet = new Set();
-    let upgradeRequestToWebSocketPromise;
-    let upgradeRequestToWebSocket;
-    const loadUpgradeRequestToWebSocket = async () => {
-      if (upgradeRequestToWebSocketPromise) {
-        await upgradeRequestToWebSocketPromise;
-        return;
-      }
+    const loadUpgradeRequestToWebSocket = memoize(async () => {
       const { WebSocketServer } = await import("ws");
-      let webSocketServer = new WebSocketServer({ noServer: true });
+      const webSocketServer = new WebSocketServer({ noServer: true });
       stopCallbackSet.add(() => {
         webSocketServer.close();
-        webSocketServer = null;
       });
-      upgradeRequestToWebSocket = async ({ nodeRequest, socket, head }) => {
-        const websocket = await new Promise((resolve) => {
+      return ({ nodeRequest, socket, head }) => {
+        return new Promise((resolve) => {
           webSocketServer.handleUpgrade(nodeRequest, socket, head, resolve);
         });
-        return websocket;
       };
-    };
+    });
     // https://github.com/websockets/ws/blob/b92745a9d6760e6b4b2394bfac78cbcd258a8c8d/lib/websocket-server.js#L491
     const upgradeEventHandler = async (nodeRequest, socket, head) => {
+      // node hands the socket over without any listener: a client resetting
+      // the connection would be an uncaught error. "close" always follows.
+      socket.on("error", (error) => {
+        logger.debug(
+          createDetailedMessage(`error on upgraded socket`, {
+            "error stack": error.stack,
+          }),
+        );
+      });
       const requestTarget = readRequestTarget(nodeRequest.url);
       if (!requestTarget) {
         socket.write(`HTTP/1.1 400 Request url is not supported\r\n\r\n`);
@@ -936,7 +1032,7 @@ export const startServer = async ({
       let request;
       try {
         request = fromNodeRequest(nodeRequest, {
-          signal: stopAbortSignal,
+          signal: createRequestSignal(socket, { isUpgrade: true }),
           serverOrigin,
           logger,
           requestBodyMaxSize,
@@ -952,29 +1048,34 @@ export const startServer = async ({
         socket.destroy();
         return;
       }
-      const [receiveRequestOperation, sendResponseOperation] =
-        prepareHandleRequestOperations(nodeRequest, socket);
       const responseProperties = await getResponseProperties(request);
-      if (receiveRequestOperation.signal.aborted) {
+      if (!requestIsStillPending(request, responseProperties)) {
         return;
       }
-      if (responseProperties.status !== 101) {
-        await sendResponse(socket, responseProperties, {
-          signal: sendResponseOperation.signal,
-          request,
-        });
-        return;
-      }
-      const webSocketHandler = getWebSocketHandler(responseProperties);
-      if (!webSocketHandler) {
-        throw new Error(
-          "unexpected response received for request that wants to be upgraded to websocket. A webSocketResponse was expected.",
+      let webSocketHandler;
+      try {
+        if (responseProperties.status !== 101) {
+          await sendResponse(socket, responseProperties, {
+            signal: request.signal,
+            request,
+          });
+          return;
+        }
+        webSocketHandler = getWebSocketHandler(responseProperties);
+        if (!webSocketHandler) {
+          throw new Error(
+            "unexpected response received for request that wants to be upgraded to websocket. A webSocketResponse was expected.",
+          );
+        }
+      } catch (e) {
+        logResponseFailure(request, e);
+        socket.end(
+          `HTTP/1.1 500 Internal Server Error\r\nconnection: close\r\n\r\n`,
         );
+        return;
       }
-      if (!upgradeRequestToWebSocket) {
-        await loadUpgradeRequestToWebSocket();
-      }
-      if (sendResponseOperation.signal.aborted) {
+      const upgradeRequestToWebSocket = await loadUpgradeRequestToWebSocket();
+      if (!requestIsStillPending(request)) {
         return;
       }
       const webSocket = await upgradeRequestToWebSocket({
@@ -982,29 +1083,50 @@ export const startServer = async ({
         socket,
         head,
       });
-      if (sendResponseOperation.signal.aborted) {
-        webSocket.destroy();
-        return;
-      }
-      const webSocketAbortController = new AbortController();
+      // ws reports here what the client did wrong (an invalid frame for
+      // instance) and closes the socket itself. Without a listener any client
+      // could take the process down.
+      webSocket.on("error", (error) => {
+        logger.warn(
+          createDetailedMessage(`websocket error`, {
+            "request url": request.url,
+            "error stack": error.stack,
+          }),
+        );
+      });
       webSocketSet.add(webSocket);
+      let webSocketIsClosed = false;
+      let cleanup;
       webSocket.once("close", () => {
+        webSocketIsClosed = true;
         webSocketSet.delete(webSocket);
-        webSocketAbortController.abort();
+        if (cleanup) {
+          cleanup();
+        }
       });
       request.logger.onHeadersSent({
         status: 101,
         statusText: "Switching Protocols",
       });
       request.logger.end();
-      let websocketHandlerReturnValue = await webSocketHandler(webSocket);
-      if (typeof websocketHandlerReturnValue === "function") {
-        webSocket.once("close", () => {
-          websocketHandlerReturnValue();
-          websocketHandlerReturnValue = undefined;
-        });
+      try {
+        const returnValue = await webSocketHandler(webSocket);
+        if (typeof returnValue === "function") {
+          if (webSocketIsClosed) {
+            returnValue();
+          } else {
+            cleanup = returnValue;
+          }
+        }
+      } catch (e) {
+        logger.error(
+          createDetailedMessage(`error in websocket handler`, {
+            "request url": request.url,
+            "error stack": e?.stack,
+          }),
+        );
+        webSocket.close(WEBSOCKET_INTERNAL_ERROR_CODE);
       }
-      return;
     };
     // see server_polyglot.js, upgrade must be listened on https server when used
     const facadeServer = nodeServer._tlsServer || nodeServer;
@@ -1013,8 +1135,8 @@ export const startServer = async ({
       "upgrade",
       upgradeEventHandler,
     );
-    stopCallbackSet.add(removeUpgradeCallback);
-    stopCallbackSet.add(() => {
+    stopCallbackImmediateSet.add(removeUpgradeCallback);
+    stopCallbackImmediateSet.add(() => {
       for (const websocket of webSocketSet) {
         websocket.close();
       }
@@ -1098,7 +1220,30 @@ const httpsUrlFromHttpRequest = ({
   return `${httpsUrl.origin}${resource}`;
 };
 
+const isEventStream = ({ headers }) => {
+  const contentType = headers && headers["content-type"];
+  return (
+    typeof contentType === "string" &&
+    contentType.startsWith("text/event-stream")
+  );
+};
+
 const REQUEST_BODY_LINGER_MS = 5_000;
+
+// https://www.rfc-editor.org/rfc/rfc6455#section-7.4.1
+const WEBSOCKET_INTERNAL_ERROR_CODE = 1011;
+
+// What a route throws once request.signal is aborted: an AbortError from the
+// work it had bound to the signal, or node's error for a body that stops coming
+const isErrorCausedByAbort = (error) => {
+  if (!error) {
+    return false;
+  }
+  return (
+    error.name === "AbortError" ||
+    (error.code === "ECONNRESET" && error.message === "aborted")
+  );
+};
 
 const PROCESS_TEARDOWN_EVENTS_MAP = {
   SIGHUP: STOP_REASON_PROCESS_SIGHUP,

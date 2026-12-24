@@ -34,7 +34,7 @@ In the order they run for a request:
 
 `redirectRequest` and `injectResponseProperties` are synchronous; `augmentRouteFetchSecondArg`, `grantPermissions` and `handleError` may return a promise.
 
-Lifecycle properties: `init()` runs before the server starts (returning `false` disables the plugin, returning a function registers it as `destroy`), `destroy()` runs when the server stops, `effect({ otherPlugins })` runs after every `init` (returning nothing disables the plugin).
+Lifecycle properties: `init()` runs before the server starts (returning `false` disables the plugin, returning a function registers a cleanup), `effect({ otherPlugins })` runs after every `init` (returning nothing disables the plugin, returning a function registers a cleanup), `destroy()` runs when the server stops, after these cleanups.
 
 ## Built-in plugins
 

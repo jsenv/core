@@ -545,19 +545,6 @@ const css = /* css */ `
     /* The window the pages are seen through, when it is an area. Nothing here
        names \`root\`: the root picture IS the window when the whole document
        travels, already the size of the screen and already cut by it. */
-    &::view-transition-group(navi-route-transition),
-    &::view-transition-image-pair(navi-route-transition) {
-      /* The pages are cut at the edge of the area they move in. Said HERE and
-         nowhere else: these pictures are drawn in the top layer, so no
-         overflow on any element of the document can reach them. */
-      overflow: clip;
-    }
-    /* The nested groups of named descendants, cut at that same edge. On its own
-       rule: a selector a browser cannot parse takes the whole list it is
-       written in down with it, and the pages must be cut everywhere. */
-    &::view-transition-group-children(navi-route-transition) {
-      overflow: clip;
-    }
     &::view-transition-group(navi-route-transition) {
       /* Held still for the whole transition, at the rectangle that contains
          both states (see transition_window.js). Held by dropping the group's
@@ -578,8 +565,13 @@ const css = /* css */ `
       );
       width: var(--navi-transition-window-width);
       height: var(--navi-transition-window-height);
-      /* And cut at what covers the area, on top of that (the band is worked
-         out on the root above). */
+      /* The one cut of everything the pages draw, the nested groups of named
+         descendants included: the group's own box, less what covers the area
+         (worked out on the root above). Said here because these pictures are
+         drawn in the top layer, where no overflow of the document reaches
+         them. Never an \`overflow: clip\` on the group or its image pair:
+         Chrome then paints nothing of a page standing thousands of pixels
+         down its scroll. */
       clip-path: inset(
         var(--navi-route-transition-clip-top)
           var(--navi-route-transition-clip-right)

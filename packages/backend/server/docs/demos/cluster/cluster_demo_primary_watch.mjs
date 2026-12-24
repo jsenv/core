@@ -1,9 +1,9 @@
 import { registerFileLifecycle } from "@jsenv/filesystem";
 import cluster from "node:cluster";
-import { cpus } from "node:os";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
-const numCPUs = cpus().length;
+const numCPUs = availableParallelism();
 
 const workerFileUrl = new URL("./cluster_demo_server.mjs", import.meta.url);
 
@@ -21,14 +21,11 @@ cluster.on("online", (worker) => {
 });
 
 cluster.on("exit", (worker, code, signal) => {
-  // https://nodejs.org/dist/latest-v16.x/docs/api/cluster.html#workerexitedafterdisconnect
-  if (worker.exitedAfterDisconnect) {
-    console.log(
-      `Worker ${worker.process.pid} died with code: ${code}, and signal: ${signal}`,
-    );
-    console.log(`Starting a new worker`);
-    cluster.fork();
-  }
+  console.log(
+    `Worker ${worker.process.pid} died with code: ${code}, and signal: ${signal}`,
+  );
+  console.log(`Starting a new worker`);
+  cluster.fork();
 });
 
 registerFileLifecycle(workerFileUrl, {

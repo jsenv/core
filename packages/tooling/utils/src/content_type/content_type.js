@@ -34,6 +34,9 @@ export const CONTENT_TYPE = {
 
   isTextual: (value) => {
     const mediaType = CONTENT_TYPE.asMediaType(value);
+    if (!mediaType) {
+      return false;
+    }
     if (mediaType.startsWith("text/")) {
       return true;
     }

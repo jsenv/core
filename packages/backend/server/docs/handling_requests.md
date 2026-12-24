@@ -61,7 +61,7 @@ request.searchParams; // URLSearchParams
 request.params; // { id: "42" }, captured by the endpoint pattern
 request.headers; // { accept: "text/html", ... } lowercased names
 request.cookies; // Map { "session" => "abc" }
-request.signal; // AbortSignal: the client left, or the server stops
+request.signal; // AbortSignal: the client left before the response was sent, or the server stops
 request.http2; // true when the request came over http2
 request.proto; // "http" or "https", from the connection
 request.host; // the host header
@@ -72,6 +72,8 @@ request.hostForwarded; // idem (x-forwarded-host)
 request.logger; // debug/info/warn/error scoped to this request
 ```
 
+Give `request.signal` to what the route waits for (a `fetch`, a database query): it is cancelled when nobody waits for the response anymore. The `AbortError` it throws is not treated as an internal error.
+
 `request.logger` is what a route uses to log: its lines are buffered and written together with the response status line, so the logs of concurrent requests do not interleave.
 
 Reading the body, each returns a promise:
@@ -81,7 +83,7 @@ Reading the body, each returns a promise:
 - `request.queryString()` for `application/x-www-form-urlencoded`
 - `request.body` is an observable of chunks, for streaming or for reading with a size limit
 
-`json()`, `text()`, `buffer()` and `queryString()` refuse a body bigger than `requestBodyMaxSize` (1 MiB by default) with a 413 response; a route accepting more passes its own limit: `request.json({ maxSize: 50 * 1024 * 1024 })`. `request.body` is never limited (see [security](./security.md)).
+`json()`, `text()`, `buffer()` and `queryString()` refuse a body bigger than `requestBodyMaxSize` (1 MiB by default) with a 413 response; a route accepting more passes its own limit: `request.json({ maxSize: 50 * 1024 * 1024 })`. `request.body` is never limited (see [security](./security.md)). `json()` answers 400 to a body that is not valid JSON.
 
 A route reading its body declares `acceptedMediaTypes`: an unsupported `content-type` is refused with 415 before `fetch` runs.
 
@@ -145,7 +147,7 @@ or a plain object:
 }
 ```
 
-`body` can be a string, a `Buffer`, a Node readable stream (`createReadStream(file)`), a web `ReadableStream`, a file handle, a promise of one of these, or be written over time:
+`body` can be a string, a `Buffer`, a Node readable stream (`createReadStream(file)`), a web `ReadableStream`, a file handle, a promise of one of these, or be written over time. A stream is read at the pace of the client, and destroyed if the client leaves; a string or a `Buffer` gets its `content-length`.
 
 ```js
 import { ProgressiveResponse } from "@jsenv/server";

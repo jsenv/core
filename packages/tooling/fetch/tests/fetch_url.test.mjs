@@ -30,6 +30,7 @@ const tempDirectoryUrl = new URL("./temp/", import.meta.url).href;
     headers: {
       "cache-control": "private,max-age=0,must-revalidate",
       "content-length": `${fileContent.length}`,
+      "accept-ranges": "bytes",
       "content-type": "text/plain",
     },
     body: fileContent,

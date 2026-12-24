@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/js-module-fallback",
-  "version": "1.6.26",
+  "version": "1.6.27",
   "type": "module",
   "repository": {
     "type": "git",
@@ -35,7 +35,7 @@
     "@babel/plugin-transform-dynamic-import": "8.1.5",
     "@babel/plugin-transform-modules-systemjs": "8.1.6",
     "@babel/plugin-transform-modules-umd": "8.1.5",
-    "@jsenv/ast": "6.10.22",
+    "@jsenv/ast": "6.10.23",
     "@jsenv/sourcemap": "1.4.23",
     "@jsenv/urls": "2.9.24"
   },

@@ -1,6 +1,28 @@
 import { resourceToParts } from "@jsenv/urls";
 import { PATTERN } from "./pattern.js";
 
+/**
+ * Split and decode a resource once, to match it against many patterns: a
+ * router tries every route, and decoding for each of them is what matching
+ * mostly costs.
+ *
+ * @param {string} resource
+ * @returns {{ pathname: string|null, search: string, hash: string }}
+ *   `pathname` is null when it cannot be decoded (/%c0): the resource comes
+ *   from the client, such a path names nothing and matches no pattern
+ */
+export const parseResource = (resource) => {
+  const [pathname, search, hash] = resourceToParts(resource);
+  if (!pathname.includes("%")) {
+    return { pathname, search, hash };
+  }
+  try {
+    return { pathname: decodeURIComponent(pathname), search, hash };
+  } catch {
+    return { pathname: null, search, hash };
+  }
+};
+
 export const createResourcePattern = (pattern) => {
   const [pathnamePatternString, searchPatternString, hashPatternString] =
     resourceToParts(pattern);
@@ -39,14 +61,14 @@ export const createResourcePattern = (pattern) => {
 
   return {
     matchesEveryResource,
+    // accepts what parseResource returns too
     match: (resource) => {
-      const [pathname, search, hash] = resourceToParts(resource);
-      let decodedPathname;
-      try {
-        decodedPathname = decodeURIComponent(pathname);
-      } catch {
-        // the path comes from the client: one that cannot be decoded (/%c0)
-        // names no resource, it is not an internal error
+      const {
+        pathname: decodedPathname,
+        search,
+        hash,
+      } = typeof resource === "string" ? parseResource(resource) : resource;
+      if (decodedPathname === null) {
         return null;
       }
       let result = pathnamePattern.match(decodedPathname);

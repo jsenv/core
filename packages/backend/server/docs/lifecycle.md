@@ -19,7 +19,11 @@ await server.stop();
 server.getStatus(); // "stopped"
 ```
 
-`stop` answers every request still running with 503, then closes every connection, and resolves once everything is closed. A response already being written is cut short: its status is already sent. It takes a reason, anything, which `stoppedPromise` resolves with:
+`stop` refuses new connections and lets the requests still running finish. After `stopGracePeriod` (4 seconds by default, `0` to not wait) those that have not are answered 503; a response already being written is cut short, its status is already sent. Then every connection is closed and `stop` resolves. When nothing is running, it is immediate.
+
+WebSockets and event streams never end by themselves: they are closed right away. `request.signal` aborts at the end of the grace period, and what `addEffect` registered is cleaned up after it: a request finishing can still rely on both.
+
+`stop` takes a reason, anything, which `stoppedPromise` resolves with:
 
 ```js
 import { startServer, STOP_REASON_PROCESS_SIGINT } from "@jsenv/server";

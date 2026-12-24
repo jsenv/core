@@ -4,6 +4,7 @@ import { createLogger } from "@jsenv/humanize";
 import {
   createHeadersPattern,
   createResourcePattern,
+  parseResource,
   PATTERN,
 } from "@jsenv/url-pattern";
 import { resourceToExtension, urlToRelativeUrl } from "@jsenv/urls";
@@ -36,42 +37,6 @@ export const createRouter = (
   const routeSet = new Set();
   let someRouteHasPermissions = false;
 
-  const constructAvailableEndpoints = () => {
-    // TODO: memoize
-    // TODO: construct only if the route is visible to that client
-    const availableEndpoints = [];
-    const createEndpoint = ({ method, resource }) => {
-      return {
-        method,
-        resource,
-        toString: () => {
-          return `${method} ${resource}`;
-        },
-      };
-    };
-
-    for (const route of routeSet) {
-      const endpointResource = route.resourcePattern.generateExample();
-      if (route.method === "*") {
-        for (const HTTP_METHOD of HTTP_METHODS) {
-          availableEndpoints.push(
-            createEndpoint({
-              method: HTTP_METHOD,
-              resource: endpointResource,
-            }),
-          );
-        }
-      } else {
-        availableEndpoints.push(
-          createEndpoint({
-            method: route.method,
-            resource: endpointResource,
-          }),
-        );
-      }
-    }
-    return availableEndpoints;
-  };
   const createResourceOptions = () => {
     const acceptedMediaTypeSet = new Set();
     const postAcceptedMediaTypeSet = new Set();
@@ -127,8 +92,9 @@ export const createRouter = (
   };
   const inferResourceOPTIONS = (request) => {
     const resourceOptions = createResourceOptions();
+    const resourceParsed = parseResource(request.resource);
     for (const route of routeSet) {
-      if (!route.matchResource(request.resource)) {
+      if (!route.matchResource(resourceParsed)) {
         continue;
       }
       const accessControlRequestMethodHeader =
@@ -326,9 +292,10 @@ It should be should be one of route.${routePropertyName}: ${availableValues.join
         upgrade: false,
       };
 
+      const resourceParsed = parseResource(request.resource);
       for (const route of routeSet) {
         onRouteMatchStart(route);
-        const resourceMatchResult = route.matchResource(request.resource);
+        const resourceMatchResult = route.matchResource(resourceParsed);
         if (!resourceMatchResult) {
           continue;
         }
@@ -484,6 +451,11 @@ It should be should be one of route.${routePropertyName}: ${availableValues.join
           resourceMatchResult,
           headersMatchResult,
         );
+        // the request is shared: what an earlier route captured before
+        // declining is not a param of this one
+        for (const paramName of Object.keys(request.params)) {
+          delete request.params[paramName];
+        }
         Object.assign(request.params, named, stars);
         fetchSecondArg.contentNegotiation = contentNegotiationResult;
         let fetchReturnValue = route.fetch(request, fetchSecondArg);
@@ -533,11 +505,7 @@ It should be should be one of route.${routePropertyName}: ${availableValues.join
           statusMessage: `The request requires the upgrade to a webSocket connection`,
         };
       }
-      const availableEndpoints = constructAvailableEndpoints(
-        request,
-        fetchSecondArg,
-      );
-      return createRouteNotFoundResponse(request, { availableEndpoints });
+      return createRouteNotFoundResponse(request);
     }; // end matchRoutes
 
     return matchRoutes(request);
@@ -718,8 +686,8 @@ const createRoute = ({
     matchResource:
       resource === "*"
         ? () => true
-        : (requestResource) => {
-            return resourcePattern.match(requestResource);
+        : (requestResourceParsed) => {
+            return resourcePattern.match(requestResourceParsed);
           },
     matchesEveryResource:
       resource === "*" || resourcePattern.matchesEveryResource,

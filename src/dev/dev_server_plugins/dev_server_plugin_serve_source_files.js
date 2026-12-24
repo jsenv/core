@@ -1,7 +1,7 @@
 import { bufferToEtag } from "@jsenv/filesystem";
 import { formatError } from "@jsenv/humanize";
 import { composeTwoResponses, fetchDirectory } from "@jsenv/server";
-import { normalizeUrl } from "@jsenv/urls";
+import { injectQueryParams, normalizeUrl } from "@jsenv/urls";
 import { readFileSync, statSync } from "node:fs";
 
 import { watchSourceFiles } from "../../helpers/watch_source_files.js";
@@ -225,9 +225,9 @@ export const devServerPluginServeSourceFiles = ({
     );
     kitchen.setJsenvPluginsController(devServerJsenvPluginController);
 
-    serverStopCallbackSet.add(() => {
-      devServerJsenvPluginController.callHooks("destroy", kitchen.context);
-    });
+    serverStopCallbackSet.add(() =>
+      devServerJsenvPluginController.destroyAllPlugins(),
+    );
     kitchenCache.set(runtimeId, kitchen);
     onKitchenCreated(kitchen);
     return kitchen;
@@ -268,17 +268,21 @@ export const devServerPluginServeSourceFiles = ({
             requestedUrl = normalizeUrl(requestedUrlObject.href);
           }
           const { referer } = request.headers;
+          // "?hot" only bypasses the browser cache (see
+          // jsenv_plugin_hot_search_param): it is not part of the urls the graph
+          // knows. Both the parent, re-fetched by a hot reload, and the resource
+          // it requests are searched without it. Otherwise the reference between
+          // them is not found, the resource is considered as opened on its own
+          // and its next modification reloads the page.
           const parentUrl = referer
-            ? WEB_URL_CONVERTER.asFileUrl(referer, {
-                origin: request.origin,
-                rootDirectoryUrl: sourceDirectoryUrl,
-              })
+            ? injectQueryParams(
+                WEB_URL_CONVERTER.asFileUrl(referer, {
+                  origin: request.origin,
+                  rootDirectoryUrl: sourceDirectoryUrl,
+                }),
+                { hot: undefined },
+              )
             : sourceDirectoryUrl;
-          // What the graph knows this resource as: the specifier a reference
-          // decodes to never carries "?hot" (the client adds it to re-import,
-          // see jsenv_plugin_hot_search_param), so the request is compared
-          // without it — or nothing inline ever matches its own re-import,
-          // and a file that a re-cook could create is created twice.
           const requestResourceWithoutHot = WEB_URL_CONVERTER.asWebUrl(
             requestedUrl,
             {

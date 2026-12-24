@@ -257,6 +257,7 @@ export const createDependencies = (ownerUrlInfo) => {
  * - "js_inline_content"
  * - "sourcemap_comment"
  * - "webmanifest_icon_src"
+ * - "webmanifest_screenshot_src"
  * - "package_json"
  * - "side_effect_file"
  * */

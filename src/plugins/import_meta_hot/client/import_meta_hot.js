@@ -42,36 +42,36 @@ export const createImportMetaHot = (importMetaUrl) => {
   const data = {};
   const url = asUrlWithoutHotSearchParam(importMetaUrl);
 
+  // What the previous execution of the file accepts stays in place until this
+  // one accepts something: were this execution to throw before that, the file
+  // could still be hot reloaded once fixed.
+  let acceptArray = null;
+  const addAccept = (accept) => {
+    if (!acceptArray) {
+      acceptArray = [];
+      addUrlMeta(url, { acceptArray });
+    }
+    acceptArray.push(accept);
+  };
+
   return {
     data,
     events: hotEvents,
     accept: (firstArg, secondArg) => {
       if (!firstArg) {
-        addUrlMeta(url, {
-          dependencies: [url],
-          acceptCallback: () => {},
-        });
+        addAccept({ self: true });
         return;
       }
       if (typeof firstArg === "function") {
-        addUrlMeta(url, {
-          dependencies: [url],
-          acceptCallback: firstArg,
-        });
+        addAccept({ self: true, callback: firstArg });
         return;
       }
       if (typeof firstArg === "string") {
-        addUrlMeta(url, {
-          dependencies: [firstArg],
-          acceptCallback: secondArg,
-        });
+        addAccept({ specifiers: [firstArg], callback: secondArg });
         return;
       }
       if (Array.isArray(firstArg)) {
-        addUrlMeta(url, {
-          dependencies: firstArg,
-          acceptCallback: secondArg,
-        });
+        addAccept({ specifiers: firstArg, callback: secondArg });
         return;
       }
       throw new Error(

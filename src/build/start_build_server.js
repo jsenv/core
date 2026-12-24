@@ -129,8 +129,8 @@ export const startBuildServer = async ({
   logger.info(``);
   return {
     origin: server.origin,
-    stop: () => {
-      server.stop();
+    stop: async () => {
+      await server.stop();
     },
   };
 };

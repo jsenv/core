@@ -86,6 +86,8 @@ export const createUrlGraph = ({
     return referencedUrlInfo;
   };
 
+  // "specifier" is expected without "?hot", the param a hot reload
+  // injects in the specifiers of the files it re-fetches
   const inferReference = (specifier, parentUrl) => {
     const parentUrlInfo = getUrlInfo(parentUrl);
     if (!parentUrlInfo) {
@@ -94,7 +96,17 @@ export const createUrlGraph = ({
     const seen = [];
     const search = (urlInfo) => {
       for (const referenceToOther of urlInfo.referenceToOthersSet) {
-        if (urlSpecifierEncoding.decode(referenceToOther) === specifier) {
+        let specifierCandidate = urlSpecifierEncoding.decode(referenceToOther);
+        if (
+          typeof specifierCandidate === "string" &&
+          /[?&]hot=/.test(specifierCandidate)
+        ) {
+          specifierCandidate = injectQueryParamsIntoSpecifier(
+            specifierCandidate,
+            { hot: undefined },
+          );
+        }
+        if (specifierCandidate === specifier) {
           return referenceToOther;
         }
       }
@@ -444,6 +456,18 @@ const createUrlInfo = (url, context) => {
         // from disk) leaves the graph claiming the owner is fresh.
         if (referenceFromOther.hasVersioningEffect) {
           considerModified(referenceFromOther.ownerUrlInfo);
+          continue;
+        }
+        // Same for the "exports"/"imports" of a package.json: they decide the
+        // urls written in the cooked content of every file importing the
+        // package. Without a versioning effect the "version" field is not
+        // written anywhere.
+        if (
+          referenceFromOther.type === "package_json" &&
+          referenceFromOther.subtype !== "version"
+        ) {
+          const { ownerUrlInfo } = referenceFromOther;
+          considerModified(ownerUrlInfo.findParentIfInline() || ownerUrlInfo);
         }
       }
       for (const searchParamVariant of urlInfo.searchParamVariantSet) {

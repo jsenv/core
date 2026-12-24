@@ -27,18 +27,17 @@ const composeTwoCommaSeparatedValues = (value, nextValue) => {
   if (!nextValue) {
     return value;
   }
-  const currentValues = value
-    .split(", ")
-    .map((part) => part.trim().toLowerCase());
-  const nextValues = nextValue
-    .split(", ")
-    .map((part) => part.trim().toLowerCase());
-  for (const nextValue of nextValues) {
-    if (!currentValues.includes(nextValue)) {
-      currentValues.push(nextValue);
+  const composedValues = value.split(",").map((part) => part.trim());
+  const valueSet = new Set(composedValues.map((part) => part.toLowerCase()));
+  for (const nextPart of nextValue.split(",")) {
+    const nextPartTrimmed = nextPart.trim();
+    const nextPartLowerCase = nextPartTrimmed.toLowerCase();
+    if (!valueSet.has(nextPartLowerCase)) {
+      valueSet.add(nextPartLowerCase);
+      composedValues.push(nextPartTrimmed);
     }
   }
-  return currentValues.join(", ");
+  return composedValues.join(", ");
 };
 
 const HEADER_NAMES_COMPOSITION = {

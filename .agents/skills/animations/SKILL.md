@@ -215,9 +215,10 @@ The pictures of a transition are drawn in the top layer, side by side in a flat 
 in the document reaches them**, so something that moves further than its box is seen crossing the page.
 Two ways to keep the box's edge:
 
-- **The box IS what moves** (two pages sliding past each other): clip the box's own group,
-  `::view-transition-group(name)` and `::view-transition-image-pair(name)`, with `overflow: clip`.
-  _Reference: route_transition.jsx._
+- **The box IS what moves** (two pages sliding past each other): cut the box's own group,
+  `::view-transition-group(name)`, with a `clip-path: inset(…)`: it reaches the pictures and the groups
+  nested in it. Not with `overflow: clip`, on the group or on its image pair: Chrome then paints nothing of
+  a page standing thousands of pixels down its scroll. _Reference: route_transition.jsx._
 - **Things move INSIDE the box** (rows of a list): the box needs a picture of its own, and its contents
   drawn inside it, in a nested group:
 

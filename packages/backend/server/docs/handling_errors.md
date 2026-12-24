@@ -52,7 +52,7 @@ await startServer({
 });
 ```
 
-An error exposing an `asResponse()` method is answered with what it returns, with or without an error plugin: a way for a domain error to carry its own status (a request body too large is answered 413 that way).
+An error exposing an `asResponse()` method is answered with what it returns, with or without an error plugin: a way for a domain error to carry its own status (a request body too large is answered 413 that way, an invalid JSON 400).
 
 A route can also decide not to throw:
 
@@ -66,10 +66,19 @@ fetch: async () => {
 };
 ```
 
+## What is not an internal error
+
+These are contained by the server, whatever the plugins; `handleError` is not called:
+
+- **The client left.** What a route throws because `request.signal` aborted, or because the request body stopped coming, is dropped: there is nobody to answer.
+- **The response cannot be sent.** A header value with a character http refuses, a `WebSocketResponse` to a regular request: the error is logged and the request answered 500.
+- **The body fails while it is sent.** The status is already sent, so the connection is cut: the client sees a failed request rather than a truncated body it would take for complete.
+- **A websocket.** An error thrown by a `WebSocketResponse` handler is logged and closes that socket (see [websocket](./websocket.md)).
+
 ## Timeouts
 
 A route that has not started responding after `responseTimeout` (10 minutes by default) is answered 504; the route keeps running and what it throws afterwards is logged.
 
 ## Stopping on internal error
 
-`stopOnInternalError: true` stops the server as soon as a route throws, for a supervisor to restart it in a clean state. The request that threw, and every other request still running, is answered 500 with no body: the `handleError` plugins still run, but their response is not sent.
+`stopOnInternalError: true` stops the server as soon as a route throws, for a supervisor to restart it in a clean state. The request that threw, and every other request still running, is answered 500 with no body, without any grace period: the `handleError` plugins still run, but their response is not sent.

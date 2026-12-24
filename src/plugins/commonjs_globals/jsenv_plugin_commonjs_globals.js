@@ -2,9 +2,12 @@
  * Some code uses globals specific to Node.js in code meant to run in browsers...
  * This plugin will replace some node globals to things compatible with web:
  * - process.env.NODE_ENV
- * - __filename
- * - __dirname
+ * - __filename: path of the file url, "/js/main.js" in a browser and the
+ *   filesystem path in Node.js
+ * - __dirname: same without the filename (and no trailing slash)
  * - global
+ *
+ * A variable declared by the code under one of these names is left untouched.
  */
 
 import { applyBabelPlugins } from "@jsenv/ast";
@@ -15,22 +18,26 @@ export const jsenvPluginCommonJsGlobals = () => {
     if (
       !urlInfo.content.includes("process.env.NODE_ENV") &&
       !urlInfo.content.includes("__filename") &&
-      !urlInfo.content.includes("__dirname")
+      !urlInfo.content.includes("__dirname") &&
+      !/\bglobal\b/.test(urlInfo.content)
     ) {
       return null;
     }
     const isJsModule = urlInfo.type === "js_module";
+    // - the url is percent encoded, a path is not
+    // - on windows "file:///C:/file.js" has "/C:/file.js" as pathname
+    const filenameExpression = `decodeURIComponent(new URL(${
+      isJsModule
+        ? `import.meta.url`
+        : `document.currentScript.src, document.baseURI`
+    }).pathname).replace(/^\\/(?=[a-zA-Z]:\\/)/, "")`;
     const replaceMap = {
       "process.env.NODE_ENV": `("${
         urlInfo.context.dev ? "development" : "production"
       }")`,
       "global": "globalThis",
-      "__filename": isJsModule
-        ? `import.meta.url.slice('file:///'.length)`
-        : `document.currentScript.src`,
-      "__dirname": isJsModule
-        ? `import.meta.url.slice('file:///'.length).replace(/[\\\/\\\\][^\\\/\\\\]*$/, '')`
-        : `new URL('./', document.currentScript.src).href`,
+      "__filename": filenameExpression,
+      "__dirname": `(${filenameExpression}.replace(/\\/[^\\/]*$/, "") || "/")`,
     };
     const { metadata } = await applyBabelPlugins({
       babelPlugins: [
@@ -58,7 +65,9 @@ export const jsenvPluginCommonJsGlobals = () => {
         magicSource.replace({
           start: path.node.start,
           end: path.node.end,
-          replacement: replaceMap[key],
+          replacement: isShorthandPropertyValue(path)
+            ? `${key}: ${replaceMap[key]}`
+            : replaceMap[key],
         });
       });
     });
@@ -73,6 +82,15 @@ export const jsenvPluginCommonJsGlobals = () => {
       js_module: transformCommonJsGlobals,
     },
   };
+};
+
+// { __dirname } -> { __dirname: "value" }
+const isShorthandPropertyValue = (path) => {
+  return (
+    path.key === "value" &&
+    path.parent.type === "ObjectProperty" &&
+    path.parent.shorthand
+  );
 };
 
 // heavily inspired from https://github.com/jviide/babel-plugin-transform-replace-expressions
@@ -154,6 +172,13 @@ const babelPluginMetadataExpressionPaths = (
                 path.node,
               );
             });
+            if (
+              candidateFound &&
+              path.node.type === "Identifier" &&
+              path.scope.hasBinding(path.node.name, true)
+            ) {
+              return;
+            }
             if (candidateFound) {
               try {
                 types.validate(

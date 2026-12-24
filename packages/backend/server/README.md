@@ -9,19 +9,26 @@ await startServer({
   port: 8080,
   routes: [
     {
-      endpoint: "GET *",
+      endpoint: "GET /",
       fetch: () => new Response("Hello world"),
+    },
+    {
+      endpoint: "GET /users/:id",
+      fetch: (request) => Response.json({ id: request.params.id }),
     },
   ],
 });
 ```
+
+A route is an endpoint and a `fetch` function: it receives a request, returns a standard `Response`. The first route returning one wins, and what no route answers gets the right status (404, 405, 406, 415…) without writing anything.
 
 # Features
 
 - Declarative routing: `"GET /users/:id"`, the first route returning a response wins
 - 404, 405, 406, 415 and OPTIONS responses derived from the routes
 - Content negotiation for media type, language, version and encoding
-- File serving with etag/mtime client cache and compression
+- File serving with etag/mtime client cache, compression and range requests
+- Graceful stop: running requests get time to finish
 - WebSocket and Server-Sent Events, with a broadcast helper
 - HTTPS, with http → https redirection; http2 as an option
 - CORS, server timing and error pages as plugins
@@ -34,17 +41,19 @@ await startServer({
 npm install @jsenv/server
 ```
 
-Requires Node.js 22.13.1 or higher.
+Requires Node.js 22.22.0 or higher (24.11.0 or higher for the versions after 22).
 
 # Quick examples
 
 **API server**
 
 ```js
-import { startServer } from "@jsenv/server";
+import { serverPluginErrorHandler, startServer } from "@jsenv/server";
 
 await startServer({
   port: 3000,
+  // a route that throws is answered 500; without it the process exits
+  plugins: [serverPluginErrorHandler()],
   routes: [
     {
       endpoint: "GET /api/users",
@@ -107,7 +116,7 @@ await startServer({
 
 # Documentation
 
-Every option is described by the JSDoc of the export (`startServer`, `createFileSystemFetch`, `serverPluginCORS`, …): hover it in your editor. The pages below explain how the pieces fit together.
+Every option is described by the JSDoc of the export (`startServer`, `createFileSystemFetch`, `serverPluginCORS`, …): hover it in your editor. The pages below explain how the pieces fit together. New here? Read [handling requests](./docs/handling_requests.md) first, and [running in production](./docs/production.md) before exposing a server.
 
 | Topic                                                | Description                                            |
 | ---------------------------------------------------- | ------------------------------------------------------ |
@@ -123,4 +132,5 @@ Every option is described by the JSDoc of the export (`startServer`, `createFile
 | [Server timing](./docs/server_timing.md)             | Reporting where the server spent its time              |
 | [Lifecycle](./docs/lifecycle.md)                     | Starting, stopping, keeping the process alive          |
 | [Security](./docs/security.md)                       | What the server protects, what it leaves to you        |
+| [Production](./docs/production.md)                   | Checklist, proxies, client disconnections, deploys     |
 | [Cluster](./docs/cluster.md)                         | One server per CPU core                                |

@@ -94,7 +94,8 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  * @param {string|url} [params.outDirectoryUrl]
  *        Directory for temporary build files and cache
  * @param {object} [params.buildDirectoryCleanPatterns]
- *        Patterns for files to clean from build directory before building (defaults to all files)
+ *        Patterns for files to clean from build directory before building (defaults to all files).
+ *        The build is refused when they can match files inside the source directory
  * @param {boolean} [params.returnBuildInlineContents]
  *        Whether to return inline contents in the result
  * @param {boolean} [params.returnBuildManifest]
@@ -108,7 +109,9 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  * @param {boolean} [params.writeOnFileSystem=true]
  *        Whether to write build files to the filesystem
  * @param {boolean} [params.watch=false]
- *        Whether to enable watch mode for continuous building
+ *        Whether to enable watch mode for continuous building. A failing build is logged and
+ *        retried on the next change; the promise resolves once a build succeeds, to a function
+ *        that stops watching
  * @param {object} [params.sourceFilesConfig]
  *        Configuration for source file watching
  * @param {number} [params.cooldownBetweenFileEvents]
@@ -128,7 +131,7 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  * @param {string} [entryPoint.assetsDirectory]
  *        Directory where asset files will be written for this entry point
  * @param {string|url} [entryPoint.base]
- *        Base URL prefix for references in this entry point
+ *        Base URL prefix for references in this entry point (the trailing "/" is optional)
  * @param {boolean|object} [entryPoint.bundling=true]
  *        Whether to enable bundling for this entry point
  * @param {boolean|object} [entryPoint.minification=true]
@@ -243,6 +246,29 @@ entryPoints: {
         buildDirectoryUrl,
         "buildDirectoryUrl",
       );
+      if (
+        writeOnFileSystem &&
+        urlIsOrIsInsideOf(sourceDirectoryUrl, buildDirectoryUrl) &&
+        URL_META.urlChildMayMatch({
+          url: sourceDirectoryUrl,
+          associations: URL_META.resolveAssociations(
+            { remove: buildDirectoryCleanPatterns },
+            buildDirectoryUrl,
+          ),
+          predicate: ({ remove }) => remove,
+        })
+      ) {
+        throw new Error(
+          createDetailedMessage(
+            `cleaning "buildDirectoryUrl" would delete source files`,
+            {
+              "source directory": sourceDirectoryUrl,
+              "build directory": buildDirectoryUrl,
+              "suggestion": `use a build directory that does not contain the source directory, or exclude the source directory with "buildDirectoryCleanPatterns"`,
+            },
+          ),
+        );
+      }
     }
     // entry points
     {
@@ -440,6 +466,9 @@ entryPoints: {
     let content = "";
 
     const applyColorOnFileRelativeUrl = (fileRelativeUrl, color) => {
+      if (!rootPackageDirectoryUrl) {
+        return ANSI.color(fileRelativeUrl, color);
+      }
       const fileUrl = new URL(fileRelativeUrl, rootPackageDirectoryUrl);
       const packageDirectoryUrl = lookupPackageDirectory(fileUrl);
       if (
@@ -576,6 +605,12 @@ entryPoints: {
             }, renderDynamicLog());
           };
         },
+        onBuildError: () => {
+          clearInterval(interval);
+          dynamicLog.update("");
+          dynamicLog.destroy();
+          dynamicLog = null;
+        },
         onBuildEnd: ({
           buildFileContents,
           duration,
@@ -621,6 +656,7 @@ entryPoints: {
             );
           };
         },
+        onBuildError: () => {},
         onBuildEnd: ({
           buildFileContents,
           duration,
@@ -674,259 +710,271 @@ entryPoints: {
   }
 
   const runBuild = async ({ signal }) => {
-    const startDate = Date.now();
-    const cpuUsageAtStart = process.cpuUsage();
-    const { onBuildEnd, onEntryPointBuildStart } = startBuildLogs();
+    const { onBuildEnd, onBuildError, onEntryPointBuildStart } =
+      startBuildLogs();
+    try {
+      const startDate = Date.now();
+      const cpuUsageAtStart = process.cpuUsage();
 
-    const buildUrlsGenerator = createBuildUrlsGenerator({
-      sourceDirectoryUrl,
-      buildDirectoryUrl,
-    });
+      const buildUrlsGenerator = createBuildUrlsGenerator({
+        sourceDirectoryUrl,
+        buildDirectoryUrl,
+      });
 
-    let someEntryPointUseNode = false;
-    for (const entryPoint of entryPointArray) {
-      let { runtimeCompat } = entryPoint.params;
-      if (runtimeCompat === undefined) {
-        const runtimeCompatFromPackage =
-          await inferRuntimeCompatFromClosestPackage(entryPoint.sourceUrl, {
-            runtimeType: entryPoint.runtimeType,
-          });
-        if (runtimeCompatFromPackage) {
-          entryPoint.params.runtimeCompat = runtimeCompat =
-            runtimeCompatFromPackage;
-        } else {
-          entryPoint.params.runtimeCompat = runtimeCompat =
-            entryPoint.runtimeType === "browser"
-              ? browserDefaultRuntimeCompat
-              : nodeDefaultRuntimeCompat;
+      let someEntryPointUseNode = false;
+      for (const entryPoint of entryPointArray) {
+        let { runtimeCompat } = entryPoint.params;
+        if (runtimeCompat === undefined) {
+          const runtimeCompatFromPackage =
+            await inferRuntimeCompatFromClosestPackage(entryPoint.sourceUrl, {
+              runtimeType: entryPoint.runtimeType,
+            });
+          if (runtimeCompatFromPackage) {
+            entryPoint.params.runtimeCompat = runtimeCompat =
+              runtimeCompatFromPackage;
+          } else {
+            entryPoint.params.runtimeCompat = runtimeCompat =
+              entryPoint.runtimeType === "browser"
+                ? browserDefaultRuntimeCompat
+                : nodeDefaultRuntimeCompat;
+          }
+        }
+        if (!someEntryPointUseNode && "node" in runtimeCompat) {
+          someEntryPointUseNode = true;
         }
       }
-      if (!someEntryPointUseNode && "node" in runtimeCompat) {
-        someEntryPointUseNode = true;
-      }
-    }
 
-    const entryBuildInfoMap = new Map();
-    let entryPointIndex = 0;
-    const entryOutDirSet = new Set();
-    for (const entryPoint of entryPointArray) {
-      let entryOutDirCandidate = `entry_${urlToBasename(entryPoint.sourceRelativeUrl)}/`;
-      let entryInteger = 1;
-      while (entryOutDirSet.has(entryOutDirCandidate)) {
-        entryInteger++;
-        entryOutDirCandidate = `entry_${urlToBasename(entryPoint.sourceRelativeUrl)}_${entryInteger}/`;
-      }
-      const entryOutDirname = entryOutDirCandidate;
-      entryOutDirSet.add(entryOutDirname);
-      const entryOutDirectoryUrl = new URL(entryOutDirname, outDirectoryUrl);
-      const { entryReference, buildEntryPoint } = await prepareEntryPointBuild(
-        {
-          signal,
-          sourceDirectoryUrl,
-          buildDirectoryUrl,
-          outDirectoryUrl: entryOutDirectoryUrl,
-          sourceRelativeUrl: entryPoint.sourceRelativeUrl,
-          packageDirectory,
-          buildUrlsGenerator,
-          someEntryPointUseNode,
-        },
-        entryPoint.params,
-      );
-      const entryPointBuildRelativeUrl = entryPoint.params.buildRelativeUrl;
-      const entryBuildInfo = {
-        index: entryPointIndex,
-        entryReference,
-        entryUrlInfo: entryReference.urlInfo,
-        buildRelativeUrl: entryPointBuildRelativeUrl,
-        buildFileContents: undefined,
-        buildFileVersions: undefined,
-        buildInlineContents: undefined,
-        buildManifest: undefined,
-        duration: null,
-        buildEntryPoint: () => {
-          const sourceUrl = new URL(
-            entryPoint.sourceRelativeUrl,
-            sourceDirectoryUrl,
+      const entryBuildInfoMap = new Map();
+      let entryPointIndex = 0;
+      const entryOutDirSet = new Set();
+      for (const entryPoint of entryPointArray) {
+        let entryOutDirCandidate = `entry_${urlToBasename(entryPoint.sourceRelativeUrl)}/`;
+        let entryInteger = 1;
+        while (entryOutDirSet.has(entryOutDirCandidate)) {
+          entryInteger++;
+          entryOutDirCandidate = `entry_${urlToBasename(entryPoint.sourceRelativeUrl)}_${entryInteger}/`;
+        }
+        const entryOutDirname = entryOutDirCandidate;
+        entryOutDirSet.add(entryOutDirname);
+        const entryOutDirectoryUrl = outDirectoryUrl
+          ? new URL(entryOutDirname, outDirectoryUrl)
+          : undefined;
+        const { entryReference, buildEntryPoint } =
+          await prepareEntryPointBuild(
+            {
+              signal,
+              sourceDirectoryUrl,
+              buildDirectoryUrl,
+              outDirectoryUrl: entryOutDirectoryUrl,
+              sourceRelativeUrl: entryPoint.sourceRelativeUrl,
+              packageDirectory,
+              buildUrlsGenerator,
+              someEntryPointUseNode,
+            },
+            entryPoint.params,
           );
-          const buildUrl = new URL(
-            entryPointBuildRelativeUrl,
-            buildDirectoryUrl,
-          );
-          const sourceUrlToLog = rootPackageDirectoryUrl
-            ? urlToRelativeUrl(sourceUrl, rootPackageDirectoryUrl)
-            : entryPoint.key;
-          const buildUrlToLog = rootPackageDirectoryUrl
-            ? urlToRelativeUrl(buildUrl, rootPackageDirectoryUrl)
-            : entryPointBuildRelativeUrl;
-
-          const entryPointBuildStartMs = Date.now();
-          const onEntryPointBuildEnd = onEntryPointBuildStart(entryBuildInfo, {
-            sourceUrlToLog,
-            buildUrlToLog,
-          });
-          const promise = (async () => {
-            const result = await buildEntryPoint({
-              getOtherEntryBuildInfo: (url) => {
-                if (url === entryReference.url) {
-                  return null;
-                }
-                const otherEntryBuildInfo = entryBuildInfoMap.get(url);
-                if (!otherEntryBuildInfo) {
-                  return null;
-                }
-                return otherEntryBuildInfo;
-              },
-            });
-            entryBuildInfo.buildFileContents = result.buildFileContents;
-            entryBuildInfo.buildFileVersions = result.buildFileVersions;
-            entryBuildInfo.buildInlineContents = result.buildInlineContents;
-            entryBuildInfo.buildManifest = result.buildManifest;
-            entryBuildInfo.buildSideEffectFiles = result.buildSideEffectFiles;
-            entryBuildInfo.phaseTimings = result.phaseTimings;
-            entryBuildInfo.duration = Date.now() - entryPointBuildStartMs;
-            onEntryPointBuildEnd();
-          })();
-          entryBuildInfo.promise = promise;
-          return promise;
-        },
-      };
-      entryBuildInfoMap.set(entryReference.url, entryBuildInfo);
-      entryPointIndex++;
-    }
-
-    const promises = [];
-    for (const [, entryBuildInfo] of entryBuildInfoMap) {
-      const promise = entryBuildInfo.buildEntryPoint();
-      promises.push(promise);
-    }
-    await Promise.all(promises);
-
-    const buildFileContents = {};
-    const buildFileVersions = {};
-    const buildInlineContents = {};
-    const buildManifest = {};
-    const buildSideEffectUrlSet = new Set();
-    for (const [, entryBuildInfo] of entryBuildInfoMap) {
-      Object.assign(buildFileContents, entryBuildInfo.buildFileContents);
-      Object.assign(buildFileVersions, entryBuildInfo.buildFileVersions);
-      Object.assign(buildInlineContents, entryBuildInfo.buildInlineContents);
-      Object.assign(buildManifest, entryBuildInfo.buildManifest);
-      for (const buildSideEffectUrl of entryBuildInfo.buildSideEffectFiles) {
-        buildSideEffectUrlSet.add(buildSideEffectUrl);
-      }
-    }
-    if (writeOnFileSystem) {
-      clearDirectorySync(buildDirectoryUrl, buildDirectoryCleanPatterns);
-      const buildRelativeUrls = Object.keys(buildFileContents);
-      for (const buildRelativeUrl of buildRelativeUrls) {
-        const buildUrl = new URL(buildRelativeUrl, buildDirectoryUrl);
-        writeFileSync(buildUrl, buildFileContents[buildRelativeUrl]);
-      }
-      if (buildSideEffectUrlSet.size) {
-        const normalizeSideEffectFileUrl = (url) => {
-          const urlRelativeToPackage = urlToRelativeUrl(
-            url,
-            packageDirectory.url,
-          );
-          return urlRelativeToPackage[0] === "."
-            ? urlRelativeToPackage
-            : `./${urlRelativeToPackage}`;
-        };
-        const updatePackageSideEffects = (sideEffectUrlSet) => {
-          const packageJsonFileUrl = new URL(
-            "./package.json",
-            packageDirectory.url,
-          ).href;
-          const sideEffectRelativeUrlArray = [];
-          for (const sideEffectUrl of sideEffectUrlSet) {
-            sideEffectRelativeUrlArray.push(
-              normalizeSideEffectFileUrl(sideEffectUrl),
+        const entryPointBuildRelativeUrl = entryPoint.params.buildRelativeUrl;
+        const entryBuildInfo = {
+          index: entryPointIndex,
+          entryReference,
+          entryUrlInfo: entryReference.urlInfo,
+          buildRelativeUrl: entryPointBuildRelativeUrl,
+          buildFileContents: undefined,
+          buildFileVersions: undefined,
+          buildInlineContents: undefined,
+          buildManifest: undefined,
+          duration: null,
+          buildEntryPoint: () => {
+            const sourceUrl = new URL(
+              entryPoint.sourceRelativeUrl,
+              sourceDirectoryUrl,
             );
-          }
-          updateJsonFileSync(packageJsonFileUrl, {
-            sideEffects: sideEffectRelativeUrlArray,
-          });
+            const buildUrl = new URL(
+              entryPointBuildRelativeUrl,
+              buildDirectoryUrl,
+            );
+            const sourceUrlToLog = rootPackageDirectoryUrl
+              ? urlToRelativeUrl(sourceUrl, rootPackageDirectoryUrl)
+              : entryPoint.key;
+            const buildUrlToLog = rootPackageDirectoryUrl
+              ? urlToRelativeUrl(buildUrl, rootPackageDirectoryUrl)
+              : entryPointBuildRelativeUrl;
+
+            const entryPointBuildStartMs = Date.now();
+            const onEntryPointBuildEnd = onEntryPointBuildStart(
+              entryBuildInfo,
+              {
+                sourceUrlToLog,
+                buildUrlToLog,
+              },
+            );
+            const promise = (async () => {
+              const result = await buildEntryPoint({
+                getOtherEntryBuildInfo: (url) => {
+                  if (url === entryReference.url) {
+                    return null;
+                  }
+                  const otherEntryBuildInfo = entryBuildInfoMap.get(url);
+                  if (!otherEntryBuildInfo) {
+                    return null;
+                  }
+                  return otherEntryBuildInfo;
+                },
+              });
+              entryBuildInfo.buildFileContents = result.buildFileContents;
+              entryBuildInfo.buildFileVersions = result.buildFileVersions;
+              entryBuildInfo.buildInlineContents = result.buildInlineContents;
+              entryBuildInfo.buildManifest = result.buildManifest;
+              entryBuildInfo.buildSideEffectFiles = result.buildSideEffectFiles;
+              entryBuildInfo.phaseTimings = result.phaseTimings;
+              entryBuildInfo.duration = Date.now() - entryPointBuildStartMs;
+              onEntryPointBuildEnd();
+            })();
+            entryBuildInfo.promise = promise;
+            return promise;
+          },
         };
-        const sideEffects = packageDirectory.read(
-          packageDirectory.url,
-        )?.sideEffects;
-        if (sideEffects === false) {
-          updatePackageSideEffects(buildSideEffectUrlSet);
-        } else if (Array.isArray(sideEffects)) {
-          const sideEffectUrlSet = new Set();
-          const packageSideEffectUrlSet = new Set();
-          for (const sideEffectFileRelativeUrl of sideEffects) {
-            const sideEffectFileUrl = new URL(
-              sideEffectFileRelativeUrl,
+        entryBuildInfoMap.set(entryReference.url, entryBuildInfo);
+        entryPointIndex++;
+      }
+
+      const promises = [];
+      for (const [, entryBuildInfo] of entryBuildInfoMap) {
+        const promise = entryBuildInfo.buildEntryPoint();
+        promises.push(promise);
+      }
+      await Promise.all(promises);
+
+      const buildFileContents = {};
+      const buildFileVersions = {};
+      const buildInlineContents = {};
+      const buildManifest = {};
+      const buildSideEffectUrlSet = new Set();
+      for (const [, entryBuildInfo] of entryBuildInfoMap) {
+        Object.assign(buildFileContents, entryBuildInfo.buildFileContents);
+        Object.assign(buildFileVersions, entryBuildInfo.buildFileVersions);
+        Object.assign(buildInlineContents, entryBuildInfo.buildInlineContents);
+        Object.assign(buildManifest, entryBuildInfo.buildManifest);
+        for (const buildSideEffectUrl of entryBuildInfo.buildSideEffectFiles) {
+          buildSideEffectUrlSet.add(buildSideEffectUrl);
+        }
+      }
+      if (writeOnFileSystem) {
+        clearDirectorySync(buildDirectoryUrl, buildDirectoryCleanPatterns);
+        const buildRelativeUrls = Object.keys(buildFileContents);
+        for (const buildRelativeUrl of buildRelativeUrls) {
+          const buildUrl = new URL(buildRelativeUrl, buildDirectoryUrl);
+          writeFileSync(buildUrl, buildFileContents[buildRelativeUrl]);
+        }
+        if (buildSideEffectUrlSet.size && packageDirectory.url) {
+          const normalizeSideEffectFileUrl = (url) => {
+            const urlRelativeToPackage = urlToRelativeUrl(
+              url,
+              packageDirectory.url,
+            );
+            return urlRelativeToPackage[0] === "."
+              ? urlRelativeToPackage
+              : `./${urlRelativeToPackage}`;
+          };
+          const updatePackageSideEffects = (sideEffectUrlSet) => {
+            const packageJsonFileUrl = new URL(
+              "./package.json",
               packageDirectory.url,
             ).href;
-            packageSideEffectUrlSet.add(sideEffectFileUrl);
-          }
-          // A side effect entry is outdated (and pruned) only when this build
-          // owns it: it is inside the build directory AND the clean patterns
-          // would remove it. A file kept by buildDirectoryCleanPatterns
-          // belongs to another build writing inside this directory (e.g. a
-          // dev-flavored build in a subdirectory, possibly running in
-          // parallel): its entries must be preserved, like files outside the
-          // build directory.
-          const cleanAssociations = URL_META.resolveAssociations(
-            { remove: buildDirectoryCleanPatterns },
-            buildDirectoryUrl,
-          );
-          const isOwnedByThisBuild = (url) => {
-            if (!urlIsOrIsInsideOf(url, buildDirectoryUrl)) {
-              return false;
+            const sideEffectRelativeUrlArray = [];
+            for (const sideEffectUrl of sideEffectUrlSet) {
+              sideEffectRelativeUrlArray.push(
+                normalizeSideEffectFileUrl(sideEffectUrl),
+              );
             }
-            const { remove } = URL_META.applyAssociations({
-              url,
-              associations: cleanAssociations,
+            updateJsonFileSync(packageJsonFileUrl, {
+              sideEffects: sideEffectRelativeUrlArray,
             });
-            return Boolean(remove);
           };
-          let hasSomeOutdatedSideEffectUrl = false;
-          for (const packageSideEffectUrl of packageSideEffectUrlSet) {
-            if (
-              isOwnedByThisBuild(packageSideEffectUrl) &&
-              !buildSideEffectUrlSet.has(packageSideEffectUrl)
-            ) {
-              hasSomeOutdatedSideEffectUrl = true;
-            } else {
-              sideEffectUrlSet.add(packageSideEffectUrl);
+          const sideEffects = packageDirectory.read(
+            packageDirectory.url,
+          )?.sideEffects;
+          if (sideEffects === false) {
+            updatePackageSideEffects(buildSideEffectUrlSet);
+          } else if (Array.isArray(sideEffects)) {
+            const sideEffectUrlSet = new Set();
+            const packageSideEffectUrlSet = new Set();
+            for (const sideEffectFileRelativeUrl of sideEffects) {
+              const sideEffectFileUrl = new URL(
+                sideEffectFileRelativeUrl,
+                packageDirectory.url,
+              ).href;
+              packageSideEffectUrlSet.add(sideEffectFileUrl);
             }
-          }
-          let hasSomeNewSideEffectsUrl = false;
-          for (const buildSideEffectUrl of buildSideEffectUrlSet) {
-            if (packageSideEffectUrlSet.has(buildSideEffectUrl)) {
-              continue;
+            // A side effect entry is outdated (and pruned) only when this build
+            // owns it: it is inside the build directory AND the clean patterns
+            // would remove it. A file kept by buildDirectoryCleanPatterns
+            // belongs to another build writing inside this directory (e.g. a
+            // dev-flavored build in a subdirectory, possibly running in
+            // parallel): its entries must be preserved, like files outside the
+            // build directory.
+            const cleanAssociations = URL_META.resolveAssociations(
+              { remove: buildDirectoryCleanPatterns },
+              buildDirectoryUrl,
+            );
+            const isOwnedByThisBuild = (url) => {
+              if (!urlIsOrIsInsideOf(url, buildDirectoryUrl)) {
+                return false;
+              }
+              const { remove } = URL_META.applyAssociations({
+                url,
+                associations: cleanAssociations,
+              });
+              return Boolean(remove);
+            };
+            let hasSomeOutdatedSideEffectUrl = false;
+            for (const packageSideEffectUrl of packageSideEffectUrlSet) {
+              if (
+                isOwnedByThisBuild(packageSideEffectUrl) &&
+                !buildSideEffectUrlSet.has(packageSideEffectUrl)
+              ) {
+                hasSomeOutdatedSideEffectUrl = true;
+              } else {
+                sideEffectUrlSet.add(packageSideEffectUrl);
+              }
             }
-            hasSomeNewSideEffectsUrl = true;
-            sideEffectUrlSet.add(buildSideEffectUrl);
-          }
-          if (hasSomeOutdatedSideEffectUrl || hasSomeNewSideEffectsUrl) {
-            updatePackageSideEffects(sideEffectUrlSet);
+            let hasSomeNewSideEffectsUrl = false;
+            for (const buildSideEffectUrl of buildSideEffectUrlSet) {
+              if (packageSideEffectUrlSet.has(buildSideEffectUrl)) {
+                continue;
+              }
+              hasSomeNewSideEffectsUrl = true;
+              sideEffectUrlSet.add(buildSideEffectUrl);
+            }
+            if (hasSomeOutdatedSideEffectUrl || hasSomeNewSideEffectsUrl) {
+              updatePackageSideEffects(sideEffectUrlSet);
+            }
           }
         }
       }
+      // entry points are built concurrently, interleaved on the same thread:
+      // their phases overlap and only a single one can be told apart
+      const phaseTimings =
+        entryBuildInfoMap.size === 1
+          ? entryBuildInfoMap.values().next().value.phaseTimings
+          : null;
+      onBuildEnd({
+        buildFileContents,
+        buildInlineContents,
+        buildManifest,
+        duration: Date.now() - startDate,
+        cpuUsage: process.cpuUsage(cpuUsageAtStart),
+        phaseTimings,
+      });
+      return {
+        ...(returnBuildInlineContents ? { buildInlineContents } : {}),
+        ...(returnBuildManifest ? { buildManifest } : {}),
+        ...(returnBuildFileVersions ? { buildFileVersions } : {}),
+      };
+    } catch (e) {
+      onBuildError();
+      throw e;
     }
-    // entry points are built concurrently, interleaved on the same thread:
-    // their phases overlap and only a single one can be told apart
-    const phaseTimings =
-      entryBuildInfoMap.size === 1
-        ? entryBuildInfoMap.values().next().value.phaseTimings
-        : null;
-    onBuildEnd({
-      buildFileContents,
-      buildInlineContents,
-      buildManifest,
-      duration: Date.now() - startDate,
-      cpuUsage: process.cpuUsage(cpuUsageAtStart),
-      phaseTimings,
-    });
-    return {
-      ...(returnBuildInlineContents ? { buildInlineContents } : {}),
-      ...(returnBuildManifest ? { buildManifest } : {}),
-      ...(returnBuildFileVersions ? { buildFileVersions } : {}),
-    };
   };
 
   if (!watch) {
@@ -941,10 +989,8 @@ entryPoints: {
   }
 
   let resolveFirstBuild;
-  let rejectFirstBuild;
-  const firstBuildPromise = new Promise((resolve, reject) => {
+  const firstBuildPromise = new Promise((resolve) => {
     resolveFirstBuild = resolve;
-    rejectFirstBuild = reject;
   });
   let buildAbortController;
   let watchFilesTask;
@@ -962,14 +1008,12 @@ entryPoints: {
     } catch (e) {
       if (Abort.isAbortError(e)) {
         buildTask.fail(`build aborted`);
-      } else if (e.code === "PARSE_ERROR") {
-        buildTask.fail();
-        console.error(e.stack);
-        watchFilesTask = createTaskLog("watch files");
       } else {
+        // whatever the error (syntax error, import of a file not created yet...)
+        // the next change in the source files might fix it: keep watching
         buildTask.fail();
-        rejectFirstBuild(e);
-        throw e;
+        console.error(e);
+        watchFilesTask = createTaskLog("watch files");
       }
     }
   };
@@ -1143,6 +1187,11 @@ const prepareEntryPointBuild = async (
     }
     if (entryPointParams.base === undefined) {
       base = mode === "package" || someEntryPointUseNode ? "./" : "/";
+    } else {
+      base = String(base);
+      if (base && !base.endsWith("/")) {
+        base = `${base}/`;
+      }
     }
     if (entryPointParams.bundling === undefined) {
       bundling = true;

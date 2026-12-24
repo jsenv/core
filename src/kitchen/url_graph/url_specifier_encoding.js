@@ -31,7 +31,7 @@ export const urlSpecifierEncoding = {
 const formatters = {
   "js_import": { encode: JSON.stringify, decode: JSON.parse },
   "js_url": { encode: JSON.stringify, decode: JSON.parse },
-  "css_@import": { encode: JSON.stringify, decode: JSON.stringify },
+  "css_@import": { encode: JSON.stringify, decode: JSON.parse },
   // https://github.com/webpack-contrib/css-loader/pull/627/files
   "css_url": {
     encode: (url) => {

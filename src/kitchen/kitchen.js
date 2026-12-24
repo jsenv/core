@@ -902,6 +902,10 @@ const inferUrlInfoType = (urlInfo) => {
     return "svg";
   }
   if (CONTENT_TYPE.isJson(mediaType)) {
+    if (expectedType === "webmanifest") {
+      // <link rel="manifest" href="manifest.json">
+      return "webmanifest";
+    }
     return "json";
   }
   if (CONTENT_TYPE.isTextual(mediaType)) {

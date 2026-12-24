@@ -21,10 +21,10 @@ _cluster_demo_primary.mjs_
 
 ```js
 import cluster from "node:cluster";
-import { cpus } from "node:os";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
-const numCPUs = cpus().length;
+const numCPUs = availableParallelism();
 
 cluster.setupPrimary({
   exec: fileURLToPath(new URL("./cluster_demo_server.mjs", import.meta.url)),
@@ -40,14 +40,11 @@ cluster.on("online", (worker) => {
 });
 
 cluster.on("exit", (worker, code, signal) => {
-  // https://nodejs.org/api/cluster.html#workerexitedafterdisconnect
-  if (worker.exitedAfterDisconnect) {
-    console.log(
-      `Worker ${worker.process.pid} died with code: ${code}, and signal: ${signal}`,
-    );
-    console.log(`Starting a new worker`);
-    cluster.fork();
-  }
+  console.log(
+    `Worker ${worker.process.pid} died with code: ${code}, and signal: ${signal}`,
+  );
+  console.log(`Starting a new worker`);
+  cluster.fork();
 });
 ```
 
@@ -64,15 +61,17 @@ server started at http://localhost:60000 (http://192.168.1.15:60000)
 server started at http://localhost:60000 (http://192.168.1.15:60000)
 ```
 
+A worker is replaced however it exited, a crash included. What a server keeps in memory exists once per worker: a session, a cache, the clients of a `ServerEvents` are not shared, and an event sent by one worker only reaches the clients connected to it.
+
 ## Restart on file change
 
 ```diff
 import cluster from "node:cluster"
-import { cpus } from "node:os"
+import { availableParallelism } from "node:os"
 import { fileURLToPath } from "node:url"
 + import { registerFileLifecycle } from "@jsenv/filesystem"
 
-const numCPUs = cpus().length
+const numCPUs = availableParallelism()
 
 const workerFileUrl = new URL("./cluster_demo_server.mjs", import.meta.url)
 
@@ -90,14 +89,11 @@ cluster.on("online", (worker) => {
 })
 
 cluster.on("exit", (worker, code, signal) => {
-  // https://nodejs.org/dist/latest-v16.x/docs/api/cluster.html#workerexitedafterdisconnect
-  if (worker.exitedAfterDisconnect) {
-    console.log(
-      `Worker ${worker.process.pid} died with code: ${code}, and signal: ${signal}`,
-    )
-    console.log(`Starting a new worker`)
-    cluster.fork()
-  }
+  console.log(
+    `Worker ${worker.process.pid} died with code: ${code}, and signal: ${signal}`,
+  )
+  console.log(`Starting a new worker`)
+  cluster.fork()
 })
 
 + registerFileLifecycle(workerFileUrl, {

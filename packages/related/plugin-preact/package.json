@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-preact",
-  "version": "1.10.10",
+  "version": "1.10.11",
   "type": "module",
   "repository": {
     "type": "git",
@@ -26,7 +26,7 @@
   "dependencies": {
     "@babel/plugin-transform-react-jsx": "8.1.5",
     "@babel/plugin-transform-react-jsx-development": "8.1.5",
-    "@jsenv/ast": "6.10.22",
+    "@jsenv/ast": "6.10.23",
     "@jsenv/url-meta": "8.5.8",
     "@prefresh/babel-plugin": "0.5.4",
     "@prefresh/core": "1.5.11",

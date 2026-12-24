@@ -17,16 +17,21 @@ import {
   injectQueryParamIntoSpecifierWithoutEncoding,
   renderUrlOrRelativeUrlFilename,
   urlIsOrIsInsideOf,
+  urlToBasename,
   urlToRelativeUrl,
 } from "@jsenv/urls";
 import { CONTENT_TYPE } from "@jsenv/utils/src/content_type/content_type.js";
 import { escapeRegexpSpecialChars } from "@jsenv/utils/src/string/escape_regexp_special_chars.js";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { prependContent } from "../kitchen/prepend_content.js";
+import {
+  prependContent,
+  prependImportInJsModule,
+} from "../kitchen/prepend_content.js";
 import { GRAPH_VISITOR } from "../kitchen/url_graph/url_graph_visitor.js";
 import { isWebWorkerUrlInfo } from "../kitchen/web_workers.js";
 import {
+  generateGlobalMappingsFileContent,
   injectGlobalMappings,
   injectImportmapMappings,
 } from "./mappings_injection.js";
@@ -54,9 +59,48 @@ export const createBuildSpecifierManager = ({
   const placeholderToReferenceMap = new Map();
   const urlInfoToBuildUrlMap = new Map();
   const buildUrlToUrlInfoMap = new Map();
-  const buildUrlToBuildSpecifierMap = new Map();
+  // A specifier is written for one file to read: base "./" makes it relative
+  // to that file, so the same build url has as many specifiers as there are
+  // directories referencing it, and the same specifier found in two directories
+  // leads to two files.
+  const specifiersAreRelative = base === "./";
+  const getBuildSpecifier = (buildUrl, parentBuildUrl) => {
+    if (specifiersAreRelative) {
+      const urlRelativeToParent = urlToRelativeUrl(buildUrl, parentBuildUrl);
+      if (urlRelativeToParent[0] === ".") {
+        return urlRelativeToParent;
+      }
+      // ensure "./" on relative url (otherwise it could be a "bare specifier")
+      return `./${urlRelativeToParent}`;
+    }
+    const urlRelativeToBuildDirectory = urlToRelativeUrl(
+      buildUrl,
+      buildDirectoryUrl,
+    );
+    return `${base}${urlRelativeToBuildDirectory}`;
+  };
+  // the build url of the file where a specifier written by "urlInfo" is read
+  const getParentBuildUrl = (urlInfo) => {
+    if (urlInfo.isRoot) {
+      return buildDirectoryUrl;
+    }
+    return urlInfoToBuildUrlMap.get(
+      urlInfo.isInline ? urlInfo.findParentIfInline() : urlInfo,
+    );
+  };
+
+  // references to "/", the root of the website
+  const websiteRootReferenceSet = new Set();
 
   const generateReplacement = (reference) => {
+    if (websiteRootReferenceSet.has(reference)) {
+      const buildSpecifier = getBuildSpecifier(
+        buildDirectoryUrl,
+        getParentBuildUrl(reference.ownerUrlInfo),
+      );
+      const searchAndHash = reference.url.slice("ignore:/".length);
+      return `${buildSpecifier}${searchAndHash}`;
+    }
     let buildUrl;
     const buildUrlInfo = reference.urlInfo;
     if (reference.type === "sourcemap_comment") {
@@ -82,39 +126,9 @@ export const createBuildSpecifierManager = ({
       });
     }
 
-    let buildSpecifier;
-    if (base === "./") {
-      const { ownerUrlInfo } = reference;
-      const parentBuildUrl = ownerUrlInfo.isRoot
-        ? buildDirectoryUrl
-        : urlInfoToBuildUrlMap.get(
-            ownerUrlInfo.isInline
-              ? ownerUrlInfo.findParentIfInline()
-              : ownerUrlInfo,
-          );
-      const urlRelativeToParent = urlToRelativeUrl(buildUrl, parentBuildUrl);
-      if (urlRelativeToParent[0] === ".") {
-        buildSpecifier = urlRelativeToParent;
-      } else {
-        // ensure "./" on relative url (otherwise it could be a "bare specifier")
-        buildSpecifier = `./${urlRelativeToParent}`;
-      }
-    } else {
-      const urlRelativeToBuildDirectory = urlToRelativeUrl(
-        buildUrl,
-        buildDirectoryUrl,
-      );
-      buildSpecifier = `${base}${urlRelativeToBuildDirectory}`;
-    }
-
     urlInfoToBuildUrlMap.set(reference.urlInfo, buildUrl);
     buildUrlToUrlInfoMap.set(buildUrl, reference.urlInfo);
-    buildUrlToBuildSpecifierMap.set(buildUrl, buildSpecifier);
-    const buildGeneratedSpecifier = applyVersioningOnBuildSpecifier(
-      buildSpecifier,
-      reference,
-    );
-    return buildGeneratedSpecifier;
+    return generateSpecifier(reference, buildUrl);
   };
   const internalRedirections = new Map();
   const bundleInfoMap = new Map();
@@ -155,6 +169,14 @@ export const createBuildSpecifierManager = ({
     // to mutate reference (inject ?js_module_fallback)
     // before it gets redirected to build directory
     resolveReference: (reference) => {
+      if (/^ignore:\/(?:$|[?#])/.test(reference.specifier)) {
+        const { specifier } = reference;
+        const placeholder = placeholderAPI.generate();
+        placeholderToReferenceMap.set(placeholder, reference);
+        websiteRootReferenceSet.add(reference);
+        reference.specifier = `ignore:${placeholder}`;
+        return specifier;
+      }
       const { ownerUrlInfo } = reference;
       if (ownerUrlInfo.remapReference && !reference.isInline) {
         if (reference.specifier.startsWith("file:")) {
@@ -374,9 +396,15 @@ export const createBuildSpecifierManager = ({
     },
   };
 
-  const buildSpecifierToBuildSpecifierVersionedMap = new Map();
-
   const versionMap = new Map();
+  // build urls with at least one reference carrying a version
+  const versionedBuildUrlSet = new Set();
+  const injectVersion = (buildSpecifier, urlInfo) =>
+    injectVersionIntoBuildSpecifier({
+      buildSpecifier,
+      versioningMethod,
+      version: versionMap.get(urlInfo),
+    });
 
   const referenceInSeparateContextSet = new Set();
   const referenceVersioningInfoMap = new Map();
@@ -395,9 +423,9 @@ export const createBuildSpecifierManager = ({
       // that is finally replaced by invalid css background-image: url("__v__("/other/file.png")")
       return {
         type: "global",
-        render: (buildSpecifier) => {
+        render: (buildUrl) => {
           return placeholderAPI.markAsCode(
-            `${ownerUrlInfo.jsQuote}+__v__(${JSON.stringify(buildSpecifier)})+${
+            `${ownerUrlInfo.jsQuote}+${generateGlobalMappingCall(reference, buildUrl)}+${
               ownerUrlInfo.jsQuote
             }`,
           );
@@ -407,9 +435,9 @@ export const createBuildSpecifierManager = ({
     if (reference.type === "js_url") {
       return {
         type: "global",
-        render: (buildSpecifier) => {
+        render: (buildUrl) => {
           return placeholderAPI.markAsCode(
-            `__v__(${JSON.stringify(buildSpecifier)})`,
+            generateGlobalMappingCall(reference, buildUrl),
           );
         },
       };
@@ -418,9 +446,9 @@ export const createBuildSpecifierManager = ({
       if (reference.subtype === "import_dynamic") {
         return {
           type: "global",
-          render: (buildSpecifier) => {
+          render: (buildUrl) => {
             return placeholderAPI.markAsCode(
-              `__v__(${JSON.stringify(buildSpecifier)})`,
+              generateGlobalMappingCall(reference, buildUrl),
             );
           },
         };
@@ -428,9 +456,9 @@ export const createBuildSpecifierManager = ({
       if (reference.subtype === "import_meta_resolve") {
         return {
           type: "global",
-          render: (buildSpecifier) => {
+          render: (buildUrl) => {
             return placeholderAPI.markAsCode(
-              `__v__(${JSON.stringify(buildSpecifier)})`,
+              generateGlobalMappingCall(reference, buildUrl),
             );
           },
         };
@@ -438,18 +466,23 @@ export const createBuildSpecifierManager = ({
       if (canUseImportmap && !isInsideSeparateContext(reference)) {
         return {
           type: "importmap",
-          render: (buildSpecifier) => {
-            return buildSpecifier;
+          render: (buildUrl) => {
+            return getBuildSpecifier(
+              buildUrl,
+              getParentBuildUrl(reference.ownerUrlInfo),
+            );
           },
         };
       }
     }
     return {
       type: "inline",
-      render: (buildSpecifier) => {
-        const buildSpecifierVersioned =
-          buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier);
-        return buildSpecifierVersioned;
+      render: (buildUrl) => {
+        const buildSpecifier = getBuildSpecifier(
+          buildUrl,
+          getParentBuildUrl(reference.ownerUrlInfo),
+        );
+        return injectVersion(buildSpecifier, reference.urlInfo);
       },
     };
   };
@@ -501,6 +534,9 @@ export const createBuildSpecifierManager = ({
     return urlInfo.type !== "webmanifest";
   };
   const shouldApplyVersioningOnReference = (reference) => {
+    if (websiteRootReferenceSet.has(reference)) {
+      return false;
+    }
     if (reference.isInline) {
       return false;
     }
@@ -588,7 +624,13 @@ export const createBuildSpecifierManager = ({
             urlInfo,
             containedPlaceholderSet,
           );
-          const contentVersion = generateVersion([content], versionLength);
+          const contentParts = [content];
+          if (containedPlaceholderSet.size > 0 && base !== "/") {
+            // placeholders hide how references are written in this file,
+            // which depends on "base"
+            contentParts.push(base);
+          }
+          const contentVersion = generateVersion(contentParts, versionLength);
           contentOnlyVersionMap.set(urlInfo, contentVersion);
         },
         {
@@ -707,62 +749,116 @@ export const createBuildSpecifierManager = ({
     }
   };
 
-  const importMappings = {};
+  const importmapUrlInfoSet = new Set();
   const globalMappings = {};
 
-  const applyVersioningOnBuildSpecifier = (buildSpecifier, reference) => {
-    if (!versioning) {
-      return buildSpecifier;
+  // The key given to __v__ must designate a single file whoever calls it.
+  // When specifiers are relative the key is relative to the build directory,
+  // and the path leading there from the caller is given apart.
+  const getGlobalMappingKey = (buildUrl) => {
+    if (specifiersAreRelative) {
+      return urlToRelativeUrl(buildUrl, buildDirectoryUrl);
     }
-    const referenceVersioningInfo = getReferenceVersioningInfo(reference);
-    if (referenceVersioningInfo.type === "not_versioned") {
-      return buildSpecifier;
-    }
-    const version = versionMap.get(reference.urlInfo);
-    if (version === undefined) {
-      return buildSpecifier;
-    }
-    const buildSpecifierVersioned = injectVersionIntoBuildSpecifier({
-      buildSpecifier,
-      versioningMethod,
-      version,
-    });
-    buildSpecifierToBuildSpecifierVersionedMap.set(
-      buildSpecifier,
-      buildSpecifierVersioned,
-    );
-    return referenceVersioningInfo.render(buildSpecifier);
+    return getBuildSpecifier(buildUrl);
   };
-  const finishVersioning = async () => {
-    inject_global_registry_and_importmap: {
-      for (const [reference, versioningInfo] of referenceVersioningInfoMap) {
-        if (versioningInfo.type === "global") {
-          const urlInfo = reference.urlInfo;
-          const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
-          const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-          const buildSpecifierVersioned =
-            buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier);
-          globalMappings[buildSpecifier] = buildSpecifierVersioned;
-        }
-        if (versioningInfo.type === "importmap") {
-          const urlInfo = reference.urlInfo;
-          const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
-          const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-          const buildSpecifierVersioned =
-            buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier);
-          importMappings[buildSpecifier] = buildSpecifierVersioned;
-        }
+  const generateGlobalMappingCall = (reference, buildUrl) => {
+    const key = JSON.stringify(getGlobalMappingKey(buildUrl));
+    if (specifiersAreRelative) {
+      const pathToBuildDirectory = getBuildSpecifier(
+        buildDirectoryUrl,
+        getParentBuildUrl(reference.ownerUrlInfo),
+      );
+      return `__v__(${key}, ${JSON.stringify(pathToBuildDirectory)})`;
+    }
+    return `__v__(${key})`;
+  };
+
+  const generateSpecifier = (reference, buildUrl) => {
+    if (versioning) {
+      const versioningInfo = getReferenceVersioningInfo(reference);
+      if (
+        versioningInfo.type !== "not_versioned" &&
+        versionMap.get(reference.urlInfo) !== undefined
+      ) {
+        versionedBuildUrlSet.add(buildUrl);
+        return versioningInfo.render(buildUrl);
+      }
+    }
+    return getBuildSpecifier(
+      buildUrl,
+      getParentBuildUrl(reference.ownerUrlInfo),
+    );
+  };
+  const finishVersioning = () => {
+    for (const [reference, versioningInfo] of referenceVersioningInfoMap) {
+      const urlInfo = reference.urlInfo;
+      const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
+      if (!versionedBuildUrlSet.has(buildUrl)) {
+        continue;
+      }
+      if (versioningInfo.type === "global") {
+        const key = getGlobalMappingKey(buildUrl);
+        globalMappings[key] = injectVersion(key, urlInfo);
+      }
+      if (versioningInfo.type === "importmap") {
+        importmapUrlInfoSet.add(urlInfo);
       }
     }
   };
+  // browsers resolve what is inside an importmap against the html url
+  const getImportMappings = (htmlUrlInfo) => {
+    const importMappings = {};
+    const htmlBuildUrl = getParentBuildUrl(htmlUrlInfo);
+    for (const urlInfo of importmapUrlInfoSet) {
+      const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
+      const buildSpecifier = getBuildSpecifier(buildUrl, htmlBuildUrl);
+      importMappings[buildSpecifier] = injectVersion(buildSpecifier, urlInfo);
+    }
+    return importMappings;
+  };
 
-  const getBuildGeneratedSpecifier = (urlInfo) => {
+  const getBuildGeneratedSpecifier = (urlInfo, parentUrlInfo) => {
     const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
-    const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-    const buildGeneratedSpecifier =
-      buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier) ||
-      buildSpecifier;
-    return buildGeneratedSpecifier;
+    if (!buildUrl) {
+      return undefined;
+    }
+    const buildSpecifier = getBuildSpecifier(
+      buildUrl,
+      getParentBuildUrl(parentUrlInfo),
+    );
+    return versionedBuildUrlSet.has(buildUrl)
+      ? injectVersion(buildSpecifier, urlInfo)
+      : buildSpecifier;
+  };
+
+  // The imports of a js module are executed before its body: mappings written
+  // there come too late for them. They go into a file of their own, imported first.
+  const importGlobalMappingsFile = (jsModuleUrlInfo) => {
+    const reference = jsModuleUrlInfo.dependencies.inject({
+      type: "side_effect_file",
+      expectedType: "js_module",
+      specifier: `${buildDirectoryUrl}${assetsDirectory}js/${urlToBasename(entryKey)}.version_mappings.js`,
+    });
+    const mappingsUrlInfo = reference.urlInfo;
+    if (mappingsUrlInfo.content === undefined) {
+      const content = generateGlobalMappingsFileContent(
+        jsModuleUrlInfo,
+        globalMappings,
+        { specifiersAreRelative },
+      );
+      mappingsUrlInfo.type = "js_module";
+      mappingsUrlInfo.contentType = "text/javascript";
+      mappingsUrlInfo.content = content;
+      mappingsUrlInfo.contentSideEffects.push({
+        has: true,
+        reason: "defines what the build uses to version urls",
+      });
+      versionMap.set(
+        mappingsUrlInfo,
+        generateVersion([content], versionLength),
+      );
+    }
+    prependImportInJsModule(jsModuleUrlInfo, generateReplacement(reference));
   };
 
   return {
@@ -820,7 +916,7 @@ export const createBuildSpecifierManager = ({
       );
       referenceInSeparateContextSet.clear();
       if (versioning) {
-        await finishVersioning();
+        finishVersioning();
       }
       const actions = [];
       const visitors = [];
@@ -832,8 +928,19 @@ export const createBuildSpecifierManager = ({
           if (!urlInfo.isEntryPoint) {
             return;
           }
+          if (!urlInfoSet.has(urlInfo)) {
+            // not part of the build, replaced by an other version of itself
+            // (worker.js by worker.nomodule.js for instance)
+            return;
+          }
           actions.push(async () => {
-            await injectGlobalMappings(urlInfo, globalMappings);
+            if (urlInfo.type === "js_module" && hasStaticImport(urlInfo)) {
+              importGlobalMappingsFile(urlInfo);
+              return;
+            }
+            await injectGlobalMappings(urlInfo, globalMappings, {
+              specifiersAreRelative,
+            });
           });
         });
       }
@@ -850,6 +957,7 @@ export const createBuildSpecifierManager = ({
           }
 
           actions.push(async () => {
+            const importMappings = getImportMappings(urlInfo);
             await injectImportmapMappings(urlInfo, (topLevelMappings) => {
               if (!topLevelMappings) {
                 return importMappings;
@@ -989,7 +1097,10 @@ export const createBuildSpecifierManager = ({
               });
               return;
             }
-            const buildGeneratedSpecifier = getBuildGeneratedSpecifier(urlInfo);
+            const buildGeneratedSpecifier = getBuildGeneratedSpecifier(
+              urlInfo,
+              htmlUrlInfo,
+            );
             registerHtmlMutation(() => {
               setHtmlNodeAttributes(node, {
                 href: buildGeneratedSpecifier,
@@ -1010,8 +1121,10 @@ export const createBuildSpecifierManager = ({
           },
         });
         for (const [referencedUrlInfo, { node }] of hintToInjectMap) {
-          const buildGeneratedSpecifier =
-            getBuildGeneratedSpecifier(referencedUrlInfo);
+          const buildGeneratedSpecifier = getBuildGeneratedSpecifier(
+            referencedUrlInfo,
+            htmlUrlInfo,
+          );
           const found = findHtmlNode(htmlAst, (htmlNode) => {
             return (
               htmlNode.nodeName === "link" &&
@@ -1051,7 +1164,7 @@ export const createBuildSpecifierManager = ({
         return null;
       }
       return async () => {
-        const allResourcesFromJsenvBuild = {};
+        const resourceUrlInfoSet = new Set();
         GRAPH_VISITOR.forEachUrlInfoStronglyReferenced(
           finalKitchen.graph.rootUrlInfo,
           (urlInfo) => {
@@ -1062,37 +1175,39 @@ export const createBuildSpecifierManager = ({
               return;
             }
 
-            const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
-            const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-            if (canUseVersionedUrl(urlInfo)) {
-              const buildSpecifierVersioned = versioning
-                ? buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier)
-                : null;
-              allResourcesFromJsenvBuild[buildSpecifier] = {
-                version: versionMap.get(urlInfo),
-                versionedUrl: buildSpecifierVersioned,
-              };
-            } else {
-              // when url is not versioned we compute a "version" for that url anyway
-              // so that service worker source still changes and navigator
-              // detect there is a change
-              allResourcesFromJsenvBuild[buildSpecifier] = {
-                version: versionMap.get(urlInfo),
-              };
-            }
+            resourceUrlInfoSet.add(urlInfo);
           },
         );
         for (const serviceWorkerEntryUrlInfo of serviceWorkerEntryUrlInfos) {
-          const resourcesFromJsenvBuild = {
-            ...allResourcesFromJsenvBuild,
-          };
+          const resourcesFromJsenvBuild = {};
           const serviceWorkerBuildUrl = urlInfoToBuildUrlMap.get(
             serviceWorkerEntryUrlInfo,
           );
-          const serviceWorkerBuildSpecifier = buildUrlToBuildSpecifierMap.get(
-            serviceWorkerBuildUrl,
-          );
-          delete resourcesFromJsenvBuild[serviceWorkerBuildSpecifier];
+          for (const urlInfo of resourceUrlInfoSet) {
+            const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
+            if (buildUrl === serviceWorkerBuildUrl) {
+              continue;
+            }
+            const buildSpecifier = getBuildSpecifier(
+              buildUrl,
+              serviceWorkerBuildUrl,
+            );
+            const version = versionMap.get(urlInfo);
+            if (!canUseVersionedUrl(urlInfo)) {
+              // when url is not versioned we compute a "version" for that url anyway
+              // so that service worker source still changes and navigator
+              // detect there is a change
+              resourcesFromJsenvBuild[buildSpecifier] = { version };
+              continue;
+            }
+            let versionedUrl;
+            if (!versioning) {
+              versionedUrl = null;
+            } else if (versionedBuildUrlSet.has(buildUrl)) {
+              versionedUrl = injectVersion(buildSpecifier, urlInfo);
+            }
+            resourcesFromJsenvBuild[buildSpecifier] = { version, versionedUrl };
+          }
           await prependContent(serviceWorkerEntryUrlInfo, {
             type: "js_classic",
             content: `self.resourcesFromJsenvBuild = ${JSON.stringify(
@@ -1128,10 +1243,6 @@ export const createBuildSpecifierManager = ({
           if (urlInfo.type === "entry_build") {
             return;
           }
-          const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-          const buildSpecifierVersioned = versioning
-            ? buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier)
-            : null;
           const buildRelativeUrl = urlToRelativeUrl(
             buildUrl,
             buildDirectoryUrl,
@@ -1139,17 +1250,12 @@ export const createBuildSpecifierManager = ({
           buildFileVersions[buildRelativeUrl] = versionMap.get(urlInfo);
 
           let contentKey;
-          // if to guard for html where versioned build specifier is not generated
-          if (buildSpecifierVersioned) {
-            // The version goes on the build url, not on the specifier: a
-            // specifier is written for one importer to read (base: "./" makes
-            // it relative to that importer, base: "https://cdn…" makes it
-            // absolute elsewhere) and says nothing about where the file lands.
-            const buildUrlVersioned = injectVersionIntoBuildSpecifier({
-              buildSpecifier: buildUrl,
-              version: versionMap.get(urlInfo),
-              versioningMethod,
-            });
+          // if to guard for html, never referenced by a versioned url
+          if (versionedBuildUrlSet.has(buildUrl)) {
+            // The version goes on the build url, not on a specifier: base
+            // "https://cdn…" makes specifiers absolute elsewhere, they say
+            // nothing about where the file lands.
+            const buildUrlVersioned = injectVersion(buildUrl, urlInfo);
             const buildRelativeUrlVersioned = urlToRelativeUrl(
               buildUrlVersioned,
               buildDirectoryUrl,
@@ -1345,6 +1451,20 @@ const mayUsePlaceholder = (urlInfo) => {
     return false;
   }
   return true;
+};
+
+const hasStaticImport = (urlInfo) => {
+  for (const reference of urlInfo.referenceToOthersSet) {
+    if (
+      reference.type === "js_import" &&
+      ["import_static", "export_named", "export_all"].includes(
+        reference.subtype,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const isWrappedByQuote = (content, start, end) => {

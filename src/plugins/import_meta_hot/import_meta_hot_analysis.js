@@ -4,7 +4,7 @@ export const analyzeImportMetaHot = (ast) => {
   const importMetaHotNodes = [];
   let hotDecline = false;
   let hotAcceptSelf = false;
-  let hotAcceptSpecifiers = [];
+  const hotAcceptSpecifiers = [];
   visitJsAst(ast, {
     MemberExpression: (node) => {
       if (getImportMetaPropertyName(node) === "hot") {
@@ -21,18 +21,18 @@ export const analyzeImportMetaHot = (ast) => {
         }
         const [firstArg] = args;
         if (isStringLiteral(firstArg)) {
-          hotAcceptSpecifiers = [firstArg.value];
+          hotAcceptSpecifiers.push(firstArg.value);
           return;
         }
         if (firstArg.type === "ArrayExpression") {
-          hotAcceptSpecifiers = firstArg.elements.map((element) => {
+          for (const element of firstArg.elements) {
             if (!isStringLiteral(element)) {
               throw new Error(
                 `all array elements must be strings in "import.meta.hot.accept(array)"`,
               );
             }
-            return element.value;
-          });
+            hotAcceptSpecifiers.push(element.value);
+          }
           return;
         }
         // accept first arg can be "anything" such as

@@ -36,7 +36,7 @@ export const COOKIE = {
     return { name, value, options };
   },
   stringify: ({ name, value, options }) => {
-    let str = `${name}=${value}`;
+    let str = `${name}=${encodeUnsafeChars(value)}`;
     if (options.expires) {
       str += `; Expires=${options.expires.toUTCString()}`;
     }
@@ -74,4 +74,11 @@ export const COOKIE = {
     }
     return headers;
   },
+};
+
+// Only what a cookie value cannot hold: ";" would end it, the others make node
+// refuse the header. request.cookies decodes them. The rest is left as is, "%"
+// included: the value may already be encoded.
+const encodeUnsafeChars = (value) => {
+  return String(value).replace(/[^\x20-\x3a\x3c-\x7e]+/g, encodeURIComponent);
 };

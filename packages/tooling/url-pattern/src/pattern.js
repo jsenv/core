@@ -107,13 +107,24 @@ const createPattern = (
         ? generateWhenPatternUsesOnlyStarParams
         : generateWhenPatternUsesNamedAndStarParams;
 
+  // what every match starts with: comparing it first spares the regexp for
+  // most of the patterns that do not match
+  const staticStart = parts[0].value;
+
   return {
     regexp,
     match: (value) => {
       if (value === undefined) {
         return null;
       }
-      const match = String(value).match(regexp);
+      value = String(value);
+      if (isStatic) {
+        return value === pattern ? { named: null, stars: null } : null;
+      }
+      if (!value.startsWith(staticStart)) {
+        return null;
+      }
+      const match = value.match(regexp);
       if (!match) {
         return null;
       }

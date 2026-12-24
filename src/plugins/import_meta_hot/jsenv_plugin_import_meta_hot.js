@@ -30,7 +30,10 @@ export const jsenvPluginImportMetaHot = () => {
             for (const referenceToOther of htmlUrlInfo.referenceToOthersSet) {
               if (
                 referenceToOther.type === type &&
-                referenceToOther.specifier === specifier
+                // the html read here is the one where specifiers
+                // are already replaced by the generated ones
+                (referenceToOther.generatedSpecifier === specifier ||
+                  referenceToOther.specifier === specifier)
               ) {
                 existingReference = referenceToOther;
                 break;
@@ -62,6 +65,10 @@ export const jsenvPluginImportMetaHot = () => {
           return null;
         }
         if (!urlInfo.content.includes("import.meta.hot")) {
+          urlInfo.data.hotDecline = false;
+          urlInfo.data.hotAcceptSelf = false;
+          urlInfo.data.hotAcceptDependencies = [];
+          urlInfo.data.hotAcceptSpecifiersByUrl = {};
           return null;
         }
         const {
@@ -72,8 +79,19 @@ export const jsenvPluginImportMetaHot = () => {
         } = analyzeImportMetaHot(urlInfo.contentAst);
         urlInfo.data.hotDecline = hotDecline;
         urlInfo.data.hotAcceptSelf = hotAcceptSelf;
-        urlInfo.data.hotAcceptDependencies = hotAcceptSpecifiers.map(
-          (specifier) => resolveHotAcceptSpecifier(urlInfo, specifier),
+        // The browser knows only the specifiers given to accept(): they are
+        // kept so it can be told which ones a changed url corresponds to.
+        const hotAcceptSpecifiersByUrl = {};
+        for (const specifier of hotAcceptSpecifiers) {
+          const url = resolveHotAcceptSpecifier(urlInfo, specifier);
+          if (!Object.hasOwn(hotAcceptSpecifiersByUrl, url)) {
+            hotAcceptSpecifiersByUrl[url] = [];
+          }
+          hotAcceptSpecifiersByUrl[url].push(specifier);
+        }
+        urlInfo.data.hotAcceptSpecifiersByUrl = hotAcceptSpecifiersByUrl;
+        urlInfo.data.hotAcceptDependencies = Object.keys(
+          hotAcceptSpecifiersByUrl,
         );
         if (importMetaHotNodes.length === 0) {
           return null;

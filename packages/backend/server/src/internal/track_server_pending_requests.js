@@ -3,6 +3,7 @@ import { asReasonPhrase } from "./reason_phrase.js";
 
 export const trackServerPendingRequests = (nodeServer) => {
   const pendingClients = new Set();
+  let onceNonePending = null;
 
   const removeRequestListener = listenRequest(
     nodeServer,
@@ -11,6 +12,9 @@ export const trackServerPendingRequests = (nodeServer) => {
       pendingClients.add(client);
       nodeResponse.once("close", () => {
         pendingClients.delete(client);
+        if (pendingClients.size === 0 && onceNonePending) {
+          onceNonePending();
+        }
       });
     },
   );
@@ -48,5 +52,20 @@ export const trackServerPendingRequests = (nodeServer) => {
     );
   };
 
-  return { stop };
+  // Resolves once every request got its response, or after that many ms.
+  // null when nothing is pending: the caller can go on synchronously.
+  const waitForNonePending = (ms) => {
+    if (pendingClients.size === 0) {
+      return null;
+    }
+    return new Promise((resolve) => {
+      const timeout = setTimeout(resolve, ms);
+      onceNonePending = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
+    });
+  };
+
+  return { stop, waitForNonePending };
 };

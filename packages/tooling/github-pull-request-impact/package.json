@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/github-pull-request-impact",
-  "version": "1.8.64",
+  "version": "1.8.65",
   "type": "module",
   "description": "Report pull request impact on something",
   "repository": {
@@ -23,7 +23,7 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/filesystem": "4.15.37",
+    "@jsenv/filesystem": "4.15.38",
     "@jsenv/humanize": "1.8.13"
   },
   "devDependencies": {

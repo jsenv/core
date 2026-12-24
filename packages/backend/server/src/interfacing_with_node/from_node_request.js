@@ -10,7 +10,6 @@
  * be read would otherwise escape the request handler.
  */
 
-import { Abort } from "@jsenv/abort";
 import { createDetailedMessage } from "@jsenv/humanize";
 import { CONTENT_TYPE } from "@jsenv/utils/src/content_type/content_type.js";
 import { parse } from "node:querystring";
@@ -26,6 +25,9 @@ import {
 } from "../internal/request_target.js";
 import { observableFromNodeStream } from "./observable_from_node_stream.js";
 
+// `signal` aborts when the client leaves before it got the response, or when
+// the server stops. It cannot come from the "close" event of nodeRequest: node
+// emits it as soon as the request body is read, the client being still there.
 export const fromNodeRequest = (
   nodeRequest,
   { serverOrigin, signal, logger, requestBodyMaxSize = Infinity },
@@ -49,17 +51,6 @@ export const fromNodeRequest = (
         }),
       );
     }
-  });
-
-  const handleRequestOperation = Abort.startOperation();
-  if (signal) {
-    handleRequestOperation.addAbortSignal(signal);
-  }
-  handleRequestOperation.addAbortSource((abort) => {
-    nodeRequest.once("close", abort);
-    return () => {
-      nodeRequest.removeListener("close", abort);
-    };
   });
 
   const headers = headersFromObject(nodeRequest.headers);
@@ -107,7 +98,8 @@ export const fromNodeRequest = (
   // for now we'll just return { fields, files } it's good enough to work with
   const formData = async () => {
     const contentType = headers["content-type"];
-    if (contentType !== "multipart/form-data") {
+    // the header holds more than the media type: "multipart/form-data; boundary=…"
+    if (CONTENT_TYPE.asMediaType(contentType) !== "multipart/form-data") {
       console.warn(
         `formData() called on a request with content-type: "${contentType}". multipart/form-data was expected.`,
       );
@@ -145,12 +137,25 @@ export const fromNodeRequest = (
       maxSize,
       headers,
     });
-    const requestBodyJSON = JSON.parse(requestBodyString);
-    return requestBodyJSON;
+    try {
+      return JSON.parse(requestBodyString);
+    } catch (e) {
+      // the client is at fault: answered 400, not as an internal error
+      e.asResponse = () => {
+        return {
+          status: 400,
+          statusMessage: `The request body is not valid JSON: ${e.message}`,
+        };
+      };
+      throw e;
+    }
   };
   const queryString = async ({ maxSize = requestBodyMaxSize } = {}) => {
     const contentType = headers["content-type"];
-    if (contentType !== "application/x-www-form-urlencoded") {
+    if (
+      CONTENT_TYPE.asMediaType(contentType) !==
+      "application/x-www-form-urlencoded"
+    ) {
       console.warn(
         `queryString() called on a request with content-type "${contentType}". application/x-www-form-urlencoded was expected.`,
       );
@@ -205,7 +210,7 @@ export const fromNodeRequest = (
     host,
     hostForwarded,
     params: {},
-    signal: handleRequestOperation.signal,
+    signal,
     http2: Boolean(nodeRequest.stream),
     origin: requestOrigin,
     ...getPropertiesFromResource({

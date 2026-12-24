@@ -17,7 +17,11 @@ import { prependContent } from "../kitchen/prepend_content.js";
 
 // we nevery minify those because they are already very small
 // and would hurt the readability of something that can be critical to debug
-export const injectGlobalMappings = async (urlInfo, mappings) => {
+export const injectGlobalMappings = async (
+  urlInfo,
+  mappings,
+  { specifiersAreRelative },
+) => {
   if (
     urlInfo.type !== "html" &&
     urlInfo.type !== "js_classic" &&
@@ -30,9 +34,26 @@ export const injectGlobalMappings = async (urlInfo, mappings) => {
   // );
   const content = generateClientCodeForMappings(mappings, {
     globalName: getGlobalName(urlInfo),
+    specifiersAreRelative,
     minification: false,
   });
   await prependContent(urlInfo, { type: "js_classic", content });
+};
+
+// The file can be imported by a page and by a worker:
+// "self" names the global object in both, "window" does not.
+export const generateGlobalMappingsFileContent = (
+  urlInfo,
+  mappings,
+  { specifiersAreRelative },
+) => {
+  return generateClientCodeForMappings(mappings, {
+    globalName: urlInfo.context.isSupportedOnCurrentClients("global_this")
+      ? "globalThis"
+      : "self",
+    specifiersAreRelative,
+    minification: false,
+  });
 };
 
 // "globalThis" names the global object in a window and in a worker alike;
@@ -49,19 +70,26 @@ const getGlobalName = (urlInfo) => {
 
 const generateClientCodeForMappings = (
   versionMappings,
-  { globalName, minification },
+  { globalName, specifiersAreRelative, minification },
 ) => {
+  const params = specifiersAreRelative
+    ? `specifier, pathToBuildDirectory`
+    : `specifier`;
+  const lookup = `__versionMappings__[specifier] || specifier`;
+  const result = specifiersAreRelative
+    ? `pathToBuildDirectory + (${lookup})`
+    : lookup;
   if (minification) {
-    return `;(function(){var m = ${JSON.stringify(
+    return `;(function(){var __versionMappings__ = ${JSON.stringify(
       versionMappings,
-    )}; ${globalName}.__v__ = function (s) { return m[s] || s }; })();`;
+    )}; ${globalName}.__v__ = function (${params}) { return ${result} }; })();`;
   }
   return `;(function() {
   var __versionMappings__ = {
     ${stringifyParams(versionMappings, "    ")}
   };
-  ${globalName}.__v__ = function (specifier) {
-    return __versionMappings__[specifier] || specifier
+  ${globalName}.__v__ = function (${params}) {
+    return ${result}
   };
 })();`;
 };

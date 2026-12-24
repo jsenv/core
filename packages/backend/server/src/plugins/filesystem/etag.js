@@ -14,9 +14,12 @@ export const bufferToEtag = (buffer) => {
   const hash = createHash("sha1");
   hash.update(buffer, "utf8");
 
+  return hashToEtag(hash, buffer.length);
+};
+
+export const hashToEtag = (hash, length) => {
   const hashBase64String = hash.digest("base64");
   const hashBase64StringSubset = hashBase64String.slice(0, 27);
-  const length = buffer.length;
 
   return `"${length.toString(16)}-${hashBase64StringSubset}"`;
 };

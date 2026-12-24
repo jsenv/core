@@ -76,6 +76,22 @@ const prependJsClassicInJsClassic = (jsUrlInfo, urlInfoToPrepend) => {
   });
 };
 
+export const prependImportInJsModule = (jsUrlInfo, specifier) => {
+  const magicSource = createMagicSource(jsUrlInfo.content);
+  const importStatement = `import ${JSON.stringify(specifier)};\n`;
+  const hashbangMatch = jsUrlInfo.content.match(/^#!.*\n/);
+  if (hashbangMatch) {
+    // must remain the very first line
+    magicSource.insert({
+      position: hashbangMatch[0].length,
+      text: importStatement,
+    });
+  } else {
+    magicSource.prepend(importStatement);
+  }
+  jsUrlInfo.mutateContent(magicSource.toContentAndSourcemap());
+};
+
 const prependJsClassicInJsModule = async (jsUrlInfo, urlInfoToPrepend) => {
   const { code, map } = await applyBabelPlugins({
     babelPlugins: [
@@ -109,7 +125,8 @@ const babelPluginPrependCodeInJsModule = (babel) => {
           bodyNodePath.insertBefore(astToPrepend.program.body);
           return;
         }
-        bodyNodePaths.unshift(astToPrepend.program.body);
+        // the module contains only imports
+        programPath.pushContainer("body", astToPrepend.program.body);
       },
     },
   };

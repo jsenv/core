@@ -11,6 +11,7 @@ import {
   setHtmlNodeAttributes,
   setHtmlNodeText,
   stringifyHtmlAst,
+  stringifySrcSet,
   visitHtmlNodes,
 } from "@jsenv/ast";
 import {
@@ -145,7 +146,7 @@ export const jsenvPluginHtmlReferenceAnalysis = ({
           const actions = [];
           const finalizeCallbacks = [];
 
-          const createExternalReference = (
+          const createAttributeReference = (
             node,
             attributeName,
             attributeValue,
@@ -205,6 +206,20 @@ export const jsenvPluginHtmlReferenceAnalysis = ({
               astInfo: { node, attributeName },
               ...rest,
             });
+            return reference;
+          };
+          const createExternalReference = (
+            node,
+            attributeName,
+            attributeValue,
+            referenceProps,
+          ) => {
+            const reference = createAttributeReference(
+              node,
+              attributeName,
+              attributeValue,
+              referenceProps,
+            );
             actions.push(async () => {
               await reference.readGeneratedSpecifier();
               mutations.push(() => {
@@ -238,14 +253,34 @@ export const jsenvPluginHtmlReferenceAnalysis = ({
             const srcset = getHtmlNodeAttribute(node, "srcset");
             if (srcset) {
               const srcCandidates = parseSrcSet(srcset);
-              return srcCandidates.map((srcCandidate) => {
-                return createExternalReference(
+              const references = srcCandidates.map((srcCandidate) => {
+                return createAttributeReference(
                   node,
                   "srcset",
                   srcCandidate.specifier,
                   referenceProps,
                 );
               });
+              // all candidates share one attribute: it is written once, with
+              // every generated specifier and its descriptor
+              actions.push(async () => {
+                await Promise.all(
+                  references.map((reference) =>
+                    reference.readGeneratedSpecifier(),
+                  ),
+                );
+                mutations.push(() => {
+                  setHtmlNodeAttributes(node, {
+                    srcset: stringifySrcSet(
+                      srcCandidates.map(({ descriptor }, index) => ({
+                        specifier: references[index].generatedSpecifier,
+                        descriptor,
+                      })),
+                    ),
+                  });
+                });
+              });
+              return references;
             }
             return null;
           };
@@ -608,7 +643,7 @@ const readFetchMetas = (node) => {
 
 const decideLinkExpectedType = (linkReference, htmlUrlInfo) => {
   const rel = getHtmlNodeAttribute(linkReference.astInfo.node, "rel");
-  if (rel === "webmanifest") {
+  if (rel === "manifest") {
     return "webmanifest";
   }
   if (rel === "modulepreload") {

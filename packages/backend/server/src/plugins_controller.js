@@ -73,6 +73,29 @@ export const createPluginsController = async ({
     addPluginToHookSetMap(plugin);
   };
 
+  // What "init" and "effect" return belongs to this controller, not to the
+  // plugin: the same plugin object can be given to several controllers (the
+  // jsenv dev server has one per browser), each has its own cleanup to do.
+  const cleanupsByPlugin = new Map();
+  const addCleanup = (plugin, cleanup) => {
+    const cleanups = cleanupsByPlugin.get(plugin);
+    if (cleanups) {
+      cleanups.push(cleanup);
+    } else {
+      cleanupsByPlugin.set(plugin, [cleanup]);
+    }
+  };
+  const callCleanups = async (plugin) => {
+    const cleanups = cleanupsByPlugin.get(plugin);
+    if (!cleanups) {
+      return;
+    }
+    cleanupsByPlugin.delete(plugin);
+    for (const cleanup of cleanups) {
+      await cleanup();
+    }
+  };
+
   const pluginCandidates = plugins.flat(Infinity);
   const activePlugins = [];
   const pluginsWithEffect = [];
@@ -82,7 +105,10 @@ export const createPluginsController = async ({
       pluginCandidate.destroy?.();
       continue;
     }
-    const active = await callInitOnPlugin(pluginCandidate, getInitPluginArgs);
+    const active = await callInitOnPlugin(pluginCandidate, {
+      getInitPluginArgs,
+      addCleanup,
+    });
     if (!active) {
       pluginCandidate.destroy?.();
       continue;
@@ -98,11 +124,12 @@ export const createPluginsController = async ({
     const effectArgs = getEffectArgs({ otherPlugins: activePlugins });
     const returnValue = pluginWithEffect.effect(...effectArgs);
     if (!returnValue) {
+      await callCleanups(pluginWithEffect);
       continue;
     }
     activePlugins.push(pluginWithEffect);
-    if (typeof returnValue === "function" && !pluginWithEffect.destroy) {
-      pluginWithEffect.destroy = returnValue;
+    if (typeof returnValue === "function") {
+      addCleanup(pluginWithEffect, returnValue);
     }
   }
 
@@ -341,6 +368,7 @@ export const createPluginsController = async ({
     getCurrentHookName: () => currentHookName,
     destroyAllPlugins: async () => {
       for (const plugin of activePlugins) {
+        await callCleanups(plugin);
         if (plugin.destroy) {
           await plugin.destroy();
         }
@@ -349,7 +377,7 @@ export const createPluginsController = async ({
   };
 };
 
-const callInitOnPlugin = async (plugin, getInitPluginArgs) => {
+const callInitOnPlugin = async (plugin, { getInitPluginArgs, addCleanup }) => {
   const { init } = plugin;
   if (!init) {
     return true;
@@ -359,8 +387,8 @@ const callInitOnPlugin = async (plugin, getInitPluginArgs) => {
   if (initReturnValue === false) {
     return false;
   }
-  if (typeof initReturnValue === "function" && !plugin.destroy) {
-    plugin.destroy = initReturnValue;
+  if (typeof initReturnValue === "function") {
+    addCleanup(plugin, initReturnValue);
   }
   return true;
 };

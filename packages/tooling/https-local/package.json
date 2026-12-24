@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/https-local",
-  "version": "4.0.25",
+  "version": "4.0.26",
   "type": "module",
   "description": "A programmatic way to generate locally trusted certificates",
   "repository": {
@@ -37,7 +37,7 @@
     "test:start-node-server": "node ./scripts/certificate/start_node_server.mjs"
   },
   "dependencies": {
-    "@jsenv/filesystem": "4.15.37",
+    "@jsenv/filesystem": "4.15.38",
     "@jsenv/humanize": "1.8.13",
     "@jsenv/urls": "2.9.24",
     "@vscode/sudo-prompt": "9.3.2",

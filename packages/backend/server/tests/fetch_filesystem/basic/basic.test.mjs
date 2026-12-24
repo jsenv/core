@@ -18,6 +18,9 @@ const gitIgnoredDirectoryUrl = import.meta.resolve("./git_ignored/");
 // a response body is a file stream: it is read to the end before the directory
 // is reset, a stream whose file disappears before it opens emits an error
 const consumeBody = (body) => {
+  if (Buffer.isBuffer(body)) {
+    return undefined;
+  }
   return new Promise((resolve, reject) => {
     body.on("error", reject);
     body.on("close", resolve);
@@ -56,6 +59,7 @@ const consumeBody = (body) => {
     headers: {
       "cache-control": "no-store",
       "content-length": 14,
+      "accept-ranges": "bytes",
       "content-type": "text/javascript",
     },
     body: actual.body,
@@ -134,6 +138,7 @@ const consumeBody = (body) => {
         "cache-control": "private,max-age=0,must-revalidate",
         "content-type": "text/javascript",
         "content-length": fileBuffer.length,
+        "accept-ranges": "bytes",
         "etag": bufferToEtag(fileBuffer),
       },
       body: actual.body,
@@ -166,6 +171,7 @@ const consumeBody = (body) => {
       status: 304,
       headers: {
         "cache-control": "private,max-age=0,must-revalidate",
+        "etag": bufferToEtag(fileBuffer),
       },
     };
     assert({ actual, expect });
@@ -199,6 +205,7 @@ const consumeBody = (body) => {
         "cache-control": "private,max-age=0,must-revalidate",
         "content-type": "text/javascript",
         "content-length": fileBufferModified.length,
+        "accept-ranges": "bytes",
         "etag": bufferToEtag(fileBufferModified),
       },
     };
@@ -239,6 +246,7 @@ const consumeBody = (body) => {
         "cache-control": "private,max-age=0,must-revalidate",
         "content-type": "text/javascript",
         "content-length": fileBuffer.length,
+        "accept-ranges": "bytes",
         "last-modified": new Date(
           await readEntryModificationTime(fileUrl),
         ).toUTCString(),
@@ -308,6 +316,7 @@ const consumeBody = (body) => {
         "cache-control": "private,max-age=0,must-revalidate",
         "content-type": "text/javascript",
         "content-length": fileBuffer.length,
+        "accept-ranges": "bytes",
         "last-modified": new Date(
           await readEntryModificationTime(fileUrl),
         ).toUTCString(),

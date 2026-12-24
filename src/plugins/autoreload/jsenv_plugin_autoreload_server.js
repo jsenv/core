@@ -73,7 +73,7 @@ export const jsenvPluginAutoreloadServer = ({
                     ),
                   };
                 }
-                const { hotAcceptDependencies = [] } =
+                const { hotAcceptDependencies = [], hotAcceptSpecifiersByUrl } =
                   urlInfoReferencingThisOne.data;
                 if (hotAcceptDependencies.includes(urlInfo.url)) {
                   boundaries.add(urlInfoReferencingThisOne);
@@ -81,6 +81,12 @@ export const jsenvPluginAutoreloadServer = ({
                     type: urlInfoReferencingThisOne.type,
                     boundary: formatUrlForClient(urlInfoReferencingThisOne.url),
                     acceptedBy: formatUrlForClient(urlInfo.url),
+                    ...(hotAcceptSpecifiersByUrl
+                      ? {
+                          acceptedSpecifiers:
+                            hotAcceptSpecifiersByUrl[urlInfo.url],
+                        }
+                      : {}),
                   });
                   continue;
                 }
@@ -107,6 +113,21 @@ export const jsenvPluginAutoreloadServer = ({
                   return dependentPropagationResult;
                 }
                 // declined by absence of boundary, we can keep searching
+              }
+              // "file.js?param" has the content of "file.js": what references
+              // the first is concerned by a change of the second.
+              for (const searchParamVariant of urlInfo.searchParamVariantSet) {
+                if (!isReferencedAsWritten(searchParamVariant)) {
+                  // visited above, by the file having the original reference
+                  continue;
+                }
+                const variantPropagationResult = iterateMemoized(
+                  searchParamVariant,
+                  [...chain, searchParamVariant.url],
+                );
+                if (variantPropagationResult.declinedBy) {
+                  return variantPropagationResult;
+                }
               }
               if (instructionCountBefore === instructions.length) {
                 return {
@@ -159,7 +180,7 @@ export const jsenvPluginAutoreloadServer = ({
               seen.add(urlInfoReferencingThisOne);
               // see https://github.com/vitejs/vite/blob/ab5bb40942c7023046fa6f6d0b49cabc105b6073/packages/vite/src/node/server/moduleGraph.ts#L205C5-L207C6
               if (boundaries.has(urlInfoReferencingThisOne)) {
-                return;
+                continue;
               }
               urlInfoReferencingThisOne.descendantModifiedTimestamp =
                 Date.now();
@@ -203,7 +224,7 @@ export const jsenvPluginAutoreloadServer = ({
           for (const action of actionSet) {
             if (action.type === "change") {
               const { changedUrlInfo, event } = action;
-              if (!changedUrlInfo.isUsed()) {
+              if (!isUsedWithOrWithoutSearchParams(changedUrlInfo)) {
                 continue;
               }
               const hotUpdate = update(changedUrlInfo);
@@ -315,13 +336,6 @@ export const jsenvPluginAutoreloadServer = ({
             changedUrlInfo,
             event,
           });
-          // for (const searchParamVariant of changedUrlInfo.searchParamVariantSet) {
-          //   delayAction({
-          //     type: "change",
-          //     changedUrlInfo: searchParamVariant,
-          //     event,
-          //   });
-          // }
         });
         clientFileDereferencedEventEmitter.on(
           (prunedUrlInfo, lastReferenceFromOther) => {
@@ -366,4 +380,27 @@ export const jsenvPluginAutoreloadServer = ({
       },
     ],
   };
+};
+
+// true for import "./file.js?param", false when the param comes from a plugin
+// redirecting the reference ("./file.css" to "./file.css?as_css_module")
+const isReferencedAsWritten = (urlInfo) => {
+  for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
+    if (!referenceFromOther.isWeak && !referenceFromOther.original) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isUsedWithOrWithoutSearchParams = (urlInfo) => {
+  if (urlInfo.isUsed()) {
+    return true;
+  }
+  for (const searchParamVariant of urlInfo.searchParamVariantSet) {
+    if (searchParamVariant.isUsed()) {
+      return true;
+    }
+  }
+  return false;
 };

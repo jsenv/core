@@ -1,18 +1,27 @@
 /*
  * Turns a request for a file into response properties: content type, client
- * cache (etag or mtime), compression, directory listing or main file. The
+ * cache (etag or mtime), compression, partial content (range requests), directory listing or main file. The
  * response is a plain object so that it composes with what the router and
  * the plugins add.
  */
 
 import { urlIsOrIsInsideOf, urlToExtension, urlToPathname } from "@jsenv/urls";
 import { CONTENT_TYPE } from "@jsenv/utils/src/content_type/content_type.js";
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
+import { pipeline } from "node:stream";
+import { pipeline as pipelineAsync } from "node:stream/promises";
+import {
+  constants as zlibConstants,
+  createBrotliCompress,
+  createDeflate,
+  createGzip,
+} from "node:zlib";
 
 import { pickContentEncoding } from "../../content_negotiation/pick_content_encoding.js";
 import { composeTwoResponses } from "../../internal/response_composition.js";
-import { bufferToEtag } from "./etag.js";
+import { bufferToEtag, hashToEtag } from "./etag.js";
 import { fetchDirectory } from "./fetch_directory.js";
 import { convertFileSystemErrorToResponseProperties } from "./filesystem_error_to_response.js";
 import {
@@ -111,7 +120,9 @@ export const fetchFileSystem = async (
   );
   let resource;
   if (request.params && "0" in request.params) {
-    resource = request.params["0"];
+    // the router decodes params: "a%23b.txt" is "a#b.txt" here, and must be
+    // encoded again to be resolved as a url
+    resource = request.params["0"].split("/").map(encodeURIComponent).join("/");
   } else {
     resource = request.resource;
   }
@@ -198,6 +209,14 @@ export const fetchFileSystem = async (
         fileUrl,
       });
 
+      const canCompress =
+        compressionEnabled &&
+        fileStat.size >= compressionSizeThreshold &&
+        CONTENT_TYPE.isTextual(CONTENT_TYPE.fromUrlExtension(fileUrl));
+      // whatever this response ends up being, a cache must know that another
+      // request can get the file encoded differently
+      const varyHeaders = canCompress ? { vary: "accept-encoding" } : {};
+
       // send 304 (redirect response to client cache)
       // because the response body does not have to be transmitted
       if (clientCacheResponse.status === 304) {
@@ -205,26 +224,46 @@ export const fetchFileSystem = async (
           {
             headers: {
               ...(cacheControl ? { "cache-control": cacheControl } : {}),
+              ...varyHeaders,
             },
           },
           clientCacheResponse,
         );
       }
 
+      const withBody = request.method !== "HEAD";
       let response;
-      if (compressionEnabled && fileStat.size >= compressionSizeThreshold) {
-        const compressedResponse = await getCompressedResponse({
+      if (canCompress) {
+        response = await getCompressedResponse({
           headers: request.headers,
           fileUrl,
+          withBody,
         });
-        if (compressedResponse) {
-          response = compressedResponse;
-        }
       }
       if (!response) {
+        // A range is a range of the file: it is ignored, as http allows, when
+        // the response is compressed.
+        const range =
+          request.method === "GET"
+            ? readRange(request.headers, {
+                size: fileStat.size,
+                validators: clientCacheResponse.headers,
+              })
+            : null;
+        if (range === RANGE_NOT_SATISFIABLE) {
+          return {
+            status: 416,
+            headers: {
+              "accept-ranges": "bytes",
+              "content-range": `bytes */${fileStat.size}`,
+            },
+          };
+        }
         response = await getRawResponse({
           fileStat,
           fileUrl,
+          withBody,
+          range,
         });
       }
 
@@ -232,6 +271,7 @@ export const fetchFileSystem = async (
         {
           headers: {
             ...(cacheControl ? { "cache-control": cacheControl } : {}),
+            ...varyHeaders,
             // even if client cache is disabled, server can still
             // send his own cache control but client should just ignore it
             // and keep sending cache-control: 'no-store'
@@ -242,7 +282,9 @@ export const fetchFileSystem = async (
         },
         response,
       );
-      return composeTwoResponses(intermediateResponse, clientCacheResponse);
+      return composeTwoResponses(intermediateResponse, {
+        headers: clientCacheResponse.headers || {},
+      });
     } catch (e) {
       if (e.code === "ENOENT") {
         if (mainFileRelativeUrl) {
@@ -335,13 +377,15 @@ const getEtagResponse = async ({
   });
   etagTiming?.end();
 
-  const requestHasIfNoneMatchHeader = "if-none-match" in headers;
   if (
-    requestHasIfNoneMatchHeader &&
-    headers["if-none-match"] === fileContentEtag
+    "if-none-match" in headers &&
+    ifNoneMatchIncludesEtag(headers["if-none-match"], fileContentEtag)
   ) {
     return {
       status: 304,
+      headers: {
+        etag: fileContentEtag,
+      },
     };
   }
 
@@ -351,6 +395,25 @@ const getEtagResponse = async ({
       etag: fileContentEtag,
     },
   };
+};
+
+// "*", or a list of etags compared without their weakness (RFC 9110 section
+// 13.1.2): a proxy compressing a response turns its etag into a weak one,
+// W/"...", that the client then sends back.
+const ifNoneMatchIncludesEtag = (ifNoneMatch, etag) => {
+  if (ifNoneMatch === etag || ifNoneMatch.trim() === "*") {
+    return true;
+  }
+  for (const candidate of ifNoneMatch.split(",")) {
+    const candidateTrimmed = candidate.trim();
+    const candidateStrong = candidateTrimmed.startsWith("W/")
+      ? candidateTrimmed.slice(2)
+      : candidateTrimmed;
+    if (candidateStrong === etag) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const ETAG_MEMORY_MAP = new Map();
@@ -369,8 +432,10 @@ const computeEtag = async ({
       return etagMemoryEntry.eTag;
     }
   }
-  const fileContentAsBuffer = await readFile(new URL(fileUrl));
-  const eTag = bufferToEtag(fileContentAsBuffer);
+  const eTag =
+    fileStat.size <= FILE_SIZE_READ_AT_ONCE
+      ? bufferToEtag(await readFile(new URL(fileUrl)))
+      : await computeEtagOfBigFile(fileUrl);
   if (etagMemory) {
     if (ETAG_MEMORY_MAP.size >= etagMemoryMaxSize) {
       // a Map iterates in insertion order: the first key is the oldest entry
@@ -380,6 +445,13 @@ const computeEtag = async ({
     ETAG_MEMORY_MAP.set(fileUrl, { fileStat, eTag });
   }
   return eTag;
+};
+
+const computeEtagOfBigFile = async (fileUrl) => {
+  const hash = createHash("sha1");
+  const fileReadableStream = createReadStream(new URL(fileUrl));
+  await pipelineAsync(fileReadableStream, hash);
+  return hashToEtag(hash, fileReadableStream.bytesRead);
 };
 
 // https://nodejs.org/api/fs.html#fs_class_fs_stats
@@ -430,41 +502,39 @@ const getMtimeResponse = async ({ headers, fileStat }) => {
   };
 };
 
-const getCompressedResponse = async ({ fileUrl, headers }) => {
-  const contentType = CONTENT_TYPE.fromUrlExtension(fileUrl);
-  if (CONTENT_TYPE.isBinary(contentType)) {
-    return null;
-  }
+const getCompressedResponse = async ({ fileUrl, headers, withBody }) => {
   const acceptedCompressionFormat = pickContentEncoding(
     { headers },
-    Object.keys(availableCompressionFormats),
+    COMPRESSION_FORMATS,
   );
   if (!acceptedCompressionFormat) {
     return null;
   }
 
-  const fileReadableStream = fileUrlToReadableStream(fileUrl);
-  const body =
-    await availableCompressionFormats[acceptedCompressionFormat](
-      fileReadableStream,
-    );
-
   return {
     status: 200,
     headers: {
-      "content-type": contentType,
+      "content-type": CONTENT_TYPE.fromUrlExtension(fileUrl),
       "content-encoding": acceptedCompressionFormat,
-      "vary": "accept-encoding",
     },
-    body,
+    body: withBody
+      ? pipeline(
+          await openFileReadableStream(fileUrl),
+          compressorFactories[acceptedCompressionFormat](),
+          // errors are emitted on the returned stream, where whoever sends the
+          // body listens; destroying it closes the file
+          () => {},
+        )
+      : undefined,
   };
 };
 
-const fileUrlToReadableStream = (fileUrl) => {
-  return createReadStream(new URL(fileUrl), {
-    emitClose: true,
-    autoClose: true,
-  });
+// Opening the file before responding is what lets a file that cannot be read
+// (permissions, too many open files) be answered 403 or 503: once the headers
+// are sent the response can only be cut.
+const openFileReadableStream = async (fileUrl, options) => {
+  const fileHandle = await open(new URL(fileUrl));
+  return fileHandle.createReadStream(options);
 };
 
 // Brotli's default quality (11) is meant for compressing assets once, ahead
@@ -473,36 +543,107 @@ const fileUrlToReadableStream = (fileUrl) => {
 // compressing better.
 const BROTLI_QUALITY_FOR_ON_THE_FLY_COMPRESSION = 4;
 
-const availableCompressionFormats = {
-  br: async (fileReadableStream) => {
-    const { constants, createBrotliCompress } = await import("node:zlib");
-    return fileReadableStream.pipe(
-      createBrotliCompress({
-        params: {
-          [constants.BROTLI_PARAM_QUALITY]:
-            BROTLI_QUALITY_FOR_ON_THE_FLY_COMPRESSION,
-        },
-      }),
-    );
+const compressorFactories = {
+  br: () => {
+    return createBrotliCompress({
+      params: {
+        [zlibConstants.BROTLI_PARAM_QUALITY]:
+          BROTLI_QUALITY_FOR_ON_THE_FLY_COMPRESSION,
+      },
+    });
   },
-  deflate: async (fileReadableStream) => {
-    const { createDeflate } = await import("node:zlib");
-    return fileReadableStream.pipe(createDeflate());
-  },
-  gzip: async (fileReadableStream) => {
-    const { createGzip } = await import("node:zlib");
-    return fileReadableStream.pipe(createGzip());
-  },
+  deflate: () => createDeflate(),
+  gzip: () => createGzip(),
+};
+const COMPRESSION_FORMATS = Object.keys(compressorFactories);
+
+// Up to that size a file is read in memory rather than streamed: one read
+// costs much less than setting up a stream.
+const FILE_SIZE_READ_AT_ONCE = 64 * 1024;
+
+const RANGE_NOT_SATISFIABLE = {};
+
+// https://www.rfc-editor.org/rfc/rfc9110#section-14
+// Returns null when the whole file must be sent: no range, one that cannot be
+// read, several of them (allowed by http, a client asking for several must
+// handle the whole file), or a file that changed since the client got the
+// beginning ("if-range").
+const readRange = (headers, { size, validators = {} }) => {
+  const rangeHeader = headers["range"];
+  if (!rangeHeader) {
+    return null;
+  }
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match) {
+    return null;
+  }
+  const ifRange = headers["if-range"];
+  if (
+    ifRange &&
+    ifRange !== validators["etag"] &&
+    ifRange !== validators["last-modified"]
+  ) {
+    return null;
+  }
+  const [, startString, endString] = match;
+  if (startString === "") {
+    if (endString === "") {
+      return null;
+    }
+    // "bytes=-500": the last 500 bytes
+    const length = Number(endString);
+    if (length === 0 || size === 0) {
+      return RANGE_NOT_SATISFIABLE;
+    }
+    return { start: length > size ? 0 : size - length, end: size - 1 };
+  }
+  const start = Number(startString);
+  const lastByte = size - 1;
+  const endRequested = endString === "" ? lastByte : Number(endString);
+  if (endString !== "" && endRequested < start) {
+    return null;
+  }
+  if (start > lastByte) {
+    return RANGE_NOT_SATISFIABLE;
+  }
+  return { start, end: endRequested > lastByte ? lastByte : endRequested };
 };
 
-const getRawResponse = async ({ fileUrl, fileStat }) => {
+const getRawResponse = async ({ fileUrl, fileStat, withBody, range }) => {
+  if (range) {
+    const { start, end } = range;
+    return {
+      status: 206,
+      headers: {
+        "content-type": CONTENT_TYPE.fromUrlExtension(fileUrl),
+        "content-length": end - start + 1,
+        "content-range": `bytes ${start}-${end}/${fileStat.size}`,
+        "accept-ranges": "bytes",
+      },
+      body: await openFileReadableStream(fileUrl, { start, end }),
+    };
+  }
+  let contentLength = fileStat.size;
+  let body;
+  if (withBody) {
+    if (fileStat.size <= FILE_SIZE_READ_AT_ONCE) {
+      body = await readFile(new URL(fileUrl));
+      contentLength = body.length;
+    } else {
+      body = await openFileReadableStream(fileUrl, {
+        // a file growing meanwhile must not exceed the announced length
+        end: fileStat.size - 1,
+      });
+    }
+  }
   return {
     status: 200,
     headers: {
       "content-type": CONTENT_TYPE.fromUrlExtension(fileUrl),
-      "content-length": fileStat.size,
+      "content-length": contentLength,
+      "accept-ranges": "bytes",
     },
-    body: fileUrlToReadableStream(fileUrl),
+    body,
   };
 };
 

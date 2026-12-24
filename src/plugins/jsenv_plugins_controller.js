@@ -7,52 +7,46 @@ export const createJsenvPluginStore = async (plugins) => {
   const allServerPlugins = [];
   const pluginArray = [];
 
-  const pluginPromises = [];
-  const addPlugin = async (plugin) => {
-    if (plugin && typeof plugin.then === "function") {
-      pluginPromises.push(plugin);
-      const value = await plugin;
-      addPlugin(value);
-      return;
-    }
-    if (Array.isArray(plugin)) {
-      for (const subplugin of plugin) {
-        addPlugin(subplugin);
-      }
-      return;
-    }
+  const addPlugin = (plugin) => {
     if (plugin === null || typeof plugin !== "object") {
-      throw new TypeError(`plugin must be objects, got ${plugin}`);
+      throw new TypeError(`plugin must be an object, got ${plugin}`);
     }
     if (!plugin.name) {
       plugin.name = "anonymous";
     }
-    const { serverRoutes } = plugin;
+    const { serverRoutes, serverPlugins } = plugin;
     if (serverRoutes) {
-      for (const serverRoute of serverRoutes) {
-        allServerRoutes.push(serverRoute);
-      }
+      allServerRoutes.push(...serverRoutes);
     }
-    const { serverPlugins } = plugin;
     if (serverPlugins) {
-      const serverPlugins = plugin.serverPlugins;
-      for (const serverPlugin of serverPlugins) {
-        allServerPlugins.push(serverPlugin);
-      }
+      allServerPlugins.push(...serverPlugins);
     }
     pluginArray.push(plugin);
   };
-  addPlugin(jsenvPluginHtmlSyntaxErrorFallback());
-  for (const plugin of plugins) {
+  const pluginsResolved = await resolvePlugins([
+    jsenvPluginHtmlSyntaxErrorFallback(),
+    ...plugins,
+  ]);
+  for (const plugin of pluginsResolved) {
     addPlugin(plugin);
   }
-  await Promise.all(pluginPromises);
 
   return {
     pluginArray,
     allServerRoutes,
     allServerPlugins,
   };
+};
+
+// Arrays and promises can be nested in any way,
+// plugins are returned in the order they are written.
+const resolvePlugins = async (value) => {
+  const valueResolved = await value;
+  if (!Array.isArray(valueResolved)) {
+    return [valueResolved];
+  }
+  const arrays = await Promise.all(valueResolved.map(resolvePlugins));
+  return arrays.flat();
 };
 
 export const createJsenvPluginsController = async (

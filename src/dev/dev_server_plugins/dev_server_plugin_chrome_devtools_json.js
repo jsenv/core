@@ -4,23 +4,12 @@
  * https://github.com/ChromeDevTools/vite-plugin-devtools-json
  */
 
-import { writeFileSync } from "@jsenv/filesystem";
 import { urlToFileSystemPath } from "@jsenv/urls";
-import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 export const devServerPluginChromeDevToolsJson = ({ sourceDirectoryUrl }) => {
-  const getOrCreateUUID = (kitchen) => {
-    const { outDirectoryUrl } = kitchen.context;
-    const uuidFileUrl = new URL("./uuid.json", outDirectoryUrl);
-    if (existsSync(uuidFileUrl)) {
-      const { uuid } = JSON.parse(readFileSync(uuidFileUrl, "utf8"));
-      return uuid;
-    }
-    const uuid = randomUUID();
-    writeFileSync(uuidFileUrl, JSON.stringify({ uuid }), { encoding: "utf8" });
-    return uuid;
-  };
+  const root = urlToFileSystemPath(sourceDirectoryUrl);
+  const uuid = generateUUIDFromString(root);
 
   return {
     name: "jsenv:chrome_devtools_json",
@@ -28,15 +17,26 @@ export const devServerPluginChromeDevToolsJson = ({ sourceDirectoryUrl }) => {
       {
         endpoint: "GET /.well-known/appspecific/com.chrome.devtools.json",
         declarationSource: import.meta.url,
-        fetch: (request, { kitchen }) => {
-          return Response.json({
-            workspace: {
-              root: urlToFileSystemPath(sourceDirectoryUrl),
-              uuid: getOrCreateUUID(kitchen),
-            },
-          });
+        fetch: () => {
+          return Response.json({ workspace: { root, uuid } });
         },
       },
     ],
   };
+};
+
+// Chrome asks to connect the workspace again when its uuid changes.
+// Derived from the directory, it is the same for every run and every browser
+// without having to be stored somewhere.
+const generateUUIDFromString = (string) => {
+  const hex = createHash("sha256").update(string).digest("hex");
+  // version and variant bits of a uuid v4, the only one Chrome documents
+  const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `4${hex.slice(13, 16)}`,
+    `${variant}${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join("-");
 };

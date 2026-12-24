@@ -17,13 +17,13 @@ internal error while handling request
 --- error stack ---
 Error: here
     at redirectRequest (base/cors.test.mjs:28:19)
-    at callHook (@jsenv/core/packages/backend/server/src/plugins_controller.js:151:25)
-    at Object.callHooks (@jsenv/core/packages/backend/server/src/plugins_controller.js:203:27)
-    at applyRequestInternalRedirection (@jsenv/core/packages/backend/server/src/start_server.js:465:29)
-    at getResponseProperties (@jsenv/core/packages/backend/server/src/start_server.js:624:17)
-    at Server.requestEventHandler (@jsenv/core/packages/backend/server/src/start_server.js:863:42)
-    at Server.emit (node:events:526:24)
-    at parserOnIncoming (node:_http_server:1394:12)
+    at callHook (@jsenv/core/packages/backend/server/src/plugins_controller.js:178:25)
+    at Object.callHooks (@jsenv/core/packages/backend/server/src/plugins_controller.js:230:27)
+    at applyRequestInternalRedirection (@jsenv/core/packages/backend/server/src/start_server.js:495:29)
+    at getResponseProperties (@jsenv/core/packages/backend/server/src/start_server.js:650:17)
+    at Server.requestEventHandler (@jsenv/core/packages/backend/server/src/start_server.js:949:40)
+    at Server.emit (node:events:521:24)
+    at parserOnIncoming (node:_http_server:1383:12)
     at HTTPParser.parserOnHeadersComplete (node:_http_common:125:17)
   500 Internal Server Error
 ```

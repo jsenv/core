@@ -21,7 +21,8 @@
  * @param {(websocket: import("ws").WebSocket) => void | (() => void)} webSocketHandler
  *   Called with the raw `ws` socket once the upgrade completes. Use
  *   `websocket.on("message", …)` / `websocket.send(…)`. If it returns a
- *   function, that function runs as cleanup when the socket closes.
+ *   function, that function runs as cleanup when the socket closes. If it
+ *   throws, the error is logged and the socket closed with the code 1011.
  * @param {object} [init]
  * @param {number} [init.status=101]
  * @param {string} [init.statusText]

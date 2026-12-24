@@ -122,6 +122,18 @@ export const getCorePlugins = ({
       appliesDuring: "*",
       resolveReference: (reference) => {
         const { ownerUrlInfo } = reference;
+        if (ownerUrlInfo.context.build) {
+          // "/" is an url of the website, not a file: which file is served
+          // there is decided by the server of the build directory.
+          // The build only applies "base" on it (see build_specifier_manager.js)
+          if (
+            /^\/(?:$|[?#])/.test(reference.specifier) &&
+            !ownerUrlInfo.originalUrl?.startsWith("http")
+          ) {
+            return `ignore:${reference.specifier}`;
+          }
+          return null;
+        }
         if (reference.specifierPathname === "/") {
           const { mainFilePath, rootDirectoryUrl } = ownerUrlInfo.context;
           const url = new URL(mainFilePath, rootDirectoryUrl);

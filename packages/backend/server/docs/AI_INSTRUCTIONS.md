@@ -12,6 +12,7 @@ An http server for Node.js: `startServer({ routes, plugins })` where a route is 
    - [serving_files.md](./serving_files.md) — `createFileSystemFetch`
    - [content_negotiation.md](./content_negotiation.md) — `availableMediaTypes` & co
    - [websocket.md](./websocket.md), [server_sent_events.md](./server_sent_events.md) — real time
+   - [production.md](./production.md) — checklist before exposing a server, proxies, `request.signal`, deploys
    - [cors.md](./cors.md), [https.md](./https.md), [server_timing.md](./server_timing.md), [lifecycle.md](./lifecycle.md), [security.md](./security.md), [cluster.md](./cluster.md)
 3. The tests in `tests/` of the package (only in the jsenv/core repository): one directory per feature, each test starts a real server and requests it.
 
@@ -21,6 +22,7 @@ An http server for Node.js: `startServer({ routes, plugins })` where a route is 
 - The request `headers` object has lowercased keys; `request.cookies` is a `Map`; `request.params` holds what `:name` and `*` captured.
 - A plain response object must give `status` (it defaults to 404). `statusMessage` is not `statusText`: it feeds the body of 4xx/5xx responses.
 - Without a plugin implementing `handleError` (`serverPluginErrorHandler`), a route that throws makes the process exit.
+- `request.signal` aborts when the client leaves or the server stops, never because the response was sent: pass it to the `fetch` or the query a route waits for.
 - A plugin property that is not a hook name is ignored with a console warning (`Unexpected "handleRequest" property`): when a hook seems dead, read the console.
 - `ServerEvents` broadcasts to every connected client; there is no per-client send. A client → server message goes through a plain route (POST), or a `WebSocketResponse` when both directions are needed.
 - `canExposeSensitiveData: true` is for development on the developer's machine only (see [security.md](./security.md)).

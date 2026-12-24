@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/plugin-react",
-  "version": "1.9.30",
+  "version": "1.9.31",
   "type": "module",
   "repository": {
     "type": "git",
@@ -26,8 +26,8 @@
   "dependencies": {
     "@babel/plugin-transform-react-jsx": "8.1.5",
     "@babel/plugin-transform-react-jsx-development": "8.1.5",
-    "@jsenv/ast": "6.10.22",
-    "@jsenv/plugin-commonjs": "2.11.44",
+    "@jsenv/ast": "6.10.23",
+    "@jsenv/plugin-commonjs": "2.11.45",
     "@jsenv/sourcemap": "1.4.23",
     "@jsenv/url-meta": "8.5.8",
     "react-refresh": "0.19.0"

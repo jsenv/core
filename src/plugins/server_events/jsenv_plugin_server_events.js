@@ -12,7 +12,10 @@ const serverEventsClientFileUrl = new URL(
 ).href;
 
 export const jsenvPluginServerEvents = ({ clientAutoreload }) => {
-  let serverEvents = new ServerEvents({
+  // Shared by every kitchen: the dev server creates one per browser, all with
+  // this same plugin object, and each runs the cleanup below when it stops.
+  // Closing more than once is fine, and an event sent once closed reaches nobody.
+  const serverEvents = new ServerEvents({
     actionOnClientLimitReached: "kick-oldest",
   });
   const { clientServerEventsConfig } = clientAutoreload;
@@ -46,16 +49,7 @@ export const jsenvPluginServerEvents = ({ clientAutoreload }) => {
       for (const serverEventName of Object.keys(allServerEvents)) {
         const serverEventInfo = {
           ...kitchenContext,
-          // serverEventsDispatcher variable is safe, we can disable esling warning
-          // eslint-disable-next-line no-loop-func
           sendServerEvent: (data) => {
-            if (!serverEvents) {
-              // this can happen if a plugin wants to send a server event but
-              // server is closing or the plugin got destroyed but still wants to do things
-              // if plugin code is correctly written it is never supposed to happen
-              // because it means a plugin is still trying to do stuff after being destroyed
-              return;
-            }
             serverEvents.sendEventToAllClients({
               type: serverEventName,
               data,
@@ -68,7 +62,6 @@ export const jsenvPluginServerEvents = ({ clientAutoreload }) => {
       return () => {
         kitchenContext.signal.removeEventListener("abort", onabort);
         serverEvents.close();
-        serverEvents = undefined;
       };
     },
     transformUrlContent: {
