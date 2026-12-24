@@ -6,7 +6,7 @@ import { errorFromResponse } from "../error_from_response.js";
 
 export const ROLE = resource("role", {
   idKey: "oid",
-  mutableIdKeys: ["rolname"],
+  uniqueKeys: ["rolname"],
   GET_MANY: async ({ canlogin, owners }, { signal }) => {
     const getManyRoleUrl = new URL(`${window.DB_MANAGER_CONFIG.apiUrl}/roles`);
     if (canlogin !== undefined) {

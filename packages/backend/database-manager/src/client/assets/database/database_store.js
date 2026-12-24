@@ -6,7 +6,7 @@ import { errorFromResponse } from "../error_from_response.js";
 
 export const DATABASE = resource("database", {
   idKey: "oid",
-  mutableIdKeys: ["datname"],
+  uniqueKeys: ["datname"],
   GET_MANY: async (_, { signal }) => {
     const response = await fetch(
       `${window.DB_MANAGER_CONFIG.apiUrl}/databases`,

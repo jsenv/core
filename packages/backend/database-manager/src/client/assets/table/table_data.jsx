@@ -34,7 +34,6 @@ import {
   Thead,
   Tr,
   useAsyncData,
-  useCellGridFromRows,
   useOrderedColumns,
 } from "@jsenv/navi";
 import { useRef, useState } from "preact/hooks";
@@ -53,6 +52,8 @@ import.meta.css = /* css */ `
   }
 `;
 
+const COLUMN_WIDTH = 200;
+
 export const TableData = ({ table }) => {
   const { tablename, columns } = table;
   const [data, loading] = useAsyncData(TABLE_ROW_GET_MANY_ACTION, {
@@ -63,13 +64,7 @@ export const TableData = ({ table }) => {
     rows = data;
   } else if (loading) {
     const { rowCount } = table.meta;
-    rows = Array.from({ length: rowCount }, (_, i) => {
-      const row = { id: i };
-      for (const column of columns) {
-        row[column.column_name] = <Text loading />;
-      }
-      return row;
-    });
+    rows = Array.from({ length: rowCount }, (_, i) => ({ id: i }));
   } else {
     rows = [];
   }
@@ -79,8 +74,7 @@ export const TableData = ({ table }) => {
   const [orderedColumns] = useOrderedColumns(columns, undefined, {
     columnIdKey: "column_name",
   });
-  const orderedColumnIds = orderedColumns.map((c) => c.column_name);
-  const cellGrid = useCellGridFromRows(rows, orderedColumnIds);
+  const [columnWidths, setColumnWidths] = useState({});
   const [selection, setSelection] = useState([]);
 
   const selectedRowIds = filterTableSelection(
@@ -106,12 +100,22 @@ export const TableData = ({ table }) => {
             className="database_table"
             selection={selection}
             onSelectionChange={setSelection}
+            onColumnSizeChange={(width, columnIndex, column) => {
+              setColumnWidths((current) => ({
+                ...current,
+                [column.id]: width,
+              }));
+            }}
             borderCollapse
           >
             <Colgroup>
-              <RowNumberCol />
+              <RowNumberCol width={columnWidths.row_number} />
               {orderedColumns.map((column) => (
-                <Col key={column.column_name} id={column.column_name} />
+                <Col
+                  key={column.column_name}
+                  id={column.column_name}
+                  width={columnWidths[column.column_name] || COLUMN_WIDTH}
+                />
               ))}
             </Colgroup>
             <Thead>
@@ -137,35 +141,26 @@ export const TableData = ({ table }) => {
                 ))}
               </Tr>
             </Thead>
-            <Tbody>
-              {cellGrid.map((rowCells, rowIndex) => {
-                const object = rows[rowIndex];
-
-                return (
-                  <Tr key={object.id} id={object.id}>
-                    <RowNumberTableCell />
-                    {rowCells.map((cellValue, columnIndex) => {
-                      const columnId = orderedColumns[columnIndex].column_name;
-                      return (
-                        <TableCell
-                          key={columnId}
-                          action={async (v) => {
-                            await TABLE_ROW.PATCH({
-                              tablename,
-                              rowId: object.id,
-                              properties: {
-                                [columnId]: v,
-                              },
-                            });
-                          }}
-                        >
-                          {cellValue}
-                        </TableCell>
-                      );
-                    })}
-                  </Tr>
-                );
-              })}
+            <Tbody rows={rows}>
+              {(row) => (
+                <Tr>
+                  <RowNumberTableCell />
+                  {orderedColumns.map(({ column_name }) => (
+                    <TableCell
+                      key={column_name}
+                      action={async (value) => {
+                        await TABLE_ROW.PATCH({
+                          tablename,
+                          rowId: row.id,
+                          properties: { [column_name]: value },
+                        });
+                      }}
+                    >
+                      {data === undefined ? <Text loading /> : row[column_name]}
+                    </TableCell>
+                  ))}
+                </Tr>
+              )}
             </Tbody>
           </Table>
           <Box>

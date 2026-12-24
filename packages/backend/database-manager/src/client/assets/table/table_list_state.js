@@ -3,12 +3,12 @@ import { stateSignal } from "@jsenv/navi";
 export const tableListOpenSignal = stateSignal(false, {
   type: "boolean",
   id: "jsenv_db_table_list_open",
-  persist: true,
+  persists: true,
 });
 export const tableListHeightSignal = stateSignal(undefined, {
   type: "float",
   id: "jsenv_db_table_list_height",
-  persist: true,
+  persists: true,
 });
 
 // const [readTablesDetailsOpened, storeTablesDetailsOpened] = valueInLocalStorage(

@@ -14,7 +14,7 @@
     "prettier": "prettier --write ."
   },
   "devDependencies": {
-    "@jsenv/assert": "4.5.8",
+    "@jsenv/assert": "4.5.9",
     "@jsenv/core": "41.5.63",
     "@jsenv/eslint-config-relax": "2.0.19",
     "@jsenv/plugin-bundling": "2.10.46",

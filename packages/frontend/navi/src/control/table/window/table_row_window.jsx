@@ -50,7 +50,7 @@ const css = /* css */ `
 
 export const TableRowWindow = ({ rows, children }) => {
   import.meta.css = css;
-  const { rowWindowRef, rowTracker, tableRef, columns, onRowsMounted } =
+  const { rowWindowRef, rowRanks, tableRef, columns, onRowsMounted } =
     useContext(TableRowWindowContext);
   const { selectionController } = useContext(TableSelectionContext);
   const { stickyTopFrontierRowIndex } = useContext(TableStickyContext);
@@ -67,11 +67,10 @@ export const TableRowWindow = ({ rows, children }) => {
   if (import.meta.dev) {
     warnAboutRowIds(rows, indexById);
   }
-  // The rows outside of the window are in the table by themselves, and before it.
-  const rowCountBefore = rowTracker.peekItems().length;
-
   const [range, setRange] = useState({ start: 0, end: FIRST_ROW_COUNT });
   const [, forceRender] = useState(null);
+  const rowCount = rows.length;
+  const rowCountBefore = rowRanks.setBlock(rowCount, () => forceRender({}));
   const heightsRef = useRef(null);
   if (!heightsRef.current) {
     heightsRef.current = createRowHeights();
@@ -79,7 +78,6 @@ export const TableRowWindow = ({ rows, children }) => {
   const heights = heightsRef.current;
   const rowIdRevealedRef = useRef(null);
 
-  const rowCount = rows.length;
   const end = range.end < rowCount ? range.end : rowCount;
   const start = range.start < end ? range.start : end;
   const mountedIndexes = new Set();
@@ -237,12 +235,14 @@ export const TableRowWindow = ({ rows, children }) => {
   }, [ids]);
 
   useLayoutEffect(() => {
+    // Again after the commit: a window this one takes the place of leaves in it.
+    rowRanks.setBlock(rowCount, () => forceRender({}));
     rowWindowRef.current = {
       tbody: tbodyRef.current,
       ids,
       hasRow: (id) => indexById.has(id),
-      getRow: (rowIndex) => {
-        const entry = entries.get(ids[rowIndex - rowCountBefore]);
+      getRow: (index) => {
+        const entry = entries.get(ids[index]);
         return entry && entry.place.row;
       },
       reveal: (id) => {
@@ -262,16 +262,13 @@ export const TableRowWindow = ({ rows, children }) => {
   useLayoutEffect(() => {
     return () => {
       rowWindowRef.current = null;
+      rowRanks.deleteBlock();
     };
   }, []);
 
   useLayoutEffect(() => {
-    const table = tableRef.current;
-    table.setAttribute("aria-rowcount", rowCountBefore + rowCount);
-    return () => {
-      table.removeAttribute("aria-rowcount");
-    };
-  }, [rowCountBefore + rowCount]);
+    rowRanks.scheduleCheck();
+  }, [rowCount]);
 
   useLayoutEffect(() => {
     const tbody = tbodyRef.current;

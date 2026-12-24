@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.32.98",
+  "version": "0.33.0",
   "type": "module",
   "description": "A Preact framework for building web applications",
   "repository": {
@@ -39,7 +39,7 @@
     "@jsenv/validity": "0.4.8"
   },
   "devDependencies": {
-    "@jsenv/assert": "4.5.8",
+    "@jsenv/assert": "4.5.9",
     "@jsenv/core": "../../../",
     "@jsenv/filesystem": "../../tooling/filesystem",
     "@jsenv/plugin-preact": "../../related/plugin-preact",

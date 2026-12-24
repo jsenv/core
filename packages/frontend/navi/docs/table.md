@@ -23,6 +23,48 @@ own, through columns added, removed and renamed. Do not sort the columns yoursel
 - There are as many `<Col>` as cells in each row, and the header row is a row like the others,
   with an `id` of its own.
 
+## Columns as data
+
+Rows come as objects, columns in the order the user gave them. There is nothing to convert, no grid
+of cells to build: go through the same ordered columns in the `<Colgroup>`, in the header and in
+each row, and read the row by the id of the column.
+
+```jsx
+const [orderedColumns, setColumnOrder] = useOrderedColumns(columns);
+
+<Table onColumnOrderChange={setColumnOrder}>
+  <Colgroup>
+    {orderedColumns.map(({ id, width }) => (
+      <Col key={id} id={id} width={width} />
+    ))}
+  </Colgroup>
+  <Thead>
+    <Tr id="head">
+      {orderedColumns.map(({ id, label }) => (
+        <TableCell key={id}>{label}</TableCell>
+      ))}
+    </Tr>
+  </Thead>
+  <Tbody rows={users}>
+    {(user) => (
+      <Tr>
+        {orderedColumns.map(({ id }) => (
+          <TableCell
+            key={id}
+            action={(value) => saveUser(user, { [id]: value })}
+          >
+            {user[id]}
+          </TableCell>
+        ))}
+      </Tr>
+    )}
+  </Tbody>
+</Table>;
+```
+
+A cell that is more than the value of the row (a date to format, a link) is a function on the
+column: `render: (user) => <Time>{user.createdAt}</Time>`, called in place of `user[id]`.
+
 ## Reading a selection
 
 The selection is an array of strings. Never build or split one by hand: write them with

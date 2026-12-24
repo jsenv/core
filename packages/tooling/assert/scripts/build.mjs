@@ -11,7 +11,7 @@ await build({
         chrome: "64",
         edge: "79",
         firefox: "67",
-        safari: "11.3",
+        safari: "12",
       },
       minification: false,
       versioning: false,

@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/snapshot",
-  "version": "2.20.1",
+  "version": "2.20.2",
   "type": "module",
   "description": "Snapshot testing",
   "repository": {
@@ -28,7 +28,7 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/assert": "4.5.8",
+    "@jsenv/assert": "4.5.9",
     "@jsenv/ast": "6.10.22",
     "@jsenv/exception": "1.2.3",
     "@jsenv/filesystem": "4.15.37",

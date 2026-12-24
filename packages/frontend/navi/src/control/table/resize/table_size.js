@@ -9,8 +9,7 @@ export const useTableSizeContextValue = ({
   onColumnSizeChange,
   onRowSizeChange,
   columns,
-  rowTracker,
-  rowWindowRef,
+  rowRanks,
   columnResizerRef,
   rowResizerRef,
 }) => {
@@ -27,9 +26,7 @@ export const useTableSizeContextValue = ({
 
     const onRowSizeChangeWithRow = onRowSizeChange
       ? (height, rowIndex) => {
-          const row =
-            rowTracker.getTrackedItemByIndex(rowIndex) ||
-            rowWindowRef.current?.getRow(rowIndex);
+          const row = rowRanks.getRow(rowIndex);
           return onRowSizeChange(height, rowIndex, row);
         }
       : onRowSizeChange;

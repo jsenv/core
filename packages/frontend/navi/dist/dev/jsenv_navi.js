@@ -120168,8 +120168,7 @@ const useTableSizeContextValue = ({
   onColumnSizeChange,
   onRowSizeChange,
   columns,
-  rowTracker,
-  rowWindowRef,
+  rowRanks,
   columnResizerRef,
   rowResizerRef,
 }) => {
@@ -120186,9 +120185,7 @@ const useTableSizeContextValue = ({
 
     const onRowSizeChangeWithRow = onRowSizeChange
       ? (height, rowIndex) => {
-          const row =
-            rowTracker.getTrackedItemByIndex(rowIndex) ||
-            rowWindowRef.current?.getRow(rowIndex);
+          const row = rowRanks.getRow(rowIndex);
           return onRowSizeChange(height, rowIndex, row);
         }
       : onRowSizeChange;
@@ -122263,6 +122260,140 @@ const installTableCss = () => {
   import.meta.css = [css$g, "@jsenv/navi/src/control/table/table_css.js"];
 };
 
+/*
+ * The index of each row in the table, the header row first.
+ *
+ * A row learns its rank by rendering, and the DOM has the last word: a row added
+ * between two others, sorted or following a removed one rendered with another.
+ *
+ * The rows of a <Tbody rows> are not ranked here, most of them being out of the
+ * page: they count as one block, the rows after it having their index past it.
+ */
+
+
+const TableRowRanksContext = createContext(null);
+
+const createRowRanks = (tableRef, rowWindowRef, rowTracker) => {
+  const rankedRowMap = new Map(); // <tr> → { id, rowIndex, render }
+  let block = null; // { rowCountBefore, rowCount, render }
+  let checkScheduled = false;
+
+  const rankToRowIndex = (rank) => {
+    return block && rank >= block.rowCountBefore ? rank + block.rowCount : rank;
+  };
+  const check = () => {
+    checkScheduled = false;
+    const table = tableRef.current;
+    if (!table) {
+      return;
+    }
+    const rowWindow = rowWindowRef.current;
+    const rankedRows = [];
+    let rowCountBefore = null;
+    for (const rowElement of table.rows) {
+      if (rowWindow && rowElement.parentElement === rowWindow.tbody) {
+        if (rowCountBefore === null) {
+          rowCountBefore = rankedRows.length;
+        }
+        continue;
+      }
+      const rankedRow = rankedRowMap.get(rowElement);
+      if (rankedRow) {
+        rankedRows.push(rankedRow);
+      }
+    }
+    if (
+      block &&
+      rowCountBefore !== null &&
+      block.rowCountBefore !== rowCountBefore
+    ) {
+      block.rowCountBefore = rowCountBefore;
+      block.render();
+    }
+    rowTracker.setOrder(rankedRows.map(({ id }) => id));
+    for (let rank = 0; rank < rankedRows.length; rank++) {
+      const { id, rowIndex, render } = rankedRows[rank];
+      if (rowIndex === rankToRowIndex(rank)) {
+        continue;
+      }
+      // Two rows with the same id cannot both have their rank: rendering would
+      // not give it to them.
+      if (rowTracker.getTrackedItemByIndex(rank)?.id === id) {
+        render();
+      }
+    }
+    if (block) {
+      table.setAttribute("aria-rowcount", rankedRows.length + block.rowCount);
+    } else {
+      table.removeAttribute("aria-rowcount");
+    }
+  };
+  const scheduleCheck = () => {
+    if (checkScheduled) {
+      return;
+    }
+    checkScheduled = true;
+    queueMicrotask(check);
+  };
+
+  return {
+    rankToRowIndex,
+    setRow: (rowElement, rankedRow) => {
+      rankedRowMap.set(rowElement, rankedRow);
+      scheduleCheck();
+    },
+    deleteRow: (rowElement) => {
+      rankedRowMap.delete(rowElement);
+      scheduleCheck();
+    },
+    // Called at render, for the rows rendered next to have their index right away.
+    setBlock: (rowCount, render) => {
+      if (!block) {
+        // The rows rendered so far are those before it.
+        block = { rowCountBefore: rowTracker.peekItems().length };
+      }
+      block.rowCount = rowCount;
+      block.render = render;
+      return block.rowCountBefore;
+    },
+    deleteBlock: () => {
+      block = null;
+      scheduleCheck();
+    },
+    scheduleCheck,
+    getRow: (rowIndex) => {
+      if (!block || rowIndex < block.rowCountBefore) {
+        return rowTracker.getTrackedItemByIndex(rowIndex);
+      }
+      const indexInBlock = rowIndex - block.rowCountBefore;
+      if (indexInBlock < block.rowCount) {
+        return rowWindowRef.current?.getRow(indexInBlock);
+      }
+      return rowTracker.getTrackedItemByIndex(rowIndex - block.rowCount);
+    },
+  };
+};
+
+const useRowRank = (rowRef, id, rowIndex, { enabled }) => {
+  const rowRanks = useContext(TableRowRanksContext);
+  const [, setRenderCount] = useState(0);
+  useLayoutEffect(() => {
+    if (enabled) {
+      rowRanks.setRow(rowRef.current, {
+        id,
+        rowIndex,
+        render: () => setRenderCount((count) => count + 1),
+      });
+    }
+  });
+  useLayoutEffect(() => {
+    const rowElement = rowRef.current;
+    return () => {
+      rowRanks.deleteRow(rowElement);
+    };
+  }, []);
+};
+
 installImportMetaCssBuild(import.meta);
 const css$f = /* css */`.navi_table_ui {
   z-index: ${Z_INDEX_TABLE_UI};
@@ -122337,7 +122468,7 @@ const TableRowWindow = ({
   import.meta.css = [css$e, "@jsenv/navi/src/control/table/window/table_row_window.jsx"];
   const {
     rowWindowRef,
-    rowTracker,
+    rowRanks,
     tableRef,
     columns,
     onRowsMounted
@@ -122359,20 +122490,19 @@ const TableRowWindow = ({
   {
     warnAboutRowIds(rows, indexById);
   }
-  // The rows outside of the window are in the table by themselves, and before it.
-  const rowCountBefore = rowTracker.peekItems().length;
   const [range, setRange] = useState({
     start: 0,
     end: FIRST_ROW_COUNT
   });
   const [, forceRender] = useState(null);
+  const rowCount = rows.length;
+  const rowCountBefore = rowRanks.setBlock(rowCount, () => forceRender({}));
   const heightsRef = useRef(null);
   if (!heightsRef.current) {
     heightsRef.current = createRowHeights();
   }
   const heights = heightsRef.current;
   const rowIdRevealedRef = useRef(null);
-  const rowCount = rows.length;
   const end = range.end < rowCount ? range.end : rowCount;
   const start = range.start < end ? range.start : end;
   const mountedIndexes = new Set();
@@ -122521,12 +122651,14 @@ const TableRowWindow = ({
     }
   }, [ids]);
   useLayoutEffect(() => {
+    // Again after the commit: a window this one takes the place of leaves in it.
+    rowRanks.setBlock(rowCount, () => forceRender({}));
     rowWindowRef.current = {
       tbody: tbodyRef.current,
       ids,
       hasRow: id => indexById.has(id),
-      getRow: rowIndex => {
-        const entry = entries.get(ids[rowIndex - rowCountBefore]);
+      getRow: index => {
+        const entry = entries.get(ids[index]);
         return entry && entry.place.row;
       },
       reveal: id => {
@@ -122546,15 +122678,12 @@ const TableRowWindow = ({
   useLayoutEffect(() => {
     return () => {
       rowWindowRef.current = null;
+      rowRanks.deleteBlock();
     };
   }, []);
   useLayoutEffect(() => {
-    const table = tableRef.current;
-    table.setAttribute("aria-rowcount", rowCountBefore + rowCount);
-    return () => {
-      table.removeAttribute("aria-rowcount");
-    };
-  }, [rowCountBefore + rowCount]);
+    rowRanks.scheduleCheck();
+  }, [rowCount]);
   useLayoutEffect(() => {
     const tbody = tbodyRef.current;
     const onscroll = e => {
@@ -122816,83 +122945,6 @@ const useRegisterRow = rowItem => {
   const tracker = useContext(TableRowTrackerContext);
   return tracker.useTrackItem(rowItem);
 };
-// A row learns its rank by rendering, and the DOM has the last word: a row added
-// between two others, sorted or following a removed one rendered with another.
-const TableRowRanksContext = createContext(null);
-const createRowRanks = (tableRef, rowTracker) => {
-  const rankedRowMap = new Map(); // <tr> → { id, rowIndex, render }
-  let checkScheduled = false;
-  const check = () => {
-    checkScheduled = false;
-    const table = tableRef.current;
-    if (!table) {
-      return;
-    }
-    const rankedRows = [];
-    for (const rowElement of table.rows) {
-      const rankedRow = rankedRowMap.get(rowElement);
-      if (rankedRow) {
-        rankedRows.push(rankedRow);
-      }
-    }
-    rowTracker.setOrder(rankedRows.map(({
-      id
-    }) => id));
-    for (let i = 0; i < rankedRows.length; i++) {
-      const {
-        id,
-        rowIndex,
-        render
-      } = rankedRows[i];
-      if (rowIndex === i) {
-        continue;
-      }
-      // Two rows with the same id cannot both have their rank: rendering would
-      // not give it to them.
-      if (rowTracker.getTrackedItemByIndex(i)?.id === id) {
-        render();
-      }
-    }
-  };
-  const scheduleCheck = () => {
-    if (checkScheduled) {
-      return;
-    }
-    checkScheduled = true;
-    queueMicrotask(check);
-  };
-  return {
-    set: (rowElement, rankedRow) => {
-      rankedRowMap.set(rowElement, rankedRow);
-      scheduleCheck();
-    },
-    delete: rowElement => {
-      rankedRowMap.delete(rowElement);
-      scheduleCheck();
-    }
-  };
-};
-const useRowRank = (rowRef, id, rowIndex, {
-  enabled
-}) => {
-  const rowRanks = useContext(TableRowRanksContext);
-  const [, setRenderCount] = useState(0);
-  useLayoutEffect(() => {
-    if (enabled) {
-      rowRanks.set(rowRef.current, {
-        id,
-        rowIndex,
-        render: () => setRenderCount(count => count + 1)
-      });
-    }
-  });
-  useLayoutEffect(() => {
-    const rowElement = rowRef.current;
-    return () => {
-      rowRanks.delete(rowElement);
-    };
-  }, []);
-};
 const ColumnProducerProviderContext = createContext();
 const ColumnConsumerProviderContext = createContext();
 const RowContext = createContext();
@@ -122968,10 +123020,10 @@ const Table = props => {
   const tableUIRef = useRef();
   const [ColumnProducerProvider, ColumnConsumerProvider, columns] = useColumnTrackerProviders();
   const rowTracker = useItemTracker();
-  const [rowRanks] = useState(() => createRowRanks(ref, rowTracker));
 
   // selection
   const rowWindowRef = useRef(null);
+  const [rowRanks] = useState(() => createRowRanks(ref, rowWindowRef, rowTracker));
   const readGrid = useStableCallback(() => readTableGrid(ref.current, columns, rowWindowRef.current));
   const [selectionController, updateSelectionBorders] = useTableSelectionController({
     tableRef: ref,
@@ -122986,7 +123038,7 @@ const Table = props => {
     return {
       tableRef: ref,
       rowWindowRef,
-      rowTracker,
+      rowRanks,
       columns,
       onRowsMounted
     };
@@ -123078,8 +123130,7 @@ const Table = props => {
     onColumnSizeChange,
     onRowSizeChange,
     columns,
-    rowTracker,
-    rowWindowRef,
+    rowRanks,
     columnResizerRef,
     rowResizerRef
   });
@@ -123417,18 +123468,19 @@ const Tr = ({
   });
   // A row of a window has its place from the rows, those out of the page
   // counted: the tracker, which ranks what is in it, leaves it out.
-  const rowIndexTracked = useRegisterRow(windowRow ? {
+  const rowRanks = useContext(TableRowRanksContext);
+  const rowRank = useRegisterRow(windowRow ? {
     id,
     role: "presentation"
   } : description);
   const rowRef = useRef(null);
-  useRowRank(rowRef, id, rowIndexTracked, {
-    enabled: !windowRow
-  });
   if (windowRow) {
     windowRow.row = description;
   }
-  const rowIndex = windowRow ? windowRow.rowIndex : rowIndexTracked;
+  const rowIndex = windowRow ? windowRow.rowIndex : rowRanks.rankToRowIndex(rowRank);
+  useRowRank(rowRef, id, rowIndex, {
+    enabled: !windowRow
+  });
   const ColumnConsumerProvider = useContext(ColumnConsumerProviderContext);
   const isStickyTop = rowIndex <= stickyTopFrontierRowIndex;
   const isStickyTopFrontier = rowIndex === stickyTopFrontierRowIndex;
@@ -123444,7 +123496,9 @@ const Tr = ({
     ref: rowRef,
     className: "navi_tr",
     "data-row-id": id,
-    "aria-rowindex": windowRow ? rowIndex + 1 : undefined,
+    "aria-rowindex":
+    // Said when it is not the one the page gives by itself.
+    windowRow || rowIndex !== rowRank ? rowIndex + 1 : undefined,
     "aria-selected": selectionEnabled ? isRowSelected : undefined,
     "data-sticky-top": isStickyTop ? "" : undefined,
     "data-drag-sticky-top-frontier": isStickyTopFrontier ? "" : undefined,
@@ -123832,18 +123886,6 @@ const RowNumberTableCell = props => {
     ...props,
     children: isTopLeftCell ? "" : rowIndex
   });
-};
-
-const useCellGridFromRows = (rows, properties) => {
-  const cellGrid = [];
-  for (const object of rows) {
-    const cellRow = [];
-    for (const prop of properties) {
-      cellRow.push(object[prop]);
-    }
-    cellGrid.push(cellRow);
-  }
-  return cellGrid;
 };
 
 /**
@@ -128211,5 +128253,5 @@ const UserSvg = () => jsx("svg", {
   })
 });
 
-export { ActionRenderer, ActiveKeyboardShortcuts, Address, Badge, BadgeCount, BadgeList, Binder, BottomSheet, Box, Button, ButtonCopyToClipboard, CalloutStatusIcon, Caption, CardLayout, CheckSvg, CheckboxGroup, CloseSvg, Code, Col, Colgroup, Color, ConstructionSvg, ControlGroup, ControlSwap, DaySpin, Details, Dialog, Editable, ErrorBoundary, ErrorBoundaryContext, ExclamationSvg, Expandable, EyeClosedSvg, EyeSvg, Field, FixedBar, Form, Group, Head, HeartSvg, HomeSvg, Icon, Image, InfoSvg, Input, InputDuration, Interpolate, Label, Link, LinkAnchorSvg, LinkBlankTargetSvg, LinkCurrentSvg, List, ListItem, ListItemGroup, ListItems, Loading, LoadingDotsSvg, LoadingIndicator, LoadingIndicatorFluid, LoadingOutline, MessageBox, Meter, Nav, NaviDebug, NetworkPolicyError, NumberSpin, Paragraph, Picker, Popover, Popup, PopupGroup, Quantity, RadioGroup, Route, RouteTransitionArea, RouteTravel, RowNumberCol, RowNumberTableCell, SLIDE_STATE_EVENT, SVGMaskOverlay, SearchSvg, Select, SelectableInput, SelectionContext, Separator, SettingsSvg, SidePanel, Slide, SlideContainer, SortHeader, Spin, SpinGroup, SplitButton, StarSvg, Step, StepList, SummaryMarker, Svg, Table, TableCell, Tbody, Text, TextBox, Textarea, TextareaCharCount, Thead, Time, TimeRange, TimeRangeSpin, TimeRangeWheel, TimeSpin, TimeWheel, Title, Tr, UITransition, Unit, UserSvg, ViewportLayout, Wheel, WheelGroup, WheelItem, actionRunEffect, activeRouteActionsSignal, activeRouteReadsSignal, animateViewTransitionClip, anyMatchingRouteSignal, applySearch, askPopup, canNavBackSignal, canNavForwardSignal, compareTwoJsValues, constraintFromValidityRule, createAction, createAvailableConstraint, createSearch, createSelectionKeyboardShortcuts, createSlot, defineInteractionDetector, defineRouteDefaultTransition, defineRouteTransition, detectHorizontalOverflow, dispatchRequestSetUIState, enableDebugActions, enableDebugOnDocumentLoading, enableNavigationApi, enableVirtualKeyboardOverlay, ensureDocumentStartViewTransition, errorIsDisplayed, filterTableSelection, forgetOwner, getNowHours, getNowHoursRoundedToStep, hourTickSignal, isCellSelected, isColumnSelected, isNetworkPolicyError, isPressOnControl, isRowSelected, isScrolling, isToday, keepPageOnScreen, languagesSignal, localStorageSignal, markAsOutsideTextFlow, markErrorAsDisplayedBy, minuteTickSignal, moveArrayItemByIndex, moveFocusTo, navBack, navBackTo, navForward, navIntegratedVia, navTo, navToHeld, naviI18n, openCallout, preloadUrl, rawUrlPart, readSlideContainerState, registerGlobalConstraint, reload, renderedPageSignal, rerunActions, resource, route, routeAction, routeFallback, routeTravelSettledPageSignal, scrollActivitySignal, scrolledAt, secondTickSignal, setBaseUrl, setNetworkPolicy, setPreferredLanguage, setSupportedLanguages, setUrlTargetOptions, setupRoutes, smallTouchScreenSignal, stateSignal, stateSignalGroup, stopLoad, stringifyTableSelectionValue, swapArrayItemByIndex, syncOwnedResourceToSignals, todaySignal, touchScreenSignal, triggerNaviCommand, useActionStatus, useArraySignalMembership, useAsyncData, useCalloutElement, useCalloutRequestClose, useCanNavBack, useCanNavForward, useCellGridFromRows, useConstraintValidityState, useCopyToClipboard, useDependenciesDiff, useDisplayedLayoutEffect, useDocumentResource, useDocumentState, useDocumentUrl, useEditionController, useFocusGroup, useHoldScrollRestoration, useInputGroup, useKeyboardShortcuts, useListItemState, useNavState, useNetworkPolicyReason, useOrderedColumns, usePickerState, usePopupMode, usePopupValue, useRouteStatus, useSearchText, useSelectableElement, useSelectionController, useSignalSync, useSlideContainer, useSlideValue, useTitleLevel, useTransitionCover, useUrlSearchParam, useUrlTargetId, whenPageAtRest, windowWidthSignal };
+export { ActionRenderer, ActiveKeyboardShortcuts, Address, Badge, BadgeCount, BadgeList, Binder, BottomSheet, Box, Button, ButtonCopyToClipboard, CalloutStatusIcon, Caption, CardLayout, CheckSvg, CheckboxGroup, CloseSvg, Code, Col, Colgroup, Color, ConstructionSvg, ControlGroup, ControlSwap, DaySpin, Details, Dialog, Editable, ErrorBoundary, ErrorBoundaryContext, ExclamationSvg, Expandable, EyeClosedSvg, EyeSvg, Field, FixedBar, Form, Group, Head, HeartSvg, HomeSvg, Icon, Image, InfoSvg, Input, InputDuration, Interpolate, Label, Link, LinkAnchorSvg, LinkBlankTargetSvg, LinkCurrentSvg, List, ListItem, ListItemGroup, ListItems, Loading, LoadingDotsSvg, LoadingIndicator, LoadingIndicatorFluid, LoadingOutline, MessageBox, Meter, Nav, NaviDebug, NetworkPolicyError, NumberSpin, Paragraph, Picker, Popover, Popup, PopupGroup, Quantity, RadioGroup, Route, RouteTransitionArea, RouteTravel, RowNumberCol, RowNumberTableCell, SLIDE_STATE_EVENT, SVGMaskOverlay, SearchSvg, Select, SelectableInput, SelectionContext, Separator, SettingsSvg, SidePanel, Slide, SlideContainer, SortHeader, Spin, SpinGroup, SplitButton, StarSvg, Step, StepList, SummaryMarker, Svg, Table, TableCell, Tbody, Text, TextBox, Textarea, TextareaCharCount, Thead, Time, TimeRange, TimeRangeSpin, TimeRangeWheel, TimeSpin, TimeWheel, Title, Tr, UITransition, Unit, UserSvg, ViewportLayout, Wheel, WheelGroup, WheelItem, actionRunEffect, activeRouteActionsSignal, activeRouteReadsSignal, animateViewTransitionClip, anyMatchingRouteSignal, applySearch, askPopup, canNavBackSignal, canNavForwardSignal, compareTwoJsValues, constraintFromValidityRule, createAction, createAvailableConstraint, createSearch, createSelectionKeyboardShortcuts, createSlot, defineInteractionDetector, defineRouteDefaultTransition, defineRouteTransition, detectHorizontalOverflow, dispatchRequestSetUIState, enableDebugActions, enableDebugOnDocumentLoading, enableNavigationApi, enableVirtualKeyboardOverlay, ensureDocumentStartViewTransition, errorIsDisplayed, filterTableSelection, forgetOwner, getNowHours, getNowHoursRoundedToStep, hourTickSignal, isCellSelected, isColumnSelected, isNetworkPolicyError, isPressOnControl, isRowSelected, isScrolling, isToday, keepPageOnScreen, languagesSignal, localStorageSignal, markAsOutsideTextFlow, markErrorAsDisplayedBy, minuteTickSignal, moveArrayItemByIndex, moveFocusTo, navBack, navBackTo, navForward, navIntegratedVia, navTo, navToHeld, naviI18n, openCallout, preloadUrl, rawUrlPart, readSlideContainerState, registerGlobalConstraint, reload, renderedPageSignal, rerunActions, resource, route, routeAction, routeFallback, routeTravelSettledPageSignal, scrollActivitySignal, scrolledAt, secondTickSignal, setBaseUrl, setNetworkPolicy, setPreferredLanguage, setSupportedLanguages, setUrlTargetOptions, setupRoutes, smallTouchScreenSignal, stateSignal, stateSignalGroup, stopLoad, stringifyTableSelectionValue, swapArrayItemByIndex, syncOwnedResourceToSignals, todaySignal, touchScreenSignal, triggerNaviCommand, useActionStatus, useArraySignalMembership, useAsyncData, useCalloutElement, useCalloutRequestClose, useCanNavBack, useCanNavForward, useConstraintValidityState, useCopyToClipboard, useDependenciesDiff, useDisplayedLayoutEffect, useDocumentResource, useDocumentState, useDocumentUrl, useEditionController, useFocusGroup, useHoldScrollRestoration, useInputGroup, useKeyboardShortcuts, useListItemState, useNavState, useNetworkPolicyReason, useOrderedColumns, usePickerState, usePopupMode, usePopupValue, useRouteStatus, useSearchText, useSelectableElement, useSelectionController, useSignalSync, useSlideContainer, useSlideValue, useTitleLevel, useTransitionCover, useUrlSearchParam, useUrlTargetId, whenPageAtRest, windowWidthSignal };
 //# sourceMappingURL=jsenv_navi.js.map

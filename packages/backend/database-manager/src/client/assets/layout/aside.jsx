@@ -8,7 +8,8 @@ import { effect, signal } from "@preact/signals";
 import { useRef, useState } from "preact/hooks";
 
 export const asideWidthSignal = stateSignal(250, {
-  type: "positive_number",
+  type: "number",
+  min: 0,
 });
 
 const asideResizeWidthSignal = signal(asideWidthSignal.value);

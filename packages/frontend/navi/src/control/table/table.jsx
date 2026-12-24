@@ -97,6 +97,11 @@ import {
 import "./sticky/table_sticky.jsx";
 import { TableStickyFrontier } from "./sticky/table_sticky.jsx";
 import { installTableCss } from "./table_css.js";
+import {
+  createRowRanks,
+  TableRowRanksContext,
+  useRowRank,
+} from "./table_row_ranks.js";
 import { TableUI } from "./table_ui.jsx";
 import {
   TableRowWindowContext,
@@ -112,76 +117,6 @@ const useRegisterRow = (rowItem) => {
   const tracker = useContext(TableRowTrackerContext);
   return tracker.useTrackItem(rowItem);
 };
-// A row learns its rank by rendering, and the DOM has the last word: a row added
-// between two others, sorted or following a removed one rendered with another.
-const TableRowRanksContext = createContext(null);
-const createRowRanks = (tableRef, rowTracker) => {
-  const rankedRowMap = new Map(); // <tr> → { id, rowIndex, render }
-  let checkScheduled = false;
-  const check = () => {
-    checkScheduled = false;
-    const table = tableRef.current;
-    if (!table) {
-      return;
-    }
-    const rankedRows = [];
-    for (const rowElement of table.rows) {
-      const rankedRow = rankedRowMap.get(rowElement);
-      if (rankedRow) {
-        rankedRows.push(rankedRow);
-      }
-    }
-    rowTracker.setOrder(rankedRows.map(({ id }) => id));
-    for (let i = 0; i < rankedRows.length; i++) {
-      const { id, rowIndex, render } = rankedRows[i];
-      if (rowIndex === i) {
-        continue;
-      }
-      // Two rows with the same id cannot both have their rank: rendering would
-      // not give it to them.
-      if (rowTracker.getTrackedItemByIndex(i)?.id === id) {
-        render();
-      }
-    }
-  };
-  const scheduleCheck = () => {
-    if (checkScheduled) {
-      return;
-    }
-    checkScheduled = true;
-    queueMicrotask(check);
-  };
-  return {
-    set: (rowElement, rankedRow) => {
-      rankedRowMap.set(rowElement, rankedRow);
-      scheduleCheck();
-    },
-    delete: (rowElement) => {
-      rankedRowMap.delete(rowElement);
-      scheduleCheck();
-    },
-  };
-};
-const useRowRank = (rowRef, id, rowIndex, { enabled }) => {
-  const rowRanks = useContext(TableRowRanksContext);
-  const [, setRenderCount] = useState(0);
-  useLayoutEffect(() => {
-    if (enabled) {
-      rowRanks.set(rowRef.current, {
-        id,
-        rowIndex,
-        render: () => setRenderCount((count) => count + 1),
-      });
-    }
-  });
-  useLayoutEffect(() => {
-    const rowElement = rowRef.current;
-    return () => {
-      rowRanks.delete(rowElement);
-    };
-  }, []);
-};
-
 const ColumnProducerProviderContext = createContext();
 const ColumnConsumerProviderContext = createContext();
 const RowContext = createContext();
@@ -260,10 +195,12 @@ export const Table = (props) => {
   const [ColumnProducerProvider, ColumnConsumerProvider, columns] =
     useColumnTrackerProviders();
   const rowTracker = useItemTracker();
-  const [rowRanks] = useState(() => createRowRanks(ref, rowTracker));
 
   // selection
   const rowWindowRef = useRef(null);
+  const [rowRanks] = useState(() =>
+    createRowRanks(ref, rowWindowRef, rowTracker),
+  );
   const readGrid = useStableCallback(() =>
     readTableGrid(ref.current, columns, rowWindowRef.current),
   );
@@ -286,7 +223,7 @@ export const Table = (props) => {
     return {
       tableRef: ref,
       rowWindowRef,
-      rowTracker,
+      rowRanks,
       columns,
       onRowsMounted,
     };
@@ -382,8 +319,7 @@ export const Table = (props) => {
     onColumnSizeChange,
     onRowSizeChange,
     columns,
-    rowTracker,
-    rowWindowRef,
+    rowRanks,
     columnResizerRef,
     rowResizerRef,
   });
@@ -710,15 +646,18 @@ export const Tr = ({
   });
   // A row of a window has its place from the rows, those out of the page
   // counted: the tracker, which ranks what is in it, leaves it out.
-  const rowIndexTracked = useRegisterRow(
+  const rowRanks = useContext(TableRowRanksContext);
+  const rowRank = useRegisterRow(
     windowRow ? { id, role: "presentation" } : description,
   );
   const rowRef = useRef(null);
-  useRowRank(rowRef, id, rowIndexTracked, { enabled: !windowRow });
   if (windowRow) {
     windowRow.row = description;
   }
-  const rowIndex = windowRow ? windowRow.rowIndex : rowIndexTracked;
+  const rowIndex = windowRow
+    ? windowRow.rowIndex
+    : rowRanks.rankToRowIndex(rowRank);
+  useRowRank(rowRef, id, rowIndex, { enabled: !windowRow });
   const ColumnConsumerProvider = useContext(ColumnConsumerProviderContext);
 
   const isStickyTop = rowIndex <= stickyTopFrontierRowIndex;
@@ -737,7 +676,10 @@ export const Tr = ({
       ref={rowRef}
       className="navi_tr"
       data-row-id={id}
-      aria-rowindex={windowRow ? rowIndex + 1 : undefined}
+      aria-rowindex={
+        // Said when it is not the one the page gives by itself.
+        windowRow || rowIndex !== rowRank ? rowIndex + 1 : undefined
+      }
       aria-selected={selectionEnabled ? isRowSelected : undefined}
       data-sticky-top={isStickyTop ? "" : undefined}
       data-drag-sticky-top-frontier={isStickyTopFrontier ? "" : undefined}

@@ -279,7 +279,6 @@ export {
   Thead,
   Tr,
 } from "./src/control/table/table.jsx";
-export { useCellGridFromRows } from "./src/control/table/use_cell_grid_from_rows.js";
 export { useOrderedColumns } from "./src/control/table/use_ordered_columns.js";
 // --- Table end ---
 
