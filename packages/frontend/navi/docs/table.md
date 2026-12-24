@@ -45,6 +45,9 @@ action receives the new value, and the cell shows its children again once it is 
 lead to new data. Saving a value that did not change runs nothing. `value` is what the edition
 starts from when the children are not plain text.
 
+The field of a cell is mounted the first time it is edited. With a `name`, it is there from the
+start: the form around the table counts on it.
+
 ## What it costs
 
 **Every cell is in the page**: there is no render window as in `List`. Beyond a few hundred rows

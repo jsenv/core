@@ -909,6 +909,8 @@ const TableCellUI = /*#__PURE__*/ memo((props) => {
           name={name}
           value={value}
           valueSignal={valueSignal}
+          // A named field belongs to the form around the table, edited or not.
+          fieldMount={name ? "always" : "editing"}
           height="100%"
           width="100%"
         >

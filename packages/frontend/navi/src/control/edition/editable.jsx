@@ -7,7 +7,9 @@
  * box its size (a table cell especially, whose width belongs to the whole
  * column), so taking it away would resize the box the moment one starts
  * editing. The field is there at all times too — inert and transparent until
- * edition starts — so appearing costs no mount.
+ * edition starts — so appearing costs no mount. Where there are thousands of
+ * them (the cells of a table), `fieldMount="editing"` waits for the first
+ * edition.
  *
  * Being absolute, the field lands on the closest positioned ancestor. What it
  * takes for it to land ON the text and not merely near it is the contract
@@ -144,6 +146,7 @@ export const useEditionController = () => {
  *   pattern?: string,
  *   wrapperProps?: object,
  *   autoFocusSelect?: boolean,
+ *   fieldMount?: "always" | "editing",
  *   width?: string | number,
  *   height?: string | number,
  *   [key: string]: any,
@@ -175,6 +178,11 @@ export const useEditionController = () => {
  *   Selects the whole value when the field opens, so typing replaces it. Turn
  *   it off to have the caret land in a value one comes to amend.
  *
+ * @param {"always"|"editing"} [fieldMount="always"]
+ *   `"editing"` mounts the field when edition first starts and keeps it from
+ *   then on: what follows the edition (its action running, the focus given
+ *   back) still needs it. Until then a form around has no such field.
+ *
  * @param {object} [wrapperProps] Props for the positioned wrapper around the
  *   field (a stacking context, an inset to nudge). Every other unknown prop goes
  *   to the field.
@@ -204,6 +212,7 @@ export const Editable = (props) => {
     pattern,
     wrapperProps,
     autoFocusSelect = true,
+    fieldMount = "always",
     width,
     height,
     ...rest
@@ -218,6 +227,12 @@ export const Editable = (props) => {
     value = valueSignal.value;
   }
 
+  const fieldMountedRef = useRef(false);
+  if (editing || fieldMount === "always") {
+    fieldMountedRef.current = true;
+  }
+  const fieldMounted = fieldMountedRef.current;
+
   const editingPreviousRef = useRef(editing);
   const valueWhenEditStartRef = useRef(editing ? value : undefined);
   if (editingPreviousRef.current !== editing) {
@@ -227,9 +242,9 @@ export const Editable = (props) => {
     editingPreviousRef.current = editing;
   }
 
-  // The field is mounted the whole time, so edition starting is when it
-  // arrives, and Editable places the focus itself: a mount-time autofocus
-  // would only ever see the first `editing`. Starting edition is a press aimed
+  // The field outlives an edition, so edition starting is when it arrives, and
+  // Editable places the focus itself: a mount-time autofocus would only ever
+  // see the first `editing`. Starting edition is a press aimed
   // at typing, so the field takes the keyboard whatever asked for it — a
   // click, Enter, a letter key.
   const focusedBeforeEditionRef = useRef(null);
@@ -371,19 +386,21 @@ export const Editable = (props) => {
   return (
     <>
       {children || <span>{value}</span>}
-      <Box
-        baseClassName="navi_editable_wrapper"
-        ref={wrapperRef}
-        {...wrapperProps}
-        // inert ensure input while not editing that:
-        // - input not focusable (via keyboard or anything)
-        // - cannot be interacted with pointer (click, hover, etc)
-        // - is ignored by screen readers
-        inert={!editing}
-        data-editing={editing ? "" : undefined}
-      >
-        {control}
-      </Box>
+      {fieldMounted && (
+        <Box
+          baseClassName="navi_editable_wrapper"
+          ref={wrapperRef}
+          {...wrapperProps}
+          // inert ensure input while not editing that:
+          // - input not focusable (via keyboard or anything)
+          // - cannot be interacted with pointer (click, hover, etc)
+          // - is ignored by screen readers
+          inert={!editing}
+          data-editing={editing ? "" : undefined}
+        >
+          {control}
+        </Box>
+      )}
     </>
   );
 };
