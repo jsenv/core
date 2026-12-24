@@ -162,6 +162,7 @@ import {
   startTransitionFurniture,
 } from "./transition_furniture.js";
 import {
+  carryNestedGroups,
   holdTransitionWindow,
   measureTransitionWindowState,
   placeTransitionWindow,
@@ -585,14 +586,7 @@ const css = /* css */ `
     /* A bar rendered by a page is a group inside this one, where groups are
        nested. It stands in the very band that is cut, so the cut goes on the
        pictures alone, whose box is the group's. What else is nested is then
-       not cut at the band, and runs under the bar as it does at rest.
-
-       And the browser places a nested group from the corner of the area: as it
-       stood in the state being left for a bar only that state has, as it
-       stands in the state arriving for the others. This group stands at the
-       window's corner, so each is offset as the picture of its page is (below).
-       A bar both states have would travel from one corner to the other: it is
-       fixed, so it is held where it ends. */
+       not cut at the band, and runs under the bar as it does at rest. */
     @supports (view-transition-group: contain) {
       &[data-navi-route-transition-bar-inside] {
         &::view-transition-group(navi-route-transition) {
@@ -606,32 +600,102 @@ const css = /* css */ `
               var(--navi-route-transition-clip-left)
           );
         }
-        &::view-transition-group(.navi_bar_inside) {
-          top: calc(
-            var(--navi-transition-window-new-top) - var(
-                --navi-transition-window-top
-              )
-          );
-          left: calc(
-            var(--navi-transition-window-new-left) - var(
-                --navi-transition-window-left
-              )
-          );
-          animation-name: none;
-        }
-        &::view-transition-group(.navi_bar_inside.navi_furniture_leaving) {
-          top: calc(
-            var(--navi-transition-window-old-top) - var(
-                --navi-transition-window-top
-              )
-          );
-          left: calc(
-            var(--navi-transition-window-old-left) - var(
-                --navi-transition-window-left
-              )
-          );
-        }
       }
+    }
+    /* What is nested in this group — a name shared by the two pages, a bar one
+       of them renders — the browser places from the corner of the area: as it
+       stood in the state being left for what only that state has, as it stands
+       in the state arriving for the rest. This group stands at the window's
+       corner, so each is offset as the picture of its page is (below). Said on
+       what holds the nested groups, for they alone inherit it, and taken back
+       under each of them, where the inner offset is undefined but for a bar
+       leaving: a group nested deeper is placed from its parent. Where a group
+       travels FROM is written by carryNestedGroups (transition_window.js),
+       which reads the first of these to know which are nested. */
+    &::view-transition-group-children(*) {
+      --navi-transition-nested-top: var(--navi-transition-nested-inner-top);
+      --navi-transition-nested-left: var(--navi-transition-nested-inner-left);
+      --navi-transition-nested-leaving-top: var(
+        --navi-transition-nested-inner-top
+      );
+      --navi-transition-nested-leaving-left: var(
+        --navi-transition-nested-inner-left
+      );
+      --navi-transition-nested-carried-top: initial;
+      --navi-transition-nested-carried-left: initial;
+    }
+    &::view-transition-group-children(navi-route-transition) {
+      --navi-transition-nested-top: calc(
+        var(--navi-transition-window-new-top) - var(
+            --navi-transition-window-top
+          )
+      );
+      --navi-transition-nested-left: calc(
+        var(--navi-transition-window-new-left) - var(
+            --navi-transition-window-left
+          )
+      );
+      --navi-transition-nested-leaving-top: calc(
+        var(--navi-transition-window-old-top) - var(
+            --navi-transition-window-top
+          )
+      );
+      --navi-transition-nested-leaving-left: calc(
+        var(--navi-transition-window-old-left) - var(
+            --navi-transition-window-left
+          )
+      );
+      --navi-transition-nested-carried-top: calc(
+        var(--navi-transition-window-new-top) - var(
+            --navi-transition-window-old-top
+          )
+      );
+      --navi-transition-nested-carried-left: calc(
+        var(--navi-transition-window-new-left) - var(
+            --navi-transition-window-old-left
+          )
+      );
+    }
+    &::view-transition-group(*) {
+      top: var(--navi-transition-nested-top, 0px);
+      left: var(--navi-transition-nested-left, 0px);
+      --navi-transition-nested-inner-top: initial;
+      --navi-transition-nested-inner-left: initial;
+    }
+    /* No selector says that a group has one picture, so what only the state
+       being left has is moved by its picture. Not a bar: what is named in it is
+       nested in its group, which has to be in place. */
+    &::view-transition-old(*):only-child {
+      top: calc(
+        var(--navi-transition-nested-leaving-top, 0px) - var(
+            --navi-transition-nested-top,
+            0px
+          )
+      );
+      left: calc(
+        var(--navi-transition-nested-leaving-left, 0px) - var(
+            --navi-transition-nested-left,
+            0px
+          )
+      );
+    }
+    &::view-transition-group(.navi_furniture_leaving) {
+      top: var(--navi-transition-nested-leaving-top, 0px);
+      left: var(--navi-transition-nested-leaving-left, 0px);
+      /* The browser carries this bar to the corner of the state arriving, and
+         not what is named in it: placed from the bar all the same, that stands
+         off by the distance between the two corners. Undefined, so nothing to
+         give back, for a bar outside the area. */
+      --navi-transition-nested-inner-top: var(
+        --navi-transition-nested-carried-top
+      );
+      --navi-transition-nested-inner-left: var(
+        --navi-transition-nested-carried-left
+      );
+    }
+    &::view-transition-old(.navi_furniture_leaving):only-child {
+      top: 0;
+      left: 0;
     }
     /* Once the pictures exist the group owes nothing to the live area: the
        browser paints the group where IT puts the area, which is not always
@@ -2194,6 +2258,7 @@ const playTransition = (
   const viewTransitionReady = () => {
     // Read before anything below writes to the document.
     placeTransitionWindow(transition, AREA_NAME);
+    carryNestedGroups(transition, AREA_NAME);
     startTransitionFurniture(transition, { duration: transition.duration });
     warnAboutCapture(areaElements, areaElement);
     if (heldTransition === transition) {

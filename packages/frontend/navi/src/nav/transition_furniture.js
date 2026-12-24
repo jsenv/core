@@ -151,9 +151,10 @@ const WALL_FILTERS_ATTRIBUTE = "data-navi-transition-wall-filters";
 // route_transition.jsx is written on these three. A bar, or what the
 // application marked as furniture — not a popup (see SIDE_CLASSED_SELECTOR).
 const FURNITURE_ATTRIBUTE = "data-navi-transition-furniture";
-// Worn by a bar rendered inside the area, and by the root while there is one: in
-// a browser with nested groups, that bar's group is inside the pages' own, which
-// cuts and places it (see "A bar rendered by a page" in route_transition.jsx).
+// Worn by the root while a bar rendered inside the area is photographed: in a
+// browser with nested groups, that bar's group is inside the pages' own, whose
+// cut then has to spare it (see "A bar rendered by a page" in
+// route_transition.jsx).
 const BAR_INSIDE_ATTRIBUTE = "data-navi-route-transition-bar-inside";
 // What the wall paints, resolved on the matched element in both cases (the
 // dialog for its ::backdrop, the popover's wall for itself), and what a colour
@@ -190,17 +191,6 @@ const TRANSITION_FURNITURE_CSS = /* css */ `
     [data-navi-furniture]
   )[data-navi-transition-furniture="shared"] {
     view-transition-class: navi_furniture_shared;
-  }
-  .navi_fixed_bar[data-navi-route-transition-bar-inside] {
-    &[data-navi-transition-furniture="leaving"] {
-      view-transition-class: navi_furniture_leaving navi_bar_inside;
-    }
-    &[data-navi-transition-furniture="arriving"] {
-      view-transition-class: navi_furniture_arriving navi_bar_inside;
-    }
-    &[data-navi-transition-furniture="shared"] {
-      view-transition-class: navi_furniture_shared navi_bar_inside;
-    }
   }
 
   /* Laid over the area's rectangle from wherever its containing block turns
@@ -454,7 +444,6 @@ const nameFurnitureAround = (areaElement, side) => {
       element.setAttribute(FURNITURE_ATTRIBUTE, side);
     }
     if (element.matches(FIXED_BAR_SELECTOR) && areaElement.contains(element)) {
-      element.setAttribute(BAR_INSIDE_ATTRIBUTE, "");
       document.documentElement.setAttribute(BAR_INSIDE_ATTRIBUTE, "");
     }
     sideByElement.set(element, side);
@@ -535,7 +524,6 @@ export const releaseTransitionFurniture = (owner) => {
     element.style.removeProperty(NAME_PROPERTY);
     element.style.removeProperty(GROUP_PROPERTY);
     element.removeAttribute(FURNITURE_ATTRIBUTE);
-    element.removeAttribute(BAR_INSIDE_ATTRIBUTE);
   }
   namedElements = new Set();
   sideByElement = new Map();

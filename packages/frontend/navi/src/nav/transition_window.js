@@ -192,6 +192,9 @@ let windowOwner = null;
 let windowElement = null;
 // Stops re-reading the arriving state's corner, when a movement is on.
 let unfollowArrivingState = null;
+// The corner of the state being left, carried with the outer offset like the
+// property publishing it.
+let leavingCorner = null;
 
 /**
  * The state being left, taken while rendering is held — the page arriving is
@@ -240,6 +243,7 @@ export const holdTransitionWindow = (owner, element, stateBefore) => {
     rectBefore.right > rectAfter.right ? rectBefore.right : rectAfter.right;
   windowOwner = owner;
   windowElement = element;
+  leavingCorner = { top: rectBefore.top, left: rectBefore.left };
   // Pictures of a movement this one took over from are placed by the browser
   // until this one's own pictures exist.
   document.documentElement.removeAttribute(WINDOW_PLACED_ATTRIBUTE);
@@ -291,6 +295,57 @@ export const placeTransitionWindow = (owner, groupName) => {
   document.documentElement.setAttribute(WINDOW_PLACED_ATTRIBUTE, "");
 };
 
+const GROUP_PSEUDO_ELEMENT_PREFIX = "::view-transition-group(";
+
+/**
+ * Called once the pictures exist, with the name the box was captured under.
+ *
+ * An element both states name, nested in the box's group, travels from where it
+ * stood in the state being left to where it stands in the state arriving, and
+ * the browser measures the two from two origins: the corner the box had, the
+ * corner it has. The group is offset by the second (--navi-transition-nested-top,
+ * route_transition.jsx), so the first is brought to it, in the keyframe the group
+ * leaves from. In that keyframe rather than by an animation of the offset beside
+ * the browser's: between a page scrolled far and one that is not, the two are
+ * thousands of pixels each way, and one a frame late shows.
+ */
+export const carryNestedGroups = (owner, groupName) => {
+  if (owner !== windowOwner) {
+    return;
+  }
+  const rect = windowElement.getBoundingClientRect();
+  const x = leavingCorner.left - rect.left;
+  const y = leavingCorner.top - rect.top;
+  if (x === 0 && y === 0) {
+    return;
+  }
+  for (const animation of document.getAnimations()) {
+    const { effect } = animation;
+    const pseudoElement = effect?.pseudoElement;
+    if (
+      !pseudoElement?.startsWith(GROUP_PSEUDO_ELEMENT_PREFIX) ||
+      pseudoElement === `${GROUP_PSEUDO_ELEMENT_PREFIX}${groupName})`
+    ) {
+      continue;
+    }
+    const isNested = getComputedStyle(document.documentElement, pseudoElement)
+      .getPropertyValue("--navi-transition-nested-top")
+      .trim();
+    if (!isNested) {
+      continue;
+    }
+    const [from] = effect.getKeyframes();
+    // Keyframes of the application's own say where they start from.
+    if (!from || from.offset !== 0 || !from.transform?.startsWith("matrix")) {
+      continue;
+    }
+    // The last keyframe is left out: the browser's own has none, the group ends
+    // where its style puts it, which follows the live element.
+    from.transform = `translate(${x}px, ${y}px) ${from.transform}`;
+    effect.setKeyframes([from]);
+  }
+};
+
 // The live layout takes the box back. A discontinuity by construction — the
 // window stands at the held height, the box is at its own — and an invisible
 // one: the page arriving is fully in place, and the strip below it that the
@@ -301,6 +356,7 @@ export const releaseTransitionWindow = (owner) => {
   }
   windowOwner = null;
   windowElement = null;
+  leavingCorner = null;
   if (unfollowArrivingState) {
     unfollowArrivingState();
   }
@@ -339,7 +395,8 @@ const followArrivingState = (element, rectAtHold, heldAt) => {
       outerTop = outerScroll.top;
       const shift = heldAt.outerScroll.top - outerTop;
       setTransitionValue(WINDOW_TOP_PROPERTY, `${heldAt.windowTop + shift}px`);
-      setTransitionValue(WINDOW_OLD_TOP_PROPERTY, `${heldAt.oldTop + shift}px`);
+      leavingCorner.top = heldAt.oldTop + shift;
+      setTransitionValue(WINDOW_OLD_TOP_PROPERTY, `${leavingCorner.top}px`);
     }
     if (outerScroll.left !== outerLeft) {
       outerLeft = outerScroll.left;
@@ -348,10 +405,8 @@ const followArrivingState = (element, rectAtHold, heldAt) => {
         WINDOW_LEFT_PROPERTY,
         `${heldAt.windowLeft + shift}px`,
       );
-      setTransitionValue(
-        WINDOW_OLD_LEFT_PROPERTY,
-        `${heldAt.oldLeft + shift}px`,
-      );
+      leavingCorner.left = heldAt.oldLeft + shift;
+      setTransitionValue(WINDOW_OLD_LEFT_PROPERTY, `${leavingCorner.left}px`);
     }
     frame = requestAnimationFrame(read);
   });
