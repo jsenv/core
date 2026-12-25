@@ -33,6 +33,7 @@ import {
   runWhenActionSucceeded,
   watchActionCompletion,
 } from "../rules/control_action.js";
+import { compareTwoJsValues } from "../../utils/compare_two_js_values.js";
 
 export const sendClosedPickerChange = (
   element,
@@ -73,7 +74,18 @@ export const sendClosedPickerChange = (
     change();
     return;
   }
+  const uiStateBefore = controller.uiState;
   const runCommand = changeHoldingCommand(controller, change);
+  if (
+    compareTwoJsValues(controller.uiState, uiStateBefore) &&
+    (controller.actionInFlight || !controller.holdsEdit())
+  ) {
+    // The value was accepted, or is on its way (optimistic): nothing to send,
+    // nothing for the command to wait for. One whose action failed is still an
+    // edit, and goes again.
+    runCommand?.();
+    return;
+  }
   // `requester`: the source of a command may have claimed the press to send
   // this very change (see isAimedAtSelfInteractionsBelow).
   const completion = watchActionCompletion(controlHost, () =>

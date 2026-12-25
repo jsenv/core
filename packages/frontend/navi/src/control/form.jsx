@@ -20,7 +20,7 @@ import {
 } from "./control_hooks.jsx";
 import { FormContext } from "./form_context.js";
 import { isUIStateHeld } from "./held_ui_state.js";
-import { uiStateIsChildEmpty } from "./ui_state_controller.js";
+import { isPlainObject, uiStateIsChildEmpty } from "./ui_state_controller.js";
 import { dispatchRequestResetUIState } from "./ui_state_dom.js";
 
 /**
@@ -264,8 +264,8 @@ const FormControl = (props) => {
       onReset={(e) => {
         const form = ref.current;
         dispatchRequestResetUIState(form, e);
-        // browser would empty all fields to their default values (likely empty/unchecked)
-        // we want to reset to the last known external state instead
+        // The browser would put back the values the page was served with: where
+        // a field starts is the control's to say, and it was just asked to.
         e.preventDefault();
       }}
     >
@@ -429,13 +429,6 @@ const holdsNothing = (value, field) => {
   }
   return false;
 };
-const isPlainObject = (value) => {
-  if (value === null || typeof value !== "object") {
-    return false;
-  }
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-};
 
 // Taken in a layout effect rather than during render because the fields
 // register themselves in their own effects, which run first — this is the
@@ -580,13 +573,3 @@ const useRequestSubmitThroughGates = (ref) => {
     };
   }, []);
 };
-
-// const dispatchCustomEventOnFormAndFormElements = (type, options) => {
-//   const form = innerRef.current;
-//   const customEvent = new CustomEvent(type, options);
-//   // https://developer.mozilla.org/en-US/docs/Web/API/HTMLFormElement/elements
-//   for (const element of form.elements) {
-//     element.dispatchEvent(customEvent);
-//   }
-//   form.dispatchEvent(customEvent);
-// };

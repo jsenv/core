@@ -364,7 +364,9 @@ group, then go back to the list" never lands anyone on a list they are still in:
 a failure drops the command and the error stays on the control. The same rule
 holds for a `<Picker>`
 ([popup_open.md](./popup_open.md#a-pickers-command-waits-for-its-action)), a
-selectable `<List>`, a `<RadioGroup>`, a `<CheckboxGroup>` and `<Form command>`.
+selectable `<List>`, a `<RadioGroup>`, a `<CheckboxGroup>`, `<Form command>`, and
+a field or a `<Wheel>`, whose action may come well after the change: as the field
+is left, once the wheel settles.
 
 ### Until the answer, the person stays where they acted
 

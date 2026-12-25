@@ -1410,6 +1410,9 @@ function WheelUI(props) {
       },
     );
   const uiStateController = getUIStateControllerById(controlHostProps.id);
+  // The action above waits for a settle, which a value set by a command does
+  // not make (see commanded_change.js).
+  uiStateController.sendsCommandedChange = props.actionEvent === undefined;
   const { basePseudoState, children } = controlHostProps;
   // The facade's own keydown handler (Enter → submit form / send picker, Escape
   // → close, …) is wired to the hidden input, which is never focused (focus is

@@ -10,6 +10,7 @@ import { linkAsksToOpen } from "../nav/browser_integration/link_open.js";
 import { linkAsksForReplace } from "../nav/browser_integration/link_replace.js";
 import { linkAsksForReturn } from "../nav/browser_integration/link_return.js";
 import { readRouteTransitionRequest } from "../nav/route_transition_request.js";
+import { sendCommandedChange } from "./commanded_change.js";
 import {
   findClosestControlWithAction,
   findControlHost,
@@ -18,7 +19,6 @@ import {
   isControlRoot,
 } from "./control_dom.js";
 import { readControlValue } from "./control_value.js";
-import { sendClosedPickerChange } from "./picker/picker_closed_change.js";
 import {
   dispatchRequestAction,
   runWhenActionSucceeded,
@@ -524,7 +524,7 @@ const updateCommand = (source, event, { argument }) => {
           const valueToSet = toggle
             ? toggledValue(getUIStateFromElement(target), commandValue)
             : commandValue;
-          sendClosedPickerChange(target, {
+          sendCommandedChange(target, {
             event,
             name: "--navi-update",
             requester: source,
@@ -532,6 +532,7 @@ const updateCommand = (source, event, { argument }) => {
               dispatchRequestSetUIState(target, valueToSet, {
                 event,
                 behavior: smooth ? "smooth" : undefined,
+                commanded: true,
               });
             },
           });
@@ -551,6 +552,7 @@ const clearCommand = (source, event, { control }) => {
   const fromInput = source.closest(`[navi-control="input"]`);
 
   const performClear = (clearEvent) => {
+    let whenSent = null;
     dispatchRequestInteraction(target, {
       event: clearEvent,
       name: "--navi-clear",
@@ -559,7 +561,7 @@ const clearCommand = (source, event, { control }) => {
       requester: source,
       prevented: () => clearEvent.preventDefault(),
       allowed: () => {
-        sendClosedPickerChange(target, {
+        whenSent = sendCommandedChange(target, {
           event: clearEvent,
           name: "--navi-clear",
           requester: source,
@@ -587,9 +589,18 @@ const clearCommand = (source, event, { control }) => {
     // picker names the input it empties), and a close resolved from it would
     // aim at that input's picker — busy with the send it was just handed —
     // rather than at the popup the cross is in.
-    triggerNaviCommand(popup, "--navi-close", clearEvent, {
-      optional: true,
-    });
+    const closePopup = () => {
+      triggerNaviCommand(popup, "--navi-close", clearEvent, {
+        optional: true,
+      });
+    };
+    if (whenSent) {
+      // The clear is being sent: closed now, the popup would refuse, held by
+      // the control running it.
+      whenSent(closePopup);
+      return;
+    }
+    closePopup();
   };
 
   return {

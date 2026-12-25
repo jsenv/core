@@ -553,10 +553,12 @@ const PickerCustom = (props) => {
       enterExpanded();
 
       let valueAtOpen = getPickerInputUIState(ref.current);
-      // Whether that value is an ANSWER or only a suggestion. A picker showing
-      // a defaultValue holds nothing, so closing on it untouched IS the answer
-      // ("yes, 2h15") — the same rule Form applies to an untouched field, part
-      // by part (see isUIStateHeldPartByPart). Read at open, before anything
+      // Whether that value is an ANSWER or only a suggestion. Controls of the
+      // popup showing a defaultValue of THEIR OWN hold nothing, so closing on
+      // them untouched IS the answer ("yes, 2h15") — the same rule Form applies
+      // to an untouched field, part by part (see isUIStateHeldPartByPart). A
+      // `defaultValue` on the picker is not that: it was placed on them, they
+      // hold it, and looking at it sends nothing. Read at open, before anything
       // inside can change it.
       const pickerInput = getPickerInput(ref.current);
       const pickerController = pickerInput?.__uiStateController__;
@@ -663,8 +665,9 @@ const PickerCustom = (props) => {
             // confirm: a picker holding nothing AND showing nothing (a menu of
             // gestures — no value, no defaultValue, no signal) has no
             // suggestion to accept, and confirming `undefined` cannot mean
-            // anything. A picker on a defaultValue is untouched by this: it
-            // shows something, so closing on it still confirms it.
+            // anything. A popup whose controls show a defaultValue of their
+            // own is untouched by this: closing on it still confirms it. One
+            // showing the picker's own `defaultValue` holds it (see heldAtOpen).
             //
             // Unless the close is a choice PRESSED inside the popup (a row's
             // `--navi-send`, a `--navi-confirm`) on a picker that asked to

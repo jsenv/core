@@ -77,7 +77,8 @@ and the form above sees the new value.
 dragged, flung or turned writes every row it crosses, and whatever reads the
 signal re-renders at that rate. Read it in the smallest component that shows it,
 or through a `computed`. The wheel's `action` runs once, on the row it settles
-on.
+on, or at once on a value proposed to it
+([below](#the-proposal-is-sent-like-a-choice-made-in-the-control)).
 
 ## When a picker sends
 
@@ -156,6 +157,28 @@ why. A hand-written write rewrites a value nobody is allowed to change:
   1h30
 </Button>
 ```
+
+### The proposal is sent, like a choice made in the control
+
+Aimed at a control with an `action`, `--navi-update` and `--navi-clear` run it.
+The control's `command` follows, once that action succeeded:
+
+```jsx
+<List id="seat" selectable action={putSeat} command="--navi-close">…</List>
+
+// picks, sends, then closes
+<Button command="--navi-update" commandFor="seat" value="left">Left</Button>
+```
+
+So don't give the button an `action` repeating the control's.
+
+- A value already held is not sent again: only the `command` runs, as when the
+  selected row of a list is pressed.
+- A button with an `action` of its own has made the request: the list, group or
+  wheels it updates or clears don't send theirs.
+- A `ControlGroup` and a `Form` take the value and send it when they are sent
+  ([form_changed.md](./form_changed.md)).
+- A picker has its own rules: [When a picker sends](#when-a-picker-sends).
 
 ### The shortcut matching what the control holds is drawn applied
 

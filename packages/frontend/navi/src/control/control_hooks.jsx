@@ -621,8 +621,8 @@ export const useControlProps = (
           // there (see the command trigger in ui_state_controller). A button is
           // where this arises: its press IS the ui action, the action and the
           // command, in one breath. A field's ui action and its action are two
-          // different moments (typing, then change/blur), and its command
-          // belongs to the first — there is nothing to wait for. Except a
+          // different moments (typing, then change/blur): its command is kept
+          // until the second (see commandAwaitingAction). So is that of a
           // picker with an action: that action is its answer, given as its
           // popup closes or with a change on its closed trigger, and its
           // command waits for it (see startAnswer in picker_custom.jsx and
@@ -1108,6 +1108,8 @@ export const useControlProps = (
           compareTwoJsValues(currentValue, lastActionValue);
         if (valueSameAsLastAction) {
           debugAction(e, `skipping action: value same as last action`);
+          // Sent already, so what follows it has nothing to wait for.
+          uiStateController.takeCommandAwaitingAction()?.();
           return false;
         }
       }
@@ -1613,7 +1615,6 @@ const useReadOnlyUncontrolled = (props, controlInfo, uiStateController) => {
     console.warn(
       `"${controlType}" is controlled by "${statePropName}" prop. Replace it by "${defaultStatePropName}" or pass "uiAction"/"action" to make field interactive.`,
     );
-    console.log(props);
   }
   return true;
 };
@@ -1688,6 +1689,10 @@ export const useControlgroupProps = (
   // commandWaitsForGroupAction in ui_state_controller.js).
   uiGroupStateController.actionFollowsPartChange =
     changeRunsAction && Boolean(action);
+  // See commanded_change.js. A typed group hears its own changes, a commanded
+  // one included.
+  uiGroupStateController.sendsCommandedChange =
+    AUTO_ACTION_GROUP_TYPE_SET.has(controlType);
   const listenedTo = useIsControlListenedTo(props, uiGroupStateController, {
     actionListens: changeRunsAction,
   });
@@ -2419,6 +2424,13 @@ const useInteractiveProps = (
         // to name, and the slot would stay taken.
         const countedIn = uiStateController.parallelGuard;
         countedIn?.claim(uiStateController);
+        // A group's is taken by whoever asks for its action (runGroupAction),
+        // and a shortcut's run sends nothing of what the control holds.
+        const runCommand =
+          uiStateController.getChildControllers ||
+          e.detail.actionOrigin === "keyboard_shortcut"
+            ? null
+            : uiStateController.takeCommandAwaitingAction();
         if (optimistic) {
           syncOptimisticAttribute(true);
         }
@@ -2438,6 +2450,12 @@ const useInteractiveProps = (
           uiStateController.actionInFlight = false;
           uiStateController.runningActionSignal.value = null;
           countedIn?.release(uiStateController);
+          if (runCommand && !outcome.aborted && !("error" in outcome)) {
+            // Once out of the batch settling the action: what the command
+            // asks must not read it as still running (see
+            // watchActionCompletion).
+            queueMicrotask(runCommand);
+          }
           // The outcome callbacks are told from here, the run's side effect,
           // and not from the onnavi_action_* handlers below: the run can
           // outlive this control (its own answer, written to a store the

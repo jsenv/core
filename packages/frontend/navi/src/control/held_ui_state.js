@@ -24,12 +24,6 @@ export const isUIStateHeld = (controller) => {
   if (controller.hasStateProp || controller.hasValueProp) {
     return true;
   }
-  // A facade (a picker) shows what the control inside its popup holds, so that
-  // is the one to ask — the facade itself was given nothing.
-  const facadeChild = controller.facadeChild;
-  if (facadeChild) {
-    return isUIStateHeld(facadeChild);
-  }
   const boundSignal = controller.props?.signal;
   if (boundSignal) {
     return boundSignal.value !== undefined;
@@ -38,6 +32,13 @@ export const isUIStateHeld = (controller) => {
   // differs from it.
   if (controller.defaultValue !== undefined) {
     return !compareTwoJsValues(controller.uiState, controller.defaultValue);
+  }
+  // A facade (a picker) given nothing shows what the control inside its popup
+  // holds, so that is the one to ask. Only then: a picker on a suggestion hands
+  // it to that control, which would take it for an answer.
+  const facadeChild = controller.facadeChild;
+  if (facadeChild) {
+    return isUIStateHeld(facadeChild);
   }
   // A group holding nothing of its own is worth what its children are: two
   // wheels each on their own suggestion make a group still waiting for an
