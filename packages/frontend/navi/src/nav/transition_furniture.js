@@ -126,6 +126,11 @@ const GROUP_PROPERTY = "view-transition-group";
 // it back into this one would close a cycle.
 const TRANSITION_ATTRIBUTE = "data-navi-route-transition";
 const NAME_PROPERTY = "view-transition-name";
+// Inherited by what is nested in a furniture only the state arriving has: the
+// name of that furniture (see nestedInArrivingRules). Taken back one level
+// deeper in route_transition.jsx, with the other offsets.
+export const NESTED_IN_ARRIVING_PROPERTY =
+  "--navi-transition-nested-in-arriving";
 export const FURNITURE_NAME_PREFIX = "navi-transition-furniture-";
 // The walls painted in the top layer: a modal dialog's (a PopupGroup's too,
 // layout/popup_group.jsx), which is its ::backdrop, and a popover's, which is
@@ -400,7 +405,7 @@ export const holdTransitionFurniture = (owner, areaElement) => {
     }
   }
   cutRestWalls(holes, [...arrivingRects.values()]);
-  const cssText = `${travelRule("old", namesLeaving, "--navi-route-transition-leave")}${travelRule("new", namesArriving, "--navi-route-transition-enter")}`;
+  const cssText = `${travelRule("old", namesLeaving, "--navi-route-transition-leave")}${travelRule("new", namesArriving, "--navi-route-transition-enter")}${nestedInArrivingRules(namesArriving)}`;
   if (!cssText) {
     return;
   }
@@ -493,6 +498,35 @@ const travelRule = (side, names, movementProperty) => {
     )
     .join(",");
   return `${selector}{animation-name:${animationName};animation-timing-function:ease;animation-fill-mode:both}`;
+};
+
+// Says, to every group nested in the group of a furniture only the state
+// arriving has, which furniture that is: no API gives the parent of a group (see
+// carryNestedGroups in transition_window.js, which reads it).
+const nestedInArrivingRules = (namesArriving) => {
+  if (!CSS.supports(GROUP_PROPERTY, "contain")) {
+    return "";
+  }
+  return namesArriving
+    .map(
+      (name) =>
+        `:root[${TRANSITION_ATTRIBUTE}]::view-transition-group-children(${name}){${NESTED_IN_ARRIVING_PROPERTY}:${name}}`,
+    )
+    .join("");
+};
+
+/**
+ * Where the groups nested in a furniture's own are placed from, in the window:
+ * the corner of its padding box.
+ */
+export const readFurnitureCorner = (furnitureName) => {
+  for (const element of namedElements) {
+    if (nameByElement.get(element) === furnitureName) {
+      const { top, left } = element.getBoundingClientRect();
+      return { top: top + element.clientTop, left: left + element.clientLeft };
+    }
+  }
+  return null;
 };
 
 /**

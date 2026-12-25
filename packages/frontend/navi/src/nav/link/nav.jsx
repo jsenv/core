@@ -213,6 +213,15 @@ const css = /* css */ `
     .navi_link[data-href-current][data-nav-named-tab]
     .navi_current_indicator {
     view-transition-name: var(--nav-indicator-name);
+    view-transition-class: navi_nav_indicator;
+  }
+  /* As thick as the bar all the way. The browser keeps a picture's proportions
+     while its width follows the group: between two tabs of different widths,
+     the bar of the narrow one would thicken as it widens, and the other one
+     thin down. */
+  ::view-transition-old(.navi_nav_indicator),
+  ::view-transition-new(.navi_nav_indicator) {
+    height: 100%;
   }
   /* Unnamed for a route movement it takes no part in. While the PAGES are the
      ones moving, a name lifts the bar out of its page's picture into a picture

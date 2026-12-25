@@ -472,7 +472,10 @@ const css = /* css */ `
          writes view-transition-group: contain with the name): drawn over its
          bar's pictures, travelling with them. Without nested groups it is a
          group of its own, ranked with everything unclassified, under the
-         pages and its bar.
+         pages and its bar. The indicator of a Nav is the exception, ranked
+         with the bars and over its own, captured before it: it wears a name
+         only when its row stands in both states (see nav.jsx), so there is
+         nothing for it to travel with.
 
          Ordered here rather than left to the DOM, which decides it otherwise:
          where an application puts its bars relative to the area is its own
@@ -487,7 +490,8 @@ const css = /* css */ `
       }
       &::view-transition-group(.navi_furniture_leaving),
       &::view-transition-group(.navi_furniture_arriving),
-      &::view-transition-group(.navi_furniture_shared) {
+      &::view-transition-group(.navi_furniture_shared),
+      &::view-transition-group(.navi_nav_indicator) {
         z-index: 2;
       }
       &::view-transition-group(.navi_popup) {
@@ -623,6 +627,7 @@ const css = /* css */ `
       );
       --navi-transition-nested-carried-top: initial;
       --navi-transition-nested-carried-left: initial;
+      --navi-transition-nested-in-arriving: initial;
     }
     &::view-transition-group-children(navi-route-transition) {
       --navi-transition-nested-top: calc(

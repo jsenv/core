@@ -103,6 +103,10 @@
 import { getScrollContainer } from "@jsenv/dom";
 
 import {
+  NESTED_IN_ARRIVING_PROPERTY,
+  readFurnitureCorner,
+} from "./transition_furniture.js";
+import {
   removeTransitionValue,
   setTransitionValue,
 } from "./transition_values.js";
@@ -195,6 +199,9 @@ let unfollowArrivingState = null;
 // The corner of the state being left, carried with the outer offset like the
 // property publishing it.
 let leavingCorner = null;
+// Where the viewport's corner stands in the space the pictures are drawn in,
+// once they exist (see placeTransitionWindow).
+let viewportCorner = { top: 0, left: 0 };
 
 /**
  * The state being left, taken while rendering is held — the page arriving is
@@ -244,6 +251,7 @@ export const holdTransitionWindow = (owner, element, stateBefore) => {
   windowOwner = owner;
   windowElement = element;
   leavingCorner = { top: rectBefore.top, left: rectBefore.left };
+  viewportCorner = { top: 0, left: 0 };
   // Pictures of a movement this one took over from are placed by the browser
   // until this one's own pictures exist.
   document.documentElement.removeAttribute(WINDOW_PLACED_ATTRIBUTE);
@@ -290,8 +298,12 @@ export const placeTransitionWindow = (owner, groupName) => {
   }
   const placement = new DOMMatrixReadOnly(transform);
   const rect = windowElement.getBoundingClientRect();
-  setTransitionValue(VIEWPORT_TOP_PROPERTY, `${placement.m42 - rect.top}px`);
-  setTransitionValue(VIEWPORT_LEFT_PROPERTY, `${placement.m41 - rect.left}px`);
+  viewportCorner = {
+    top: placement.m42 - rect.top,
+    left: placement.m41 - rect.left,
+  };
+  setTransitionValue(VIEWPORT_TOP_PROPERTY, `${viewportCorner.top}px`);
+  setTransitionValue(VIEWPORT_LEFT_PROPERTY, `${viewportCorner.left}px`);
   document.documentElement.setAttribute(WINDOW_PLACED_ATTRIBUTE, "");
 };
 
@@ -300,13 +312,22 @@ const GROUP_PSEUDO_ELEMENT_PREFIX = "::view-transition-group(";
 /**
  * Called once the pictures exist, with the name the box was captured under.
  *
- * An element both states name, nested in the box's group, travels from where it
+ * An element both states name, nested in another group, travels from where it
  * stood in the state being left to where it stands in the state arriving, and
- * the browser measures the two from two origins: the corner the box had, the
- * corner it has. The group is offset by the second (--navi-transition-nested-top,
- * route_transition.jsx), so the first is brought to it, in the keyframe the group
- * leaves from. In that keyframe rather than by an animation of the offset beside
- * the browser's: between a page scrolled far and one that is not, the two are
+ * the browser measures each of the two from the corner its parent has in that
+ * state. The group is placed from the second, so the first is brought to it, in
+ * the keyframe the group leaves from. Two parents have another corner there:
+ *
+ * - the box: the corner it had, the corner it has (the group is offset by the
+ *   second, --navi-transition-nested-top in route_transition.jsx).
+ * - a furniture only the state arriving has — each page has its own bar and the
+ *   two hold one name, a part of the page goes into the bar of the next one, or
+ *   into a dialog open there: it had no corner, and the browser measures from the
+ *   space the pictures are drawn in. The parent in the state being left does not
+ *   matter: the group is nested where the state arriving has it.
+ *
+ * In that keyframe rather than by an animation of the offset beside the
+ * browser's: between a page scrolled far and one that is not, the two are
  * thousands of pixels each way, and one a frame late shows.
  */
 export const carryNestedGroups = (owner, groupName) => {
@@ -314,11 +335,10 @@ export const carryNestedGroups = (owner, groupName) => {
     return;
   }
   const rect = windowElement.getBoundingClientRect();
-  const x = leavingCorner.left - rect.left;
-  const y = leavingCorner.top - rect.top;
-  if (x === 0 && y === 0) {
-    return;
-  }
+  const fromBox = {
+    x: leavingCorner.left - rect.left,
+    y: leavingCorner.top - rect.top,
+  };
   for (const animation of document.getAnimations()) {
     const { effect } = animation;
     const pseudoElement = effect?.pseudoElement;
@@ -328,10 +348,28 @@ export const carryNestedGroups = (owner, groupName) => {
     ) {
       continue;
     }
-    const isNested = getComputedStyle(document.documentElement, pseudoElement)
-      .getPropertyValue("--navi-transition-nested-top")
+    const groupStyle = getComputedStyle(
+      document.documentElement,
+      pseudoElement,
+    );
+    let shift = null;
+    const arrivingName = groupStyle
+      .getPropertyValue(NESTED_IN_ARRIVING_PROPERTY)
       .trim();
-    if (!isNested) {
+    if (arrivingName) {
+      const corner = readFurnitureCorner(arrivingName);
+      if (corner) {
+        shift = {
+          x: -(viewportCorner.left + corner.left),
+          y: -(viewportCorner.top + corner.top),
+        };
+      }
+    } else if (
+      groupStyle.getPropertyValue("--navi-transition-nested-top").trim()
+    ) {
+      shift = fromBox;
+    }
+    if (!shift || (shift.x === 0 && shift.y === 0)) {
       continue;
     }
     const [from] = effect.getKeyframes();
@@ -341,7 +379,7 @@ export const carryNestedGroups = (owner, groupName) => {
     }
     // The last keyframe is left out: the browser's own has none, the group ends
     // where its style puts it, which follows the live element.
-    from.transform = `translate(${x}px, ${y}px) ${from.transform}`;
+    from.transform = `translate(${shift.x}px, ${shift.y}px) ${from.transform}`;
     effect.setKeyframes([from]);
   }
 };
