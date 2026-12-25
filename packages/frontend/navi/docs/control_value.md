@@ -91,9 +91,11 @@ sent at once: the clear cross, a `Picker.Chip`'s cross, a paste or a cut on the
 trigger, a file chosen, a `--navi-update` aimed at it. A picker whose every
 gesture saves therefore needs no "Save" button around it.
 
-Three things send nothing:
+Four things send nothing:
 
 - a value written from elsewhere (its signal, a rollback): nobody acted;
+- a value the picker already holds, proposed or pasted again, or a clear with
+  nothing to take out: only its `command` runs;
 - a button with an `action` of its own whose command clears or updates the
   picker: that action already made the request;
 - a picker that picks nothing (`type="confirm"`): its `action` is the yes of its

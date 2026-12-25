@@ -76,15 +76,17 @@ export const sendClosedPickerChange = (
   }
   const uiStateBefore = controller.uiState;
   const runCommand = changeHoldingCommand(controller, change);
-  if (
-    compareTwoJsValues(controller.uiState, uiStateBefore) &&
-    (controller.actionInFlight || !controller.holdsEdit())
-  ) {
-    // The value was accepted, or is on its way (optimistic): nothing to send,
-    // nothing for the command to wait for. One whose action failed is still an
-    // edit, and goes again.
-    runCommand?.();
-    return;
+  if (compareTwoJsValues(controller.uiState, uiStateBefore)) {
+    if (controller.actionInFlight) {
+      // On its way already (optimistic), with its command behind it.
+      return;
+    }
+    // Accepted already: nothing to send, nothing for the command to wait for.
+    // A value whose action failed is still an edit, and goes again.
+    if (!controller.holdsEdit()) {
+      runCommand?.();
+      return;
+    }
   }
   // `requester`: the source of a command may have claimed the press to send
   // this very change (see isAimedAtSelfInteractionsBelow).

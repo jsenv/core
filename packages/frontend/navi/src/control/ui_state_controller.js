@@ -803,6 +803,7 @@ const createLeafControllerScope = (
     },
     clearUIState: (e) => {
       controller.setUIState(resolveClearedUIState(controller), e);
+      emptyUnreadableText(controller);
     },
     // Back to where the control starts. What it accepted meanwhile stays
     // the rollback target: a reset is a value put on the control, not one
@@ -811,6 +812,7 @@ const createLeafControllerScope = (
       controller.commandAwaitingAction = null;
       const resetUIState = resolveResetUIState(controller);
       controller.setUIState(resetUIState, e);
+      emptyUnreadableText(controller);
       // A bound signal mirrors what the control holds (see
       // PROPAGATE_DOWN_EVENT_SET), so it goes back too.
       writeBoundSignal(resetUIState);
@@ -821,6 +823,7 @@ const createLeafControllerScope = (
     rollbackUIState: (e) => {
       controller.commandAwaitingAction = null;
       controller.setUIState(controller.state, e);
+      emptyUnreadableText(controller);
       // What the control holds moved back, and a bound signal mirrors what
       // it holds (see PROPAGATE_DOWN_EVENT_SET). Left on the value the
       // rollback just undid — written there by the control itself at the
@@ -3586,6 +3589,19 @@ const resolveResetUIState = (controller) => {
   return controller.startState;
 };
 
+// A text the browser cannot read ("-" in a number field, half a date) is worth
+// "" to it, as an empty field is. The control holding nothing already, taking
+// its value away changes nothing, and the text stays on screen.
+const emptyUnreadableText = (controller) => {
+  const el = controller.ref.current;
+  if (!el || !el.validity || !el.validity.badInput || el.value !== "") {
+    return;
+  }
+  // Through a value: WebKit leaves half a date there when "" replaces "".
+  el.valueAsNumber = 0;
+  el.value = "";
+};
+
 // What a cleared control shows: its own empty, kept in the shape it was holding.
 const resolveClearedUIState = (controller) => {
   const { controlType, props } = controller;
@@ -3599,11 +3615,16 @@ const resolveClearedUIState = (controller) => {
     // is collected rather than stored here.
     return undefined;
   }
+  const currentUIState = controller.uiState;
+  if (controlType === "picker" && currentUIState === undefined) {
+    // Nothing to take out: "" would be a change, and a closed picker sends
+    // the changes made to it (see picker_closed_change.js).
+    return undefined;
+  }
   const { emptyUIState } = controller;
   if (emptyUIState !== undefined) {
     return emptyUIState;
   }
-  const currentUIState = controller.uiState;
   if (Array.isArray(currentUIState)) {
     return EMPTY_ARRAY;
   }
