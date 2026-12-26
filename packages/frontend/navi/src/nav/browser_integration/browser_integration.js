@@ -512,10 +512,22 @@ const useNavStateBasic = (
   // It lets the effect distinguish an external disappearance (back button → fire onLeave)
   // from a programmatic one (leave() already set it to false before the state updates).
   const enteredRef = useRef(false);
+  // The enter() waiting for a back in flight to land (see whenBackLanded), so a
+  // leave() asked before it lands calls it off, and so does an unmount: the
+  // back may land on another page.
+  const enterPendingRef = useRef(null);
+  useEffect(() => {
+    return () => {
+      enterPendingRef.current = null;
+    };
+  }, []);
   useEffect(() => {
     const prevKeyInState = prevKeyInStateRef.current;
     prevKeyInStateRef.current = keyInState;
-    if (prevKeyInState && !keyInState && enteredRef.current) {
+    // Read again: entered anew on the entry a back landed on, the key can be in
+    // the state by the time this effect runs.
+    const keyIsGone = keyValueComputed.peek() === KEY_NOT_IN_STATE;
+    if (prevKeyInState && !keyInState && keyIsGone && enteredRef.current) {
       enteredRef.current = false;
       onLeaveRef.current?.();
     }
@@ -549,7 +561,23 @@ const useNavStateBasic = (
   // Calling enter() without a value stores "on" — the mere presence of the key
   // in the document state is enough to match; the value just allows associating
   // extra data with the entry when needed.
+  //
+  // Read and written on the entry the document lands on, as leave() is: entered
+  // while another state's back is in flight (a popup of a group taking over
+  // from the one that was open), it would copy and push over the entry that
+  // back is leaving, and be taken down with it.
   const enter = (value = NAV_STATE_ENTERED_VALUE) => {
+    const enterAsked = {};
+    enterPendingRef.current = enterAsked;
+    whenBackLanded(() => {
+      if (enterPendingRef.current !== enterAsked) {
+        return;
+      }
+      enterPendingRef.current = null;
+      enterLandedEntry(value);
+    });
+  };
+  const enterLandedEntry = (value) => {
     enteredRef.current = true;
     const currentStateCopy = getBrowserIntegration().getDocumentState() || {};
     if (Object.hasOwn(currentStateCopy, id) && currentStateCopy[id] === value) {
@@ -589,6 +617,7 @@ const useNavStateBasic = (
   //   the entry left keeps the state entered, and them with it.
   const leave = ({ isBack, event, discard = NO_OP } = {}) => {
     enteredRef.current = false;
+    enterPendingRef.current = null;
     if (!Object.hasOwn(getBrowserIntegration().getDocumentState() || {}, id)) {
       // Left already, by the outside: a back press.
       discard();

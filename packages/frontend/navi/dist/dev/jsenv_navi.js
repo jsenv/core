@@ -2104,7 +2104,7 @@ const compareTwoJsValues = (
         return false;
       }
     }
-    if (aKeys.length === 0 && (!isPlainObject$4(a) || !isPlainObject$4(b))) {
+    if (aKeys.length === 0 && (!isPlainObject$3(a) || !isPlainObject$3(b))) {
       // A Set, a Map, an element, a URL: nothing enumerable to tell two of them
       // apart, so they are the same one or they are not — and they are not,
       // reference equality came first.
@@ -2147,7 +2147,7 @@ const compareTwoJsValues = (
   return compare(rootA, rootB);
 };
 
-const isPlainObject$4 = (value) => {
+const isPlainObject$3 = (value) => {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 };
@@ -5580,7 +5580,7 @@ const answerJoin = (
 // an object holding no signal.
 const signalOfParamsObjectMap = createJsValueWeakMap();
 const readSignalOfParamsObject = (paramsObject) => {
-  if (!isPlainObject$3(paramsObject)) {
+  if (!isPlainObject$2(paramsObject)) {
     return undefined;
   }
   const existing = signalOfParamsObjectMap.get(paramsObject);
@@ -5666,7 +5666,7 @@ const paramsReplacedWarnedSet = new Set();
 const warnParamsReplacedByValue = (action, currentParams, newParams) => {
   if (
     typeof newParams === "object" ||
-    !isPlainObject$3(currentParams) ||
+    !isPlainObject$2(currentParams) ||
     Object.keys(currentParams).length === 0
   ) {
     return;
@@ -5936,7 +5936,7 @@ const createAction = (callback, rootOptions = {}) => {
       }
 
       // Case 2: a plain object → child action, or proxy when it contains signals
-      if (isPlainObject$3(newParamsOrSignal)) {
+      if (isPlainObject$2(newParamsOrSignal)) {
         const staticParams = {};
         const signalMap = new Map();
 
@@ -7019,7 +7019,7 @@ const readParamsHandedToBind = (newParamsOrSignal) => {
   if (isSignal$1(newParamsOrSignal)) {
     return newParamsOrSignal.value;
   }
-  if (!isPlainObject$3(newParamsOrSignal)) {
+  if (!isPlainObject$2(newParamsOrSignal)) {
     return newParamsOrSignal;
   }
   const params = {};
@@ -7035,7 +7035,7 @@ const readParamsHandedToBind = (newParamsOrSignal) => {
   return params;
 };
 
-const isPlainObject$3 = (obj) => {
+const isPlainObject$2 = (obj) => {
   if (typeof obj !== "object" || obj === null) {
     return false;
   }
@@ -7054,7 +7054,7 @@ const isPlainObject$3 = (obj) => {
 const runHandedNonObjectWarnedSet = new Set();
 const warnParamsGivenToRun = (action, method, options) => {
   const where = `${action.name}.${method}()`;
-  if (!isPlainObject$3(options)) {
+  if (!isPlainObject$2(options)) {
     if (runHandedNonObjectWarnedSet.has(where)) {
       return;
     }
@@ -19791,7 +19791,7 @@ const ActionRenderer = ({
     renderBranches = {
       always: () => children
     };
-  } else if (isPlainObject$2(children)) {
+  } else if (isPlainObject$1(children)) {
     renderBranches = children;
   } else {
     renderBranches = {
@@ -19859,7 +19859,7 @@ const ActionRenderer = ({
   }
   return renderCompletedSafe(data, action);
 };
-const isPlainObject$2 = obj => {
+const isPlainObject$1 = obj => {
   if (typeof obj !== "object" || obj === null) {
     return false;
   }
@@ -23751,10 +23751,22 @@ const useNavStateBasic = (
   // It lets the effect distinguish an external disappearance (back button → fire onLeave)
   // from a programmatic one (leave() already set it to false before the state updates).
   const enteredRef = useRef(false);
+  // The enter() waiting for a back in flight to land (see whenBackLanded), so a
+  // leave() asked before it lands calls it off, and so does an unmount: the
+  // back may land on another page.
+  const enterPendingRef = useRef(null);
+  useEffect(() => {
+    return () => {
+      enterPendingRef.current = null;
+    };
+  }, []);
   useEffect(() => {
     const prevKeyInState = prevKeyInStateRef.current;
     prevKeyInStateRef.current = keyInState;
-    if (prevKeyInState && !keyInState && enteredRef.current) {
+    // Read again: entered anew on the entry a back landed on, the key can be in
+    // the state by the time this effect runs.
+    const keyIsGone = keyValueComputed.peek() === KEY_NOT_IN_STATE;
+    if (prevKeyInState && !keyInState && keyIsGone && enteredRef.current) {
       enteredRef.current = false;
       onLeaveRef.current?.();
     }
@@ -23788,7 +23800,23 @@ const useNavStateBasic = (
   // Calling enter() without a value stores "on" — the mere presence of the key
   // in the document state is enough to match; the value just allows associating
   // extra data with the entry when needed.
+  //
+  // Read and written on the entry the document lands on, as leave() is: entered
+  // while another state's back is in flight (a popup of a group taking over
+  // from the one that was open), it would copy and push over the entry that
+  // back is leaving, and be taken down with it.
   const enter = (value = NAV_STATE_ENTERED_VALUE) => {
+    const enterAsked = {};
+    enterPendingRef.current = enterAsked;
+    whenBackLanded(() => {
+      if (enterPendingRef.current !== enterAsked) {
+        return;
+      }
+      enterPendingRef.current = null;
+      enterLandedEntry(value);
+    });
+  };
+  const enterLandedEntry = (value) => {
     enteredRef.current = true;
     const currentStateCopy = getBrowserIntegration().getDocumentState() || {};
     if (Object.hasOwn(currentStateCopy, id) && currentStateCopy[id] === value) {
@@ -23828,6 +23856,7 @@ const useNavStateBasic = (
   //   the entry left keeps the state entered, and them with it.
   const leave = ({ isBack, event, discard = NO_OP } = {}) => {
     enteredRef.current = false;
+    enterPendingRef.current = null;
     if (!Object.hasOwn(getBrowserIntegration().getDocumentState() || {}, id)) {
       // Left already, by the outside: a back press.
       discard();
@@ -47740,9 +47769,10 @@ const TOP_LAYER_SELECTOR = ":modal, :popover-open";
 const FURNITURE_MARKER_ATTRIBUTE = "data-navi-furniture";
 // What counts as furniture: what is pinned to an edge of the window and gives
 // its room back to the content (layout/fixed_bar/fixed_bar.jsx), what stands
-// over the pages in the top layer, and what the application marked. A sticky row
-// inside the pages needs none of this — it lives in the area, so it is already
-// part of the pages' own picture, and so is a popup rendered with layer="local".
+// over the pages in the top layer, and what the application marked outside the
+// area (see isApartFromPages). A sticky row inside the pages needs none of this
+// — it lives in the area, so it is already part of the pages' own picture, and
+// so is a popup rendered with layer="local".
 const FURNITURE_SELECTOR = `.navi_fixed_bar, .navi_popover:is(${TOP_LAYER_SELECTOR}), .navi_dialog:is(${TOP_LAYER_SELECTOR}), .navi_popup_group:is(${TOP_LAYER_SELECTOR}), [${FURNITURE_MARKER_ATTRIBUTE}]`;
 // What wears its side as a class of navi's (see FURNITURE_ATTRIBUTE): a popup's
 // class is written by layout/popup_css.js, and a second rule on the same
@@ -47759,6 +47789,11 @@ const GROUP_PROPERTY = "view-transition-group";
 // it back into this one would close a cycle.
 const TRANSITION_ATTRIBUTE$1 = "data-navi-route-transition";
 const NAME_PROPERTY$1 = "view-transition-name";
+// Inherited by what is nested in a furniture only the state arriving has: the
+// name of that furniture (see nestedInArrivingRules). Taken back one level
+// deeper in route_transition.jsx, with the other offsets.
+const NESTED_IN_ARRIVING_PROPERTY =
+  "--navi-transition-nested-in-arriving";
 const FURNITURE_NAME_PREFIX = "navi-transition-furniture-";
 // The walls painted in the top layer: a modal dialog's (a PopupGroup's too,
 // layout/popup_group.jsx), which is its ::backdrop, and a popover's, which is
@@ -47784,6 +47819,11 @@ const WALL_FILTERS_ATTRIBUTE = "data-navi-transition-wall-filters";
 // route_transition.jsx is written on these three. A bar, or what the
 // application marked as furniture — not a popup (see SIDE_CLASSED_SELECTOR).
 const FURNITURE_ATTRIBUTE = "data-navi-transition-furniture";
+// Worn by the root while a bar rendered inside the area is photographed: in a
+// browser with nested groups, that bar's group is inside the pages' own, whose
+// cut then has to spare it (see "A bar rendered by a page" in
+// route_transition.jsx).
+const BAR_INSIDE_ATTRIBUTE = "data-navi-route-transition-bar-inside";
 // What the wall paints, resolved on the matched element in both cases (the
 // dialog for its ::backdrop, the popover's wall for itself), and what a colour
 // in it depends on: color-scheme for light-dark() and the system colours,
@@ -47902,6 +47942,7 @@ const nameTransitionFurniture = (owner, areaElement) => {
     furnitureOwner = owner;
     namedElements = new Set();
     sideByElement = new Map();
+    document.documentElement.removeAttribute(BAR_INSIDE_ATTRIBUTE);
   }
   furnitureHeld = false;
   nameFurnitureAround(areaElement, "leaving");
@@ -47980,7 +48021,7 @@ const holdTransitionFurniture = (owner, areaElement) => {
     }
   }
   cutRestWalls(holes, [...arrivingRects.values()]);
-  const cssText = `${travelRule("old", namesLeaving, "--navi-route-transition-leave")}${travelRule("new", namesArriving, "--navi-route-transition-enter")}`;
+  const cssText = `${travelRule("old", namesLeaving, "--navi-route-transition-leave")}${travelRule("new", namesArriving, "--navi-route-transition-enter")}${nestedInArrivingRules(namesArriving)}`;
   if (!cssText) {
     return;
   }
@@ -47998,11 +48039,7 @@ const nameFurnitureAround = (areaElement, side) => {
     if (namedElements.has(element)) {
       continue;
     }
-    // Inside the area it is not furniture, it is the page: naming it would
-    // punch a hole in the picture the movement is played on. Standing in the
-    // top layer takes it out of that picture though, so there is no hole to
-    // punch — which is exactly the case of a modal dialog rendered by a page.
-    if (areaElement.contains(element) && !element.matches(TOP_LAYER_SELECTOR)) {
+    if (!isApartFromPages(element, areaElement)) {
       continue;
     }
     let name = nameByElement.get(element);
@@ -48027,11 +48064,33 @@ const nameFurnitureAround = (areaElement, side) => {
     ) {
       element.setAttribute(FURNITURE_ATTRIBUTE, side);
     }
+    if (element.matches(FIXED_BAR_SELECTOR) && areaElement.contains(element)) {
+      document.documentElement.setAttribute(BAR_INSIDE_ATTRIBUTE, "");
+    }
     sideByElement.set(element, side);
     namedElements.add(element);
     namesAdded.push(name);
   }
   return namesAdded;
+};
+
+// Inside the area, an element is the page: naming it would punch a hole in the
+// picture the movement is played on. Except what that picture does not show
+// anyway: what stands in the top layer (a modal dialog rendered by a page), and
+// a fixed bar, whose band is cut out of it. A bar in a popup of the top layer is
+// in the popup's picture. What the application marked stays in its page's: under
+// a page covering its own, it would be hidden by its own page, which has a cut
+// for the bars alone.
+const isApartFromPages = (element, areaElement) => {
+  if (!areaElement.contains(element)) {
+    return true;
+  }
+  if (element.matches(TOP_LAYER_SELECTOR)) {
+    return true;
+  }
+  return (
+    element.matches(FIXED_BAR_SELECTOR) && !element.closest(TOP_LAYER_SELECTOR)
+  );
 };
 
 // The movement, played on pictures no static rule can name. The keyframes are
@@ -48055,6 +48114,35 @@ const travelRule = (side, names, movementProperty) => {
     )
     .join(",");
   return `${selector}{animation-name:${animationName};animation-timing-function:ease;animation-fill-mode:both}`;
+};
+
+// Says, to every group nested in the group of a furniture only the state
+// arriving has, which furniture that is: no API gives the parent of a group (see
+// carryNestedGroups in transition_window.js, which reads it).
+const nestedInArrivingRules = (namesArriving) => {
+  if (!CSS.supports(GROUP_PROPERTY, "contain")) {
+    return "";
+  }
+  return namesArriving
+    .map(
+      (name) =>
+        `:root[${TRANSITION_ATTRIBUTE$1}]::view-transition-group-children(${name}){${NESTED_IN_ARRIVING_PROPERTY}:${name}}`,
+    )
+    .join("");
+};
+
+/**
+ * Where the groups nested in a furniture's own are placed from, in the window:
+ * the corner of its padding box.
+ */
+const readFurnitureCorner = (furnitureName) => {
+  for (const element of namedElements) {
+    if (nameByElement.get(element) === furnitureName) {
+      const { top, left } = element.getBoundingClientRect();
+      return { top: top + element.clientTop, left: left + element.clientLeft };
+    }
+  }
+  return null;
 };
 
 /**
@@ -48081,6 +48169,7 @@ const releaseTransitionFurniture = (owner) => {
   }
   furnitureOwner = null;
   furnitureHeld = false;
+  document.documentElement.removeAttribute(BAR_INSIDE_ATTRIBUTE);
   for (const element of namedElements) {
     element.style.removeProperty(NAME_PROPERTY$1);
     element.style.removeProperty(GROUP_PROPERTY);
@@ -48141,12 +48230,10 @@ const pressLandsOnFurniture = (element, x, y) => {
 };
 
 // One stand-in per open wall over the pages, and one filter per open wall on
-// every bar outside them, walls in document order: they stack in the top
-// layer, and what dims the document is all of them. A wall open anywhere
+// every bar photographed apart from them, walls in document order: they stack in
+// the top layer, and what dims the document is all of them. A wall open anywhere
 // covers everything the document paints, so the sources are looked for in the
-// whole document — a dialog opened from a bar dims the pages too. A bar inside
-// the area is part of the pages' picture, and the area's stand-in answers for
-// it.
+// whole document — a dialog opened from a bar dims the pages too.
 const paintTransitionWalls = (areaElement) => {
   removeTransitionWalls();
   const sources = Array.from(
@@ -48171,7 +48258,7 @@ const paintTransitionWalls = (areaElement) => {
     wall.style.height = `${areaRect.height}px`;
     wallElements.push(wall);
   }
-  for (const bar of barsOutside(areaElement)) {
+  for (const bar of barsApart(areaElement)) {
     dimBarPicture(bar, sources);
   }
   return sources;
@@ -48194,15 +48281,15 @@ const removeTransitionWalls = () => {
 };
 
 // What is photographed on its own and carries the wall in its picture: the
-// pages, and every bar outside them.
+// pages, and every bar.
 const pictureTargets = (areaElement) => {
-  return [areaElement, ...barsOutside(areaElement)];
+  return [areaElement, ...barsApart(areaElement)];
 };
 
-const barsOutside = (areaElement) => {
+const barsApart = (areaElement) => {
   const bars = [];
   for (const bar of document.querySelectorAll(FIXED_BAR_SELECTOR)) {
-    if (!areaElement.contains(bar)) {
+    if (isRendered(bar) && isApartFromPages(bar, areaElement)) {
       bars.push(bar);
     }
   }
@@ -48898,6 +48985,12 @@ let windowOwner = null;
 let windowElement = null;
 // Stops re-reading the arriving state's corner, when a movement is on.
 let unfollowArrivingState = null;
+// The corner of the state being left, carried with the outer offset like the
+// property publishing it.
+let leavingCorner = null;
+// Where the viewport's corner stands in the space the pictures are drawn in,
+// once they exist (see placeTransitionWindow).
+let viewportCorner = { top: 0, left: 0 };
 
 /**
  * The state being left, taken while rendering is held — the page arriving is
@@ -48946,6 +49039,8 @@ const holdTransitionWindow = (owner, element, stateBefore) => {
     rectBefore.right > rectAfter.right ? rectBefore.right : rectAfter.right;
   windowOwner = owner;
   windowElement = element;
+  leavingCorner = { top: rectBefore.top, left: rectBefore.left };
+  viewportCorner = { top: 0, left: 0 };
   // Pictures of a movement this one took over from are placed by the browser
   // until this one's own pictures exist.
   document.documentElement.removeAttribute(WINDOW_PLACED_ATTRIBUTE);
@@ -48992,9 +49087,90 @@ const placeTransitionWindow = (owner, groupName) => {
   }
   const placement = new DOMMatrixReadOnly(transform);
   const rect = windowElement.getBoundingClientRect();
-  setTransitionValue(VIEWPORT_TOP_PROPERTY, `${placement.m42 - rect.top}px`);
-  setTransitionValue(VIEWPORT_LEFT_PROPERTY, `${placement.m41 - rect.left}px`);
+  viewportCorner = {
+    top: placement.m42 - rect.top,
+    left: placement.m41 - rect.left,
+  };
+  setTransitionValue(VIEWPORT_TOP_PROPERTY, `${viewportCorner.top}px`);
+  setTransitionValue(VIEWPORT_LEFT_PROPERTY, `${viewportCorner.left}px`);
   document.documentElement.setAttribute(WINDOW_PLACED_ATTRIBUTE, "");
+};
+
+const GROUP_PSEUDO_ELEMENT_PREFIX = "::view-transition-group(";
+
+/**
+ * Called once the pictures exist, with the name the box was captured under.
+ *
+ * An element both states name, nested in another group, travels from where it
+ * stood in the state being left to where it stands in the state arriving, and
+ * the browser measures each of the two from the corner its parent has in that
+ * state. The group is placed from the second, so the first is brought to it, in
+ * the keyframe the group leaves from. Two parents have another corner there:
+ *
+ * - the box: the corner it had, the corner it has (the group is offset by the
+ *   second, --navi-transition-nested-top in route_transition.jsx).
+ * - a furniture only the state arriving has — each page has its own bar and the
+ *   two hold one name, a part of the page goes into the bar of the next one, or
+ *   into a dialog open there: it had no corner, and the browser measures from the
+ *   space the pictures are drawn in. The parent in the state being left does not
+ *   matter: the group is nested where the state arriving has it.
+ *
+ * In that keyframe rather than by an animation of the offset beside the
+ * browser's: between a page scrolled far and one that is not, the two are
+ * thousands of pixels each way, and one a frame late shows.
+ */
+const carryNestedGroups = (owner, groupName) => {
+  if (owner !== windowOwner) {
+    return;
+  }
+  const rect = windowElement.getBoundingClientRect();
+  const fromBox = {
+    x: leavingCorner.left - rect.left,
+    y: leavingCorner.top - rect.top,
+  };
+  for (const animation of document.getAnimations()) {
+    const { effect } = animation;
+    const pseudoElement = effect?.pseudoElement;
+    if (
+      !pseudoElement?.startsWith(GROUP_PSEUDO_ELEMENT_PREFIX) ||
+      pseudoElement === `${GROUP_PSEUDO_ELEMENT_PREFIX}${groupName})`
+    ) {
+      continue;
+    }
+    const groupStyle = getComputedStyle(
+      document.documentElement,
+      pseudoElement,
+    );
+    let shift = null;
+    const arrivingName = groupStyle
+      .getPropertyValue(NESTED_IN_ARRIVING_PROPERTY)
+      .trim();
+    if (arrivingName) {
+      const corner = readFurnitureCorner(arrivingName);
+      if (corner) {
+        shift = {
+          x: -(viewportCorner.left + corner.left),
+          y: -(viewportCorner.top + corner.top),
+        };
+      }
+    } else if (
+      groupStyle.getPropertyValue("--navi-transition-nested-top").trim()
+    ) {
+      shift = fromBox;
+    }
+    if (!shift || (shift.x === 0 && shift.y === 0)) {
+      continue;
+    }
+    const [from] = effect.getKeyframes();
+    // Keyframes of the application's own say where they start from.
+    if (!from || from.offset !== 0 || !from.transform?.startsWith("matrix")) {
+      continue;
+    }
+    // The last keyframe is left out: the browser's own has none, the group ends
+    // where its style puts it, which follows the live element.
+    from.transform = `translate(${shift.x}px, ${shift.y}px) ${from.transform}`;
+    effect.setKeyframes([from]);
+  }
 };
 
 // The live layout takes the box back. A discontinuity by construction — the
@@ -49007,6 +49183,7 @@ const releaseTransitionWindow = (owner) => {
   }
   windowOwner = null;
   windowElement = null;
+  leavingCorner = null;
   if (unfollowArrivingState) {
     unfollowArrivingState();
   }
@@ -49045,7 +49222,8 @@ const followArrivingState = (element, rectAtHold, heldAt) => {
       outerTop = outerScroll.top;
       const shift = heldAt.outerScroll.top - outerTop;
       setTransitionValue(WINDOW_TOP_PROPERTY, `${heldAt.windowTop + shift}px`);
-      setTransitionValue(WINDOW_OLD_TOP_PROPERTY, `${heldAt.oldTop + shift}px`);
+      leavingCorner.top = heldAt.oldTop + shift;
+      setTransitionValue(WINDOW_OLD_TOP_PROPERTY, `${leavingCorner.top}px`);
     }
     if (outerScroll.left !== outerLeft) {
       outerLeft = outerScroll.left;
@@ -49054,10 +49232,8 @@ const followArrivingState = (element, rectAtHold, heldAt) => {
         WINDOW_LEFT_PROPERTY,
         `${heldAt.windowLeft + shift}px`,
       );
-      setTransitionValue(
-        WINDOW_OLD_LEFT_PROPERTY,
-        `${heldAt.oldLeft + shift}px`,
-      );
+      leavingCorner.left = heldAt.oldLeft + shift;
+      setTransitionValue(WINDOW_OLD_LEFT_PROPERTY, `${leavingCorner.left}px`);
     }
     frame = requestAnimationFrame(read);
   });
@@ -49482,7 +49658,7 @@ const css$1b = /* css */`@property --navi-route-transition-leave {
       z-index: 1;
     }
 
-    &::view-transition-group(.navi_furniture_leaving), &::view-transition-group(.navi_furniture_arriving), &::view-transition-group(.navi_furniture_shared) {
+    &::view-transition-group(.navi_furniture_leaving), &::view-transition-group(.navi_furniture_arriving), &::view-transition-group(.navi_furniture_shared), &::view-transition-group(.navi_nav_indicator) {
       z-index: 2;
     }
 
@@ -49492,13 +49668,13 @@ const css$1b = /* css */`@property --navi-route-transition-leave {
 
     &[data-navi-route-transition-covered="old"] {
       &::view-transition-group(.navi_furniture_leaving) {
-        z-index: 0;
+        z-index: -1;
       }
     }
 
     &[data-navi-route-transition-covered="new"] {
       &::view-transition-group(.navi_furniture_arriving) {
-        z-index: 0;
+        z-index: -1;
       }
     }
 
@@ -49521,14 +49697,6 @@ const css$1b = /* css */`@property --navi-route-transition-leave {
     animation-duration: var(--navi-route-transition-duration, .3s);
   }
 
-  &::view-transition-group(navi-route-transition), &::view-transition-image-pair(navi-route-transition) {
-    overflow: clip;
-  }
-
-  &::view-transition-group-children(navi-route-transition) {
-    overflow: clip;
-  }
-
   &::view-transition-group(navi-route-transition) {
     top: calc(var(--navi-transition-window-top) - var(--navi-transition-window-new-top));
     left: calc(var(--navi-transition-window-left) - var(--navi-transition-window-new-left));
@@ -49539,6 +49707,64 @@ const css$1b = /* css */`@property --navi-route-transition-leave {
           var(--navi-route-transition-clip-bottom)
           var(--navi-route-transition-clip-left));
     animation-name: none;
+  }
+
+  @supports (view-transition-group: contain) {
+    &[data-navi-route-transition-bar-inside] {
+      &::view-transition-group(navi-route-transition) {
+        clip-path: none;
+      }
+
+      &::view-transition-image-pair(navi-route-transition) {
+        clip-path: inset(var(--navi-route-transition-clip-top)
+              var(--navi-route-transition-clip-right)
+              var(--navi-route-transition-clip-bottom)
+              var(--navi-route-transition-clip-left));
+      }
+    }
+  }
+
+  &::view-transition-group-children(*) {
+    --navi-transition-nested-top: var(--navi-transition-nested-inner-top);
+    --navi-transition-nested-left: var(--navi-transition-nested-inner-left);
+    --navi-transition-nested-leaving-top: var(--navi-transition-nested-inner-top);
+    --navi-transition-nested-leaving-left: var(--navi-transition-nested-inner-left);
+    --navi-transition-nested-carried-top: initial;
+    --navi-transition-nested-carried-left: initial;
+    --navi-transition-nested-in-arriving: initial;
+  }
+
+  &::view-transition-group-children(navi-route-transition) {
+    --navi-transition-nested-top: calc(var(--navi-transition-window-new-top) - var(--navi-transition-window-top));
+    --navi-transition-nested-left: calc(var(--navi-transition-window-new-left) - var(--navi-transition-window-left));
+    --navi-transition-nested-leaving-top: calc(var(--navi-transition-window-old-top) - var(--navi-transition-window-top));
+    --navi-transition-nested-leaving-left: calc(var(--navi-transition-window-old-left) - var(--navi-transition-window-left));
+    --navi-transition-nested-carried-top: calc(var(--navi-transition-window-new-top) - var(--navi-transition-window-old-top));
+    --navi-transition-nested-carried-left: calc(var(--navi-transition-window-new-left) - var(--navi-transition-window-old-left));
+  }
+
+  &::view-transition-group(*) {
+    top: var(--navi-transition-nested-top, 0px);
+    left: var(--navi-transition-nested-left, 0px);
+    --navi-transition-nested-inner-top: initial;
+    --navi-transition-nested-inner-left: initial;
+  }
+
+  &::view-transition-old(*):only-child {
+    top: calc(var(--navi-transition-nested-leaving-top, 0px) - var(--navi-transition-nested-top, 0px));
+    left: calc(var(--navi-transition-nested-leaving-left, 0px) - var(--navi-transition-nested-left, 0px));
+  }
+
+  &::view-transition-group(.navi_furniture_leaving) {
+    top: var(--navi-transition-nested-leaving-top, 0px);
+    left: var(--navi-transition-nested-leaving-left, 0px);
+    --navi-transition-nested-inner-top: var(--navi-transition-nested-carried-top);
+    --navi-transition-nested-inner-left: var(--navi-transition-nested-carried-left);
+  }
+
+  &::view-transition-old(.navi_furniture_leaving):only-child {
+    top: 0;
+    left: 0;
   }
 
   &[data-navi-transition-window-placed]::view-transition-group(navi-route-transition) {
@@ -50938,6 +51164,7 @@ const playTransition = (transition, {
   const viewTransitionReady = () => {
     // Read before anything below writes to the document.
     placeTransitionWindow(transition, AREA_NAME);
+    carryNestedGroups(transition, AREA_NAME);
     startTransitionFurniture(transition, {
       duration: transition.duration
     });
@@ -55470,7 +55697,20 @@ const sendClosedPickerChange = (
     change();
     return;
   }
+  const uiStateBefore = controller.uiState;
   const runCommand = changeHoldingCommand(controller, change);
+  if (compareTwoJsValues(controller.uiState, uiStateBefore)) {
+    if (controller.actionInFlight) {
+      // On its way already (optimistic), with its command behind it.
+      return;
+    }
+    // Accepted already: nothing to send, nothing for the command to wait for.
+    // A value whose action failed is still an edit, and goes again.
+    if (!controller.holdsEdit()) {
+      runCommand?.();
+      return;
+    }
+  }
   // `requester`: the source of a command may have claimed the press to send
   // this very change (see isAimedAtSelfInteractionsBelow).
   const completion = watchActionCompletion(controlHost, () =>
@@ -55494,6 +55734,111 @@ const changeHoldingCommand = (controller, change) => {
     controller.commandDeferral = null;
   }
   return heldCommand;
+};
+
+/**
+ * What a `--navi-update` or a `--navi-clear` changes in a control is sent, when
+ * that control has an `action`.
+ *
+ * A field sends it by itself: the command makes it dispatch an `input`, and
+ * that is what its action answers. One whose action waits for it to be left
+ * (`actionEvent="change"`) is told so when nobody is in it to leave it.
+ *
+ * Two kinds of control hear no such event:
+ * - a picker, whose action waits for a close (see picker_closed_change.js);
+ * - a control whose action is set off by what the person does in it, which the
+ *   command goes past: a group by a press on one of its parts, a wheel by its
+ *   settling. Those carry `sendsCommandedChange`, and are sent from here.
+ *
+ * Called by the commands only. Every other value put on such a control (a group
+ * placing its children, a signal followed, a reset) is the control being told,
+ * not asked.
+ *
+ * Returns null, or while the action it started is running, what to hand a
+ * callback to for it to run once that action succeeded.
+ */
+
+
+const sendCommandedChange = (
+  element,
+  { event, name, requester, change },
+) => {
+  const controlHost = findControlHost(element) || element;
+  const controller = controlHost.__uiStateController__;
+  if (controller && isUnattendedFieldSentOnceLeft(controller, controlHost)) {
+    const uiStateBefore = controller.uiState;
+    change();
+    if (!compareTwoJsValues(controller.uiState, uiStateBefore)) {
+      controlHost.dispatchEvent(
+        chainEvent(new Event("change", { bubbles: true }), event),
+      );
+    }
+    return null;
+  }
+  if (!controller?.sendsCommandedChange) {
+    sendClosedPickerChange(element, { event, name, requester, change });
+    return null;
+  }
+  const uiStateBefore = controller.uiState;
+  change();
+  if (
+    !someActionAnswers(controller) ||
+    compareTwoJsValues(controller.uiState, uiStateBefore)
+  ) {
+    return null;
+  }
+  const requesterController = requester?.__uiStateController__;
+  if (requesterController?.parentUIStateController === controller) {
+    // A button standing in the group is one of its parts: the end of its press
+    // runs the group's action already (auto_group_action in control_hooks.jsx).
+    return null;
+  }
+  // The group's command, left waiting for the action by the change just made.
+  const runCommand = controller.takeCommandAwaitingAction?.(event);
+  if (requesterController?.props.action) {
+    // `<Button action={remove} command="--navi-clear">`: the removal is the
+    // request, and it succeeded; the command only brings the control in line.
+    runCommand?.();
+    return null;
+  }
+  const completion = watchActionCompletion(controlHost, () =>
+    dispatchRequestAction(controlHost, { event, name, requester }),
+  );
+  let onSent = null;
+  runWhenActionSucceeded(completion, () => {
+    runCommand?.();
+    onSent?.();
+  });
+  if (!completion.isRunning) {
+    return null;
+  }
+  return (callback) => {
+    onSent = callback;
+  };
+};
+
+// With the focus in the field, leaving it sends what the command put there.
+const isUnattendedFieldSentOnceLeft = (controller, controlHost) => {
+  const { controlType, props } = controller;
+  return (
+    (controlType === "input" || controlType === "select") &&
+    Boolean(props.action) &&
+    props.actionEvent === "change" &&
+    controlHost !== document.activeElement
+  );
+};
+
+// Its own action, or the one of the group it is a part of, which the end of its
+// own run sets off: a wheel in a time, a time in a range.
+const someActionAnswers = (controller) => {
+  if (controller.props.action) {
+    return true;
+  }
+  const parentController = controller.parentUIStateController;
+  return Boolean(
+    parentController?.sendsCommandedChange &&
+    someActionAnswers(parentController),
+  );
 };
 
 /**
@@ -56041,7 +56386,7 @@ const updateCommand = (source, event, { argument }) => {
           const valueToSet = toggle
             ? toggledValue(getUIStateFromElement(target), commandValue)
             : commandValue;
-          sendClosedPickerChange(target, {
+          sendCommandedChange(target, {
             event,
             name: "--navi-update",
             requester: source,
@@ -56049,6 +56394,7 @@ const updateCommand = (source, event, { argument }) => {
               dispatchRequestSetUIState(target, valueToSet, {
                 event,
                 behavior: smooth ? "smooth" : undefined,
+                commanded: true,
               });
             },
           });
@@ -56068,6 +56414,7 @@ const clearCommand = (source, event, { control }) => {
   const fromInput = source.closest(`[navi-control="input"]`);
 
   const performClear = (clearEvent) => {
+    let whenSent = null;
     dispatchRequestInteraction(target, {
       event: clearEvent,
       name: "--navi-clear",
@@ -56076,7 +56423,7 @@ const clearCommand = (source, event, { control }) => {
       requester: source,
       prevented: () => clearEvent.preventDefault(),
       allowed: () => {
-        sendClosedPickerChange(target, {
+        whenSent = sendCommandedChange(target, {
           event: clearEvent,
           name: "--navi-clear",
           requester: source,
@@ -56104,9 +56451,18 @@ const clearCommand = (source, event, { control }) => {
     // picker names the input it empties), and a close resolved from it would
     // aim at that input's picker — busy with the send it was just handed —
     // rather than at the popup the cross is in.
-    triggerNaviCommand(popup, "--navi-close", clearEvent, {
-      optional: true,
-    });
+    const closePopup = () => {
+      triggerNaviCommand(popup, "--navi-close", clearEvent, {
+        optional: true,
+      });
+    };
+    if (whenSent) {
+      // The clear is being sent: closed now, the popup would refuse, held by
+      // the control running it.
+      whenSent(closePopup);
+      return;
+    }
+    closePopup();
   };
 
   return {
@@ -60299,6 +60655,15 @@ const createLeafControllerScope = (
     // picker's change sent with its action) — see the command trigger in
     // onUIAction below.
     commandDeferral: null,
+    // The command of a field whose value is not sent yet: the latest change's,
+    // taken by the run that sends it (see onnavi_action_start in
+    // control_hooks.jsx).
+    commandAwaitingAction: null,
+    takeCommandAwaitingAction: () => {
+      const runCommand = controller.commandAwaitingAction;
+      controller.commandAwaitingAction = null;
+      return runCommand;
+    },
     getManagedControls: () => {
       if (controller.facadeChild) {
         const child = controller.facadeChild;
@@ -60319,7 +60684,12 @@ const createLeafControllerScope = (
     mergeIntoRequestingGroup: (e) => {
       mergeRequesterButtonIntoGroup(controller, e);
     },
-    onUIAction: (e, { skipCommand, skipBoundSignal } = {}) => {
+    // `nothingToSend`: the control was acted on and holds what was accepted
+    // already, so no action follows.
+    onUIAction: (
+      e,
+      { skipCommand, skipBoundSignal, nothingToSend = false } = {},
+    ) => {
       if (controlType === "button") {
         mergeRequesterButtonIntoGroup(controller, e);
       }
@@ -60334,7 +60704,7 @@ const createLeafControllerScope = (
         debugUIState(`calling uiAction for ${controlType}`, value);
         s.uiAction(value, e);
       }
-      if (skipCommand) ; else {
+      if (!skipCommand) {
         const command = controller.controlHostProps.command;
         if (command) {
           const element = controller.ref.current;
@@ -60360,6 +60730,12 @@ const createLeafControllerScope = (
               if (runCommand) {
                 controller.commandDeferral(runCommand);
               }
+            } else if (
+              !nothingToSend &&
+              commandWaitsForFieldAction(controller, command)
+            ) {
+              controller.commandAwaitingAction =
+                resolveNaviCommand(element, command, e) || null;
             } else {
               triggerNaviCommand(element, command, e);
             }
@@ -60388,8 +60764,19 @@ const createLeafControllerScope = (
           (e.type === "facade_child_mount_sync" && !controller.holdsEdit())
         ) {
           controller.state = newUIState;
-          controller.startState = newUIState;
+          if (!findEvent(e, "held_value_placed")) {
+            controller.startState = newUIState;
+          }
         }
+      }
+      // The outside moved the group or the picker around this control: its
+      // share is as accepted as a value the outside gives it directly.
+      if (
+        isPropagateDownEvent(e) &&
+        isMovedByTheOutside(e) &&
+        (!controller.hasStateProp || controller.props.signal)
+      ) {
+        controller.state = newUIState;
       }
       const stateIsTheSame = compareTwoJsValues(newUIState, currentUIState);
       if (stateIsTheSame) {
@@ -60441,7 +60828,12 @@ const createLeafControllerScope = (
           // avoid a duplicate uiAction on the same user gesture.
           return false;
         }
-        controller.onUIAction(e);
+        controller.onUIAction(e, {
+          // An "input" is a change its action still has to answer: the state
+          // is in place already when this control dispatched it.
+          // An edit refused, failed or not sent yet is not accepted either.
+          nothingToSend: e.type !== "input" && !controller.holdsEdit(),
+        });
         return false;
       }
       // Where the change somebody made starts: what it draws is photographed
@@ -60707,10 +61099,10 @@ const createLeafControllerScope = (
               );
               syntheticInputFired = true;
             }
-          } else if (el.tagName === "SELECT") {
+          } else if (el.tagName === "SELECT" || el.tagName === "TEXTAREA") {
             debugUIState(
               e,
-              `dispatching synthetic input event for select "${newUIState}"`,
+              `dispatching synthetic input event for ${el.tagName.toLowerCase()} "${newUIState}"`,
             );
             // A plain Event, not an InputEvent: that is what the browser
             // itself fires on a select, and input_effect reads the value off
@@ -60722,7 +61114,6 @@ const createLeafControllerScope = (
             );
             syntheticInputFired = true;
           }
-          // TODO: textarea
         }
       }
       if (!syntheticInputFired) {
@@ -60743,13 +61134,16 @@ const createLeafControllerScope = (
     },
     clearUIState: (e) => {
       controller.setUIState(resolveClearedUIState(controller), e);
+      emptyUnreadableText(controller);
     },
     // Back to where the control starts. What it accepted meanwhile stays
     // the rollback target: a reset is a value put on the control, not one
     // the outside said yes to.
     resetUIState: (e) => {
+      controller.commandAwaitingAction = null;
       const resetUIState = resolveResetUIState(controller);
       controller.setUIState(resetUIState, e);
+      emptyUnreadableText(controller);
       // A bound signal mirrors what the control holds (see
       // PROPAGATE_DOWN_EVENT_SET), so it goes back too.
       writeBoundSignal(resetUIState);
@@ -60758,7 +61152,9 @@ const createLeafControllerScope = (
     // Back to what the outside last accepted: the run that took the
     // value away failed or was called off, or the edit was cancelled.
     rollbackUIState: (e) => {
+      controller.commandAwaitingAction = null;
       controller.setUIState(controller.state, e);
+      emptyUnreadableText(controller);
       // What the control holds moved back, and a bound signal mirrors what
       // it holds (see PROPAGATE_DOWN_EVENT_SET). Left on the value the
       // rollback just undid — written there by the control itself at the
@@ -61139,11 +61535,6 @@ const resolveCalloutAnchorElement = (element, event) => {
   return controlHost;
 };
 
-// A run that came back with a yes settles what the control is worth — but only
-// for the control the run BELONGS to. Anything with a `command` still fires its
-// own navi_action_* events (it is given a placeholder action so they exist),
-// and taking those for an acknowledgement is how a row would remember its own
-// selection as accepted and hand it back on the group's rollback.
 /**
  * A named button says which button sent: its name and value join the value of
  * the group asking for it (a Form, a ControlGroup), as HTML's submitter does.
@@ -61182,7 +61573,13 @@ const mergeRequesterButtonIntoGroup = (buttonController, e) => {
   );
 };
 
-// The run answered: what it went out with is accepted, carried by the
+// A run that came back with a yes settles what the control is worth — but only
+// for the control the run BELONGS to. Anything with a `command` still fires its
+// own navi_action_* events (it is given a placeholder action so they exist),
+// and taking those for an acknowledgement is how a row would remember its own
+// selection as accepted and hand it back on the group's rollback.
+//
+// What the run went out with is what is accepted, carried by the
 // navi_action_allowed event that started it (see control_action.js).
 const acknowledgeOwnAction = (controller, actionEndEvent) => {
   if (!controller.props.action) {
@@ -61452,25 +61849,22 @@ const GROUP_DEFAULTS = {
  * Whenever a child fires a UI action, the group re-aggregates all child states
  * via `aggregateChildStates` and reacts accordingly.
  *
- * **Three distinct methods — each with a clear responsibility**:
+ * **What moves the group**:
  *
- * - `setUIState(newUIState, e)` — called when a child UI action **changes** the aggregated value.
- *   Updates the group state, then calls `onUIAction(e)` for user-observable reactions
- *   (uiAction, command), then dispatches `navi_ui_state_change` so `control_hooks.jsx`
- *   can trigger the action pipeline (constraints → execute action).
+ * - `onChildUIAction(child, e, { stateChanged, silent })` — a child said something. When
+ *   its state moved, the group re-aggregates and `applyState` tells everyone: the bound
+ *   signal, the parent, `uiAction`, the command, `navi_ui_state_change`. When it did not
+ *   (re-clicking the selected radio), only `onUIAction` runs. `silent` (a child mounting,
+ *   unmounting) brings the group up to date without `uiAction` nor command.
  *
- * - `syncInternalState(newUIState)` — called silently during mount/unmount/render-batch.
- *   Updates state and signal with no external reactions whatsoever.
+ * - `setUIState(newUIState, e)` — a value put ON the group (a parent, a picker,
+ *   `--navi-update`): placed on the children, then told like the above, the command
+ *   only when somebody asked for that value (`--navi-update`).
  *
- * - `onUIAction(e)` — called when a child's UI action does **not** change the aggregated
- *   value (e.g. re-clicking an already-selected radio). Fires `uiAction` + `command` only;
- *   does not touch state, does not trigger the action pipeline.
+ * - `syncInternalState(newUIState)` — moves the state and its signal, tells nobody else.
  *
- * **Child UI action flow**:
- * 1. Child leaf fires `onChildUIAction(e, { stateChanged })`.
- * 2. Group's `onChildUIAction` receives it.
- *    - If `stateChanged=true`: re-aggregates → `setUIState` → full reactions + action pipeline.
- *    - If `stateChanged=false`: calls `onUIAction` → uiAction + command only.
+ * The group's `action` is not run from here: it follows the child's own run
+ * (`auto_group_action` in control_hooks.jsx).
  *
  * **Filtering**: `childControlFilter` can exclude certain child types from aggregation
  * (e.g. ignoring buttons inside a selectable list).
@@ -61577,11 +61971,12 @@ const useUIGroupStateController = (
   // A group told what it holds holds it from the start, before any child has
   // registered to show it: what it was given is the answer, and the children
   // are where that answer is shown (see stateGivenFromAbove).
-  const stateInitial = hasValueProp
-    ? value
-    : hasDefaultValueProp && defaultValue !== undefined
-      ? defaultValue
-      : fallbackState;
+  const stateInitial =
+    hasValueProp && (value !== undefined || !stateShapeIsTheDefaultOne)
+      ? value
+      : hasDefaultValueProp && defaultValue !== undefined
+        ? defaultValue
+        : fallbackState;
   const groupIsRenderingRef = useRef(false);
   const pendingChangeRef = useRef(null);
   groupIsRenderingRef.current = true;
@@ -61802,7 +62197,10 @@ const createGroupControllerScope = (
 
   // onChange and applyState live inside init so they close over the stable
   // signals/pubsub without needing external refs.
-  const onChange = (e, { notifyExternal, actingChild }) => {
+  //
+  // `stateNow`: what stands for the children that are not there, when it is
+  // not what the group holds (a reset, a clear).
+  const onChange = (e, { notifyExternal, actingChild, ...rest }) => {
     if (groupIsRenderingRef.current) {
       // Held until the layout effect below, WITH what it asked for: a child
       // whose bound signal was written from the outside changes during the
@@ -61842,7 +62240,11 @@ const createGroupControllerScope = (
     const groupUIState =
       notifyExternal === "silent" && controller.stateGivenFromAbove
         ? controller.uiState
-        : aggregateGroupUIState(controller.uiState);
+        : aggregateGroupUIState(
+            Object.hasOwn(rest, "stateNow")
+              ? rest.stateNow
+              : controller.uiState,
+          );
     if (!isDebugNoop(debugUIGroup)) {
       debugUIGroup(
         e,
@@ -61931,12 +62333,10 @@ const createGroupControllerScope = (
   // for a group whose value is its children's put together.
   //
   // Called from every path where what the group holds really moves:
-  // applyState when the change is notified outward, the mount/unmount syncs
-  // when the group only brings itself up to date, and the value arriving
-  // from above (see isPropagateDownEvent). Which one it is gets decided at
-  // each call site rather than guessed at here — the initial push, and any
-  // sync of a group that is showing a value it was handed, leave the signal
-  // alone.
+  // applyState when the change is notified outward or arrives from above,
+  // the mount/unmount syncs when the group only brings itself up to date.
+  // Decided at each call site rather than guessed at here: a sync of a group
+  // showing a value it was handed leaves the signal alone.
   const writeBoundSignal = (newUIState) => {
     const boundSignal = s.props?.signal;
     if (boundSignal) {
@@ -61988,10 +62388,35 @@ const createGroupControllerScope = (
     }
   };
 
+  // A reset, a rollback, a clear reaching every child that answers.
+  const cascadeToChildren = (eventType, e, visitChild) => {
+    const cascadeEvent = new CustomEvent(eventType, { detail: {} });
+    chainEvent(cascadeEvent, e);
+    whilePlacingChildren(() => {
+      for (const child of childUIStateControllerArray) {
+        if (shouldPropagateStateToChild(child)) {
+          visitChild(child, cascadeEvent);
+        }
+      }
+    });
+  };
+  // Where a reset takes the group when the group itself says it (see
+  // resolveResetUIState for a leaf). `undefined`: each child knows its own.
+  const resolveGroupStart = () => {
+    const { props, hasValueProp, value } = s.controller;
+    if (hasValueProp) {
+      return value;
+    }
+    if (Object.hasOwn(props, "defaultValue")) {
+      return props.defaultValue;
+    }
+    return props.signal?.options?.getDefaultValue(false);
+  };
+
   const applyState = (
     newUIState,
     e,
-    { internalBehavior = false, actingChild } = {},
+    { skipCommand = false, actingChild } = {},
   ) => {
     const { controller } = s;
     const currentUIState = controller.uiState;
@@ -62020,16 +62445,18 @@ const createGroupControllerScope = (
       );
     }
     publishUIState(newUIState);
-    if (!internalBehavior) {
-      writeBoundSignal(newUIState);
-    }
+    writeBoundSignal(newUIState);
     s.parentUIStateController?.onChildUIAction(controller, e, {
       stateChanged: true,
     });
     controller.onUIAction(e, {
-      skipCommand: internalBehavior || nobodyActedOnTheGroup(e),
+      skipCommand: skipCommand || nobodyActedOnTheGroup(e),
+      skipBoundSignal: true,
       actingChild,
-      stateChanged: true,
+      // Asked of the group itself and already there: no action follows, so its
+      // command has none to wait for.
+      stateChanged:
+        Boolean(actingChild) || !compareTwoJsValues(newUIState, currentUIState),
     });
     const el = controller.ref.current;
     if (el) {
@@ -62072,6 +62499,16 @@ const createGroupControllerScope = (
     ref: s.ref,
     getPropFromState: (uiState) => uiState,
     distributeChildUIState: resolvedDistributeChildUIState,
+    shapeIsTheDefaultOne: stateShapeIsTheDefaultOne,
+    // `undefined` is how a group is emptied (a parent's object not naming it,
+    // its signal or its `value` saying nothing): for the default shape, the
+    // empty of its type — not a value of the wrong shape to refuse.
+    inGroupShape: (groupUIState) => {
+      if (groupUIState === undefined && stateShapeIsTheDefaultOne) {
+        return fallbackState;
+      }
+      return groupUIState;
+    },
     // One pass over every child, which is what a plural distribute needs:
     // it is asked once, sees the whole group, and answers for all of them.
     placeChildrenUIState: (groupUIState, e, { except } = {}) => {
@@ -62110,28 +62547,24 @@ const createGroupControllerScope = (
     },
     // Where the group puts a value on ONE child: the only place that knows
     // what each child gets, and the only one that sees a child it cannot
-    // place — see warnChildAnswersForItself.
+    // place — see warnChildAnswersForItself. Answers whether what the group
+    // holds says anything about that child.
     placeChildUIState: (childUIStateController, groupUIState, e) => {
       if (!shouldPropagateStateToChild(childUIStateController)) {
-        return;
+        return false;
       }
       const childNewState = resolvedDistributeChildUIState(
         groupUIState,
         childUIStateController,
       );
       if (childNewState === CANNOT_DERIVE) {
-        return;
+        return false;
       }
       placeOneChild(childUIStateController, childNewState, e);
+      return true;
     },
     setUIState: (newUIState, e) => {
-      // `undefined` is how a parent empties a child (see the object
-      // group's distributeChildUIState): what a leaf holds when it holds
-      // nothing, and for a group of the default shape, the empty of its
-      // type — not a value of the wrong shape to refuse.
-      if (newUIState === undefined && stateShapeIsTheDefaultOne) {
-        newUIState = fallbackState;
-      }
+      newUIState = controller.inGroupShape(newUIState);
       if (
         stateType === "object" &&
         stateShapeIsTheDefaultOne &&
@@ -62176,10 +62609,9 @@ const createGroupControllerScope = (
         }
         return;
       }
-      applyState(groupUIState, e, { internalBehavior: true });
-      if (isPropagateDownEvent(e)) {
-        writeBoundSignal(groupUIState);
-      }
+      // The group's command follows what somebody asked of the group itself (a
+      // `--navi-update`), not a value navi puts on it.
+      applyState(groupUIState, e, { skipCommand: !e.detail?.commanded });
     },
     syncInternalState: (newUIState) => {
       const currentUIState = controller.uiState;
@@ -62199,10 +62631,8 @@ const createGroupControllerScope = (
       // the case where the state did not move but the user acted all the
       // same — a picker whose suggestion was confirmed untouched, say. A
       // leaf control writes its signal from its own onUIAction for exactly
-      // this reason; setting a signal to what it already holds is a no-op,
-      // so the paths that write twice cost nothing. Not for a value the
-      // group follows (its signal moved, its `value` came back down): the
-      // signal is what it follows.
+      // this reason. Not for a value the group follows (its signal moved,
+      // its `value` came back down): the signal is what it follows.
       if (!skipBoundSignal) {
         writeBoundSignal(currentUIState);
       }
@@ -62270,25 +62700,31 @@ const createGroupControllerScope = (
       debugUIGroup(
         `${controlType}.registerChild("${childControlType}") -> registered (total: ${childUIStateControllerArray.length})`,
       );
+      // What the group HOLDS, not what it started on: a row scrolled back
+      // into a virtualized list, a field shown again, shows the answer given
+      // meanwhile. A group told what it holds places every child; one that
+      // was not (a popup built at open, items loaded later) must actually
+      // hold something, and the child have nothing of its own to show — one
+      // arriving with its own default is answering, and the group is what
+      // its answers add up to.
+      const groupWasTold =
+        controller.hasDefaultValueProp && controller.defaultValue !== undefined;
       const stateToPlaceChildFrom = controller.hasValueProp
         ? controller.value
-        : controller.hasDefaultValueProp
-          ? controller.defaultValue
-          : // What the group HOLDS, for a child arriving after the value
-            // did: a list item loaded later, a row scrolled back into a
-            // virtualized list, a popup built at open. Two conditions, and
-            // both are about not overwriting an answer with a silence — the
-            // group must actually hold something, and the child must have
-            // nothing of its own to show (one arriving with its own default
-            // is answering, and the group is what its answers add up to).
-            uiStateHoldsNothing(controller.uiState) ||
-              !uiStateHoldsNothing(childUIStateController.uiState)
-            ? undefined
-            : controller.uiState;
+        : groupWasTold ||
+            (!uiStateHoldsNothing(controller.uiState) &&
+              uiStateHoldsNothing(childUIStateController.uiState))
+          ? controller.uiState
+          : undefined;
       if (stateToPlaceChildFrom !== undefined) {
         const initialEvent = new CustomEvent("initial_state_push", {
           detail: {},
         });
+        if (controller.props.signal || !controller.stateGivenFromAbove) {
+          // An answer, not where the child starts: a reset does not go back
+          // to it (see startState).
+          chainEvent(initialEvent, new CustomEvent("held_value_placed"));
+        }
         if (resolvedDistributeChildStates) {
           // A group answering for all its children at once has to be asked
           // again now that there is one more: what each of them shows may
@@ -62416,54 +62852,52 @@ const createGroupControllerScope = (
         notifyExternal: "silent",
       });
     },
+    // Back to where the group starts: what it says itself, and for a child
+    // it says nothing about, where that child starts. A key whose control is
+    // not there goes back with the rest.
     resetUIState: (e) => {
-      const ev = new CustomEvent("propagate_down_reset_ui_state", {
-        detail: {},
-      });
-      chainEvent(ev, e);
-      whilePlacingChildren(() => {
-        for (const c of childUIStateControllerArray) {
-          if (shouldPropagateStateToChild(c)) {
-            c.resetUIState(ev);
+      const groupStart = resolveGroupStart();
+      if (groupStart !== undefined && resolvedDistributeChildStates) {
+        const resetEvent = new CustomEvent("propagate_down_reset_ui_state", {
+          detail: {},
+        });
+        chainEvent(resetEvent, e);
+        controller.placeChildrenUIState(groupStart, resetEvent);
+      } else {
+        cascadeToChildren("propagate_down_reset_ui_state", e, (child, ev) => {
+          if (
+            groupStart === undefined ||
+            !controller.placeChildUIState(child, groupStart, ev)
+          ) {
+            child.resetUIState(ev);
           }
-        }
+        });
+      }
+      onChange(e, {
+        notifyExternal: true,
+        stateNow: groupStart === undefined ? fallbackState : groupStart,
       });
-      onChange(e, { notifyExternal: true });
       controller.followDefaultValue();
     },
     rollbackUIState: (e) => {
-      const ev = new CustomEvent("propagate_down_rollback_ui_state", {
-        detail: {},
-      });
-      chainEvent(ev, e);
-      whilePlacingChildren(() => {
-        for (const c of childUIStateControllerArray) {
-          if (shouldPropagateStateToChild(c)) {
-            c.rollbackUIState(ev);
-          }
-        }
+      cascadeToChildren("propagate_down_rollback_ui_state", e, (child, ev) => {
+        child.rollbackUIState(ev);
       });
       onChange(e, { notifyExternal: true });
       controller.followDefaultValue();
     },
     clearUIState: (e) => {
-      const ev = new CustomEvent("propagate_down_clear_ui_state", {
-        detail: {},
+      cascadeToChildren("propagate_down_clear_ui_state", e, (child, ev) => {
+        child.clearUIState(ev);
       });
-      chainEvent(ev, e);
-      whilePlacingChildren(() => {
-        for (const c of childUIStateControllerArray) {
-          if (
-            !isMonitoringChild(c) ||
-            c.controlType === "button" ||
-            c.controlType === "link"
-          ) {
-            continue;
-          }
-          c.clearUIState(ev);
-        }
+      onChange(e, { notifyExternal: true, stateNow: fallbackState });
+    },
+    // The bound signal was emptied and the group has no default to go back
+    // to: every child is back where it was before the signal said anything.
+    placeChildrenFromNothing: (e) => {
+      cascadeToChildren("propagate_down_reset_ui_state", e, (child, ev) => {
+        child.resetUIState(ev);
       });
-      onChange(e, { notifyExternal: true });
     },
     // The group was told yes, so what each of its parts shows is accepted
     // too: a group holds no value of its own — its rollback puts the
@@ -62676,15 +63110,22 @@ const updateGroupControllerScope = (
   // since uiAction mirrors the state whoever moved it (docs/actions.md);
   // no command, since nobody acted; the signal it follows left alone; and
   // nobody above told, as for a leaf.
-  const placeChildrenFrom = (groupUIState) => {
-    const propagateDownEvent = new CustomEvent("propagate_down_set_ui_state", {
-      detail: {},
-    });
+  const placeChildrenFrom = (groupUIState, { emptied = false } = {}) => {
+    const followEvent = new CustomEvent("state_prop_change", { detail: {} });
     const uiStateBefore = controller.uiState;
-    controller.placeChildrenUIState(groupUIState, propagateDownEvent);
+    if (emptied) {
+      controller.placeChildrenFromNothing(followEvent);
+    } else {
+      const propagateDownEvent = new CustomEvent(
+        "propagate_down_set_ui_state",
+        { detail: {} },
+      );
+      chainEvent(propagateDownEvent, followEvent);
+      controller.placeChildrenUIState(groupUIState, propagateDownEvent);
+    }
     controller.syncInternalState(groupUIState);
     if (!compareTwoJsValues(controller.uiState, uiStateBefore)) {
-      controller.onUIAction(new CustomEvent("state_prop_change"), {
+      controller.onUIAction(followEvent, {
         skipCommand: true,
         skipBoundSignal: true,
       });
@@ -62716,15 +63157,18 @@ const updateGroupControllerScope = (
   if (
     hasValueProp &&
     !askingAboutIt &&
-    !compareTwoJsValues(value, controller.uiState)
+    !compareTwoJsValues(controller.inGroupShape(value), controller.uiState)
   ) {
-    placeChildrenFrom(value);
+    placeChildrenFrom(controller.inGroupShape(value));
   }
   if (
     props.signal &&
     !hasValueProp &&
     !compareTwoJsValues(defaultValue, prevDefaultValue) &&
-    !compareTwoJsValues(defaultValue, controller.uiState)
+    !compareTwoJsValues(
+      controller.inGroupShape(defaultValue),
+      controller.uiState,
+    )
   ) {
     // The signal moved from the outside: the children are placed from it
     // again, exactly as they were when they registered. Without this a
@@ -62733,7 +63177,9 @@ const updateGroupControllerScope = (
     // group wrote itself comes back here on the next render too, already
     // shown by its children: placing it again would set every child to
     // what it holds, at each keystroke.
-    placeChildrenFrom(defaultValue);
+    placeChildrenFrom(controller.inGroupShape(defaultValue), {
+      emptied: defaultValue === undefined && controller.shapeIsTheDefaultOne,
+    });
   }
   controller.followDefaultValue();
 };
@@ -62789,7 +63235,18 @@ const createFacadeControllerScope = (
   { debugPopup, debugInteraction, debugUIState, debugFocus },
 ) => {
   let firstChildController = null;
+  // The picker and its child are being brought together: what one is told is
+  // not to be sent back to the other. Given back whatever happens, a uiAction
+  // throwing on the way included.
   let updating = false;
+  const whileUpdating = (update) => {
+    updating = true;
+    try {
+      update();
+    } finally {
+      updating = false;
+    }
+  };
 
   const canRegisterAsFacadeChild = (childController) => {
     if (s.props.picksNothing) {
@@ -62833,7 +63290,6 @@ const createFacadeControllerScope = (
     if (!child) {
       return;
     }
-    updating = true;
     const propagateEventType =
       e.type === "initial_state_push"
         ? "initial_state_push"
@@ -62843,8 +63299,9 @@ const createFacadeControllerScope = (
     });
     chainEvent(propagateDownEvent, e);
     warnIfChildCannotHold(s.props, child, newUIState);
-    child.setUIState(newUIState, propagateDownEvent);
-    updating = false;
+    whileUpdating(() => {
+      child.setUIState(newUIState, propagateDownEvent);
+    });
   };
   s.realUIStateController.pushStateDownToFacadeChild = pushStateDownToChild;
 
@@ -62886,12 +63343,12 @@ const createFacadeControllerScope = (
         const initialState = s.realUIStateController.uiState;
         if (initialState !== undefined) {
           warnIfChildCannotHold(s.props, child, initialState);
-          updating = true;
           const initialEvent = new CustomEvent("initial_state_push", {
             detail: {},
           });
-          child.setUIState(initialState, initialEvent);
-          updating = false;
+          whileUpdating(() => {
+            child.setUIState(initialState, initialEvent);
+          });
         }
       }
     },
@@ -62927,12 +63384,12 @@ const createFacadeControllerScope = (
     // holding the value it adopted from it. A rollback, so nobody above
     // hears an answer (see nobodyActedOnTheGroup).
     takeBackFromLeftChild: (uiState, e) => {
-      updating = true;
-      s.realUIStateController.setUIState(
-        uiStateOrEmpty(uiState, s.realUIStateController.emptyUIState),
-        e,
-      );
-      updating = false;
+      whileUpdating(() => {
+        s.realUIStateController.setUIState(
+          uiStateOrEmpty(uiState, s.realUIStateController.emptyUIState),
+          e,
+        );
+      });
     },
     onChildUIAction: (child, e, { stateChanged, silent = false }) => {
       if (!stateChanged) {
@@ -62960,7 +63417,6 @@ const createFacadeControllerScope = (
         // nothing is not that: the outside emptied a value the child held.
         return;
       }
-      updating = true;
       // Use a different event type for silent (mount/unmount) syncs so that
       // the picker's setUIState does not fire navi_change or action pipelines.
       const eventType = silent
@@ -62980,8 +63436,9 @@ const createFacadeControllerScope = (
         child.uiState,
         s.realUIStateController.emptyUIState,
       );
-      s.realUIStateController.setUIState(uiStateToAdopt, propagateUpEvent);
-      updating = false;
+      whileUpdating(() => {
+        s.realUIStateController.setUIState(uiStateToAdopt, propagateUpEvent);
+      });
     },
   };
   const rules = createControlRules(facadeUIStateController, {
@@ -63118,22 +63575,12 @@ const warnIfChildCannotHold = (props, child, newUIState) => {
 };
 
 /**
- * Returns true when `e` should trigger parent notification (child → parent bubbling).
+ * The events navi makes for itself: a value handed down, followed, mirrored or
+ * put back. Nobody acted on the control, so there is no command, no synthetic
+ * input event (hence no action), and the parent is told only in the cases
+ * setUIState names. `uiAction` hears the value move all the same.
  *
- * Events that originate from the parent (or from siblings) should NOT bubble back up
- * to avoid infinite loops. The event type itself carries this information:
- *
- * - `"state_prop_change"` — re-syncing with the external `state` prop (`_checkForUpdates`).
- * - `"radio_sibling_uncheck"` — a radio sibling is being unchecked programmatically.
- * - `"propagate_down_set_ui_state"` / `"propagate_down_reset_ui_state"` / `"propagate_down_rollback_ui_state"` / `"propagate_down_clear_ui_state"` —
- *   parent (group or facade) is pushing state down to children.
- *
- * State IS propagated by these events (e.g. `facade_child_mount_sync` travels from
- * group → facade → picker input to sync the picker's displayed value). What is suppressed
- * is the **UI action side effects**: action pipeline, commands, synthetic input events,
- * and further parent notification chains.
- *
- * Anything not in this set is treated as a real user UI action and triggers the full pipeline.
+ * Anything not in this set is somebody acting, and triggers the full pipeline.
  */
 const INTERNAL_EVENT_SET = new Set([
   "state_prop_change",
@@ -63208,6 +63655,9 @@ const somebodyActedOnTheGroup = (e) => {
 const isOutsideValueFollow = (e) => {
   return Boolean(findEvent(e, "outside_value_follow"));
 };
+const isMovedByTheOutside = (e) => {
+  return isOutsideValueFollow(e) || Boolean(findEvent(e, "state_prop_change"));
+};
 // Somebody acting, all the way down the chain: an event navi makes for itself
 // is nobody acting even wrapped in another — a group catching up, after its
 // render, with what a child heard from the outside.
@@ -63221,17 +63671,30 @@ const initiatorOf = (e) => {
 };
 // Whether a group's command waits for the action a change of its sets off
 // (see the group's onUIAction). Only where the parts' presses run the group's
-// action (`actionFollowsPartChange`, set by useControlgroupProps). Not for an
-// optimistic group, which takes its action as done at the press, as an
-// optimistic button does. Not for `--navi-send` either: from a group with an
-// action it sends the group itself, so it IS that action, and the group's own
-// run that follows is refused as already going.
+// action (`actionFollowsPartChange`, set by useControlgroupProps).
 const commandWaitsForGroupAction = (controller, command) => {
   return (
     controller.actionFollowsPartChange &&
-    !controller.optimistic &&
-    command.split(":")[0] !== "--navi-send"
+    commandFollowsAction(controller, command)
   );
+};
+// The same for a field, whose action answers its change later: as it is left,
+// after a pause, once a wheel settles. A button, a link and a picker hold their
+// command themselves (see commandDeferral).
+const commandWaitsForFieldAction = (controller, command) => {
+  const { controlType, props } = controller;
+  return (
+    (controlType === "input" || controlType === "select") &&
+    Boolean(props.action) &&
+    commandFollowsAction(controller, command)
+  );
+};
+// Not for an optimistic control, which takes its action as done at the press.
+// Not for `--navi-send` either: from a control with an action it sends that
+// control, so it IS that action, and the control's own run that follows is
+// refused as already going.
+const commandFollowsAction = (controller, command) => {
+  return !controller.optimistic && command.split(":")[0] !== "--navi-send";
 };
 
 /**
@@ -63450,6 +63913,19 @@ const resolveResetUIState = (controller) => {
   return controller.startState;
 };
 
+// A text the browser cannot read ("-" in a number field, half a date) is worth
+// "" to it, as an empty field is. The control holding nothing already, taking
+// its value away changes nothing, and the text stays on screen.
+const emptyUnreadableText = (controller) => {
+  const el = controller.ref.current;
+  if (!el || !el.validity || !el.validity.badInput || el.value !== "") {
+    return;
+  }
+  // Through a value: WebKit leaves half a date there when "" replaces "".
+  el.valueAsNumber = 0;
+  el.value = "";
+};
+
 // What a cleared control shows: its own empty, kept in the shape it was holding.
 const resolveClearedUIState = (controller) => {
   const { controlType, props } = controller;
@@ -63463,11 +63939,16 @@ const resolveClearedUIState = (controller) => {
     // is collected rather than stored here.
     return undefined;
   }
+  const currentUIState = controller.uiState;
+  if (controlType === "picker" && currentUIState === undefined) {
+    // Nothing to take out: "" would be a change, and a closed picker sends
+    // the changes made to it (see picker_closed_change.js).
+    return undefined;
+  }
   const { emptyUIState } = controller;
   if (emptyUIState !== undefined) {
     return emptyUIState;
   }
-  const currentUIState = controller.uiState;
   if (Array.isArray(currentUIState)) {
     return EMPTY_ARRAY;
   }
@@ -63492,12 +63973,12 @@ const uiStateHoldsNothing = (uiState) => {
   }
   // A plain object is a group's answer, empty when every key is; any other
   // object is a value of its own — a File has no keys and holds a whole file.
-  if (isPlainObject$1(uiState)) {
+  if (isPlainObject(uiState)) {
     return Object.values(uiState).every(uiStateHoldsNothing);
   }
   return false;
 };
-const isPlainObject$1 = (value) => {
+const isPlainObject = (value) => {
   if (value === null || typeof value !== "object") {
     return false;
   }
@@ -64148,8 +64629,8 @@ const useControlProps = (props, {
           // there (see the command trigger in ui_state_controller). A button is
           // where this arises: its press IS the ui action, the action and the
           // command, in one breath. A field's ui action and its action are two
-          // different moments (typing, then change/blur), and its command
-          // belongs to the first — there is nothing to wait for. Except a
+          // different moments (typing, then change/blur): its command is kept
+          // until the second (see commandAwaitingAction). So is that of a
           // picker with an action: that action is its answer, given as its
           // popup closes or with a change on its closed trigger, and its
           // command waits for it (see startAnswer in picker_custom.jsx and
@@ -64599,6 +65080,8 @@ const useControlProps = (props, {
         const valueSameAsLastAction = lastActionValue !== NO_ACTION_YET && compareTwoJsValues(currentValue, lastActionValue);
         if (valueSameAsLastAction) {
           debugAction(e, `skipping action: value same as last action`);
+          // Sent already, so what follows it has nothing to wait for.
+          uiStateController.takeCommandAwaitingAction()?.();
           return false;
         }
       }
@@ -65048,7 +65531,6 @@ const useReadOnlyUncontrolled = (props, controlInfo, uiStateController) => {
       defaultStatePropName
     } = controlInfo;
     console.warn(`"${controlType}" is controlled by "${statePropName}" prop. Replace it by "${defaultStatePropName}" or pass "uiAction"/"action" to make field interactive.`);
-    console.log(props);
   }
   return true;
 };
@@ -65115,6 +65597,9 @@ const useControlgroupProps = (props, {
   // Read by the group's command, which waits for that action (see
   // commandWaitsForGroupAction in ui_state_controller.js).
   uiGroupStateController.actionFollowsPartChange = changeRunsAction && Boolean(action);
+  // See commanded_change.js. A typed group hears its own changes, a commanded
+  // one included.
+  uiGroupStateController.sendsCommandedChange = AUTO_ACTION_GROUP_TYPE_SET.has(controlType);
   const listenedTo = useIsControlListenedTo(props, uiGroupStateController, {
     actionListens: changeRunsAction
   });
@@ -65768,6 +66253,9 @@ const useInteractiveProps = (props, {
         // to name, and the slot would stay taken.
         const countedIn = uiStateController.parallelGuard;
         countedIn?.claim(uiStateController);
+        // A group's is taken by whoever asks for its action (runGroupAction),
+        // and a shortcut's run sends nothing of what the control holds.
+        const runCommand = uiStateController.getChildControllers || e.detail.actionOrigin === "keyboard_shortcut" ? null : uiStateController.takeCommandAwaitingAction();
         if (optimistic) {
           syncOptimisticAttribute(true);
         }
@@ -65786,6 +66274,12 @@ const useInteractiveProps = (props, {
           uiStateController.actionInFlight = false;
           uiStateController.runningActionSignal.value = null;
           countedIn?.release(uiStateController);
+          if (runCommand && !outcome.aborted && !("error" in outcome)) {
+            // Once out of the batch settling the action: what the command
+            // asks must not read it as still running (see
+            // watchActionCompletion).
+            queueMicrotask(runCommand);
+          }
           // The outcome callbacks are told from here, the run's side effect,
           // and not from the onnavi_action_* handlers below: the run can
           // outlive this control (its own answer, written to a store the
@@ -71088,6 +71582,11 @@ const css$11 = /* css */`@layer navi {
 
 .navi_nav .navi_link[data-href-current][data-nav-named-tab] .navi_current_indicator {
   view-transition-name: var(--nav-indicator-name);
+  view-transition-class: navi_nav_indicator;
+}
+
+::view-transition-old(.navi_nav_indicator), ::view-transition-new(.navi_nav_indicator) {
+  height: 100%;
 }
 
 :root[data-navi-route-transition] .navi_nav:not([data-nav-between-tabs]) .navi_current_indicator {
@@ -81992,12 +82491,6 @@ const isUIStateHeld = (controller) => {
   if (controller.hasStateProp || controller.hasValueProp) {
     return true;
   }
-  // A facade (a picker) shows what the control inside its popup holds, so that
-  // is the one to ask — the facade itself was given nothing.
-  const facadeChild = controller.facadeChild;
-  if (facadeChild) {
-    return isUIStateHeld(facadeChild);
-  }
   const boundSignal = controller.props?.signal;
   if (boundSignal) {
     return boundSignal.value !== undefined;
@@ -82006,6 +82499,13 @@ const isUIStateHeld = (controller) => {
   // differs from it.
   if (controller.defaultValue !== undefined) {
     return !compareTwoJsValues(controller.uiState, controller.defaultValue);
+  }
+  // A facade (a picker) given nothing shows what the control inside its popup
+  // holds, so that is the one to ask. Only then: a picker on a suggestion hands
+  // it to that control, which would take it for an answer.
+  const facadeChild = controller.facadeChild;
+  if (facadeChild) {
+    return isUIStateHeld(facadeChild);
   }
   // A group holding nothing of its own is worth what its children are: two
   // wheels each on their own suggestion make a group still waiting for an
@@ -82329,8 +82829,8 @@ const FormControl = props => {
     onReset: e => {
       const form = ref.current;
       dispatchRequestResetUIState(form, e);
-      // browser would empty all fields to their default values (likely empty/unchecked)
-      // we want to reset to the last known external state instead
+      // The browser would put back the values the page was served with: where
+      // a field starts is the control's to say, and it was just asked to.
       e.preventDefault();
     },
     children: inside
@@ -82490,13 +82990,6 @@ const holdsNothing$1 = (value, field) => {
   }
   return false;
 };
-const isPlainObject = value => {
-  if (value === null || typeof value !== "object") {
-    return false;
-  }
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-};
 
 // Taken in a layout effect rather than during render because the fields
 // register themselves in their own effects, which run first — this is the
@@ -82610,16 +83103,6 @@ const useRequestSubmitThroughGates = ref => {
     };
   }, []);
 };
-
-// const dispatchCustomEventOnFormAndFormElements = (type, options) => {
-//   const form = innerRef.current;
-//   const customEvent = new CustomEvent(type, options);
-//   // https://developer.mozilla.org/en-US/docs/Web/API/HTMLFormElement/elements
-//   for (const element of form.elements) {
-//     element.dispatchEvent(customEvent);
-//   }
-//   form.dispatchEvent(customEvent);
-// };
 
 installImportMetaCssBuild(import.meta);
 const css$M = /* css */`@layer navi {
@@ -96869,10 +97352,12 @@ const PickerCustom = props => {
     const openController = useOpenController(openEvent => {
       enterExpanded();
       let valueAtOpen = getPickerInputUIState(ref.current);
-      // Whether that value is an ANSWER or only a suggestion. A picker showing
-      // a defaultValue holds nothing, so closing on it untouched IS the answer
-      // ("yes, 2h15") — the same rule Form applies to an untouched field, part
-      // by part (see isUIStateHeldPartByPart). Read at open, before anything
+      // Whether that value is an ANSWER or only a suggestion. Controls of the
+      // popup showing a defaultValue of THEIR OWN hold nothing, so closing on
+      // them untouched IS the answer ("yes, 2h15") — the same rule Form applies
+      // to an untouched field, part by part (see isUIStateHeldPartByPart). A
+      // `defaultValue` on the picker is not that: it was placed on them, they
+      // hold it, and looking at it sends nothing. Read at open, before anything
       // inside can change it.
       const pickerInput = getPickerInput(ref.current);
       const pickerController = pickerInput?.__uiStateController__;
@@ -96961,8 +97446,9 @@ const PickerCustom = props => {
             // confirm: a picker holding nothing AND showing nothing (a menu of
             // gestures — no value, no defaultValue, no signal) has no
             // suggestion to accept, and confirming `undefined` cannot mean
-            // anything. A picker on a defaultValue is untouched by this: it
-            // shows something, so closing on it still confirms it.
+            // anything. A popup whose controls show a defaultValue of their
+            // own is untouched by this: closing on it still confirms it. One
+            // showing the picker's own `defaultValue` holds it (see heldAtOpen).
             //
             // Unless the close is a choice PRESSED inside the popup (a row's
             // `--navi-send`, a `--navi-confirm`) on a picker that asked to
@@ -104592,18 +105078,35 @@ const useListScrollSync = ({
     // fillers resizing, the placement catching up a commit later: framed on
     // such a moment, the window would be somewhere the screen is not by the
     // time it paints. The screen is then counted from the item, with the room
-    // the hold leaves above it, and the list goes forward from there.
+    // the scroller will leave above it, and the list goes forward from there.
     let bandStart;
     let bandEnd;
     let forward;
+    let heldAbove = 0;
     const hold = readHold(scrollerEl, listEl, screenSize, total);
     if (hold && hold.atEnd) {
       bandEnd = total;
       bandStart = walkBefore(total, screenSize, pixelsOf).index;
       forward = false;
     } else if (hold) {
-      bandStart = walkBefore(hold.index, hold.above, pixelsOf).index;
-      bandEnd = walkAfter(hold.index, screenSize - hold.above, pixelsOf).index;
+      // The scroller stops at its ends, as the placement does (see
+      // sendHeldScroll): short of a screen after it, the item stands lower than
+      // asked, and short of what is asked above it, higher.
+      heldAbove = hold.above;
+      const {
+        roomBefore,
+        roomAfter
+      } = readRoomAroundList(scrollerEl, listEl, getAxis());
+      const after = walkAfter(hold.index, screenSize - heldAbove, pixelsOf);
+      if (after.sizeLeft > roomAfter) {
+        heldAbove += after.sizeLeft - roomAfter;
+      }
+      const before = walkBefore(hold.index, heldAbove, pixelsOf);
+      if (before.sizeLeft > roomBefore) {
+        heldAbove -= before.sizeLeft - roomBefore;
+      }
+      bandStart = walkBefore(hold.index, heldAbove, pixelsOf).index;
+      bandEnd = walkAfter(hold.index, screenSize - heldAbove, pixelsOf).index;
       forward = true;
     } else {
       bandStart = findBandStart(items, bandFrom, fillerSizeOf, total);
@@ -104686,7 +105189,7 @@ const useListScrollSync = ({
       if (forward && hold && !countsItems) {
         // Held on an item: the screen is that much above it, the rest below.
         newStart = bandStart;
-        newEnd = walkAfter(hold.index, budget - hold.above, sizeOf).index;
+        newEnd = walkAfter(hold.index, budget - heldAbove, sizeOf).index;
       } else if (forward) {
         const bandFirst = hold ? null : items.find(item => item.index === bandStart);
         const cut = !countsItems && bandFirst && bandFirst.from < bandFrom ? bandFrom - bandFirst.from : 0;
@@ -106289,6 +106792,21 @@ const readWindowGeometry = (scrollerEl, listEl, axis, roomOf) => {
     bandFrom,
     bandTo,
     items
+  };
+};
+// The room the scroller holds before the list and after it — a page's head, its
+// footer — in viewport pixels, like the items.
+const readRoomAroundList = (scrollerEl, listEl, axis) => {
+  const scale = readScrollerScale(scrollerEl, axis.horizontal);
+  const viewportRect = getScrollerViewportRect(scrollerEl);
+  const listRect = listEl.getBoundingClientRect();
+  const contentFrom = axis.start(viewportRect) - axis.readScroll(scrollerEl) * scale;
+  const contentTo = contentFrom + axis.scrollSize(scrollerEl) * scale;
+  const roomBefore = axis.start(listRect) - contentFrom - readScrollerStart(scrollerEl, listEl) * scale;
+  const roomAfter = contentTo - axis.end(listRect);
+  return {
+    roomBefore: roomBefore > 0 ? roomBefore : 0,
+    roomAfter: roomAfter > 0 ? roomAfter : 0
   };
 };
 // The items next to the window, standing where its fillers end: the last item
@@ -117618,6 +118136,9 @@ function WheelUI(props) {
     nameOn: "root"
   });
   const uiStateController = getUIStateControllerById(controlHostProps.id);
+  // The action above waits for a settle, which a value set by a command does
+  // not make (see commanded_change.js).
+  uiStateController.sendsCommandedChange = props.actionEvent === undefined;
   const {
     basePseudoState,
     children
