@@ -190,6 +190,8 @@ setOnAllRouteReady((v) => {
 setRouteIntegration({
   navTo: (url, options) => navTo(url, options),
   readUrlOfEntryBehind: () => getBrowserIntegration().readUrlOfEntryBehind(),
+  writeOnLanding: (amendUrl) =>
+    getBrowserIntegration().writeOnLanding(amendUrl),
   navBack: (options) => getBrowserIntegration().navBack(options),
 });
 

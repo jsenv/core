@@ -10849,6 +10849,22 @@ const route = (pattern, options = {}) => {
       if (!integration) {
         return Promise.resolve();
       }
+      if (
+        isSignalChange &&
+        history !== "push" &&
+        integration.writeOnLanding?.((urlToLandOn) => {
+          const { routePattern } = getRoutePrivateProperties(route);
+          if (!routePattern.applyOn(urlToLandOn)) {
+            return null;
+          }
+          return amendedUrlOf(newParams, {
+            currentUrl: urlToLandOn,
+            paramsHeld: true,
+          });
+        })
+      ) {
+        return Promise.resolve();
+      }
       const targetUrl = urlOfParamsReplaced(newParams);
       return integration.navTo(targetUrl, {
         replace: history !== "push",
@@ -20817,11 +20833,15 @@ const setupBrowserIntegrationViaHistory = ({
     };
     // A link to a page with one of its popups open (see link_open.js).
     const open = linkAsksToOpen(linkElement);
-    if (open) {
-      routeWithPopupOpen(href, linkRoutingOptions, open);
-      return true;
-    }
-    handleRoutingTask(href, linkRoutingOptions);
+    // From where a back in flight lands (the press closing a popup of the
+    // page): pushed over the entry that back is leaving, it would go with it.
+    whenBackLanded(() => {
+      if (open) {
+        routeWithPopupOpen(href, linkRoutingOptions, open);
+        return;
+      }
+      handleRoutingTask(href, linkRoutingOptions);
+    });
     return true;
   };
   // The page's entry, then the one the popup's opening writes over it (see
@@ -20963,6 +20983,7 @@ const setupBrowserIntegrationViaHistory = ({
     }
     const landOn = landOnPending;
     landOnPending = null;
+    urlToLandOn = null;
     const elidedPress = elidedPressPending;
     elidedPressPending = null;
     if (landOn) {
@@ -21030,6 +21051,11 @@ const setupBrowserIntegrationViaHistory = ({
       // announces as its anchor.
       element,
     };
+    if (!replace && !fromSignal && urlToLandOn) {
+      // Going somewhere, from where a back in flight lands (see the link press
+      // above). A replace or a signal is the page's own, and stays with it.
+      await backInFlight;
+    }
     if (open) {
       routeWithPopupOpen(url, routingOptions, open);
       return;
@@ -21055,6 +21081,10 @@ const setupBrowserIntegrationViaHistory = ({
   // asked for it (see navBack's `landOn`). Read by the popstate listener,
   // which is the one place the landing is applied.
   let landOnPending = null;
+  // The address the back in flight lands on, from history.back() to the
+  // "popstate" answering it: null when there is none, or when this document
+  // does not know the entry behind.
+  let urlToLandOn = null;
   // The press a push to the entry ahead was made by, when it was taken as a
   // traversal (see handleRoutingTask): announced with the "popstate" that
   // answers it, which has no press of its own.
@@ -21073,8 +21103,28 @@ const setupBrowserIntegrationViaHistory = ({
   // same handler) waits for it: the browser would queue both, but the landing
   // has one slot, and its `landOn` was read on the entry the first back leaves.
   const navBack = (options) => whenBackLanded(() => navBackNow(options));
+  // A state written on the page while a back to that page is in flight (the
+  // press that closes a popup, whose entry goes with a back, landing on a
+  // control behind it): written on the entry being left, it would be gone with
+  // it, and the landing would put the state back to what the entry behind
+  // says. So it is written into the address the back lands on. `amendUrl`
+  // answers that address with the state in it, or null when the landing is on a
+  // page the state is not of: false then, as when no back is on its way.
+  const writeOnLanding = (amendUrl) => {
+    if (!urlToLandOn) {
+      return false;
+    }
+    const url = amendUrl(urlToLandOn);
+    if (url === null) {
+      return false;
+    }
+    urlToLandOn = url;
+    landOnPending = { ...landOnPending, url };
+    return true;
+  };
   const navBackNow = ({ fallback, landOn } = {}) => {
     if (canNavBackSignal.peek()) {
+      urlToLandOn = landOn ? landOn.url : readUrlOfEntryBehind();
       // Resolved once the back has landed: the "popstate" it is answered with
       // reaches the routing listener first (registered at setup, before this
       // one), so whoever awaits this reads a document url and state that
@@ -21142,6 +21192,7 @@ const setupBrowserIntegrationViaHistory = ({
     reload,
     navBack,
     whenBackLanded,
+    writeOnLanding,
     readUrlOfEntryBehind,
     navForward,
     getDocumentState,
@@ -22006,6 +22057,7 @@ const setupBrowserIntegrationViaNavigation = ({
           const state = readDestinationState(event);
           const landOn = landOnPending;
           landOnPending = null;
+          urlToLandOn = null;
           if (landOn && navigationType === "traverse") {
             // A back asked to land elsewhere than on the entry behind as it
             // was (see navBack's `landOn`): the traversal is only the pop, and
@@ -22112,15 +22164,19 @@ const setupBrowserIntegrationViaNavigation = ({
     const info = { element: linkElement };
     const replace = linkAsksForReplace(linkElement);
     const open = linkAsksToOpen(linkElement);
-    if (open) {
-      navToWithPopupOpen(href, { replace, info }, open);
-      return;
-    }
-    // One to the place the document is at is re-asked as a replace when its
-    // navigation is heard (see the navigate listener).
-    navigate(href, {
-      history: replace ? "replace" : "push",
-      info,
+    // From where a back in flight lands (the press closing a popup of the
+    // page): asked at once, it would abort that back.
+    whenBackLanded(() => {
+      if (open) {
+        navToWithPopupOpen(href, { replace, info }, open);
+        return;
+      }
+      // One to the place the document is at is re-asked as a replace when its
+      // navigation is heard (see the navigate listener).
+      navigate(href, {
+        history: replace ? "replace" : "push",
+        info,
+      });
     });
   };
   // Wired on every click, before it reaches the link: a listener a link
@@ -22186,6 +22242,11 @@ const setupBrowserIntegrationViaNavigation = ({
     if (replace && debounce && state === undefined) {
       replaceAddressWhenSettled(url, debounce, { info: { fromSignal } });
       return;
+    }
+    if (!replace && !fromSignal && urlToLandOn) {
+      // Going somewhere, from where a back in flight lands (see the link press
+      // above). A replace or a signal is the page's own, and stays with it.
+      await backInFlight;
     }
     if (!replace) {
       // The entry being stacked on must carry the address the document is at.
@@ -22276,6 +22337,9 @@ const setupBrowserIntegrationViaNavigation = ({
   // What the traversal a back asked for writes over the entry it lands on
   // (see navBack's `landOn`), read by the navigate handler of that traversal.
   let landOnPending = null;
+  // The address the back in flight lands on, from navigation.back() to the
+  // handler answering its traversal: null when there is none.
+  let urlToLandOn = null;
   // The back navBack asked for, until its traversal committed or was
   // aborted. Meanwhile the document still reads the entry being left (see
   // whenBackLanded).
@@ -22290,12 +22354,32 @@ const setupBrowserIntegrationViaNavigation = ({
   // same handler) waits for it: the landing has one slot, and its `landOn` was
   // read on the entry the first back leaves.
   const navBack = (options) => whenBackLanded(() => navBackNow(options));
+  // A state written on the page while a back to that page is in flight (the
+  // press that closes a popup, whose entry goes with a back, landing on a
+  // control behind it): written on the entry being left, it would be gone with
+  // it, and the landing would put the state back to what the entry behind
+  // says. So it is written into the address the back lands on. `amendUrl`
+  // answers that address with the state in it, or null when the landing is on a
+  // page the state is not of: false then, as when no back is on its way.
+  const writeOnLanding = (amendUrl) => {
+    if (!urlToLandOn) {
+      return false;
+    }
+    const url = amendUrl(urlToLandOn);
+    if (url === null) {
+      return false;
+    }
+    urlToLandOn = url;
+    landOnPending = { ...landOnPending, url };
+    return true;
+  };
   const navBackNow = ({ fallback, landOn } = {}) => {
     // canGoBack says there is an entry behind; what an app's back arrow
     // promises is that the entry behind is one of ITS screens (see
     // document_back_and_forward.js). navigation.back() throws with nowhere to
     // go, so the two are asked together.
     if (canNavBackSignal.peek() && navigation.canGoBack) {
+      urlToLandOn = landOn ? landOn.url : readUrlOfEntryBehind();
       landOnPending = landOn || null;
       // The entry being left carries the address the document is at: a
       // forward back to it finds what was typed there.
@@ -22313,6 +22397,7 @@ const setupBrowserIntegrationViaNavigation = ({
         },
         () => {
           backInFlight = null;
+          urlToLandOn = null;
           return false;
         },
       );
@@ -22362,6 +22447,7 @@ const setupBrowserIntegrationViaNavigation = ({
     reload,
     navBack,
     whenBackLanded,
+    writeOnLanding,
     readUrlOfEntryBehind,
     navForward,
     getDocumentState,
@@ -22524,6 +22610,8 @@ setOnAllRouteReady((v) => {
 setRouteIntegration({
   navTo: (url, options) => navTo(url, options),
   readUrlOfEntryBehind: () => getBrowserIntegration().readUrlOfEntryBehind(),
+  writeOnLanding: (amendUrl) =>
+    getBrowserIntegration().writeOnLanding(amendUrl),
   navBack: (options) => getBrowserIntegration().navBack(options),
 });
 

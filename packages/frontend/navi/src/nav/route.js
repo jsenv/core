@@ -419,6 +419,22 @@ export const route = (pattern, options = {}) => {
         }
         return Promise.resolve();
       }
+      if (
+        isSignalChange &&
+        history !== "push" &&
+        integration.writeOnLanding?.((urlToLandOn) => {
+          const { routePattern } = getRoutePrivateProperties(route);
+          if (!routePattern.applyOn(urlToLandOn)) {
+            return null;
+          }
+          return amendedUrlOf(newParams, {
+            currentUrl: urlToLandOn,
+            paramsHeld: true,
+          });
+        })
+      ) {
+        return Promise.resolve();
+      }
       const targetUrl = urlOfParamsReplaced(newParams);
       if (DEBUG) {
         console.debug(
