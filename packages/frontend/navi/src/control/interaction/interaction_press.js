@@ -154,13 +154,15 @@ import.meta.css = /* css */ `
   [data-swipe="xy"] {
     touch-action: none;
   }
-  /* A hold that follows the finger owns its movement once it fired, and the
-     browser has to know before the finger lands: a touch-action read after that
-     is not read. Left to the page, a thumb sliding on after the hold is taken
-     for a scroll, and the browser cancels the pointer in the middle of the
-     gesture. After the swipe rules, so a swipe declared beside it gives way. */
-  [data-longpress="${LONGPRESS_FOLLOWS_VALUE}"] {
-    touch-action: none;
+  /* A hold that follows the finger owns its movement once it fired, and only
+     then: a finger that does not wait is scrolling, whatever scrolls around the
+     element. What keeps the page still after the hold is the touchmove refused
+     from there (see keepTouchFromScrolling), and a refusal that comes after a
+     wait is only heard where touch-action says something else than auto. At zero
+     specificity, so a swipe declared beside it keeps its axis, and an
+     application with nothing to scroll there can say none. */
+  :where([data-longpress="${LONGPRESS_FOLLOWS_VALUE}"]) {
+    touch-action: manipulation;
   }
 
   /* Two taps in the same place are the browser's own zoom gesture, and a browser
@@ -314,6 +316,17 @@ defineInteractionDetector({
         LONGPRESS_ATTRIBUTE,
         holdFollowsFinger ? LONGPRESS_FOLLOWS_VALUE : "",
       );
+    }
+    if (holdFollowsFinger) {
+      // Whether the touch can be refused once the hold fires is settled when the
+      // finger lands (same function as the swipe above: added twice, it is
+      // there once).
+      element.addEventListener("touchmove", keepTouchRefusable, {
+        passive: false,
+      });
+      undo.push(() => {
+        element.removeEventListener("touchmove", keepTouchRefusable);
+      });
     }
     if (countsTaps) {
       mark(DOUBLE_CLICK_ATTRIBUTE, "");
@@ -542,6 +555,7 @@ defineInteractionDetector({
               window.removeEventListener("pointermove", onPointerMove, true);
               window.removeEventListener("pointerup", onPointerEnd, true);
               window.removeEventListener("pointercancel", onPointerEnd, true);
+              letTouchScroll?.();
               endPress();
               clickSuppressionIsOver();
               if (hasLongPressEnd) {
@@ -553,6 +567,10 @@ defineInteractionDetector({
                 });
               }
             };
+            const letTouchScroll =
+              holdFollowsFinger && pointerType === "touch"
+                ? keepTouchFromScrolling(pressEvent.target)
+                : null;
             if (hasLongPressMove) {
               window.addEventListener("pointermove", onPointerMove, true);
             }
@@ -581,6 +599,28 @@ defineInteractionDetector({
     };
   },
 });
+
+// The page does not scroll under a finger followed by a hold, or the browser
+// takes the touch for the scroll and cancels the pointer mid-gesture. Listened to
+// on the node the touch started on as well as on the window: it goes on being
+// dispatched there once the hold's answer has taken that node out of the
+// document, and passes nowhere else.
+const keepTouchFromScrolling = (touchTarget) => {
+  const refuseScroll = (touchMoveEvent) => {
+    if (touchMoveEvent.cancelable) {
+      touchMoveEvent.preventDefault();
+    }
+  };
+  window.addEventListener("touchmove", refuseScroll, {
+    passive: false,
+    capture: true,
+  });
+  touchTarget.addEventListener("touchmove", refuseScroll, { passive: false });
+  return () => {
+    window.removeEventListener("touchmove", refuseScroll, { capture: true });
+    touchTarget.removeEventListener("touchmove", refuseScroll);
+  };
+};
 
 // Said once per element, in dev: the hold declared here can never fire while
 // the one inside it is declared, and nothing else would tell.

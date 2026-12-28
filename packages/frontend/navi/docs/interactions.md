@@ -137,8 +137,9 @@ Both carry `x`, `y`, and `dx`, `dy` from where the press landed. `cancelled` is
 true when the browser took the touch rather than the finger letting go.
 
 - Declare them from the start, not once the hold fired.
-- Declaring either sets `touch-action: none`: the page does not scroll from a press
-  on that element.
+- Until the hold fires, a finger that moves scrolls what is around the element, as
+  anywhere. Once it has fired, nothing scrolls until the finger leaves. Where a press
+  must never scroll, say `touch-action: none` on the element.
 - The finger is followed even if the element unmounts meanwhile (a recorder bar
   taking the button's place), so these callbacks may run after an unmount.
 
