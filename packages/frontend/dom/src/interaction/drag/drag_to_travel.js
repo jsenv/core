@@ -36,6 +36,10 @@
  * - another box that travels, between the pointer and this one: the innermost
  *   one walks the axis it walks, and leaves the others whatever axis it does
  *   not (see axesLeftBy).
+ *
+ * And one is settled later, by time: a press held still before it went anywhere
+ * is the hold's, wherever between the pointer and the box (or on it, or around
+ * it) the hold was asked for (see onPressBecomesHold).
  */
 
 import { createDragGestureController } from "./drag_gesture.js";
@@ -46,6 +50,7 @@ import {
 } from "./drag_after_intent.js";
 import { TOP_LAYER_SELECTOR } from "../../utils.js";
 import { isEditableElement } from "../is_editable_element.js";
+import { onPressBecomesHold } from "../press_held.js";
 import {
   canScroll,
   pageScrolls,
@@ -576,9 +581,9 @@ const restAfter = ({
  *   it comes to rest, in px from where it rested before, on the course and at an
  *   end it would land too close to (see restAfter).
  * @param {() => void} [options.onGiveUp] - the press is over without ever
- *   becoming a travel: it stayed still, leaned the wrong way, or `onStart`
- *   refused it. Nothing was painted and nothing has to be put back — this is
- *   only so the caller can forget the gesture it is holding.
+ *   becoming a travel: it stayed still, was held, leaned the wrong way, or
+ *   `onStart` refused it. Nothing was painted and nothing has to be put back —
+ *   this is only so the caller can forget the gesture it is holding.
  */
 export const startDragToTravel = (
   pointerDownEvent,
@@ -656,6 +661,7 @@ export const startDragToTravel = (
     document.documentElement.removeAttribute(GESTURE_ATTRIBUTE);
     document.documentElement.removeAttribute(WALKING_ATTRIBUTE);
     element.removeEventListener("dragstart", refuseNativeDrag);
+    stopWatchingHold();
     window.removeEventListener("pointerup", onPressOver);
     window.removeEventListener("pointercancel", onPressOver);
   };
@@ -674,6 +680,11 @@ export const startDragToTravel = (
     dragGesture?.release();
     onGiveUp();
   };
+  const stopWatchingHold = onPressBecomesHold(pointerDownEvent, () => {
+    if (!travel) {
+      giveUp();
+    }
+  });
 
   // Where the picture stands, from what the gesture reports: the distance the
   // pointer has covered along the axis, less the pixels spent deciding — what
@@ -825,6 +836,13 @@ export const startDragToTravel = (
     // is where the selection is refused (see where WALKING_ATTRIBUTE is set).
     selection: "manual",
     onDragStart: () => {
+      // Over before the distance was crossed (the press was held): the distance
+      // is still measured, and what comes of it is only the touch kept from
+      // scrolling the page under what the hold opened. Nobody would take the
+      // attribute back.
+      if (over) {
+        return;
+      }
       document.documentElement.setAttribute(GESTURE_ATTRIBUTE, "");
     },
     onDrag: (gestureInfo) => {

@@ -44,6 +44,36 @@ const MENU_GRACE_AFTER_CANCEL = 300;
 const takenPressSet = new WeakSet();
 const holdGiveUpsByPress = new WeakMap();
 
+/* The gestures of a press that have not formed yet, told when a hold fires on
+   it. The same press is read by every element it bubbles through, and a finger
+   that has not moved has ruled none of them out: a row held still, inside a box
+   that is swiped, would be followed by the box at the first pixel after the
+   hold. */
+const heldCallbacksByPress = new WeakMap();
+
+/**
+ * Tells a gesture still waiting for its first movement that the press has
+ * turned out to be a hold, whichever element the hold was asked for on.
+ *
+ * Not for a gesture already formed: the movement that formed it is what a hold
+ * gives up on, so the two cannot meet.
+ *
+ * @param {PointerEvent} pressEvent The `pointerdown` both are reading.
+ * @param {() => void} callback
+ * @returns {() => void} Stops listening.
+ */
+export const onPressBecomesHold = (pressEvent, callback) => {
+  let heldCallbacks = heldCallbacksByPress.get(pressEvent);
+  if (!heldCallbacks) {
+    heldCallbacks = new Set();
+    heldCallbacksByPress.set(pressEvent, heldCallbacks);
+  }
+  heldCallbacks.add(callback);
+  return () => {
+    heldCallbacks.delete(callback);
+  };
+};
+
 /**
  * A gesture takes the press: the pointer is captured on `element`, and every
  * hold waiting on that press gives up — whatever the press turned out to be, it
@@ -201,6 +231,13 @@ export const waitForPressHeld = (
     // Whatever the press now means outlives the wait, so it holds the refusal
     // from here until the caller says it is over.
     answerHoldsPress = true;
+    // Before the answer: what the hold starts may read this same press.
+    const heldCallbacks = heldCallbacksByPress.get(pressEvent);
+    if (heldCallbacks) {
+      for (const heldCallback of [...heldCallbacks]) {
+        heldCallback();
+      }
+    }
     onPressHeld(pressEvent, { endPress });
   }, delay);
   countdownCleanupCallbacks.push(() => {

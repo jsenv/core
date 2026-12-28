@@ -4563,6 +4563,36 @@ const MENU_GRACE_AFTER_CANCEL = 300;
 const takenPressSet = new WeakSet();
 const holdGiveUpsByPress = new WeakMap();
 
+/* The gestures of a press that have not formed yet, told when a hold fires on
+   it. The same press is read by every element it bubbles through, and a finger
+   that has not moved has ruled none of them out: a row held still, inside a box
+   that is swiped, would be followed by the box at the first pixel after the
+   hold. */
+const heldCallbacksByPress = new WeakMap();
+
+/**
+ * Tells a gesture still waiting for its first movement that the press has
+ * turned out to be a hold, whichever element the hold was asked for on.
+ *
+ * Not for a gesture already formed: the movement that formed it is what a hold
+ * gives up on, so the two cannot meet.
+ *
+ * @param {PointerEvent} pressEvent The `pointerdown` both are reading.
+ * @param {() => void} callback
+ * @returns {() => void} Stops listening.
+ */
+const onPressBecomesHold = (pressEvent, callback) => {
+  let heldCallbacks = heldCallbacksByPress.get(pressEvent);
+  if (!heldCallbacks) {
+    heldCallbacks = new Set();
+    heldCallbacksByPress.set(pressEvent, heldCallbacks);
+  }
+  heldCallbacks.add(callback);
+  return () => {
+    heldCallbacks.delete(callback);
+  };
+};
+
 /**
  * A gesture takes the press: the pointer is captured on `element`, and every
  * hold waiting on that press gives up — whatever the press turned out to be, it
@@ -4720,6 +4750,13 @@ const waitForPressHeld = (
     // Whatever the press now means outlives the wait, so it holds the refusal
     // from here until the caller says it is over.
     answerHoldsPress = true;
+    // Before the answer: what the hold starts may read this same press.
+    const heldCallbacks = heldCallbacksByPress.get(pressEvent);
+    if (heldCallbacks) {
+      for (const heldCallback of [...heldCallbacks]) {
+        heldCallback();
+      }
+    }
     onPressHeld(pressEvent, { endPress });
   }, delay);
   countdownCleanupCallbacks.push(() => {
@@ -13126,9 +13163,9 @@ const restAfter = ({
  *   it comes to rest, in px from where it rested before, on the course and at an
  *   end it would land too close to (see restAfter).
  * @param {() => void} [options.onGiveUp] - the press is over without ever
- *   becoming a travel: it stayed still, leaned the wrong way, or `onStart`
- *   refused it. Nothing was painted and nothing has to be put back — this is
- *   only so the caller can forget the gesture it is holding.
+ *   becoming a travel: it stayed still, was held, leaned the wrong way, or
+ *   `onStart` refused it. Nothing was painted and nothing has to be put back —
+ *   this is only so the caller can forget the gesture it is holding.
  */
 const startDragToTravel = (
   pointerDownEvent,
@@ -13206,6 +13243,7 @@ const startDragToTravel = (
     document.documentElement.removeAttribute(GESTURE_ATTRIBUTE);
     document.documentElement.removeAttribute(WALKING_ATTRIBUTE);
     element.removeEventListener("dragstart", refuseNativeDrag);
+    stopWatchingHold();
     window.removeEventListener("pointerup", onPressOver);
     window.removeEventListener("pointercancel", onPressOver);
   };
@@ -13224,6 +13262,11 @@ const startDragToTravel = (
     dragGesture?.release();
     onGiveUp();
   };
+  const stopWatchingHold = onPressBecomesHold(pointerDownEvent, () => {
+    if (!travel) {
+      giveUp();
+    }
+  });
 
   // Where the picture stands, from what the gesture reports: the distance the
   // pointer has covered along the axis, less the pixels spent deciding — what
@@ -13375,6 +13418,13 @@ const startDragToTravel = (
     // is where the selection is refused (see where WALKING_ATTRIBUTE is set).
     selection: "manual",
     onDragStart: () => {
+      // Over before the distance was crossed (the press was held): the distance
+      // is still measured, and what comes of it is only the touch kept from
+      // scrolling the page under what the hold opened. Nobody would take the
+      // attribute back.
+      if (over) {
+        return;
+      }
       document.documentElement.setAttribute(GESTURE_ATTRIBUTE, "");
     },
     onDrag: (gestureInfo) => {

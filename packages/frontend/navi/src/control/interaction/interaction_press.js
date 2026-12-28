@@ -394,7 +394,6 @@ defineInteractionDetector({
       if (isPressOnLayerOver(pointerDownEvent.target, element)) {
         return;
       }
-      let swipe = null;
       let press = null;
       // Set below, with the hold; a no-op until then so the swipe can call it.
       let forgetInnerLongPress = () => {};
@@ -442,7 +441,7 @@ defineInteractionDetector({
       }
 
       if (axes) {
-        swipe = startSwipe(pointerDownEvent, {
+        startSwipe(pointerDownEvent, {
           element,
           axes,
           types,
@@ -499,11 +498,11 @@ defineInteractionDetector({
           onPressHeld: (pressEvent, { endPress }) => {
             forgetInnerLongPress();
             // The hold won the arbitration: the swipe never got the distance it
-            // needed, and must not get it from whatever the finger does next. The
-            // double click loses the same way — a press held this long is the
-            // hold's whether it is the first of a pair or the second.
-            swipe?.stop();
-            swipe = null;
+            // needed, and must not get it from whatever the finger does next —
+            // this element's or that of one around it, which @jsenv/dom told as
+            // the hold fired (see onPressBecomesHold). The double click loses the
+            // same way — a press held this long is the hold's whether it is the
+            // first of a pair or the second.
             forgetTaps();
             const clickSuppressionIsOver = suppressClickAfterGesture();
             const { pointerId, pointerType } = pressEvent;
@@ -667,7 +666,7 @@ const startSwipe = (
     }
   };
 
-  return startDragToTravel(pointerDownEvent, {
+  startDragToTravel(pointerDownEvent, {
     element,
     axes,
     commitRatio: threshold,
