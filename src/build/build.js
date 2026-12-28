@@ -20,6 +20,7 @@ import { Abort, raceProcessTeardownEvents } from "@jsenv/abort";
 import { parseHtml, stringifyHtmlAst } from "@jsenv/ast";
 import {
   assertAndNormalizeDirectoryUrl,
+  assertAndNormalizeFileUrl,
   clearDirectorySync,
   compareFileUrls,
   createLookupPackageDirectory,
@@ -55,6 +56,7 @@ import {
   urlToFilename,
   urlToRelativeUrl,
 } from "@jsenv/urls";
+import { existsSync } from "node:fs";
 import { memoryUsage as processMemoryUsage } from "node:process";
 import { watchSourceFiles } from "../helpers/watch_source_files.js";
 import { jsenvCoreDirectoryUrl } from "../jsenv_core_directory_url.js";
@@ -73,6 +75,12 @@ import { getCorePlugins } from "../plugins/plugins.js";
 import { jsenvPluginReferenceAnalysis } from "../plugins/reference_analysis/jsenv_plugin_reference_analysis.js";
 import { renderBuildDoneLog } from "./build_content_report.js";
 import { logsDefault } from "./build_params.js";
+import {
+  createBuildRecord,
+  describeParams,
+  describePlugins,
+  readNodeParams,
+} from "./build_record.js";
 import { createBuildSpecifierManager } from "./build_specifier_manager.js";
 import { createBuildUrlsGenerator } from "./build_urls_generator.js";
 import { jsenvPluginLineBreakNormalization } from "./jsenv_plugin_line_break_normalization.js";
@@ -109,6 +117,22 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  *        Whether to handle SIGINT for graceful shutdown
  * @param {boolean} [params.writeOnFileSystem=true]
  *        Whether to write build files to the filesystem
+ * @param {boolean|object} [params.skipWhenUpToDate=false]
+ *        Do not build when the build directory already contains what the build would write:
+ *        same params, same contents for the files the last build has read and for the ones it has
+ *        written. The promise resolves to what that last build returned. A file of the build
+ *        directory the build did not write is ignored.
+ *        What jsenv cannot see is told by an object:
+ *
+ *          skipWhenUpToDate: {
+ *            files: [import.meta.url], // read by the build script or a plugin, or holding their code
+ *            values: { BACKEND_URL }, // compared as JSON
+ *          }
+ *
+ *        "files" is required as soon as a param is a function or there are plugins. The
+ *        values these use must be in "values": when one is missing, changing it does not
+ *        trigger a build.
+ *        The build always happens when it contains files fetched over http.
  * @param {boolean} [params.watch=false]
  *        Whether to enable watch mode for continuous building. A failing build is logged and
  *        retried on the next change; the promise resolves once a build succeeds, to a function
@@ -277,6 +301,7 @@ export const build = async ({
   handleSIGINT = true,
 
   writeOnFileSystem = true,
+  skipWhenUpToDate = false,
 
   watch = false,
   sourceFilesConfig = {},
@@ -285,6 +310,8 @@ export const build = async ({
   ...rest
 }) => {
   const entryPointArray = [];
+  let upToDateFiles;
+  let upToDateParams;
 
   // param validation
   {
@@ -489,6 +516,21 @@ entryPoints: {
         outDirectoryUrl,
         "outDirectoryUrl",
       );
+    }
+    if (skipWhenUpToDate) {
+      ({ files: upToDateFiles, params: upToDateParams } =
+        normalizeSkipWhenUpToDate(skipWhenUpToDate, {
+          entryPoints,
+          writeOnFileSystem,
+          returnBuildInlineContents,
+        }));
+      Object.assign(upToDateParams, {
+        sourceDirectoryUrl,
+        buildDirectoryUrl,
+        buildDirectoryCleanPatterns,
+        returnBuildManifest: Boolean(returnBuildManifest),
+        returnBuildFileVersions: Boolean(returnBuildFileVersions),
+      });
     }
   }
 
@@ -769,6 +811,11 @@ entryPoints: {
       outDirectoryUrl = `${packageDirectory.url}.jsenv/`;
     }
   }
+  if (skipWhenUpToDate && !outDirectoryUrl) {
+    throw new Error(
+      `"skipWhenUpToDate" needs "outDirectoryUrl" to remember the build: it has no default as there is no package.json above ${sourceDirectoryUrl}`,
+    );
+  }
   let rootPackageDirectoryUrl;
   if (packageDirectory.url) {
     const parentPackageDirectoryUrl = packageDirectory.find(
@@ -780,43 +827,73 @@ entryPoints: {
   }
 
   const runBuild = async ({ signal }) => {
+    const startDate = Date.now();
+    const cpuUsageAtStart = process.cpuUsage();
+
+    let someEntryPointUseNode = false;
+    for (const entryPoint of entryPointArray) {
+      let { runtimeCompat } = entryPoint.params;
+      if (runtimeCompat === undefined) {
+        const runtimeCompatFromPackage =
+          await inferRuntimeCompatFromClosestPackage(entryPoint.sourceUrl, {
+            runtimeType: entryPoint.runtimeType,
+          });
+        if (runtimeCompatFromPackage) {
+          entryPoint.params.runtimeCompat = runtimeCompat =
+            runtimeCompatFromPackage;
+        } else {
+          entryPoint.params.runtimeCompat = runtimeCompat =
+            entryPoint.runtimeType === "browser"
+              ? browserDefaultRuntimeCompat
+              : nodeDefaultRuntimeCompat;
+        }
+      }
+      if (!someEntryPointUseNode && "node" in runtimeCompat) {
+        someEntryPointUseNode = true;
+      }
+    }
+
+    let buildRecord;
+    if (skipWhenUpToDate) {
+      buildRecord = createBuildRecord({
+        sourceDirectoryUrl,
+        buildDirectoryUrl,
+        outDirectoryUrl,
+        entryPointKeys: entryPointArray.map(({ key }) => key),
+        files: upToDateFiles,
+        params: {
+          ...upToDateParams,
+          runtimeCompat: entryPointArray.map(
+            ({ params }) => params.runtimeCompat,
+          ),
+        },
+      });
+      const { returnValue, outdatedReason } = buildRecord.compare();
+      if (returnValue) {
+        const buildDirectoryToLog = rootPackageDirectoryUrl
+          ? urlToRelativeUrl(buildDirectoryUrl, rootPackageDirectoryUrl)
+          : buildDirectoryUrl;
+        logger.info(`${buildDirectoryToLog} is up to date, build skipped`);
+        return returnValue;
+      }
+      logger.debug(`build needed: ${outdatedReason}`);
+      buildRecord.remove();
+    }
+
     const { onBuildEnd, onBuildError, onEntryPointBuildStart } =
       startBuildLogs();
     // The same plugin object can be used by several entry points: plugins are
     // destroyed once every entry point is done with them.
     const jsenvPluginsControllerSet = new Set();
     try {
-      const startDate = Date.now();
-      const cpuUsageAtStart = process.cpuUsage();
-
       const buildUrlsGenerator = createBuildUrlsGenerator({
         sourceDirectoryUrl,
         buildDirectoryUrl,
       });
 
-      let someEntryPointUseNode = false;
-      for (const entryPoint of entryPointArray) {
-        let { runtimeCompat } = entryPoint.params;
-        if (runtimeCompat === undefined) {
-          const runtimeCompatFromPackage =
-            await inferRuntimeCompatFromClosestPackage(entryPoint.sourceUrl, {
-              runtimeType: entryPoint.runtimeType,
-            });
-          if (runtimeCompatFromPackage) {
-            entryPoint.params.runtimeCompat = runtimeCompat =
-              runtimeCompatFromPackage;
-          } else {
-            entryPoint.params.runtimeCompat = runtimeCompat =
-              entryPoint.runtimeType === "browser"
-                ? browserDefaultRuntimeCompat
-                : nodeDefaultRuntimeCompat;
-          }
-        }
-        if (!someEntryPointUseNode && "node" in runtimeCompat) {
-          someEntryPointUseNode = true;
-        }
-      }
-
+      const observedPackageDirectory = buildRecord
+        ? buildRecord.observePackageDirectory(packageDirectory)
+        : packageDirectory;
       const entryBuildInfoMap = new Map();
       let entryPointIndex = 0;
       const entryOutDirSet = new Set();
@@ -840,7 +917,8 @@ entryPoints: {
               buildDirectoryUrl,
               outDirectoryUrl: entryOutDirectoryUrl,
               sourceRelativeUrl: entryPoint.sourceRelativeUrl,
-              packageDirectory,
+              packageDirectory: observedPackageDirectory,
+              onUrlTried: buildRecord?.addInput,
               buildUrlsGenerator,
               someEntryPointUseNode,
               jsenvPluginsControllerSet,
@@ -933,6 +1011,17 @@ entryPoints: {
           buildSideEffectUrlSet.add(buildSideEffectUrl);
         }
       }
+      let capturedInputs;
+      let updatedInputUrl;
+      if (buildRecord) {
+        capturedInputs = buildRecord.captureInputs({
+          graphs: Array.from(
+            entryBuildInfoMap.values(),
+            ({ entryUrlInfo }) => entryUrlInfo.graph,
+          ),
+          buildStartMs: startDate,
+        });
+      }
       if (writeOnFileSystem) {
         clearDirectorySync(buildDirectoryUrl, buildDirectoryCleanPatterns);
         const buildRelativeUrls = Object.keys(buildFileContents);
@@ -964,6 +1053,7 @@ entryPoints: {
             updateJsonFileSync(packageJsonFileUrl, {
               sideEffects: sideEffectRelativeUrlArray,
             });
+            updatedInputUrl = packageJsonFileUrl;
           };
           const sideEffects = packageDirectory.read(
             packageDirectory.url,
@@ -1040,11 +1130,25 @@ entryPoints: {
         cpuUsage: process.cpuUsage(cpuUsageAtStart),
         phaseTimings,
       });
-      return {
+      const returnValue = {
         ...(returnBuildInlineContents ? { buildInlineContents } : {}),
         ...(returnBuildManifest ? { buildManifest } : {}),
         ...(returnBuildFileVersions ? { buildFileVersions } : {}),
       };
+      if (buildRecord) {
+        const { inputs, unknownReason } = capturedInputs;
+        if (inputs) {
+          buildRecord.write({
+            inputs,
+            updatedInputUrl,
+            buildFileContents,
+            returnValue,
+          });
+        } else {
+          logger.info(`next build will not be skipped: ${unknownReason}`);
+        }
+      }
+      return returnValue;
     } catch (e) {
       onBuildError();
       throw e;
@@ -1127,6 +1231,97 @@ entryPoints: {
   return stopWatchingSourceFiles;
 };
 
+const normalizeSkipWhenUpToDate = (
+  skipWhenUpToDate,
+  { entryPoints, writeOnFileSystem, returnBuildInlineContents },
+) => {
+  if (skipWhenUpToDate === true) {
+    skipWhenUpToDate = {};
+  }
+  if (typeof skipWhenUpToDate !== "object") {
+    throw new TypeError(
+      `The value "${skipWhenUpToDate}" for "skipWhenUpToDate" is invalid: it must be a boolean or an object.`,
+    );
+  }
+  const { files = [], values = {}, ...rest } = skipWhenUpToDate;
+  const unexpectedKeys = Object.keys(rest);
+  if (unexpectedKeys.length > 0) {
+    throw new TypeError(
+      `"skipWhenUpToDate" contains unknown keys: ${unexpectedKeys.join(",")}.`,
+    );
+  }
+  if (!writeOnFileSystem) {
+    throw new TypeError(
+      `"skipWhenUpToDate" cannot be used with "writeOnFileSystem: false": there is no build directory to compare.`,
+    );
+  }
+  if (returnBuildInlineContents) {
+    throw new TypeError(
+      `"skipWhenUpToDate" cannot be used with "returnBuildInlineContents": these contents are not kept from one build to the next.`,
+    );
+  }
+  if (!Array.isArray(files)) {
+    throw new TypeError(
+      `The value "${files}" for "skipWhenUpToDate.files" is invalid: it must be an array.`,
+    );
+  }
+  const fileUrls = files.map((file) => {
+    const fileUrl = assertAndNormalizeFileUrl(
+      file,
+      undefined,
+      "skipWhenUpToDate.files",
+    );
+    if (!existsSync(new URL(fileUrl))) {
+      throw new Error(`"skipWhenUpToDate.files": no file at ${fileUrl}`);
+    }
+    return fileUrl;
+  });
+
+  const params = { ...readNodeParams(), files: fileUrls };
+  if (values === null || typeof values !== "object") {
+    throw new TypeError(
+      `The value "${values}" for "skipWhenUpToDate.values" is invalid: it must be an object.`,
+    );
+  }
+  for (const key of Object.keys(values)) {
+    const name = `skipWhenUpToDate.values.${key}`;
+    const { description, opaqueNames } = describeParams(values[key], name);
+    if (opaqueNames.length > 0) {
+      throw new TypeError(
+        `${opaqueNames.join(", ")} cannot be compared from one build to the next: use strings, numbers, arrays, objects.`,
+      );
+    }
+    params[name] = description;
+  }
+  const namesNeedingFiles = [];
+  for (const key of Object.keys(entryPoints)) {
+    const { plugins = [], ...entryPointParams } = entryPoints[key];
+    const name = `entryPoints["${key}"]`;
+    const pluginNames = describePlugins(plugins);
+    if (pluginNames.length > 0) {
+      namesNeedingFiles.push(`${name}.plugins`);
+    }
+    const { description, opaqueNames } = describeParams(entryPointParams, name);
+    namesNeedingFiles.push(...opaqueNames);
+    params[name] = { ...description, plugins: pluginNames };
+  }
+  if (namesNeedingFiles.length > 0 && fileUrls.length === 0) {
+    throw new TypeError(
+      createDetailedMessage(
+        `"skipWhenUpToDate" needs "files": the code of some params cannot be compared from one build to the next`,
+        {
+          params: namesNeedingFiles,
+          suggestion: `skipWhenUpToDate: {
+  files: [import.meta.url], // the files where this code is
+  values: {}, // the values it uses, like environment variables
+}`,
+        },
+      ),
+    );
+  }
+  return { files: fileUrls, params };
+};
+
 const entryPointDefaultParams = {
   buildRelativeUrl: undefined,
   mode: undefined,
@@ -1179,6 +1374,7 @@ const prepareEntryPointBuild = async (
     outDirectoryUrl,
     sourceRelativeUrl,
     packageDirectory,
+    onUrlTried,
     buildUrlsGenerator,
     someEntryPointUseNode,
     jsenvPluginsControllerSet,
@@ -1325,6 +1521,7 @@ const prepareEntryPointBuild = async (
     assetsDirectory,
     versioning,
     versioningViaImportmap,
+    onUrlTried,
   };
   const rawKitchen = createKitchen({
     signal,

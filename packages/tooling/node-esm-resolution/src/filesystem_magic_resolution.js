@@ -3,7 +3,7 @@ import { urlToExtension, urlToFilename } from "./url_utils.js";
 
 export const applyFileSystemMagicResolution = (
   fileUrl,
-  { fileStat, magicDirectoryIndex, magicExtensions },
+  { fileStat, magicDirectoryIndex, magicExtensions, onUrlTried = () => {} },
 ) => {
   const result = {
     stat: null,
@@ -13,6 +13,7 @@ export const applyFileSystemMagicResolution = (
     lastENOENTError: null,
   };
 
+  onUrlTried(fileUrl);
   if (fileStat === undefined) {
     try {
       fileStat = readEntryStatSync(new URL(fileUrl));
@@ -38,6 +39,7 @@ export const applyFileSystemMagicResolution = (
       const subResult = applyFileSystemMagicResolution(indexFileUrl, {
         magicDirectoryIndex: false,
         magicExtensions,
+        onUrlTried,
       });
       return {
         ...result,
@@ -55,6 +57,7 @@ export const applyFileSystemMagicResolution = (
     const urlFilename = urlToFilename(fileUrl);
     for (const extensionToTry of magicExtensions) {
       const urlCandidate = `${parentUrl}${urlFilename}${extensionToTry}`;
+      onUrlTried(urlCandidate);
       let stat;
       try {
         stat = readEntryStatSync(new URL(urlCandidate));

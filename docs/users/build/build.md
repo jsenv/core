@@ -118,6 +118,11 @@ And many more features...
             Sourcemaps
           </a>
         </li>
+        <li>
+          <a href="#skipping-a-build-that-is-up-to-date">
+            Skipping a build that is up to date
+          </a>
+        </li>
       </ul>
   </li>
   <li>
@@ -792,6 +797,48 @@ The ribbon is written into the build files: do not use it for the production bui
 ## Sourcemaps
 
 Same as the `sourcemaps` options in [Dev](../dev/dev.md#sourcemaps), but default value is `"none"`.
+
+## Skipping a build that is up to date
+
+End-to-end tests, a lighthouse report or a local preview need the build directory to be right, not a build to happen. With `skipWhenUpToDate`, `build()` does nothing when the directory already contains what it would write, and returns what the last build returned:
+
+```js
+import { build } from "@jsenv/core";
+
+const BACKEND_URL = process.env.BACKEND_URL || "https://api.example.com";
+
+await build({
+  sourceDirectoryUrl: import.meta.resolve("../src/"),
+  buildDirectoryUrl: import.meta.resolve("../dist/"),
+  skipWhenUpToDate: {
+    files: [import.meta.url],
+    values: { BACKEND_URL },
+  },
+  entryPoints: {
+    "./index.html": {
+      injections: {
+        "./index.html": () => ({ __BACKEND_URL__: BACKEND_URL }),
+      },
+    },
+  },
+});
+```
+
+jsenv compares the params, the files the last build read and the files it wrote. It compares contents, not dates, so changing git branch and coming back does not cause a build.
+
+It cannot see inside functions and plugins. When there are some, `files` is required:
+
+- `files`: the files where this code is, usually the build script, and the files this code reads.
+- `values`: the values this code uses, like environment variables. **A value missing here can change without causing a build**, and the build directory then looks up to date when it is not.
+
+Without functions or plugins, `skipWhenUpToDate: true` is enough.
+
+Good to know:
+
+- A file you add to the build directory after the build is ignored. A real build would remove it.
+- Installing or updating a package causes a build.
+- A build containing files fetched over http is never skipped.
+- With `logs: { level: "debug" }`, jsenv says why a build was needed.
 
 # How to serve build files
 

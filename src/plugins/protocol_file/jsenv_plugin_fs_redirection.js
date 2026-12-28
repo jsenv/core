@@ -61,7 +61,9 @@ export const jsenvPluginFsRedirection = ({
       // ) {
       //   return `ignore:${reference.url}`;
       // }
+      const { onUrlTried } = reference.ownerUrlInfo.context;
       const urlObject = new URL(reference.url);
+      onUrlTried?.(urlObject.href);
       let fsStat = readEntryStatSync(urlObject, { nullIfNotFound: true });
       reference.fsStat = fsStat;
       const { search, hash } = urlObject;
@@ -83,6 +85,7 @@ export const jsenvPluginFsRedirection = ({
               magicExtensions,
               reference.ownerUrlInfo.url,
             ),
+            onUrlTried,
           },
         );
         if (filesystemResolution.stat) {
@@ -112,7 +115,10 @@ export const jsenvPluginFsRedirection = ({
         }
         if (fsStat.isDirectory()) {
           // When requesting a directory, check if we have an HTML entry file for that directory
-          const directoryEntryFileUrl = getDirectoryEntryFileUrl(urlObject);
+          const directoryEntryFileUrl = getDirectoryEntryFileUrl(
+            urlObject,
+            onUrlTried,
+          );
           if (directoryEntryFileUrl) {
             reference.fsStat = readEntryStatSync(directoryEntryFileUrl);
             return directoryEntryFileUrl;
@@ -182,13 +188,15 @@ const resolveSymlink = (fileUrl) => {
   return realUrlObject.href;
 };
 
-const getDirectoryEntryFileUrl = (directoryUrl) => {
+const getDirectoryEntryFileUrl = (directoryUrl, onUrlTried) => {
   const indexHtmlFileUrl = new URL(`index.html`, directoryUrl);
+  onUrlTried?.(indexHtmlFileUrl.href);
   if (existsSync(indexHtmlFileUrl)) {
     return indexHtmlFileUrl.href;
   }
   const filename = urlToFilename(directoryUrl);
   const htmlFileUrlCandidate = new URL(`${filename}.html`, directoryUrl);
+  onUrlTried?.(htmlFileUrlCandidate.href);
   if (existsSync(htmlFileUrlCandidate)) {
     return htmlFileUrlCandidate.href;
   }
