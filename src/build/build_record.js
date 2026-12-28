@@ -24,8 +24,11 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// "src/" from the sources, "dist/" once built
-const jsenvOwnDirectoryUrl = new URL("../", import.meta.url).href;
+// "src/" from the sources, "dist/" once built: the directory around the code that
+// is running, not a directory of the sources. new URL("../", import.meta.url) says
+// the latter to the build, which rewrites it into "../src/", missing from "dist/".
+const moduleUrl = import.meta.url;
+const jsenvOwnDirectoryUrl = new URL("../", moduleUrl).href;
 
 // Written by package managers at each install. They stand for the files of
 // node_modules a build depends on without having them in its graph: the code of
