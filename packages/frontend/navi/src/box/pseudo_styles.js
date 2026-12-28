@@ -29,6 +29,15 @@ const requestPseudoStateCheck = (element, detail) => {
     );
   }
 };
+// How the end of a press or of a drag is announced: asked of the element, never
+// of the tracker that saw it begin. Box replaces its tracker whenever the
+// element's style or state changes, which pressing it often does, and the end
+// belongs to the tracker in place by then. The one that saw the beginning holds
+// the style of its own render: called back once torn down, it writes that style
+// over the current one, and the tracker in place never hears of the end.
+const requestCheckOnEnd = (element) => {
+  dispatchInternalCustomEvent(element, "navi_pseudo_state_request_check");
+};
 /**
  * Called back whenever `element`'s pseudo state changes.
  *
@@ -362,7 +371,7 @@ PSEUDO_CLASSES[":active"] = {
       const onRelease = () => {
         document.removeEventListener("pointercancel", onRelease, true);
         document.removeEventListener("pointerup", onRelease, true);
-        callback();
+        requestCheckOnEnd(el);
       };
       document.addEventListener("pointercancel", onRelease, true);
       document.addEventListener("pointerup", onRelease, true);
@@ -830,9 +839,7 @@ navi_pressed: {
     });
     const end = () => {
       pressWeakMap.delete(el);
-      // Asked of the element rather than of the tracker that saw the press go
-      // down: that one may have been torn down since.
-      dispatchInternalCustomEvent(el, "navi_pseudo_state_request_check");
+      requestCheckOnEnd(el);
     };
     const endOnceShown = () => {
       const remaining = shownAt + PRESS_SHOWN_AT_LEAST - performance.now();
@@ -930,7 +937,7 @@ navi_drag: {
         callback();
         const onRelease = () => {
           el.removeEventListener("navi_drag_release", onRelease);
-          callback();
+          requestCheckOnEnd(el);
         };
         el.addEventListener("navi_drag_release", onRelease);
       };
@@ -948,7 +955,7 @@ navi_drag: {
         callback();
         const onRelease = () => {
           el.removeEventListener("navi_drag_release", onRelease);
-          callback();
+          requestCheckOnEnd(el);
         };
         el.addEventListener("navi_drag_release", onRelease);
       };
