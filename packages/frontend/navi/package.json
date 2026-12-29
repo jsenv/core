@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.33.12",
+  "version": "0.33.13",
   "type": "module",
   "description": "A Preact framework for building web applications",
   "repository": {

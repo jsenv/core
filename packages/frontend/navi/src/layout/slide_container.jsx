@@ -113,6 +113,7 @@ import {
   pageAtRest,
   readRowStretch,
   restsOn,
+  speedBackTo,
   watchRowScroll,
   WAY_BACK_MAX_MS,
 } from "./native_row_scroll.js";
@@ -2530,7 +2531,7 @@ export const SlideContainer = ({
       (slideElement) => readArea(slideElement) === setOffArea,
     );
     if (isOnItsWayBackTo(setOffElement, lift)) {
-      sentBackRef.current = { speed: lift.speed };
+      sentBackRef.current = { speed: speedBackTo(setOffElement, lift) };
       goToArea(setOffArea, { event: new Event("scrollend") });
       return;
     }

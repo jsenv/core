@@ -83,7 +83,10 @@ before Chrome looks for a stop. This lift is ours: the row is taken from its fli
 (`takeScrollerFromSnap`) and brought back at the hand's speed. Whether the stroke turned
 back is read off the finger, since the row's position known to the page is a frame or
 two late. It is decided for every such lift, slow ones included: which ones would cross
-depends on Chrome's timing.
+depends on Chrome's timing. A hand coming back overshoots: past the screen it set off
+from by less than half a box, the row is brought back too, slowly since its speed was
+the other way. The turn is 16px of finger, never where the row has been: a stroke taking
+a row that still snaps finds it on one side without having turned.
 
 **A row taken in full speed shows any frame it stands still.** So nothing waits: the
 travel starts on the clock of the frame the row was read in, and nothing is rendered in

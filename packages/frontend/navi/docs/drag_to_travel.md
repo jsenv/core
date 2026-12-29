@@ -32,7 +32,9 @@ A row answers a hand the way any scroll snap carousel on the web does:
   momentum, it goes; otherwise it comes back.
 - One stroke moves the row by one screen at most, however hard the swipe. One notch
   of a wheel is one screen.
-- A stroke that turns back ends on the screen it left.
+- A stroke that turns back ends on the screen it left, also when it lifts a little past
+  it: momentum does not take it to the screen opposite, only a hand carrying it past half
+  the box does.
 - A stroke stays on what it started on: a vertical scroll never changes screen, and
   a stroke that opens sideways does not scroll vertically until the hand lifts.
 - A mouse does not drag.

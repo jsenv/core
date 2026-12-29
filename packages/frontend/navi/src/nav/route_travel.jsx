@@ -108,6 +108,7 @@ import {
   pageAtRest,
   readRowStretch,
   restsOn,
+  speedBackTo,
   watchRowScroll,
 } from "../layout/native_row_scroll.js";
 import { compareTwoJsValues } from "../utils/compare_two_js_values.js";
@@ -1433,7 +1434,10 @@ export const RouteTravel = ({
         // landed (landRow). Asked for here, the page it renders would keep the browser
         // from hearing that the row is taken, and the fling would run on for as long.
         // Readers are told nothing: the page held is the one the row goes back to.
-        bringRowBack(setOffIndex, movement, lift);
+        bringRowBack(setOffIndex, movement, {
+          speed: speedBackTo(panes[setOffIndex], lift),
+          frameMs: lift.frameMs,
+        });
         return;
       }
       const { base, toward } = readRowFrame(row, panes);
