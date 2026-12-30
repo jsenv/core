@@ -106916,14 +106916,15 @@ const findRealItemElementAt = (listEl, index) => {
 // The screen the render window is framed on, along the scroll axis (see
 // VERTICAL_AXIS) and in viewport coordinates: the viewport of the box that
 // scrolls the list — what "150%" is a percentage of. A box that does not scroll
-// — a list given no height, as tall as its items — shows no more of them than
-// the browser does: its viewport is cut by the browser's, or a budget in %
-// would draw items to fill a screen they make grow.
+// and stands taller than the browser's viewport is cut by it, or a budget in %
+// would draw items to fill a screen they make grow. One that fits is a screen
+// whole, wherever the page has it: part of it below the fold is brought in by
+// the page's scroll, which the window does not follow (see getScrollerEl).
 const readWindowScreen = (scrollerEl, axis) => {
   const scrollerRect = getScrollerViewportRect(scrollerEl);
   let from = axis.start(scrollerRect);
   let to = axis.end(scrollerRect);
-  if (!canScrollerScroll(scrollerEl, axis.name)) {
+  if (!canScrollerScroll(scrollerEl, axis.name) && overflowsScroller(scrollerEl, document.scrollingElement, axis.horizontal)) {
     const browserRect = getScrollerViewportRect(document.scrollingElement);
     const browserFrom = axis.start(browserRect);
     const browserTo = axis.end(browserRect);
