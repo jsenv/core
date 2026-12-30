@@ -451,6 +451,7 @@ export const createListItems = () => {
     // Asked by a filler drawn before there was an item size (see
     // VirtualFiller); set by the list, which owns the measure.
     measureFirstSize: () => {},
+    writeSpaceBetweenItems: () => {},
     forgetSizeSamples: () => {},
     roomById,
     renderSkeleton: undefined,

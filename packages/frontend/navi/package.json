@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.33.13",
+  "version": "0.33.14",
   "type": "module",
   "description": "A Preact framework for building web applications",
   "repository": {
@@ -34,7 +34,7 @@
     "preact": "^11.0.0-rc.2"
   },
   "dependencies": {
-    "@jsenv/dom": "0.18.23",
+    "@jsenv/dom": "0.18.24",
     "@jsenv/humanize": "1.8.13",
     "@jsenv/validity": "0.4.8"
   },

@@ -143,6 +143,8 @@ const LIST_ITEM_INDEX_ATTRIBUTE = "navi-list-item-index";
 const REAL_LIST_ITEM_SELECTOR = `[navi-list-item-real]`;
 // Items standing in for content that has not arrived (see List's renderSkeleton).
 const SKELETON_LIST_ITEM_CLASS = "navi_list_item_skeleton";
+// In px: under it, two readings of the space between two items are the same.
+const SPACE_BETWEEN_EPSILON = 0.1;
 
 // Carries the render window {start, end} from List down to the runs of items
 // inside it (see ListItems): a run draws the items it frames and holds the room
@@ -598,8 +600,8 @@ const css = /* css */ `
   }
 
   .navi_list {
-    /* Written on the list once two of its items are drawn (see
-       readSpaceBetweenItems); declared here so a list inside an item does
+    /* Written on the list once two of its items are drawn and something reads
+       it (see writeSpaceBetweenItems); declared here so a list inside an item does
        not size its skeletons with what stands between the outer items. */
     --x-list-item-between: 0px;
 
@@ -721,17 +723,15 @@ const css = /* css */ `
     }
   }
 
-  /* The size of a line of items, written on the track when the list first
-     measures one (see measureFirstSize): what a filler drawn before that holds
-     its lines at. Zero on every track until then, so that a list nested in an
-     item of another does not hold its lines at the outer list's. */
-  .navi_list {
-    --x-item-line-size: 0px;
-  }
   /* Virtual scroll fillers — must remain invisible.
      The browser may briefly flash them during scroll before the render window
      updates, so giving them a visible background would cause visual glitches. */
   .navi_list_virtual_filler {
+    /* The size of a line of items, written on the fillers when the list first
+       measures one (see measureFirstSize): what a filler drawn before that
+       holds its lines at. */
+    --x-item-line-size: 0px;
+
     position: relative;
     display: inline-block;
     height: var(--size-to-fill, 0px);
@@ -2545,7 +2545,12 @@ const useListScrollSync = ({
   // by the difference. Read before the anchoring of this commit runs, and
   // written to the list's own box so the skeletons follow without rendering.
   // Items side by side in a grid share a line: none stands between them.
-  useLayoutEffect(() => {
+  //
+  // Only while something reads it: every item inherits what is written there,
+  // so one write restyles all the list holds. A run drawing skeletons in a
+  // commit of its own asks for it (see List.Items).
+  const spaceBetweenRef = useRef(null);
+  listItems.writeSpaceBetweenItems = () => {
     if (columns || !ref.current || !listItems.hasRuns()) {
       return;
     }
@@ -2553,14 +2558,30 @@ const useListScrollSync = ({
     if (!listEl) {
       return;
     }
+    if (
+      !ref.current.hasAttribute("data-snap") &&
+      !listEl.querySelector(`.${SKELETON_LIST_ITEM_CLASS}`)
+    ) {
+      return;
+    }
     const spaceBetween = readSpaceBetweenItems(listEl, getAxis());
     if (spaceBetween === null) {
       return;
     }
-    const value = `${spaceBetween}px`;
-    if (listEl.style.getPropertyValue("--x-list-item-between") !== value) {
-      listEl.style.setProperty("--x-list-item-between", value);
+    // The difference of two positions, which on a screen of a fractional ratio
+    // is never twice the same number.
+    const written = spaceBetweenRef.current;
+    if (
+      written !== null &&
+      Math.abs(spaceBetween - written) < SPACE_BETWEEN_EPSILON
+    ) {
+      return;
     }
+    spaceBetweenRef.current = spaceBetween;
+    listEl.style.setProperty("--x-list-item-between", `${spaceBetween}px`);
+  };
+  useLayoutEffect(() => {
+    listItems.writeSpaceBetweenItems();
   });
 
   // In a slide off screen, nobody waits for the items: they are drawn a few at
@@ -6815,7 +6836,15 @@ const useVirtualItemSizeSignal = (
   // --x-item-line-size (see VirtualFiller): written with the size, it gives
   // them their room at once, ahead of their next render.
   const takeFirstSize = (listEl, size) => {
-    listEl.style.setProperty("--x-item-line-size", `${size}px`);
+    // On each filler, not on the track: every item inherits what is written
+    // there, and would be restyled for a size only the fillers read.
+    for (const fillerEl of listEl.querySelectorAll(
+      ".navi_list_virtual_filler",
+    )) {
+      if (isOwnItem(fillerEl, listEl)) {
+        fillerEl.style.setProperty("--x-item-line-size", `${size}px`);
+      }
+    }
     virtualSizeSignal.value = size;
   };
   // Lines of another length (see updateItemsPerLine): what was sampled no
@@ -8157,11 +8186,20 @@ const useRunItems = (
   // the first commit, and a run holding every item it draws would otherwise be
   // redrawn whole by a number it has no use for.
   let skeletonItem = null;
+  let skeletonDrawn = false;
+  // The list writes what stands between two items once skeletons are there to
+  // read it, and this run can draw its first ones in a commit of its own.
+  useLayoutEffect(() => {
+    if (skeletonDrawn) {
+      listItems.writeSpaceBetweenItems();
+    }
+  });
   const getSkeletonItem = () => {
     if (skeletonItem) {
       return skeletonItem;
     }
     skeletonItem = {};
+    skeletonDrawn = true;
     const virtualItemSize = listItems.virtualItemSizeSignal.value;
     if (virtualItemSize) {
       // The room is the item's and what stands before it (see

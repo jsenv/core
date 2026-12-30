@@ -10106,13 +10106,20 @@ const createVelocityMeter = (grabX, grabY, grabTime) => {
   const samples = [{ time: grabTime, x: grabX, y: grabY }];
 
   const measureVelocity = (x, y, time) => {
+    // A scroll handled between two moves is stamped when it is dispatched: behind
+    // a long frame that is after the moves still waiting to be handled, and it
+    // only repeats the last place known. Kept, it would put time backwards and
+    // turn the speed around: a throw would read as a throw the other way.
+    while (samples.length > 1 && samples[samples.length - 1].time > time) {
+      samples.pop();
+    }
     samples.push({ time, x, y });
     while (samples.length > 2 && time - samples[1].time > VELOCITY_WINDOW_MS) {
       samples.shift();
     }
     const oldestSample = samples[0];
     const elapsed = time - oldestSample.time;
-    if (elapsed === 0) {
+    if (elapsed <= 0) {
       return [0, 0];
     }
     return [(x - oldestSample.x) / elapsed, (y - oldestSample.y) / elapsed];

@@ -84,10 +84,12 @@ import {
   useRef,
 } from "preact/hooks";
 
+import { writeFixedBarSpaceNow } from "../layout/fixed_bar/fixed_bar_space.js";
 import { useUITransitionContentId } from "../transition/ui_transition.jsx";
 import { markOutOfReach } from "../utils/focus/focus_hand_over.js";
 import { markAutofocusRestore } from "../utils/focus/focus_transfer.js";
 import { forgetContainer, reportContainerShows } from "./rendered_page.js";
+import { dropRendersAskedIn } from "./rendering_hold.js";
 import { assertRoute } from "./route.js";
 import { unwireRouteFallback, wireRouteFallback } from "./route_fallback.js";
 import { observeRouteRender, publishRouteRender } from "./route_render.js";
@@ -549,10 +551,9 @@ const useLeavingPagesDroppedOnUnmount = (leavingRef, rerender) => {
 
 // What a container renders: the page it shows and, while a route transition
 // keeps them (see keepLeavingPages), the pages it has left — each the very
-// vnode rendered last time, which Preact does not look into, between two
-// markers that say which nodes to hide. Always an array, even of one page: the
-// page being left must stay the child it was when a page is added beside it,
-// or Preact takes it down and builds it again.
+// vnode rendered last time, which Preact does not look into. Always an array,
+// even of one page: the page being left must stay the child it was when a page
+// is added beside it, or Preact takes it down and builds it again.
 let leavingKeyCount = 0;
 const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   const [, rerender] = useReducer(countRenders, 0);
@@ -573,12 +574,11 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       page: shown.page,
       key: `navi-route-leaving-${++leavingKeyCount}`,
       hold: leavingPagesHold,
-      startRef: createRef(),
-      endRef: null,
+      hideRef: null,
       observer: null,
     };
-    entry.endRef = (end) => {
-      hideLeavingPage(entry, end);
+    entry.hideRef = (marker) => {
+      hideLeavingPage(entry, marker);
     };
     leavingRef.current.push(entry);
     leavingPagesHold.containers.add(rerender);
@@ -635,41 +635,51 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
     return { content: vnode ? [vnode] : null, page };
   }
   import.meta.css = css;
-  const children = vnode ? [vnode] : [];
+  // The markers come before the page arriving, so that their refs run before
+  // any of its own (see hideLeavingPage).
+  const children = [];
   for (const entry of leaving) {
-    children.push(
-      h("template", { key: `${entry.key}-start`, ref: entry.startRef }),
-      entry.vnode,
-      h("template", { key: `${entry.key}-end`, ref: entry.endRef }),
-    );
+    children.push(h("template", { key: entry.key, ref: entry.hideRef }));
+  }
+  if (vnode) {
+    children.push(vnode);
+  }
+  for (const entry of leaving) {
+    children.push(entry.vnode);
   }
   return { content: children, page };
 };
 const countRenders = (count) => count + 1;
-// From the end marker's ref, which Preact applies before running any layout
-// effect of the commit — the start marker's first, siblings in order. The page
-// arriving measures the document in its layout effects: with the page being
-// left still laid out below it, the browser anchors the scroll to what the
-// reader was looking at down there, and moves the document by the height of
-// the page arriving. It also runs in the update callback's render, before the
-// second picture is taken.
-const hideLeavingPage = (entry, end) => {
-  if (!end) {
+// From the ref of a marker standing before the page arriving: Preact applies
+// refs once the whole commit is in the document, in the order of the elements,
+// then runs the layout effects. The page arriving measures the document in its
+// refs and its layout effects: with the page being left still laid out below
+// it, the first measure lays out both pages, the next one lays them out again,
+// and the browser anchors the scroll to what the reader was looking at down
+// there, moving the document by the height of the page arriving. It also runs
+// in the update callback's render, before the second picture is taken.
+const hideLeavingPage = (entry, marker) => {
+  if (!marker) {
     entry.observer.disconnect();
     entry.observer = null;
     return;
   }
-  const start = entry.startRef.current;
-  // The page renders on its own while kept (a component reading a signal the
-  // address moved), never through this container: a top node it replaces lands
-  // between the markers unmarked, a text it writes shows again. Both are heard
-  // before the next frame.
+  // The page's own markers, there since it mounted: its vnode is not looked
+  // into, so its refs stay as they are.
+  const start = entry.page.startMarkerRef.current;
+  const end = entry.page.endMarkerRef.current;
+  // The page renders on its own while kept (a component reading a signal that
+  // changes during the movement), never through this container: a top node it
+  // replaces lands between the markers unmarked, a text it writes shows again.
+  // Both are heard before the next frame.
   const observer = new MutationObserver(() => {
     hideNodesBetween(start, end, observer);
   });
   hideNodesBetween(start, end, observer);
   observer.observe(start.parentNode, { childList: true });
   entry.observer = observer;
+  dropRendersAskedIn(entry.page.readRoots());
+  writeFixedBarSpaceNow();
   // Said once hidden: what listens measures nothing of it any more.
   entry.page.ownLeavingSignal.value = true;
 };

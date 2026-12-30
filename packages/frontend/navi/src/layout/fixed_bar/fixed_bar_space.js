@@ -65,6 +65,18 @@ export const setFixedBarSpace = (area, barElement, size) => {
   });
 };
 
+// The sizes queued so far, written without waiting for the end of the task. The
+// variable is on <html>: writing it restyles every element the document shows.
+// For whoever knows a moment where that is next to nothing: a page being left
+// just hidden, the page arriving in the document and not measured yet (see
+// hideLeavingPage in route.jsx). Written after the page arriving has measured
+// itself, all of it is styled twice.
+export const writeFixedBarSpaceNow = () => {
+  if (flushMicrotaskQueued) {
+    flushPendingSizes();
+  }
+};
+
 // A size nothing asked for: a ResizeObserver saw the bar change. Mutating
 // layout from inside its callback is what makes the browser report
 // "ResizeObserver loop completed with undelivered notifications", so the write

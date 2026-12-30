@@ -32,9 +32,10 @@
  * popup measuring the content it mounts, in the press) renders what it asks
  * for and nothing the hold holds. Preact's queue cannot be drained in part, so
  * the components owed a render are set aside for the length of the flush and
- * given back right after (see setHeldRendersAside). This is the one place navi
- * reads a Preact internal, and the reason this module watches every render
- * request.
+ * given back right after (see setHeldRendersAside). A page hidden while its
+ * movement plays has its own taken off for good (see dropRendersAskedIn). These
+ * are the two places navi reads a Preact internal, and the reason this module
+ * watches every render request.
  *
  * What is held is Preact's queue. A signal bound straight into the DOM
  * (`{countSignal}`, `title={titleSignal}`) is written there by @preact/signals
@@ -58,6 +59,7 @@
  */
 
 import { Component, options } from "preact";
+import { findDOMNode } from "preact/compat";
 
 let renderingHold = null;
 
@@ -244,6 +246,31 @@ export const setHeldRendersAside = () => {
       component.setState({});
     }
   };
+};
+
+/**
+ * For a page a route container has just hidden, kept until the movement leaving
+ * it is over (see hideLeavingPage in route.jsx): takes off the renders the
+ * change of address has asked of the components in it. They would be drawn in
+ * the update callback, which the movement waits for, by a page nobody sees any
+ * more and which is taken down as it is. A page whose tree depends on what the
+ * address no longer says would even be built again from top to bottom.
+ *
+ * Only what was asked before the page was hidden: what steps out of it once
+ * hidden (a slot, a bar, a list) asks for its render after.
+ *
+ * @param {Element[]} rootElements - The elements the page renders.
+ */
+export const dropRendersAskedIn = (rootElements) => {
+  for (const component of componentsAskedToRender) {
+    if (!(component.__g & COMPONENT_DIRTY)) {
+      continue;
+    }
+    const element = findDOMNode(component);
+    if (element && rootElements.some((root) => root.contains(element))) {
+      component.__g &= ~COMPONENT_DIRTY;
+    }
+  }
 };
 
 // Anything else that must not happen before the picture is taken, and the

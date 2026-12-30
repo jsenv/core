@@ -449,8 +449,10 @@ The page being left stays mounted, hidden (`display: none`), until the movement 
 over: taking it down would delay the first frame. For the page and the application
 around it:
 
-- **Its effects keep running meanwhile**, and a component reading the URL or a signal
-  re-renders. What it reads through `useAsyncData` holds still.
+- **What the navigation changed does not re-render it.** A component reading the URL
+  or a signal bound to it keeps its last render: the page is taken down as it was.
+- **Its effects keep running meanwhile**, and a signal changing during the movement
+  re-renders what reads it. What it reads through `useAsyncData` holds still.
 - **Its cleanups run after the page arriving is up.** One that puts back what it found
   (a class on `<body>`, a value in a shared store) overwrites the new page's. Write
   such a registration as "the last to arrive wins", as navi's `<Head>`, `SlotFill`
@@ -509,8 +511,8 @@ avoidable:
 - **Restyling the page arriving more than once**: writing, once it is up, something
   all its elements inherit, or an app's `:has()` rule on a list container over its
   rows. An attribute set on the container says the same for nothing.
-- **Re-rendering the page being left** on what the navigation changed. A `<Link>`,
-  `RESOURCE.useById` and `useAsyncData` avoid it; a component reading
+- **Re-rendering the page being left** on what arrives during the movement. A
+  `<Link>`, `RESOURCE.useById` and `useAsyncData` avoid it; a component reading
   `action.dataSignal.value` itself does not.
 - **Nothing is gained by starting at the pointer-down**: the picture can only be taken
   on the frame after the click.

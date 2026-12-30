@@ -9,12 +9,12 @@ export { chainEvent, clickIsSuppressed, contrastColor, createDragGestureControll
 import { signal, computed, effect, batch, untracked, useComputed, useSignal } from "@preact/signals";
 import { useState, useLayoutEffect, useContext, useErrorBoundary, useMemo, useRef, useReducer, useEffect, useCallback } from "preact/hooks";
 import { Component, options, createContext, isValidElement, render as render$1, h, toChildArray, createRef, cloneElement, createElement, createPortal as createPortal$1, Fragment as Fragment$1 } from "preact";
+import { findDOMNode, Suspense, createPortal, forwardRef, memo } from "preact/compat";
 import { humanizeI18n, setRuntimeLangSource, formatDuration, formatMonth, formatDay, resolveTimeRangePrecision, formatDatePlaceholder, toDate, getRelativeDay, formatDayRelative, formatMonthPlaceholder, formatWeekPlaceholder, formatDatetimePlaceholder, formatDatetime, toTimeOfDay, formatTimeOfDay, formatMinuteDuration, formatSecondDuration, formatHourDuration, formatTimeRelative, pluralCategory, formatNumber, interpolateText, installInterpolateJsx } from "@jsenv/humanize";
 export { createI18n, formatByteSize, formatDatetime, formatDay, formatDayRelative, formatDuration, formatHourDuration, formatList, formatMinuteDuration, formatMonth, formatNumber, formatSecondDuration, formatTime, formatTimeOfDay, formatTimeRange, formatTimeRelative, interpolateText, pluralCategory } from "@jsenv/humanize";
 import { createValidity, CHAR_CLASS_PRESETS, durationContainsNaN, compareTwoDurations, TYPE_RULE, durationToSeconds, resolveCharClass, getCharClassMessageKey, compileCharClassAnchored, compileCharClass, DISPLAYABLE_RULE, MAX_LINE_BREAKS_RULE, NO_EMOJI_RULE, SINGLE_SPACE_RULE, parseDuration, durationToISOString } from "@jsenv/validity";
 export { compareTwoDurations, durationContainsNaN, durationToHours, durationToISOString, durationToMinutes, durationToNumber, durationToSeconds, durationToString, parseDuration } from "@jsenv/validity";
 import { jsxs, jsx, Fragment } from "preact/jsx-runtime";
-import { Suspense, createPortal, forwardRef, memo } from "preact/compat";
 
 /**
  * One page, one navi.
@@ -201,9 +201,10 @@ const afterPaint = (callback) => {
  * popup measuring the content it mounts, in the press) renders what it asks
  * for and nothing the hold holds. Preact's queue cannot be drained in part, so
  * the components owed a render are set aside for the length of the flush and
- * given back right after (see setHeldRendersAside). This is the one place navi
- * reads a Preact internal, and the reason this module watches every render
- * request.
+ * given back right after (see setHeldRendersAside). A page hidden while its
+ * movement plays has its own taken off for good (see dropRendersAskedIn). These
+ * are the two places navi reads a Preact internal, and the reason this module
+ * watches every render request.
  *
  * What is held is Preact's queue. A signal bound straight into the DOM
  * (`{countSignal}`, `title={titleSignal}`) is written there by @preact/signals
@@ -357,6 +358,31 @@ const setHeldRendersAside = () => {
       component.setState({});
     }
   };
+};
+
+/**
+ * For a page a route container has just hidden, kept until the movement leaving
+ * it is over (see hideLeavingPage in route.jsx): takes off the renders the
+ * change of address has asked of the components in it. They would be drawn in
+ * the update callback, which the movement waits for, by a page nobody sees any
+ * more and which is taken down as it is. A page whose tree depends on what the
+ * address no longer says would even be built again from top to bottom.
+ *
+ * Only what was asked before the page was hidden: what steps out of it once
+ * hidden (a slot, a bar, a list) asks for its render after.
+ *
+ * @param {Element[]} rootElements - The elements the page renders.
+ */
+const dropRendersAskedIn = (rootElements) => {
+  for (const component of componentsAskedToRender) {
+    if (!(component.__g & COMPONENT_DIRTY)) {
+      continue;
+    }
+    const element = findDOMNode(component);
+    if (element && rootElements.some((root) => root.contains(element))) {
+      component.__g &= ~COMPONENT_DIRTY;
+    }
+  }
 };
 
 // Anything else that must not happen before the picture is taken, and the
@@ -44273,6 +44299,180 @@ const readHeadChildren = children => {
 };
 
 /**
+ * How much room the fixed bars take on each edge, published for the safe area
+ * to add up (see layout/safe_area.js — it declares the four variables written
+ * here, and what reads them reads the sum, never these).
+ *
+ * Measured rather than declared: a bar's size comes from a prop, a theme
+ * variable, its own content or the device's notch, and only the used value
+ * knows all four.
+ *
+ * Written once per task, after every bar has measured. The variable resizes
+ * an ancestor of the bars — the scroll container takes its padding from it —
+ * so a write landing between two measurements turns the second one into a
+ * style recalc and a layout of the whole page. Sizes are queued, and the queue
+ * lands in a microtask: still before the browser paints, so the content is
+ * never seen under a bar, and after every read of the commit that queued them.
+ */
+
+
+// Several bars can share an edge — during a page transition the outgoing and
+// the incoming one are both mounted. They are all pinned to that same edge, so
+// they overlap: the room to give back is the largest of them, not their sum,
+// and one leaving must leave the others' room in place.
+const sizeMapByArea = new Map();
+// What is currently on <html> for each area (absent = the variable is not set).
+// Writing the value that is already there would invalidate layout for nothing,
+// and several bars sharing an edge means most calls compute the same largest
+// size again — the ones for the smaller bars, and the second half of a page
+// transition.
+const writtenValueByArea = new Map();
+// Sizes said and not yet written. A bar saying its size twice before the write
+// keeps the last word.
+const pendingSizeMapByArea = new Map();
+let flushMicrotaskQueued = false;
+// Bars a ResizeObserver saw change, to measure at the start of the next frame.
+const pendingMeasureMap = new Map();
+let measureFrame = null;
+
+// The safe area moves with these writes and no resize comes with them: what is
+// placed in it (a Popover with container="safe-area") is told here.
+const [publishFixedBarSpaceChange, subscribeFixedBarSpaceChange] =
+  createPubSub();
+const onFixedBarSpaceChange = subscribeFixedBarSpaceChange;
+
+// A size a render produced: a prop, the children or a theme variable changed
+// the bar, and the room it takes is given back before that commit is painted.
+/**
+ * @param {"top"|"bottom"|"left"|"right"} area
+ * @param {Element} barElement - Which bar this size belongs to.
+ * @param {number|null} size - In px; `null` gives that bar's room back to the
+ *   content.
+ */
+const setFixedBarSpace = (area, barElement, size) => {
+  // The render's word on that bar is the last one: a bar it gave back (null)
+  // is not measured back in by a frame that comes after.
+  pendingMeasureMap.delete(barElement);
+  queueSize(area, barElement, size);
+  if (flushMicrotaskQueued) {
+    return;
+  }
+  flushMicrotaskQueued = true;
+  queueMicrotask(() => {
+    flushMicrotaskQueued = false;
+    flushPendingSizes();
+  });
+};
+
+// The sizes queued so far, written without waiting for the end of the task. The
+// variable is on <html>: writing it restyles every element the document shows.
+// For whoever knows a moment where that is next to nothing: a page being left
+// just hidden, the page arriving in the document and not measured yet (see
+// hideLeavingPage in route.jsx). Written after the page arriving has measured
+// itself, all of it is styled twice.
+const writeFixedBarSpaceNow = () => {
+  if (flushMicrotaskQueued) {
+    flushPendingSizes();
+  }
+};
+
+// A size nothing asked for: a ResizeObserver saw the bar change. Mutating
+// layout from inside its callback is what makes the browser report
+// "ResizeObserver loop completed with undelivered notifications", so the write
+// waits for the next frame. Written with the size the observer saw, the room
+// would stay a frame behind a bar in motion (a finger pulling what it holds, a
+// transition). So the bar is measured again there, before that frame's layout,
+// with the frame's own step in it: the page keeps in step with the bar from
+// the second frame of a movement on.
+/**
+ * @param {"top"|"bottom"|"left"|"right"} area
+ * @param {Element} barElement - Which bar this size belongs to.
+ * @param {() => number} measure - The bar's size in px, read when the frame
+ *   comes.
+ */
+const requestFixedBarSpace = (area, barElement, measure) => {
+  pendingMeasureMap.set(barElement, { area, measure });
+  if (measureFrame !== null) {
+    return;
+  }
+  measureFrame = requestAnimationFrame(() => {
+    measureFrame = null;
+    // Every bar is read before anything is written: one layout for the reads,
+    // over what the frame changed so far, and not one per bar.
+    for (const [pendingBarElement, pending] of pendingMeasureMap) {
+      queueSize(pending.area, pendingBarElement, pending.measure());
+    }
+    pendingMeasureMap.clear();
+    flushPendingSizes();
+  });
+};
+
+const queueSize = (area, barElement, size) => {
+  let pendingSizeMap = pendingSizeMapByArea.get(area);
+  if (!pendingSizeMap) {
+    pendingSizeMap = new Map();
+    pendingSizeMapByArea.set(area, pendingSizeMap);
+  }
+  pendingSizeMap.set(barElement, size);
+};
+
+const flushPendingSizes = () => {
+  let written = false;
+  for (const [area, pendingSizeMap] of pendingSizeMapByArea) {
+    for (const [barElement, size] of pendingSizeMap) {
+      storeSize(area, barElement, size);
+    }
+    if (writeSpace(area)) {
+      written = true;
+    }
+  }
+  pendingSizeMapByArea.clear();
+  if (written) {
+    publishFixedBarSpaceChange();
+  }
+};
+
+const storeSize = (area, barElement, size) => {
+  let sizeMap = sizeMapByArea.get(area);
+  if (!sizeMap) {
+    sizeMap = new Map();
+    sizeMapByArea.set(area, sizeMap);
+  }
+  if (size === null) {
+    sizeMap.delete(barElement);
+  } else {
+    sizeMap.set(barElement, size);
+  }
+};
+
+const writeSpace = (area) => {
+  const sizeMap = sizeMapByArea.get(area);
+  let largestSize = 0;
+  for (const barSize of sizeMap.values()) {
+    if (barSize > largestSize) {
+      largestSize = barSize;
+    }
+  }
+  const property = `--navi-fixed-bar-space-${area}`;
+  const { style } = document.documentElement;
+  if (sizeMap.size === 0) {
+    if (!writtenValueByArea.has(area)) {
+      return false;
+    }
+    writtenValueByArea.delete(area);
+    style.removeProperty(property);
+    return true;
+  }
+  const value = `${largestSize}px`;
+  if (writtenValueByArea.get(area) === value) {
+    return false;
+  }
+  writtenValueByArea.set(area, value);
+  style.setProperty(property, value);
+  return true;
+};
+
+/**
  * A box showing one of its parts at a time — a SlideContainer's slides, the
  * panes of a RouteTravel row — hands the keyboard from the part it leaves to the
  * part it arrives on, the way a popup opening does, and only then puts the
@@ -45343,10 +45543,9 @@ const useLeavingPagesDroppedOnUnmount = (leavingRef, rerender) => {
 
 // What a container renders: the page it shows and, while a route transition
 // keeps them (see keepLeavingPages), the pages it has left — each the very
-// vnode rendered last time, which Preact does not look into, between two
-// markers that say which nodes to hide. Always an array, even of one page: the
-// page being left must stay the child it was when a page is added beside it,
-// or Preact takes it down and builds it again.
+// vnode rendered last time, which Preact does not look into. Always an array,
+// even of one page: the page being left must stay the child it was when a page
+// is added beside it, or Preact takes it down and builds it again.
 let leavingKeyCount = 0;
 const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   const [, rerender] = useReducer(countRenders, 0);
@@ -45367,12 +45566,11 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       page: shown.page,
       key: `navi-route-leaving-${++leavingKeyCount}`,
       hold: leavingPagesHold,
-      startRef: createRef(),
-      endRef: null,
+      hideRef: null,
       observer: null
     };
-    entry.endRef = end => {
-      hideLeavingPage(entry, end);
+    entry.hideRef = marker => {
+      hideLeavingPage(entry, marker);
     };
     leavingRef.current.push(entry);
     leavingPagesHold.containers.add(rerender);
@@ -45433,15 +45631,20 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
     };
   }
   import.meta.css = [css$1c, "@jsenv/navi/src/nav/route.jsx"];
-  const children = vnode ? [vnode] : [];
+  // The markers come before the page arriving, so that their refs run before
+  // any of its own (see hideLeavingPage).
+  const children = [];
   for (const entry of leaving) {
     children.push(h("template", {
-      key: `${entry.key}-start`,
-      ref: entry.startRef
-    }), entry.vnode, h("template", {
-      key: `${entry.key}-end`,
-      ref: entry.endRef
+      key: entry.key,
+      ref: entry.hideRef
     }));
+  }
+  if (vnode) {
+    children.push(vnode);
+  }
+  for (const entry of leaving) {
+    children.push(entry.vnode);
   }
   return {
     content: children,
@@ -45449,24 +45652,28 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
   };
 };
 const countRenders = count => count + 1;
-// From the end marker's ref, which Preact applies before running any layout
-// effect of the commit — the start marker's first, siblings in order. The page
-// arriving measures the document in its layout effects: with the page being
-// left still laid out below it, the browser anchors the scroll to what the
-// reader was looking at down there, and moves the document by the height of
-// the page arriving. It also runs in the update callback's render, before the
-// second picture is taken.
-const hideLeavingPage = (entry, end) => {
-  if (!end) {
+// From the ref of a marker standing before the page arriving: Preact applies
+// refs once the whole commit is in the document, in the order of the elements,
+// then runs the layout effects. The page arriving measures the document in its
+// refs and its layout effects: with the page being left still laid out below
+// it, the first measure lays out both pages, the next one lays them out again,
+// and the browser anchors the scroll to what the reader was looking at down
+// there, moving the document by the height of the page arriving. It also runs
+// in the update callback's render, before the second picture is taken.
+const hideLeavingPage = (entry, marker) => {
+  if (!marker) {
     entry.observer.disconnect();
     entry.observer = null;
     return;
   }
-  const start = entry.startRef.current;
-  // The page renders on its own while kept (a component reading a signal the
-  // address moved), never through this container: a top node it replaces lands
-  // between the markers unmarked, a text it writes shows again. Both are heard
-  // before the next frame.
+  // The page's own markers, there since it mounted: its vnode is not looked
+  // into, so its refs stay as they are.
+  const start = entry.page.startMarkerRef.current;
+  const end = entry.page.endMarkerRef.current;
+  // The page renders on its own while kept (a component reading a signal that
+  // changes during the movement), never through this container: a top node it
+  // replaces lands between the markers unmarked, a text it writes shows again.
+  // Both are heard before the next frame.
   const observer = new MutationObserver(() => {
     hideNodesBetween(start, end, observer);
   });
@@ -45475,6 +45682,8 @@ const hideLeavingPage = (entry, end) => {
     childList: true
   });
   entry.observer = observer;
+  dropRendersAskedIn(entry.page.readRoots());
+  writeFixedBarSpaceNow();
   // Said once hidden: what listens measures nothing of it any more.
   entry.page.ownLeavingSignal.value = true;
 };
@@ -71460,168 +71669,6 @@ const measureDrawing = ({
 };
 
 /**
- * How much room the fixed bars take on each edge, published for the safe area
- * to add up (see layout/safe_area.js — it declares the four variables written
- * here, and what reads them reads the sum, never these).
- *
- * Measured rather than declared: a bar's size comes from a prop, a theme
- * variable, its own content or the device's notch, and only the used value
- * knows all four.
- *
- * Written once per task, after every bar has measured. The variable resizes
- * an ancestor of the bars — the scroll container takes its padding from it —
- * so a write landing between two measurements turns the second one into a
- * style recalc and a layout of the whole page. Sizes are queued, and the queue
- * lands in a microtask: still before the browser paints, so the content is
- * never seen under a bar, and after every read of the commit that queued them.
- */
-
-
-// Several bars can share an edge — during a page transition the outgoing and
-// the incoming one are both mounted. They are all pinned to that same edge, so
-// they overlap: the room to give back is the largest of them, not their sum,
-// and one leaving must leave the others' room in place.
-const sizeMapByArea = new Map();
-// What is currently on <html> for each area (absent = the variable is not set).
-// Writing the value that is already there would invalidate layout for nothing,
-// and several bars sharing an edge means most calls compute the same largest
-// size again — the ones for the smaller bars, and the second half of a page
-// transition.
-const writtenValueByArea = new Map();
-// Sizes said and not yet written. A bar saying its size twice before the write
-// keeps the last word.
-const pendingSizeMapByArea = new Map();
-let flushMicrotaskQueued = false;
-// Bars a ResizeObserver saw change, to measure at the start of the next frame.
-const pendingMeasureMap = new Map();
-let measureFrame = null;
-
-// The safe area moves with these writes and no resize comes with them: what is
-// placed in it (a Popover with container="safe-area") is told here.
-const [publishFixedBarSpaceChange, subscribeFixedBarSpaceChange] =
-  createPubSub();
-const onFixedBarSpaceChange = subscribeFixedBarSpaceChange;
-
-// A size a render produced: a prop, the children or a theme variable changed
-// the bar, and the room it takes is given back before that commit is painted.
-/**
- * @param {"top"|"bottom"|"left"|"right"} area
- * @param {Element} barElement - Which bar this size belongs to.
- * @param {number|null} size - In px; `null` gives that bar's room back to the
- *   content.
- */
-const setFixedBarSpace = (area, barElement, size) => {
-  // The render's word on that bar is the last one: a bar it gave back (null)
-  // is not measured back in by a frame that comes after.
-  pendingMeasureMap.delete(barElement);
-  queueSize(area, barElement, size);
-  if (flushMicrotaskQueued) {
-    return;
-  }
-  flushMicrotaskQueued = true;
-  queueMicrotask(() => {
-    flushMicrotaskQueued = false;
-    flushPendingSizes();
-  });
-};
-
-// A size nothing asked for: a ResizeObserver saw the bar change. Mutating
-// layout from inside its callback is what makes the browser report
-// "ResizeObserver loop completed with undelivered notifications", so the write
-// waits for the next frame. Written with the size the observer saw, the room
-// would stay a frame behind a bar in motion (a finger pulling what it holds, a
-// transition). So the bar is measured again there, before that frame's layout,
-// with the frame's own step in it: the page keeps in step with the bar from
-// the second frame of a movement on.
-/**
- * @param {"top"|"bottom"|"left"|"right"} area
- * @param {Element} barElement - Which bar this size belongs to.
- * @param {() => number} measure - The bar's size in px, read when the frame
- *   comes.
- */
-const requestFixedBarSpace = (area, barElement, measure) => {
-  pendingMeasureMap.set(barElement, { area, measure });
-  if (measureFrame !== null) {
-    return;
-  }
-  measureFrame = requestAnimationFrame(() => {
-    measureFrame = null;
-    // Every bar is read before anything is written: one layout for the reads,
-    // over what the frame changed so far, and not one per bar.
-    for (const [pendingBarElement, pending] of pendingMeasureMap) {
-      queueSize(pending.area, pendingBarElement, pending.measure());
-    }
-    pendingMeasureMap.clear();
-    flushPendingSizes();
-  });
-};
-
-const queueSize = (area, barElement, size) => {
-  let pendingSizeMap = pendingSizeMapByArea.get(area);
-  if (!pendingSizeMap) {
-    pendingSizeMap = new Map();
-    pendingSizeMapByArea.set(area, pendingSizeMap);
-  }
-  pendingSizeMap.set(barElement, size);
-};
-
-const flushPendingSizes = () => {
-  let written = false;
-  for (const [area, pendingSizeMap] of pendingSizeMapByArea) {
-    for (const [barElement, size] of pendingSizeMap) {
-      storeSize(area, barElement, size);
-    }
-    if (writeSpace(area)) {
-      written = true;
-    }
-  }
-  pendingSizeMapByArea.clear();
-  if (written) {
-    publishFixedBarSpaceChange();
-  }
-};
-
-const storeSize = (area, barElement, size) => {
-  let sizeMap = sizeMapByArea.get(area);
-  if (!sizeMap) {
-    sizeMap = new Map();
-    sizeMapByArea.set(area, sizeMap);
-  }
-  if (size === null) {
-    sizeMap.delete(barElement);
-  } else {
-    sizeMap.set(barElement, size);
-  }
-};
-
-const writeSpace = (area) => {
-  const sizeMap = sizeMapByArea.get(area);
-  let largestSize = 0;
-  for (const barSize of sizeMap.values()) {
-    if (barSize > largestSize) {
-      largestSize = barSize;
-    }
-  }
-  const property = `--navi-fixed-bar-space-${area}`;
-  const { style } = document.documentElement;
-  if (sizeMap.size === 0) {
-    if (!writtenValueByArea.has(area)) {
-      return false;
-    }
-    writtenValueByArea.delete(area);
-    style.removeProperty(property);
-    return true;
-  }
-  const value = `${largestSize}px`;
-  if (writtenValueByArea.get(area) === value) {
-    return false;
-  }
-  writtenValueByArea.set(area, value);
-  style.setProperty(property, value);
-  return true;
-};
-
-/**
  * The press that stops a fling, on what the fling does not move.
  *
  * Thrown by a thumb, a page keeps scrolling once the finger lifts, and a finger
@@ -97429,6 +97476,7 @@ const createListItems = () => {
     // Asked by a filler drawn before there was an item size (see
     // VirtualFiller); set by the list, which owns the measure.
     measureFirstSize: () => {},
+    writeSpaceBetweenItems: () => {},
     forgetSizeSamples: () => {},
     roomById,
     renderSkeleton: undefined,
@@ -99066,6 +99114,8 @@ const LIST_ITEM_INDEX_ATTRIBUTE = "navi-list-item-index";
 const REAL_LIST_ITEM_SELECTOR = `[navi-list-item-real]`;
 // Items standing in for content that has not arrived (see List's renderSkeleton).
 const SKELETON_LIST_ITEM_CLASS = "navi_list_item_skeleton";
+// In px: under it, two readings of the space between two items are the same.
+const SPACE_BETWEEN_EPSILON = 0.1;
 
 // Carries the render window {start, end} from List down to the runs of items
 // inside it (see ListItems): a run draws the items it frames and holds the room
@@ -99410,11 +99460,8 @@ const css$v = /* css */`@property --list-group-label-height {
   }
 }
 
-.navi_list {
-  --x-item-line-size: 0px;
-}
-
 .navi_list_virtual_filler {
+  --x-item-line-size: 0px;
   height: var(--size-to-fill, 0px);
   flex-shrink: 0;
   list-style: none;
@@ -100887,7 +100934,12 @@ const useListScrollSync = ({
   // by the difference. Read before the anchoring of this commit runs, and
   // written to the list's own box so the skeletons follow without rendering.
   // Items side by side in a grid share a line: none stands between them.
-  useLayoutEffect(() => {
+  //
+  // Only while something reads it: every item inherits what is written there,
+  // so one write restyles all the list holds. A run drawing skeletons in a
+  // commit of its own asks for it (see List.Items).
+  const spaceBetweenRef = useRef(null);
+  listItems.writeSpaceBetweenItems = () => {
     if (columns || !ref.current || !listItems.hasRuns()) {
       return;
     }
@@ -100895,14 +100947,24 @@ const useListScrollSync = ({
     if (!listEl) {
       return;
     }
+    if (!ref.current.hasAttribute("data-snap") && !listEl.querySelector(`.${SKELETON_LIST_ITEM_CLASS}`)) {
+      return;
+    }
     const spaceBetween = readSpaceBetweenItems(listEl, getAxis());
     if (spaceBetween === null) {
       return;
     }
-    const value = `${spaceBetween}px`;
-    if (listEl.style.getPropertyValue("--x-list-item-between") !== value) {
-      listEl.style.setProperty("--x-list-item-between", value);
+    // The difference of two positions, which on a screen of a fractional ratio
+    // is never twice the same number.
+    const written = spaceBetweenRef.current;
+    if (written !== null && Math.abs(spaceBetween - written) < SPACE_BETWEEN_EPSILON) {
+      return;
     }
+    spaceBetweenRef.current = spaceBetween;
+    listEl.style.setProperty("--x-list-item-between", `${spaceBetween}px`);
+  };
+  useLayoutEffect(() => {
+    listItems.writeSpaceBetweenItems();
   });
 
   // In a slide off screen, nobody waits for the items: they are drawn a few at
@@ -104795,7 +104857,13 @@ const useVirtualItemSizeSignal = (ref, virtualItemSizeProp = 0, getAxis, {
   // --x-item-line-size (see VirtualFiller): written with the size, it gives
   // them their room at once, ahead of their next render.
   const takeFirstSize = (listEl, size) => {
-    listEl.style.setProperty("--x-item-line-size", `${size}px`);
+    // On each filler, not on the track: every item inherits what is written
+    // there, and would be restyled for a size only the fillers read.
+    for (const fillerEl of listEl.querySelectorAll(".navi_list_virtual_filler")) {
+      if (isOwnItem(fillerEl, listEl)) {
+        fillerEl.style.setProperty("--x-item-line-size", `${size}px`);
+      }
+    }
     virtualSizeSignal.value = size;
   };
   // Lines of another length (see updateItemsPerLine): what was sampled no
@@ -106035,11 +106103,20 @@ const useRunItems = (store, {
   // the first commit, and a run holding every item it draws would otherwise be
   // redrawn whole by a number it has no use for.
   let skeletonItem = null;
+  let skeletonDrawn = false;
+  // The list writes what stands between two items once skeletons are there to
+  // read it, and this run can draw its first ones in a commit of its own.
+  useLayoutEffect(() => {
+    if (skeletonDrawn) {
+      listItems.writeSpaceBetweenItems();
+    }
+  });
   const getSkeletonItem = () => {
     if (skeletonItem) {
       return skeletonItem;
     }
     skeletonItem = {};
+    skeletonDrawn = true;
     const virtualItemSize = listItems.virtualItemSizeSignal.value;
     if (virtualItemSize) {
       // The room is the item's and what stands before it (see
