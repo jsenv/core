@@ -21,7 +21,6 @@ Error: message
     at base/internal_error.test.mjs:34:19
     at capture (@jsenv/core/packages/tooling/snapshot/src/side_effects/create_capture_side_effects.js:361:29)
     at snapshotTests (@jsenv/core/packages/tooling/snapshot/src/side_effects/snapshot_tests.js:233:33)
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
   500 Internal Server Error
 ```
 

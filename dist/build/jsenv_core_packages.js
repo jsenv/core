@@ -4065,6 +4065,9 @@ const CONTENT_TYPE = {
 
   isTextual: (value) => {
     const mediaType = CONTENT_TYPE.asMediaType(value);
+    if (!mediaType) {
+      return false;
+    }
     if (mediaType.startsWith("text/")) {
       return true;
     }
@@ -4883,6 +4886,10 @@ const clearDirectorySync = (
     }
   };
   visitDirectory(initialDirectoryUrl);
+};
+
+const removeFileSync = (url, options) => {
+  removeEntrySync(url, options);
 };
 
 const callOnceIdlePerFile = (callback, idleMs) => {
@@ -6504,7 +6511,7 @@ const resolvePackageSymlink = (packageDirectoryUrl) => {
 
 const applyFileSystemMagicResolution = (
   fileUrl,
-  { fileStat, magicDirectoryIndex, magicExtensions },
+  { fileStat, magicDirectoryIndex, magicExtensions, onUrlTried = () => {} },
 ) => {
   const result = {
     stat: null,
@@ -6514,6 +6521,7 @@ const applyFileSystemMagicResolution = (
     lastENOENTError: null,
   };
 
+  onUrlTried(fileUrl);
   if (fileStat === undefined) {
     try {
       fileStat = readEntryStatSync(new URL(fileUrl));
@@ -6539,6 +6547,7 @@ const applyFileSystemMagicResolution = (
       const subResult = applyFileSystemMagicResolution(indexFileUrl, {
         magicDirectoryIndex: false,
         magicExtensions,
+        onUrlTried,
       });
       return {
         ...result,
@@ -6556,6 +6565,7 @@ const applyFileSystemMagicResolution = (
     const urlFilename = urlToFilename(fileUrl);
     for (const extensionToTry of magicExtensions) {
       const urlCandidate = `${parentUrl}${urlFilename}${extensionToTry}`;
+      onUrlTried(urlCandidate);
       let stat;
       try {
         stat = readEntryStatSync(new URL(urlCandidate));
@@ -7963,6 +7973,26 @@ const JS_QUOTES = {
     return defaultQuote;
   },
 
+  // Writes a string value as a JS string literal: what the literal evaluates
+  // to is "value", whatever backslashes it holds.
+  stringify: (
+    value,
+    { quote = "pickBest", canUseTemplateString, defaultQuote } = {},
+  ) => {
+    quote =
+      quote === "pickBest"
+        ? JS_QUOTES.pickBest(value, { canUseTemplateString, defaultQuote })
+        : quote;
+    const escaped = value.replace(
+      JS_VALUE_SPECIAL_CHARS[quote],
+      (char) => JS_VALUE_ESCAPES[char],
+    );
+    return `${quote}${escaped}${quote}`;
+  },
+
+  // Quotes the body of a literal already written as JS source: an escape
+  // sequence in "string" is kept as written, so a value must go through
+  // stringify instead.
   escapeSpecialChars: (
     string,
     {
@@ -8036,6 +8066,20 @@ const lineEndingEscapes = {
   "\r": "\\r",
   "\u2028": "\\u2028",
   "\u2029": "\\u2029",
+};
+const JS_VALUE_ESCAPES = {
+  "\\": "\\\\",
+  '"': '\\"',
+  "'": "\\'",
+  "`": "\\`",
+  "$": "\\$",
+  ...lineEndingEscapes,
+};
+const JS_VALUE_SPECIAL_CHARS = {
+  [DOUBLE]: /[\\"\n\r\u2028\u2029]/g,
+  [SINGLE]: /[\\'\n\r\u2028\u2029]/g,
+  // a raw "\r" in a template literal evaluates to "\n"
+  [BACKTICK]: /[\\`$\r]/g,
 };
 const JS_QUOTE_REPLACEMENTS = {
   [DOUBLE]: {
@@ -11090,4 +11134,4 @@ const escapeRegexpSpecialChars = (string) => {
   });
 };
 
-export { ANSI, Abort, CONTENT_TYPE, DATA_URL, JS_QUOTES, RUNTIME_COMPAT, UNICODE, URL_META, applyFileSystemMagicResolution, applyNodeEsmResolution, asSpecifierWithoutSearch, asUrlWithoutSearch, assertAndNormalizeDirectoryUrl, browserDefaultRuntimeCompat, bufferToEtag, clearDirectorySync, collectFiles, compareFileUrls, comparePathnames, composeTwoImportMaps, createDetailedMessage$1 as createDetailedMessage, createDynamicLog, createLogger, createLookupPackageDirectory, createTaskLog, distributePercentages, ensureEmptyDirectory, ensurePathnameTrailingSlash, ensureWindowsDriveLetter, errorToHTML, escapeRegexpSpecialChars, generateContentFrame, getCallerPosition, getExtensionsToTry, humanizeDuration, humanizeFileSize, humanizeMemory, inferRuntimeCompatFromClosestPackage, injectQueryParamIntoSpecifierWithoutEncoding, injectQueryParams, injectQueryParamsIntoSpecifier, isFileSystemPath, isSpecifierForNodeBuiltin, lookupPackageDirectory, moveUrl, nodeDefaultRuntimeCompat, normalizeImportMap, normalizeUrl, raceProcessTeardownEvents, readCustomConditionsFromProcessArgs, readEntryStatSync, readPackageAtOrNull, registerDirectoryLifecycle, renderBigSection, renderDetails, renderTable, renderUrlOrRelativeUrlFilename, resolveImport, setUrlBasename, setUrlExtension, setUrlFilename, startMonitoringMemoryUsage, stringifyUrlSite, updateJsonFileSync, urlIsOrIsInsideOf, urlToBasename, urlToExtension$1 as urlToExtension, urlToFileSystemPath, urlToFilename$1 as urlToFilename, urlToPathname$1 as urlToPathname, urlToRelativeUrl, validateResponseIntegrity, writeFileSync };
+export { ANSI, Abort, CONTENT_TYPE, DATA_URL, JS_QUOTES, RUNTIME_COMPAT, UNICODE, URL_META, applyFileSystemMagicResolution, applyNodeEsmResolution, asSpecifierWithoutSearch, asUrlWithoutSearch, assertAndNormalizeDirectoryUrl, assertAndNormalizeFileUrl, browserDefaultRuntimeCompat, bufferToEtag, clearDirectorySync, collectFiles, compareFileUrls, comparePathnames, composeTwoImportMaps, createDetailedMessage$1 as createDetailedMessage, createDynamicLog, createLogger, createLookupPackageDirectory, createTaskLog, distributePercentages, ensureEmptyDirectory, ensurePathnameTrailingSlash, ensureWindowsDriveLetter, errorToHTML, escapeRegexpSpecialChars, generateContentFrame, getCallerPosition, getExtensionsToTry, humanizeDuration, humanizeFileSize, humanizeMemory, inferRuntimeCompatFromClosestPackage, injectQueryParamIntoSpecifierWithoutEncoding, injectQueryParams, injectQueryParamsIntoSpecifier, isFileSystemPath, isSpecifierForNodeBuiltin, lookupPackageDirectory, moveUrl, nodeDefaultRuntimeCompat, normalizeImportMap, normalizeUrl, raceProcessTeardownEvents, readCustomConditionsFromProcessArgs, readEntryStatSync, readPackageAtOrNull, registerDirectoryLifecycle, removeFileSync, renderBigSection, renderDetails, renderTable, renderUrlOrRelativeUrlFilename, resolveImport, setUrlBasename, setUrlExtension, setUrlFilename, startMonitoringMemoryUsage, stringifyUrlSite, updateJsonFileSync, urlIsOrIsInsideOf, urlToBasename, urlToExtension$1 as urlToExtension, urlToFileSystemPath, urlToFilename$1 as urlToFilename, urlToPathname$1 as urlToPathname, urlToRelativeUrl, validateResponseIntegrity, writeFileSync };

@@ -312,7 +312,7 @@ function requirePermessageDeflate () {
 
 	const bufferUtil = requireBufferUtil();
 	const Limiter = requireLimiter();
-	const { kStatusCode } = requireConstants();
+	const { kStatusCode, NOOP } = requireConstants();
 
 	const FastBuffer = Buffer[Symbol.species];
 	const TRAILER = Buffer.from([0x00, 0x00, 0xff, 0xff]);
@@ -320,7 +320,6 @@ function requirePermessageDeflate () {
 	const kTotalLength = Symbol('total-length');
 	const kCallback = Symbol('callback');
 	const kBuffers = Symbol('buffers');
-	const kError = Symbol('error');
 	const windowBitsRegex = /^(?:[89]|1[0-5])$/;
 
 	//
@@ -692,12 +691,11 @@ function requirePermessageDeflate () {
 	    if (fin) this._inflate.write(TRAILER);
 
 	    this._inflate.flush(() => {
-	      const err = this._inflate[kError];
-
-	      if (err) {
-	        this._inflate.close();
-	        this._inflate = null;
-	        callback(err);
+	      if (!this._inflate) {
+	        //
+	        // The inflate stream was closed because the max payload length was
+	        // exceeded.
+	        //
 	        return;
 	      }
 
@@ -829,19 +827,18 @@ function requirePermessageDeflate () {
 	    return;
 	  }
 
-	  this[kError] = new RangeError('Max payload size exceeded');
-	  this[kError].code = 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH';
-	  this[kError][kStatusCode] = 1009;
 	  this.removeListener('data', inflateOnData);
+	  this.removeListener('error', inflateOnError);
+	  this.on('error', NOOP);
 
-	  //
-	  // The choice to employ `zlib.reset()` over `zlib.close()` is dictated by the
-	  // fact that in Node.js versions prior to 13.10.0, the callback for
-	  // `zlib.flush()` is not called if `zlib.close()` is used. Utilizing
-	  // `zlib.reset()` ensures that either the callback is invoked or an error is
-	  // emitted.
-	  //
-	  this.reset();
+	  this.close();
+	  this[kPerMessageDeflate]._inflate = null;
+
+	  const err = new RangeError('Max payload size exceeded');
+	  err.code = 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH';
+	  err[kStatusCode] = 1009;
+
+	  this[kCallback](err);
 	}
 
 	/**
@@ -856,11 +853,6 @@ function requirePermessageDeflate () {
 	  // closed when an error is emitted.
 	  //
 	  this[kPerMessageDeflate]._inflate = null;
-
-	  if (this[kError]) {
-	    this[kCallback](this[kError]);
-	    return;
-	  }
 
 	  err[kStatusCode] = 1007;
 	  this[kCallback](err);
@@ -1103,6 +1095,7 @@ function requireReceiver () {
 
 	    this._bufferedBytes = 0;
 	    this._buffers = [];
+	    this._headIndex = 0;
 
 	    this._compressed = false;
 	    this._payloadLength = 0;
@@ -1167,14 +1160,16 @@ function requireReceiver () {
 	  consume(n) {
 	    this._bufferedBytes -= n;
 
-	    if (n === this._buffers[0].length) {
-	      const buf = this._buffers.shift();
+	    const head = this._buffers[this._headIndex];
+
+	    if (n === head.length) {
+	      this._headIndex++;
 
 	      if (
 	        !this._fin &&
 	        !this._compressed &&
 	        this._state === GET_DATA &&
-	        buf.length !== buf.buffer.byteLength
+	        head.length !== head.buffer.byteLength
 	      ) {
 	        //
 	        // The payload of non-final fragments is copied into unpooled buffers to
@@ -1182,28 +1177,27 @@ function requireReceiver () {
 	        // message is complete.
 	        //
 	        const dst = Buffer.allocUnsafeSlow(n);
-	        dst.set(buf);
+	        dst.set(head);
 	        return dst;
 	      }
 
-	      return buf;
+	      return head;
 	    }
 
-	    if (n < this._buffers[0].length) {
-	      const buf = this._buffers[0];
-	      this._buffers[0] = new FastBuffer(
-	        buf.buffer,
-	        buf.byteOffset + n,
-	        buf.length - n
+	    if (n < head.length) {
+	      this._buffers[this._headIndex] = new FastBuffer(
+	        head.buffer,
+	        head.byteOffset + n,
+	        head.length - n
 	      );
 
 	      if (!this._fin && !this._compressed && this._state === GET_DATA) {
 	        const dst = Buffer.allocUnsafeSlow(n);
-	        dst.set(new Uint8Array(buf.buffer, buf.byteOffset, n));
+	        dst.set(new Uint8Array(head.buffer, head.byteOffset, n));
 	        return dst;
 	      }
 
-	      return new FastBuffer(buf.buffer, buf.byteOffset, n);
+	      return new FastBuffer(head.buffer, head.byteOffset, n);
 	    }
 
 	    let dst;
@@ -1215,14 +1209,15 @@ function requireReceiver () {
 	    }
 
 	    do {
-	      const buf = this._buffers[0];
+	      const buf = this._buffers[this._headIndex];
 	      const offset = dst.length - n;
 
 	      if (n >= buf.length) {
-	        dst.set(this._buffers.shift(), offset);
+	        dst.set(buf, offset);
+	        this._headIndex++;
 	      } else {
 	        dst.set(new Uint8Array(buf.buffer, buf.byteOffset, n), offset);
-	        this._buffers[0] = new FastBuffer(
+	        this._buffers[this._headIndex] = new FastBuffer(
 	          buf.buffer,
 	          buf.byteOffset + n,
 	          buf.length - n
@@ -1233,6 +1228,18 @@ function requireReceiver () {
 	    } while (n > 0);
 
 	    return dst;
+	  }
+
+	  /**
+	   * Flushes already consumed buffers.
+	   *
+	   * @private
+	   */
+	  flushConsumedBuffers() {
+	    if (this._headIndex === 0) return;
+
+	    this._buffers.splice(0, this._headIndex);
+	    this._headIndex = 0;
 	  }
 
 	  /**
@@ -1263,11 +1270,13 @@ function requireReceiver () {
 	          break;
 	        case INFLATING:
 	        case DEFER_EVENT:
+	          this.flushConsumedBuffers();
 	          this._loop = false;
 	          return;
 	      }
 	    } while (this._loop);
 
+	    this.flushConsumedBuffers();
 	    if (!this._errored) cb();
 	  }
 
@@ -1283,16 +1292,16 @@ function requireReceiver () {
 	      return;
 	    }
 
-	    let buf = this._buffers[0];
+	    let buf = this._buffers[this._headIndex];
 
 	    if (buf.length > 2) {
 	      //
-	      // Only advance `this._buffers[0]` by 2 bytes. The first 2 bytes can
-	      // be read directly from `buf` without allocating another buffer via
-	      // `this.consume(2)`.
+	      // Only advance `this._buffers[this._headIndex]` by 2 bytes. The first 2
+	      // bytes can be read directly from `buf` without allocating another buffer
+	      // via `this.consume(2)`.
 	      //
 	      this._bufferedBytes -= 2;
-	      this._buffers[0] = new FastBuffer(
+	      this._buffers[this._headIndex] = new FastBuffer(
 	        buf.buffer,
 	        buf.byteOffset + 2,
 	        buf.length - 2

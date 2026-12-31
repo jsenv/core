@@ -153,8 +153,11 @@ This could be due to syntax errors or importing non-existent modules (see errors
   };
 
   const applyHotReload = async ({ cause, hotInstructions }) => {
+    // A change can reach a file through several of the dependencies it accepts:
+    // the file is executed once, then told about each of them.
+    const executionMap = new Map();
     for (const instruction of hotInstructions) {
-      const { type, boundary, acceptedBy } = instruction;
+      const { type, boundary, acceptedBy, acceptedSpecifiers } = instruction;
 
       const hot = Date.now();
       const urlToFetch = new URL(boundary, `${window.location.origin}/`).href;
@@ -178,27 +181,47 @@ This could be due to syntax errors or importing non-existent modules (see errors
         continue;
       }
       if (type === "js_module") {
-        if (!urlHotMeta) {
-          // code not yet executed for this url, no need to re-execute it
-          continue;
+        let execution = executionMap.get(urlToFetch);
+        if (!execution) {
+          if (!urlHotMeta) {
+            // code not yet executed for this url, no need to re-execute it
+            continue;
+          }
+          if (acceptedBy === boundary) {
+            console.log(`[jsenv] hot reload ${boundary} (${cause})`);
+          } else {
+            console.log(
+              `[jsenv] hot reload ${acceptedBy} usage in ${boundary} (${cause})`,
+            );
+          }
+          if (urlHotMeta.disposeCallback) {
+            await urlHotMeta.disposeCallback();
+          }
+          reloader.currentExecution = {
+            type: "dynamic_import",
+            url: urlToFetch,
+          };
+          const namespace = await reloadJsImport(urlToFetch, hot);
+          execution = {
+            namespace,
+            acceptSet: new Set(urlHotMeta.acceptArray),
+          };
+          executionMap.set(urlToFetch, execution);
         }
-        if (acceptedBy === boundary) {
-          console.log(`[jsenv] hot reload ${boundary} (${cause})`);
-        } else {
-          console.log(
-            `[jsenv] hot reload ${acceptedBy} usage in ${boundary} (${cause})`,
-          );
-        }
-        if (urlHotMeta.disposeCallback) {
-          await urlHotMeta.disposeCallback();
-        }
-        reloader.currentExecution = {
-          type: "dynamic_import",
-          url: urlToFetch,
-        };
-        const namespace = await reloadJsImport(urlToFetch, hot);
-        if (urlHotMeta.acceptCallback) {
-          await urlHotMeta.acceptCallback(namespace);
+        const { namespace, acceptSet } = execution;
+        for (const accept of acceptSet) {
+          const concerned = acceptedSpecifiers
+            ? accept.specifiers?.some((specifier) =>
+                acceptedSpecifiers.includes(specifier),
+              )
+            : accept.self;
+          if (!concerned) {
+            continue;
+          }
+          acceptSet.delete(accept);
+          if (accept.callback) {
+            await accept.callback(namespace);
+          }
         }
         continue;
       }

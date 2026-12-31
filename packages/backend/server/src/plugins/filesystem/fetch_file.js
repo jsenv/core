@@ -72,6 +72,10 @@ export const createFileSystemFetch = (directoryUrl, options) => {
  * @param {boolean} [options.compressionEnabled=false] - Compress textual files with brotli,
  *   gzip or deflate according to `accept-encoding`.
  * @param {number} [options.compressionSizeThreshold=1024] - Files smaller than that (bytes) are not compressed.
+ * @param {boolean} [options.precompressionEnabled=false] - Send `main.js.br`, when it exists and
+ *   `accept-encoding` allows brotli, for a request to `main.js`. These files are written by
+ *   `precompression` in the build of @jsenv/core; one left from an other version of the file
+ *   would be sent all the same.
  * @param {string|((request: Object) => string)} [options.cacheControl] - The `cache-control`
  *   response header. Defaults to 30 days immutable for versioned urls (see `isVersioned`) and
  *   `private,max-age=0,must-revalidate` otherwise. `"no-store"` disables etag and mtime.
@@ -95,6 +99,7 @@ export const fetchFileSystem = async (
     mtimeEnabled = false,
     compressionEnabled = false,
     compressionSizeThreshold = 1024,
+    precompressionEnabled = false,
     cacheControl,
     isVersioned = defaultIsVersioned,
     canReadDirectory = false,
@@ -209,13 +214,21 @@ export const fetchFileSystem = async (
         fileUrl,
       });
 
+      const isTextual = CONTENT_TYPE.isTextual(
+        CONTENT_TYPE.fromUrlExtension(fileUrl),
+      );
       const canCompress =
         compressionEnabled &&
         fileStat.size >= compressionSizeThreshold &&
-        CONTENT_TYPE.isTextual(CONTENT_TYPE.fromUrlExtension(fileUrl));
+        isTextual;
+      const precompressedFile =
+        precompressionEnabled && isTextual
+          ? await findPrecompressedFile(fileUrl)
+          : null;
       // whatever this response ends up being, a cache must know that another
       // request can get the file encoded differently
-      const varyHeaders = canCompress ? { vary: "accept-encoding" } : {};
+      const varyHeaders =
+        canCompress || precompressedFile ? { vary: "accept-encoding" } : {};
 
       // send 304 (redirect response to client cache)
       // because the response body does not have to be transmitted
@@ -233,7 +246,15 @@ export const fetchFileSystem = async (
 
       const withBody = request.method !== "HEAD";
       let response;
-      if (canCompress) {
+      if (precompressedFile) {
+        response = await getPrecompressedResponse({
+          headers: request.headers,
+          fileUrl,
+          precompressedFile,
+          withBody,
+        });
+      }
+      if (!response && canCompress) {
         response = await getCompressedResponse({
           headers: request.headers,
           fileUrl,
@@ -499,6 +520,46 @@ const getMtimeResponse = async ({ headers, fileStat }) => {
     headers: {
       "last-modified": dateToUTCString(fileStat.mtime),
     },
+  };
+};
+
+const PRECOMPRESSION_FORMAT = "br";
+const findPrecompressedFile = async (fileUrl) => {
+  const precompressedFileUrl = `${fileUrl}.${PRECOMPRESSION_FORMAT}`;
+  try {
+    const precompressedFileStat = await stat(new URL(precompressedFileUrl));
+    return precompressedFileStat.isFile()
+      ? { url: precompressedFileUrl, stat: precompressedFileStat }
+      : null;
+  } catch (e) {
+    if (e.code === "ENOENT") {
+      return null;
+    }
+    throw e;
+  }
+};
+const getPrecompressedResponse = async ({
+  headers,
+  fileUrl,
+  precompressedFile,
+  withBody,
+}) => {
+  if (!pickContentEncoding({ headers }, [PRECOMPRESSION_FORMAT])) {
+    return null;
+  }
+  const response = await getRawResponse({
+    fileUrl: precompressedFile.url,
+    fileStat: precompressedFile.stat,
+    withBody,
+  });
+  return {
+    status: response.status,
+    headers: {
+      "content-type": CONTENT_TYPE.fromUrlExtension(fileUrl),
+      "content-encoding": PRECOMPRESSION_FORMAT,
+      "content-length": response.headers["content-length"],
+    },
+    body: response.body,
   };
 };
 

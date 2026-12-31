@@ -1,10 +1,10 @@
 import { WebSocketResponse, pickContentType, ServerEvents, serverPluginErrorHandler, fetchDirectory, composeTwoResponses, serverPluginCORS, jsenvAccessControlAllowedHeaders, startServer } from "@jsenv/server";
-import { randomUUID, X509Certificate } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { existsSync, statSync, readFileSync, realpathSync, readdirSync, lstatSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { urlToRelativeUrl, registerFileLifecycle, lookupPackageDirectory, readPackageAtOrNull, generateContentFrame, errorToHTML, URL_META, asUrlWithoutSearch, DATA_URL, CONTENT_TYPE, normalizeImportMap, composeTwoImportMaps, resolveImport, createDetailedMessage, UNICODE, JS_QUOTES, urlToExtension, urlToBasename, applyNodeEsmResolution, readCustomConditionsFromProcessArgs, urlIsOrIsInsideOf, collectFiles, registerDirectoryLifecycle, readEntryStatSync, applyFileSystemMagicResolution, getExtensionsToTry, urlToFilename, ensurePathnameTrailingSlash, compareFileUrls, setUrlExtension, stringifyUrlSite, injectQueryParamsIntoSpecifier, isSpecifierForNodeBuiltin, injectQueryParams, urlToFileSystemPath, writeFileSync, moveUrl, ensureWindowsDriveLetter, validateResponseIntegrity, setUrlFilename, getCallerPosition, asSpecifierWithoutSearch, bufferToEtag, isFileSystemPath, urlToPathname, setUrlBasename, createLogger, normalizeUrl, ANSI, RUNTIME_COMPAT, formatError, assertAndNormalizeDirectoryUrl, browserDefaultRuntimeCompat, inferRuntimeCompatFromClosestPackage, createTaskLog } from "./jsenv_core_packages.js";
+import { urlToRelativeUrl, registerFileLifecycle, lookupPackageDirectory, readPackageAtOrNull, generateContentFrame, errorToHTML, URL_META, asUrlWithoutSearch, DATA_URL, CONTENT_TYPE, normalizeImportMap, composeTwoImportMaps, resolveImport, createDetailedMessage, UNICODE, JS_QUOTES, urlToExtension, urlToBasename, applyNodeEsmResolution, readCustomConditionsFromProcessArgs, urlIsOrIsInsideOf, collectFiles, registerDirectoryLifecycle, readEntryStatSync, applyFileSystemMagicResolution, getExtensionsToTry, urlToFilename, ensurePathnameTrailingSlash, compareFileUrls, setUrlExtension, stringifyUrlSite, injectQueryParamsIntoSpecifier, isSpecifierForNodeBuiltin, injectQueryParams, urlToFileSystemPath, moveUrl, ensureWindowsDriveLetter, validateResponseIntegrity, setUrlFilename, getCallerPosition, asSpecifierWithoutSearch, bufferToEtag, isFileSystemPath, urlToPathname, setUrlBasename, writeFileSync, createLogger, normalizeUrl, ANSI, RUNTIME_COMPAT, formatError, assertAndNormalizeDirectoryUrl, browserDefaultRuntimeCompat, inferRuntimeCompatFromClosestPackage, createTaskLog } from "./jsenv_core_packages.js";
 import { createPluginsController } from "@jsenv/server/src/plugins_controller.js";
-import { parseHtml, injectJsenvScript, stringifyHtmlAst, parseCssUrls, getHtmlNodeAttribute, getHtmlNodePosition, getHtmlNodeAttributePosition, setHtmlNodeAttributes, parseSrcSet, getUrlForContentInsideHtml, removeHtmlNodeText, setHtmlNodeText, getHtmlNodeText, analyzeScriptNode, visitHtmlNodes, parseJsUrls, hasCssOpaqueDirective, getUrlForContentInsideJs, renderCssTemplateLiteral, applyBabelPlugins, visitJsAst, getImportMetaPropertyName, visitJsAstUntil, analyzeLinkNode, injectHtmlNodeAsEarlyAsPossible, createHtmlNode, generateUrlForInlineContent, parseJsWithAcorn } from "@jsenv/ast";
+import { parseHtml, injectJsenvScript, stringifyHtmlAst, parseCssUrls, getHtmlNodeAttribute, getHtmlNodePosition, getHtmlNodeAttributePosition, setHtmlNodeAttributes, parseSrcSet, stringifySrcSet, getUrlForContentInsideHtml, removeHtmlNodeText, setHtmlNodeText, getHtmlNodeText, analyzeScriptNode, visitHtmlNodes, parseJsUrls, hasCssOpaqueDirective, getUrlForContentInsideJs, renderCssTemplateLiteral, applyBabelPlugins, visitJsAst, getImportMetaPropertyName, visitJsAstUntil, analyzeLinkNode, injectHtmlNodeAsEarlyAsPossible, createHtmlNode, generateUrlForInlineContent, parseJsWithAcorn } from "@jsenv/ast";
 import { createMagicSource, composeTwoSourcemaps, generateSourcemapFileUrl, generateSourcemapDataUrl, SOURCEMAP, applyContentEditsOnSourcemap, composeSourcemaps } from "@jsenv/sourcemap";
 import { jsenvPluginSupervisor } from "@jsenv/plugin-supervisor";
 import { jsenvPluginTranspilation } from "@jsenv/plugin-transpilation";
@@ -602,52 +602,46 @@ const createJsenvPluginStore = async (plugins) => {
   const allServerPlugins = [];
   const pluginArray = [];
 
-  const pluginPromises = [];
-  const addPlugin = async (plugin) => {
-    if (plugin && typeof plugin.then === "function") {
-      pluginPromises.push(plugin);
-      const value = await plugin;
-      addPlugin(value);
-      return;
-    }
-    if (Array.isArray(plugin)) {
-      for (const subplugin of plugin) {
-        addPlugin(subplugin);
-      }
-      return;
-    }
+  const addPlugin = (plugin) => {
     if (plugin === null || typeof plugin !== "object") {
-      throw new TypeError(`plugin must be objects, got ${plugin}`);
+      throw new TypeError(`plugin must be an object, got ${plugin}`);
     }
     if (!plugin.name) {
       plugin.name = "anonymous";
     }
-    const { serverRoutes } = plugin;
+    const { serverRoutes, serverPlugins } = plugin;
     if (serverRoutes) {
-      for (const serverRoute of serverRoutes) {
-        allServerRoutes.push(serverRoute);
-      }
+      allServerRoutes.push(...serverRoutes);
     }
-    const { serverPlugins } = plugin;
     if (serverPlugins) {
-      const serverPlugins = plugin.serverPlugins;
-      for (const serverPlugin of serverPlugins) {
-        allServerPlugins.push(serverPlugin);
-      }
+      allServerPlugins.push(...serverPlugins);
     }
     pluginArray.push(plugin);
   };
-  addPlugin(jsenvPluginHtmlSyntaxErrorFallback());
-  for (const plugin of plugins) {
+  const pluginsResolved = await resolvePlugins([
+    jsenvPluginHtmlSyntaxErrorFallback(),
+    ...plugins,
+  ]);
+  for (const plugin of pluginsResolved) {
     addPlugin(plugin);
   }
-  await Promise.all(pluginPromises);
 
   return {
     pluginArray,
     allServerRoutes,
     allServerPlugins,
   };
+};
+
+// Arrays and promises can be nested in any way,
+// plugins are returned in the order they are written.
+const resolvePlugins = async (value) => {
+  const valueResolved = await value;
+  if (!Array.isArray(valueResolved)) {
+    return [valueResolved];
+  }
+  const arrays = await Promise.all(valueResolved.map(resolvePlugins));
+  return arrays.flat();
 };
 
 const createJsenvPluginsController = async (
@@ -2006,7 +2000,7 @@ const jsenvPluginHtmlReferenceAnalysis = ({
           const actions = [];
           const finalizeCallbacks = [];
 
-          const createExternalReference = (
+          const createAttributeReference = (
             node,
             attributeName,
             attributeValue,
@@ -2066,6 +2060,20 @@ const jsenvPluginHtmlReferenceAnalysis = ({
               astInfo: { node, attributeName },
               ...rest,
             });
+            return reference;
+          };
+          const createExternalReference = (
+            node,
+            attributeName,
+            attributeValue,
+            referenceProps,
+          ) => {
+            const reference = createAttributeReference(
+              node,
+              attributeName,
+              attributeValue,
+              referenceProps,
+            );
             actions.push(async () => {
               await reference.readGeneratedSpecifier();
               mutations.push(() => {
@@ -2099,14 +2107,34 @@ const jsenvPluginHtmlReferenceAnalysis = ({
             const srcset = getHtmlNodeAttribute(node, "srcset");
             if (srcset) {
               const srcCandidates = parseSrcSet(srcset);
-              return srcCandidates.map((srcCandidate) => {
-                return createExternalReference(
+              const references = srcCandidates.map((srcCandidate) => {
+                return createAttributeReference(
                   node,
                   "srcset",
                   srcCandidate.specifier,
                   referenceProps,
                 );
               });
+              // all candidates share one attribute: it is written once, with
+              // every generated specifier and its descriptor
+              actions.push(async () => {
+                await Promise.all(
+                  references.map((reference) =>
+                    reference.readGeneratedSpecifier(),
+                  ),
+                );
+                mutations.push(() => {
+                  setHtmlNodeAttributes(node, {
+                    srcset: stringifySrcSet(
+                      srcCandidates.map(({ descriptor }, index) => ({
+                        specifier: references[index].generatedSpecifier,
+                        descriptor,
+                      })),
+                    ),
+                  });
+                });
+              });
+              return references;
             }
             return null;
           };
@@ -2469,7 +2497,7 @@ const readFetchMetas = (node) => {
 
 const decideLinkExpectedType = (linkReference, htmlUrlInfo) => {
   const rel = getHtmlNodeAttribute(linkReference.astInfo.node, "rel");
-  if (rel === "webmanifest") {
+  if (rel === "manifest") {
     return "webmanifest";
   }
   if (rel === "modulepreload") {
@@ -2643,7 +2671,7 @@ const parseAndTransformJsReferences = async (
           // back; a template literal is written whatever the runtime supports,
           // transpilation runs after and lowers it when it has to
           renderCssTemplateLiteral(inlineUrlInfo.content, substitutions)
-        : JS_QUOTES.escapeSpecialChars(inlineUrlInfo.content, { quote });
+        : JS_QUOTES.stringify(inlineUrlInfo.content, { quote });
       if (replacement === null) {
         // a placeholder did not survive the css transformation: giving the
         // expressions back would not give back what the source said
@@ -2893,17 +2921,27 @@ const parseAndTransformWebmanifestUrls = async (urlInfo) => {
   const content = urlInfo.content;
   const manifest = JSON.parse(content);
   const actions = [];
-  const { icons = [] } = manifest;
-  icons.forEach((icon) => {
-    const iconReference = urlInfo.dependencies.found({
-      type: "webmanifest_icon_src",
-      specifier: icon.src,
-    });
-    actions.push(async () => {
-      await iconReference.readGeneratedSpecifier();
-      icon.src = iconReference.generatedSpecifier;
-    });
-  });
+  const visitImages = (images = [], type) => {
+    for (const image of images) {
+      if (!image.src) {
+        continue;
+      }
+      const imageReference = urlInfo.dependencies.found({
+        type,
+        specifier: image.src,
+      });
+      actions.push(async () => {
+        await imageReference.readGeneratedSpecifier();
+        image.src = imageReference.generatedSpecifier;
+      });
+    }
+  };
+  const { icons, shortcuts = [], screenshots } = manifest;
+  visitImages(icons, "webmanifest_icon_src");
+  for (const shortcut of shortcuts) {
+    visitImages(shortcut.icons, "webmanifest_icon_src");
+  }
+  visitImages(screenshots, "webmanifest_screenshot_src");
 
   if (actions.length === 0) {
     return null;
@@ -3971,7 +4009,10 @@ const watchSourceFiles = (
     for (const workspace of workspaces) {
       const workspaceDirectoryUrl = workspace.endsWith("*")
         ? new URL(workspace.slice(0, -1), packageDirectoryUrl)
-        : new URL(workspace, packageDirectoryUrl);
+        : new URL(
+            workspace.endsWith("/") ? workspace : `${workspace}/`,
+            packageDirectoryUrl,
+          );
       addDirectoryToWatch(workspaceDirectoryUrl, {
         // The source directory patterns already cover a workspace inside it.
         // Every pattern is tested against every file found while watching, so
@@ -4047,7 +4088,9 @@ const jsenvPluginFsRedirection = ({
       // ) {
       //   return `ignore:${reference.url}`;
       // }
+      const { onUrlTried } = reference.ownerUrlInfo.context;
       const urlObject = new URL(reference.url);
+      onUrlTried?.(urlObject.href);
       let fsStat = readEntryStatSync(urlObject, { nullIfNotFound: true });
       reference.fsStat = fsStat;
       const { search, hash } = urlObject;
@@ -4069,6 +4112,7 @@ const jsenvPluginFsRedirection = ({
               magicExtensions,
               reference.ownerUrlInfo.url,
             ),
+            onUrlTried,
           },
         );
         if (filesystemResolution.stat) {
@@ -4098,7 +4142,10 @@ const jsenvPluginFsRedirection = ({
         }
         if (fsStat.isDirectory()) {
           // When requesting a directory, check if we have an HTML entry file for that directory
-          const directoryEntryFileUrl = getDirectoryEntryFileUrl(urlObject);
+          const directoryEntryFileUrl = getDirectoryEntryFileUrl(
+            urlObject,
+            onUrlTried,
+          );
           if (directoryEntryFileUrl) {
             reference.fsStat = readEntryStatSync(directoryEntryFileUrl);
             return directoryEntryFileUrl;
@@ -4168,13 +4215,15 @@ const resolveSymlink = (fileUrl) => {
   return realUrlObject.href;
 };
 
-const getDirectoryEntryFileUrl = (directoryUrl) => {
+const getDirectoryEntryFileUrl = (directoryUrl, onUrlTried) => {
   const indexHtmlFileUrl = new URL(`index.html`, directoryUrl);
+  onUrlTried?.(indexHtmlFileUrl.href);
   if (existsSync(indexHtmlFileUrl)) {
     return indexHtmlFileUrl.href;
   }
   const filename = urlToFilename(directoryUrl);
   const htmlFileUrlCandidate = new URL(`${filename}.html`, directoryUrl);
+  onUrlTried?.(htmlFileUrlCandidate.href);
   if (existsSync(htmlFileUrlCandidate)) {
     return htmlFileUrlCandidate.href;
   }
@@ -6208,33 +6257,40 @@ const jsenvPluginInlining = () => {
  * Some code uses globals specific to Node.js in code meant to run in browsers...
  * This plugin will replace some node globals to things compatible with web:
  * - process.env.NODE_ENV
- * - __filename
- * - __dirname
+ * - __filename: path of the file url, "/js/main.js" in a browser and the
+ *   filesystem path in Node.js
+ * - __dirname: same without the filename (and no trailing slash)
  * - global
+ *
+ * A variable declared by the code under one of these names is left untouched.
  */
 
 
-const jsenvPluginCommonJsGlobals = () => {
+const jsenvPluginCommonJsGlobals = ({ dev } = {}) => {
   const transformCommonJsGlobals = async (urlInfo) => {
     if (
       !urlInfo.content.includes("process.env.NODE_ENV") &&
       !urlInfo.content.includes("__filename") &&
-      !urlInfo.content.includes("__dirname")
+      !urlInfo.content.includes("__dirname") &&
+      !/\bglobal\b/.test(urlInfo.content)
     ) {
       return null;
     }
     const isJsModule = urlInfo.type === "js_module";
+    // - the url is percent encoded, a path is not
+    // - on windows "file:///C:/file.js" has "/C:/file.js" as pathname
+    const filenameExpression = `decodeURIComponent(new URL(${
+      isJsModule
+        ? `import.meta.url`
+        : `document.currentScript.src, document.baseURI`
+    }).pathname).replace(/^\\/(?=[a-zA-Z]:\\/)/, "")`;
     const replaceMap = {
       "process.env.NODE_ENV": `("${
-        urlInfo.context.dev ? "development" : "production"
+        dev || urlInfo.context.dev ? "development" : "production"
       }")`,
       "global": "globalThis",
-      "__filename": isJsModule
-        ? `import.meta.url.slice('file:///'.length)`
-        : `document.currentScript.src`,
-      "__dirname": isJsModule
-        ? `import.meta.url.slice('file:///'.length).replace(/[\\\/\\\\][^\\\/\\\\]*$/, '')`
-        : `new URL('./', document.currentScript.src).href`,
+      "__filename": filenameExpression,
+      "__dirname": `(${filenameExpression}.replace(/\\/[^\\/]*$/, "") || "/")`,
     };
     const { metadata } = await applyBabelPlugins({
       babelPlugins: [
@@ -6262,7 +6318,9 @@ const jsenvPluginCommonJsGlobals = () => {
         magicSource.replace({
           start: path.node.start,
           end: path.node.end,
-          replacement: replaceMap[key],
+          replacement: isShorthandPropertyValue(path)
+            ? `${key}: ${replaceMap[key]}`
+            : replaceMap[key],
         });
       });
     });
@@ -6277,6 +6335,15 @@ const jsenvPluginCommonJsGlobals = () => {
       js_module: transformCommonJsGlobals,
     },
   };
+};
+
+// { __dirname } -> { __dirname: "value" }
+const isShorthandPropertyValue = (path) => {
+  return (
+    path.key === "value" &&
+    path.parent.type === "ObjectProperty" &&
+    path.parent.shorthand
+  );
 };
 
 // heavily inspired from https://github.com/jviide/babel-plugin-transform-replace-expressions
@@ -6358,6 +6425,13 @@ const babelPluginMetadataExpressionPaths = (
                 path.node,
               );
             });
+            if (
+              candidateFound &&
+              path.node.type === "Identifier" &&
+              path.scope.hasBinding(path.node.name, true)
+            ) {
+              return;
+            }
             if (candidateFound) {
               try {
                 types.validate(
@@ -6479,10 +6553,11 @@ const jsenvPluginImportMetaScenarios = ({ dev } = {}) => {
  * - __DEV__
  * - __BUILD__
  * That will be replaced with true/false
+ * In a dev-flavored build (entryPoint.dev) both are true
  */
 
 
-const jsenvPluginGlobalScenarios = () => {
+const jsenvPluginGlobalScenarios = ({ dev } = {}) => {
   const transformIfNeeded = (urlInfo) => {
     // Do not scan node modules for __DEV__/__BUILD__
     // - node modules won't have this in their code
@@ -6494,7 +6569,7 @@ const jsenvPluginGlobalScenarios = () => {
     }
     return {
       contentInjections: {
-        __DEV__: INJECTIONS.optional(urlInfo.context.dev),
+        __DEV__: INJECTIONS.optional(Boolean(dev || urlInfo.context.dev)),
         __BUILD__: INJECTIONS.optional(urlInfo.context.build),
       },
     };
@@ -6812,7 +6887,7 @@ const collectHotDataFromHtmlAst = (htmlAst) => {
 };
 
 const nodeNamesWithHref = ["link", "a", "image", "use"];
-const nodeNamesWithSrc = ["script", "iframe", "img"];
+const nodeNamesWithSrc = ["script", "iframe", "img", "source"];
 const nodeNamesWithSrcset = ["img", "source"];
 
 const getNodeContext = (node) => {
@@ -6862,7 +6937,7 @@ const analyzeImportMetaHot = (ast) => {
   const importMetaHotNodes = [];
   let hotDecline = false;
   let hotAcceptSelf = false;
-  let hotAcceptSpecifiers = [];
+  const hotAcceptSpecifiers = [];
   visitJsAst(ast, {
     MemberExpression: (node) => {
       if (getImportMetaPropertyName(node) === "hot") {
@@ -6879,18 +6954,18 @@ const analyzeImportMetaHot = (ast) => {
         }
         const [firstArg] = args;
         if (isStringLiteral(firstArg)) {
-          hotAcceptSpecifiers = [firstArg.value];
+          hotAcceptSpecifiers.push(firstArg.value);
           return;
         }
         if (firstArg.type === "ArrayExpression") {
-          hotAcceptSpecifiers = firstArg.elements.map((element) => {
+          for (const element of firstArg.elements) {
             if (!isStringLiteral(element)) {
               throw new Error(
                 `all array elements must be strings in "import.meta.hot.accept(array)"`,
               );
             }
-            return element.value;
-          });
+            hotAcceptSpecifiers.push(element.value);
+          }
           return;
         }
         // accept first arg can be "anything" such as
@@ -6953,7 +7028,10 @@ const jsenvPluginImportMetaHot = () => {
             for (const referenceToOther of htmlUrlInfo.referenceToOthersSet) {
               if (
                 referenceToOther.type === type &&
-                referenceToOther.specifier === specifier
+                // the html read here is the one where specifiers
+                // are already replaced by the generated ones
+                (referenceToOther.generatedSpecifier === specifier ||
+                  referenceToOther.specifier === specifier)
               ) {
                 existingReference = referenceToOther;
                 break;
@@ -6985,6 +7063,10 @@ const jsenvPluginImportMetaHot = () => {
           return null;
         }
         if (!urlInfo.content.includes("import.meta.hot")) {
+          urlInfo.data.hotDecline = false;
+          urlInfo.data.hotAcceptSelf = false;
+          urlInfo.data.hotAcceptDependencies = [];
+          urlInfo.data.hotAcceptSpecifiersByUrl = {};
           return null;
         }
         const {
@@ -6995,8 +7077,19 @@ const jsenvPluginImportMetaHot = () => {
         } = analyzeImportMetaHot(urlInfo.contentAst);
         urlInfo.data.hotDecline = hotDecline;
         urlInfo.data.hotAcceptSelf = hotAcceptSelf;
-        urlInfo.data.hotAcceptDependencies = hotAcceptSpecifiers.map(
-          (specifier) => resolveHotAcceptSpecifier(urlInfo, specifier),
+        // The browser knows only the specifiers given to accept(): they are
+        // kept so it can be told which ones a changed url corresponds to.
+        const hotAcceptSpecifiersByUrl = {};
+        for (const specifier of hotAcceptSpecifiers) {
+          const url = resolveHotAcceptSpecifier(urlInfo, specifier);
+          if (!Object.hasOwn(hotAcceptSpecifiersByUrl, url)) {
+            hotAcceptSpecifiersByUrl[url] = [];
+          }
+          hotAcceptSpecifiersByUrl[url].push(specifier);
+        }
+        urlInfo.data.hotAcceptSpecifiersByUrl = hotAcceptSpecifiersByUrl;
+        urlInfo.data.hotAcceptDependencies = Object.keys(
+          hotAcceptSpecifiersByUrl,
         );
         if (importMetaHotNodes.length === 0) {
           return null;
@@ -7173,7 +7266,7 @@ const jsenvPluginAutoreloadServer = ({
                     ),
                   };
                 }
-                const { hotAcceptDependencies = [] } =
+                const { hotAcceptDependencies = [], hotAcceptSpecifiersByUrl } =
                   urlInfoReferencingThisOne.data;
                 if (hotAcceptDependencies.includes(urlInfo.url)) {
                   boundaries.add(urlInfoReferencingThisOne);
@@ -7181,6 +7274,12 @@ const jsenvPluginAutoreloadServer = ({
                     type: urlInfoReferencingThisOne.type,
                     boundary: formatUrlForClient(urlInfoReferencingThisOne.url),
                     acceptedBy: formatUrlForClient(urlInfo.url),
+                    ...(hotAcceptSpecifiersByUrl
+                      ? {
+                          acceptedSpecifiers:
+                            hotAcceptSpecifiersByUrl[urlInfo.url],
+                        }
+                      : {}),
                   });
                   continue;
                 }
@@ -7207,6 +7306,21 @@ const jsenvPluginAutoreloadServer = ({
                   return dependentPropagationResult;
                 }
                 // declined by absence of boundary, we can keep searching
+              }
+              // "file.js?param" has the content of "file.js": what references
+              // the first is concerned by a change of the second.
+              for (const searchParamVariant of urlInfo.searchParamVariantSet) {
+                if (!isReferencedAsWritten(searchParamVariant)) {
+                  // visited above, by the file having the original reference
+                  continue;
+                }
+                const variantPropagationResult = iterateMemoized(
+                  searchParamVariant,
+                  [...chain, searchParamVariant.url],
+                );
+                if (variantPropagationResult.declinedBy) {
+                  return variantPropagationResult;
+                }
               }
               if (instructionCountBefore === instructions.length) {
                 return {
@@ -7259,7 +7373,7 @@ const jsenvPluginAutoreloadServer = ({
               seen.add(urlInfoReferencingThisOne);
               // see https://github.com/vitejs/vite/blob/ab5bb40942c7023046fa6f6d0b49cabc105b6073/packages/vite/src/node/server/moduleGraph.ts#L205C5-L207C6
               if (boundaries.has(urlInfoReferencingThisOne)) {
-                return;
+                continue;
               }
               urlInfoReferencingThisOne.descendantModifiedTimestamp =
                 Date.now();
@@ -7303,7 +7417,7 @@ const jsenvPluginAutoreloadServer = ({
           for (const action of actionSet) {
             if (action.type === "change") {
               const { changedUrlInfo, event } = action;
-              if (!changedUrlInfo.isUsed()) {
+              if (!isUsedWithOrWithoutSearchParams(changedUrlInfo)) {
                 continue;
               }
               const hotUpdate = update(changedUrlInfo);
@@ -7415,13 +7529,6 @@ const jsenvPluginAutoreloadServer = ({
             changedUrlInfo,
             event,
           });
-          // for (const searchParamVariant of changedUrlInfo.searchParamVariantSet) {
-          //   delayAction({
-          //     type: "change",
-          //     changedUrlInfo: searchParamVariant,
-          //     event,
-          //   });
-          // }
         });
         clientFileDereferencedEventEmitter.on(
           (prunedUrlInfo, lastReferenceFromOther) => {
@@ -7466,6 +7573,29 @@ const jsenvPluginAutoreloadServer = ({
       },
     ],
   };
+};
+
+// true for import "./file.js?param", false when the param comes from a plugin
+// redirecting the reference ("./file.css" to "./file.css?as_css_module")
+const isReferencedAsWritten = (urlInfo) => {
+  for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
+    if (!referenceFromOther.isWeak && !referenceFromOther.original) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isUsedWithOrWithoutSearchParams = (urlInfo) => {
+  if (urlInfo.isUsed()) {
+    return true;
+  }
+  for (const searchParamVariant of urlInfo.searchParamVariantSet) {
+    if (searchParamVariant.isUsed()) {
+      return true;
+    }
+  }
+  return false;
 };
 
 /*
@@ -7610,7 +7740,7 @@ const urlSpecifierEncoding = {
 const formatters = {
   "js_import": { encode: JSON.stringify, decode: JSON.parse },
   "js_url": { encode: JSON.stringify, decode: JSON.parse },
-  "css_@import": { encode: JSON.stringify, decode: JSON.stringify },
+  "css_@import": { encode: JSON.stringify, decode: JSON.parse },
   // https://github.com/webpack-contrib/css-loader/pull/627/files
   "css_url": {
     encode: (url) => {
@@ -8459,6 +8589,18 @@ const getCorePlugins = ({
       appliesDuring: "*",
       resolveReference: (reference) => {
         const { ownerUrlInfo } = reference;
+        if (ownerUrlInfo.context.build) {
+          // "/" is an url of the website, not a file: which file is served
+          // there is decided by the server of the build directory.
+          // The build only applies "base" on it (see build_specifier_manager.js)
+          if (
+            /^\/(?:$|[?#])/.test(reference.specifier) &&
+            !ownerUrlInfo.originalUrl?.startsWith("http")
+          ) {
+            return `ignore:${reference.specifier}`;
+          }
+          return null;
+        }
         if (reference.specifierPathname === "/") {
           const { mainFilePath, rootDirectoryUrl } = ownerUrlInfo.context;
           const url = new URL(mainFilePath, rootDirectoryUrl);
@@ -8491,9 +8633,9 @@ const getCorePlugins = ({
       : []),
 
     jsenvPluginImportMetaCss(),
-    jsenvPluginCommonJsGlobals(),
+    jsenvPluginCommonJsGlobals({ dev }),
     jsenvPluginImportMetaScenarios({ dev }),
-    ...(scenarioPlaceholders ? [jsenvPluginGlobalScenarios()] : []),
+    ...(scenarioPlaceholders ? [jsenvPluginGlobalScenarios({ dev })] : []),
     jsenvPluginNodeRuntime({ runtimeCompat }),
 
     jsenvPluginImportMetaHot(),
@@ -8527,7 +8669,10 @@ const serverEventsClientFileUrl = new URL(
 ).href;
 
 const jsenvPluginServerEvents = ({ clientAutoreload }) => {
-  let serverEvents = new ServerEvents({
+  // Shared by every kitchen: the dev server creates one per browser, all with
+  // this same plugin object, and each runs the cleanup below when it stops.
+  // Closing more than once is fine, and an event sent once closed reaches nobody.
+  const serverEvents = new ServerEvents({
     actionOnClientLimitReached: "kick-oldest",
   });
   const { clientServerEventsConfig } = clientAutoreload;
@@ -8561,16 +8706,7 @@ const jsenvPluginServerEvents = ({ clientAutoreload }) => {
       for (const serverEventName of Object.keys(allServerEvents)) {
         const serverEventInfo = {
           ...kitchenContext,
-          // serverEventsDispatcher variable is safe, we can disable esling warning
-          // eslint-disable-next-line no-loop-func
           sendServerEvent: (data) => {
-            if (!serverEvents) {
-              // this can happen if a plugin wants to send a server event but
-              // server is closing or the plugin got destroyed but still wants to do things
-              // if plugin code is correctly written it is never supposed to happen
-              // because it means a plugin is still trying to do stuff after being destroyed
-              return;
-            }
             serverEvents.sendEventToAllClients({
               type: serverEventName,
               data,
@@ -8583,7 +8719,6 @@ const jsenvPluginServerEvents = ({ clientAutoreload }) => {
       return () => {
         kitchenContext.signal.removeEventListener("abort", onabort);
         serverEvents.close();
-        serverEvents = undefined;
       };
     },
     transformUrlContent: {
@@ -8624,17 +8759,8 @@ const jsenvPluginServerEvents = ({ clientAutoreload }) => {
 
 
 const devServerPluginChromeDevToolsJson = ({ sourceDirectoryUrl }) => {
-  const getOrCreateUUID = (kitchen) => {
-    const { outDirectoryUrl } = kitchen.context;
-    const uuidFileUrl = new URL("./uuid.json", outDirectoryUrl);
-    if (existsSync(uuidFileUrl)) {
-      const { uuid } = JSON.parse(readFileSync(uuidFileUrl, "utf8"));
-      return uuid;
-    }
-    const uuid = randomUUID();
-    writeFileSync(uuidFileUrl, JSON.stringify({ uuid }), { });
-    return uuid;
-  };
+  const root = urlToFileSystemPath(sourceDirectoryUrl);
+  const uuid = generateUUIDFromString(root);
 
   return {
     name: "jsenv:chrome_devtools_json",
@@ -8642,17 +8768,28 @@ const devServerPluginChromeDevToolsJson = ({ sourceDirectoryUrl }) => {
       {
         endpoint: "GET /.well-known/appspecific/com.chrome.devtools.json",
         declarationSource: import.meta.url,
-        fetch: (request, { kitchen }) => {
-          return Response.json({
-            workspace: {
-              root: urlToFileSystemPath(sourceDirectoryUrl),
-              uuid: getOrCreateUUID(kitchen),
-            },
-          });
+        fetch: () => {
+          return Response.json({ workspace: { root, uuid } });
         },
       },
     ],
   };
+};
+
+// Chrome asks to connect the workspace again when its uuid changes.
+// Derived from the directory, it is the same for every run and every browser
+// without having to be stored somewhere.
+const generateUUIDFromString = (string) => {
+  const hex = createHash("sha256").update(string).digest("hex");
+  // version and variant bits of a uuid v4, the only one Chrome documents
+  const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `4${hex.slice(13, 16)}`,
+    `${variant}${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join("-");
 };
 
 /*
@@ -8669,7 +8806,7 @@ const devServerPluginChromeDevToolsJson = ({ sourceDirectoryUrl }) => {
  * to break the one page reached before trust.
  *
  * What it means for the device, and why the fingerprint must be compared with
- * the terminal: docs/users/b_dev/b_dev.md, "Trusting it on a phone".
+ * the terminal: docs/users/dev_on_a_phone/dev_on_a_phone.md, "Trusting the certificate".
  */
 
 
@@ -9034,7 +9171,8 @@ const babelPluginPrependCodeInJsModule = (babel) => {
           bodyNodePath.insertBefore(astToPrepend.program.body);
           return;
         }
-        bodyNodePaths.unshift(astToPrepend.program.body);
+        // the module contains only imports
+        programPath.pushContainer("body", astToPrepend.program.body);
       },
     },
   };
@@ -9288,6 +9426,7 @@ const createDependencies = (ownerUrlInfo) => {
  * - "js_inline_content"
  * - "sourcemap_comment"
  * - "webmanifest_icon_src"
+ * - "webmanifest_screenshot_src"
  * - "package_json"
  * - "side_effect_file"
  * */
@@ -10035,6 +10174,8 @@ const createUrlGraph = ({
     return referencedUrlInfo;
   };
 
+  // "specifier" is expected without "?hot", the param a hot reload
+  // injects in the specifiers of the files it re-fetches
   const inferReference = (specifier, parentUrl) => {
     const parentUrlInfo = getUrlInfo(parentUrl);
     if (!parentUrlInfo) {
@@ -10043,7 +10184,17 @@ const createUrlGraph = ({
     const seen = [];
     const search = (urlInfo) => {
       for (const referenceToOther of urlInfo.referenceToOthersSet) {
-        if (urlSpecifierEncoding.decode(referenceToOther) === specifier) {
+        let specifierCandidate = urlSpecifierEncoding.decode(referenceToOther);
+        if (
+          typeof specifierCandidate === "string" &&
+          /[?&]hot=/.test(specifierCandidate)
+        ) {
+          specifierCandidate = injectQueryParamsIntoSpecifier(
+            specifierCandidate,
+            { hot: undefined },
+          );
+        }
+        if (specifierCandidate === specifier) {
           return referenceToOther;
         }
       }
@@ -10219,38 +10370,7 @@ const createUrlInfo = (url, context) => {
     get: () => urlInfo.packageJSON?.name,
   });
   urlInfo.dependencies = createDependencies(urlInfo);
-  urlInfo.isUsed = () => {
-    if (urlInfo.isRoot) {
-      return true;
-    }
-    for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
-      if (referenceFromOther.urlInfo !== urlInfo) {
-        continue;
-      }
-      if (referenceFromOther.ownerUrlInfo.isRoot) {
-        return true;
-      }
-      const ref = referenceFromOther.original || referenceFromOther;
-      if (ref.isWeak) {
-        // weak reference don't count as using the url
-        continue;
-      }
-      if (ref.gotInlined()) {
-        if (ref.ownerUrlInfo.isUsed()) {
-          return true;
-        }
-        // the url info was inlined, an other reference is required
-        // to consider the non-inlined urlInfo as used
-        continue;
-      }
-      return ref.ownerUrlInfo.isUsed();
-    }
-    // nothing uses this url anymore
-    // - versioning update inline content
-    // - file converted for import assertion or js_classic conversion
-    // - urlInfo for a file that is now inlined
-    return false;
-  };
+  urlInfo.isUsed = () => isUrlInfoUsed(urlInfo, new Set());
   urlInfo.findParentIfInline = () => {
     let currentUrlInfo = urlInfo;
     const graph = urlInfo.graph;
@@ -10393,6 +10513,18 @@ const createUrlInfo = (url, context) => {
         // from disk) leaves the graph claiming the owner is fresh.
         if (referenceFromOther.hasVersioningEffect) {
           considerModified(referenceFromOther.ownerUrlInfo);
+          continue;
+        }
+        // Same for the "exports"/"imports" of a package.json: they decide the
+        // urls written in the cooked content of every file importing the
+        // package. Without a versioning effect the "version" field is not
+        // written anywhere.
+        if (
+          referenceFromOther.type === "package_json" &&
+          referenceFromOther.subtype !== "version"
+        ) {
+          const { ownerUrlInfo } = referenceFromOther;
+          considerModified(ownerUrlInfo.findParentIfInline() || ownerUrlInfo);
         }
       }
       for (const searchParamVariant of urlInfo.searchParamVariantSet) {
@@ -10456,6 +10588,40 @@ ${urlInfo.url}`,
 
   // Object.preventExtensions(urlInfo) // useful to ensure all properties are declared here
   return urlInfo;
+};
+
+// An url is used when a chain of strong references goes from the root to it
+const isUrlInfoUsed = (urlInfo, seenSet) => {
+  if (urlInfo.isRoot) {
+    return true;
+  }
+  if (seenSet.has(urlInfo)) {
+    // files referencing each other do not keep themselves alive
+    return false;
+  }
+  seenSet.add(urlInfo);
+  for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
+    if (referenceFromOther.urlInfo !== urlInfo) {
+      continue;
+    }
+    const { ownerUrlInfo } = referenceFromOther;
+    if (ownerUrlInfo.isRoot) {
+      return true;
+    }
+    const ref = referenceFromOther.original || referenceFromOther;
+    if (ref.isWeak) {
+      // weak reference don't count as using the url
+      continue;
+    }
+    if (isUrlInfoUsed(ref.ownerUrlInfo, seenSet)) {
+      return true;
+    }
+  }
+  // nothing uses this url anymore
+  // - versioning update inline content
+  // - file converted for import assertion or js_classic conversion
+  // - urlInfo for a file that is now inlined
+  return false;
 };
 
 const defineGettersOnPropertiesDerivedFromOriginalContent = (
@@ -11794,7 +11960,7 @@ ${urlInfo.firstReference.trace.message}`;
           urlInfo.context.dev &&
           // but if we are explicitely requesting inline content file then we throw
           // to properly send 500 to the browser
-          urlInfo.context.reference !== urlInfo.url
+          urlInfo.context.requestedUrl !== urlInfo.url
         ) {
           logger.error(errorWrapperMessage);
           return;
@@ -11923,7 +12089,10 @@ const debounceCook = (cook) => {
     try {
       await promise;
     } finally {
-      pendingDishes.delete(url);
+      // a cook started since then, for a more recent modification, stays pending
+      if (pendingDishes.get(url)?.promise === promise) {
+        pendingDishes.delete(url);
+      }
     }
   };
 };
@@ -11998,6 +12167,10 @@ const inferUrlInfoType = (urlInfo) => {
     return "svg";
   }
   if (CONTENT_TYPE.isJson(mediaType)) {
+    if (expectedType === "webmanifest") {
+      // <link rel="manifest" href="manifest.json">
+      return "webmanifest";
+    }
     return "json";
   }
   if (CONTENT_TYPE.isTextual(mediaType)) {
@@ -12221,9 +12394,9 @@ const devServerPluginServeSourceFiles = ({
     );
     kitchen.setJsenvPluginsController(devServerJsenvPluginController);
 
-    serverStopCallbackSet.add(() => {
-      devServerJsenvPluginController.callHooks("destroy", kitchen.context);
-    });
+    serverStopCallbackSet.add(() =>
+      devServerJsenvPluginController.destroyAllPlugins(),
+    );
     kitchenCache.set(runtimeId, kitchen);
     onKitchenCreated(kitchen);
     return kitchen;
@@ -12264,17 +12437,21 @@ const devServerPluginServeSourceFiles = ({
             requestedUrl = normalizeUrl(requestedUrlObject.href);
           }
           const { referer } = request.headers;
+          // "?hot" only bypasses the browser cache (see
+          // jsenv_plugin_hot_search_param): it is not part of the urls the graph
+          // knows. Both the parent, re-fetched by a hot reload, and the resource
+          // it requests are searched without it. Otherwise the reference between
+          // them is not found, the resource is considered as opened on its own
+          // and its next modification reloads the page.
           const parentUrl = referer
-            ? WEB_URL_CONVERTER.asFileUrl(referer, {
-                origin: request.origin,
-                rootDirectoryUrl: sourceDirectoryUrl,
-              })
+            ? injectQueryParams(
+                WEB_URL_CONVERTER.asFileUrl(referer, {
+                  origin: request.origin,
+                  rootDirectoryUrl: sourceDirectoryUrl,
+                }),
+                { hot: undefined },
+              )
             : sourceDirectoryUrl;
-          // What the graph knows this resource as: the specifier a reference
-          // decodes to never carries "?hot" (the client adds it to re-import,
-          // see jsenv_plugin_hot_search_param), so the request is compared
-          // without it — or nothing inline ever matches its own re-import,
-          // and a file that a re-cook could create is created twice.
           const requestResourceWithoutHot = WEB_URL_CONVERTER.asWebUrl(
             requestedUrl,
             {
@@ -12353,6 +12530,7 @@ const devServerPluginServeSourceFiles = ({
               type: "http_request",
               specifier: request.resource,
             });
+            forgetPreviousRequests(reference);
             reference.urlInfo.context.requestedUrl = requestedUrl;
             rootUrlInfo.context.request = null;
             rootUrlInfo.context.requestedUrl = null;
@@ -12626,6 +12804,46 @@ const devServerPluginServeSourceFiles = ({
   return [devServerPluginRoutes, ...devServerJsenvPluginStore.allServerPlugins];
 };
 
+// The last request to an url stands for the previous ones: keeping a reference
+// per request would make the graph grow for as long as the server runs.
+// Nothing gets dereferenced, so this does not go through reference.remove().
+const forgetPreviousRequests = (reference) => {
+  const { urlInfo, ownerUrlInfo } = reference;
+  const replaceReference = (previousReference, newReference) => {
+    const { urlInfo } = previousReference;
+    previousReference.ownerUrlInfo.referenceToOthersSet.delete(
+      previousReference,
+    );
+    urlInfo.referenceFromOthersSet.delete(previousReference);
+    if (urlInfo.firstReference === previousReference) {
+      urlInfo.firstReference = newReference;
+    }
+  };
+  for (const previousReference of urlInfo.referenceFromOthersSet) {
+    if (
+      previousReference === reference ||
+      previousReference.type !== "http_request" ||
+      previousReference.isImplicit ||
+      previousReference.ownerUrlInfo !== ownerUrlInfo
+    ) {
+      continue;
+    }
+    const implicitReferences = Array.from(reference.implicitReferenceSet);
+    for (const previousImplicit of previousReference.implicitReferenceSet) {
+      const newImplicit = implicitReferences.find(
+        (implicitReference) =>
+          implicitReference.urlInfo === previousImplicit.urlInfo,
+      );
+      if (newImplicit) {
+        replaceReference(previousImplicit, newImplicit);
+      } else {
+        reference.implicitReferenceSet.add(previousImplicit);
+      }
+    }
+    replaceReference(previousReference, reference);
+  }
+};
+
 const forgetRequestFromContext = (context) => {
   // own properties only: what is inherited from the owner context stays
   for (const key of ["request", "requestedUrl", "reference"]) {
@@ -12683,29 +12901,51 @@ const EXECUTED_BY_TEST_PLAN = process.argv.includes("--jsenv-test");
  * @param {Object} [params={}]
  * @param {string|URL} params.sourceDirectoryUrl - Root directory to serve (required; must exist).
  * @param {string} [params.sourceMainFilePath="./index.html"] - File served for "/".
+ * @param {boolean} [params.spa=true] - Answer a url matching no file with the closest html file, so the routes of a single page application work on reload. A url with an extension or a trailing slash still gets a 404. `false`: a 404 for every url matching no file.
+ * @param {object} [params.ignore] - Urls left as they are written, as `{ urlPattern: boolean }`. Patterns are relative to sourceDirectoryUrl.
  * @param {number} [params.port=3456] - Port to listen on (0 = a free port).
  * @param {string} [params.hostname] - Hostname to bind to.
  * @param {boolean} [params.acceptAnyIp=false] - Also accept connections on the machine's IPs (so other devices on the network — a phone — can reach the server). Off by default: exposing the dev server beyond localhost is an explicit choice, not something a dev tool decides.
- * @param {object} [params.https] - HTTPS as `{ certificate, privateKey }` (PEM strings). With `rootCertificate` (the PEM of the authority that signed `certificate`) and `acceptAnyIp`, the dev server also serves `http://<ip>:<port>/.internal/https/`, a page to trust that authority on a phone (see docs/users/b_dev/b_dev.md, "Trusting it on a phone").
+ * @param {object} [params.https] - HTTPS as `{ certificate, privateKey }` (PEM strings). With `rootCertificate` (the PEM of the authority that signed `certificate`) and `acceptAnyIp`, the dev server also serves `http://<ip>:<port>/.internal/https/`, a page to trust that authority on a phone (see docs/users/dev_on_a_phone/dev_on_a_phone.md, "Trusting the certificate").
  * @param {boolean} [params.http2=false] - HTTP/2 (requires https).
  * @param {Array} [params.plugins=[]] - jsenv plugins (transformUrlContent, serverRoutes, serverEvents, effect, …).
  * @param {Array} [params.serverPlugins=[]] - `@jsenv/server`-level plugins.
+ * @param {string} [params.logLevel="info"] - Logs of the dev server itself (`"warn"` when run by the test plan).
+ * @param {string} [params.serverLogLevel="warn"] - Logs of the underlying `@jsenv/server`, one per request with `"info"`.
+ * @param {string} [params.serverRouterLogLevel="warn"] - Logs of its router (which route answers a request).
  * @param {boolean|object} [params.clientAutoreload=true] - Live reload; also gates the server-events channel.
+ * @param {boolean} [params.clientAutoreloadOnServerRestart=true] - Reload the pages once the server is back after a restart.
+ * @param {object} [params.sourceFilesConfig] - Files to watch, as `{ urlPattern: boolean }`, merged with the defaults: everything inside sourceDirectoryUrl except `node_modules/` and what starts with a dot.
  * @param {boolean|object} [params.serverTiming={ minDuration: 0.5 }] - server-timing response headers; `minDuration` (ms) drops entries that took less (0 when run by the test plan, so tests see every entry).
  * @param {boolean|object} [params.ribbon=true] - The "ribbon" overlay marking the page as non-production. As an object: `text` (defaults to `"DEV"`), `color` (background, defaults to `"orange"`), `textColor` (defaults to dark or light depending on `color`), `href` (turns the ribbon into a link; only then does it capture clicks), `target` (defaults to `"_blank"`), `position` (`"top-right"` (default), `"top-left"`, `"bottom-right"`, `"bottom-left"` draw a diagonal corner ribbon; `"top"`, `"bottom"` draw a full width band), `htmlInclude` (defaults to `"/**\/*.html"`).
  * @param {boolean} [params.supervisor=true] - Script supervisor (better error reporting).
  * @param {boolean} [params.dependencyStatus=true] - The overlay saying a dependency installed in node_modules is not the version the package declares. It covers the page and takes its presses: a browser test that drives a page — and is not about that check — turns it off, or a version bump elsewhere in a workspace fails its clicks.
  * @param {boolean} [params.modulepreload=false] - Send `Link: <url>; rel=modulepreload` response headers listing the static import graph of a page (as far as the graph knows it). Off by default, to enable once the server runs on http/2 or http/3: over http/1.1 the preloads take the 6 connections per origin ahead of the render-blocking scripts, and pages get slower (the why, with measures, in jsenv_plugin_modulepreload.js).
  * @param {boolean|object} [params.directoryListing=true] - Directory listing pages.
+ * @param {boolean} [params.dropToOpen=true] - Open a file dropped on a page (from VSCode).
+ * @param {boolean} [params.customElementsRedefine=true] - Allow `customElements.define` to be called again with the same name, so that the file defining a custom element can hot reload.
+ * @param {boolean|object} [params.cacheControl=true] - Let the browser keep versioned urls (`?v=`, the files of node_modules) without asking again. As an object: `versionedUrls` (defaults to `true`), `maxAge` in seconds (defaults to 30 days).
+ * @param {boolean} [params.packageBundle=false] - Serve each workspace package as a single bundle instead of file by file.
+ * @param {object} [params.referenceAnalysis] - What is searched for urls: `inlineContent` (defaults to `true`), content written inside an other file, such as an inline script.
+ * @param {object} [params.nodeEsmResolution] - Node esm resolution per type of file, as `{ js_module: { preservesSymlink: true } }`.
+ * @param {object} [params.packageConditions] - Conditions used to read the "exports" of a package.json, as `{ condition: value }`. The value is a boolean, an object of url patterns or a function `(specifier, importer) => boolean`.
+ * @param {object} [params.packageConditionsConfig] - The exact conditions for some packages or files, as `{ [packageNameOrUrlPattern]: ["condition"] }`. Wins over packageConditions.
+ * @param {Array<string>} [params.magicExtensions=["inherit", ".js"]] - Extensions tried for an import without one (`"inherit"` is the extension of the importing file).
+ * @param {boolean} [params.magicDirectoryIndex=true] - Resolve an import leading to a directory to its index file.
+ * @param {object} [params.transpilation] - Configuration of what is transpiled for the browser.
  * @param {object} [params.patches] - Text patches applied to files as they are served, as `{ file: [{ from, to }] }`. A key is a url pattern relative to sourceDirectoryUrl (`"./main.js"`) or a path inside a package (`"preact/dist/preact.mjs"`, found in node_modules the way node does). Each `from` must occur exactly once in the file, otherwise the file fails to load and says which patch did not apply.
  * @param {object} [params.injections] - Values to inject into files, as `{ urlPattern: getInjections }`. Keys are url patterns relative to sourceDirectoryUrl (`"./index.html"`, `"**\/*.js"`), values are functions receiving `urlInfo` and returning (or resolving to) an object of placeholders to replace, named `__LIKE_THIS__` by convention. In JS the value is injected as a JS literal (a string brings its own quotes), everywhere else as-is so it can be concatenated: `href="__BACKEND_URL__/users/me"`. An html url pattern also covers what is inlined in that html, so `<script>window.backendUrl = __BACKEND_URL__;</script>` shares the value with every js file of the page. See `INJECTIONS.optional` and `INJECTIONS.global`.
  * @param {object} [params.runtimeCompat] - Target runtimes; warns when dev code wouldn't survive the build.
- * @param {string} [params.sourcemaps="inline"] - Sourcemap mode.
+ * @param {string} [params.sourcemaps="inline"] - Sourcemap mode: `"inline"`, `"file"`, `"programmatic"` or `"none"`.
+ * @param {boolean} [params.sourcemapsSourcesContent=true] - Put the source of the files in their sourcemap.
+ * @param {string|URL|null} [params.outDirectoryUrl] - Where a copy of the files sent to the browser is written, useful to debug (defaults to `.jsenv/` next to the closest package.json). `null` writes nothing.
  * @param {AbortSignal} [params.signal] - Abort to stop the server.
  * @param {boolean} [params.handleSIGINT=true] - Stop on SIGINT.
  * @param {boolean} [params.keepProcessAlive=true] - Keep the process alive while running.
+ * @param {Function} [params.onStop] - Called once the server is stopped.
+ * @param {Function} [params.onKitchenCreated] - Called with each kitchen: there is one per browser and version requesting files.
  *
- * @returns {Promise<{origin: string, sourceDirectoryUrl: URL, stop: () => Promise<void>, kitchenCache: object}>}
+ * @returns {Promise<{origin: string, sourceDirectoryUrl: string, stop: () => Promise<void>, kitchenCache: object}>}
  * @throws {TypeError} On unknown params.
  *
  * @example
@@ -13059,12 +13299,14 @@ const startDevServer = async ({
     // will allow to open file, provide more context on each route
     canExposeSensitiveData: true,
   });
-  server.stoppedPromise.then((reason) => {
+  const stopCallbacksPromise = server.stoppedPromise.then(async (reason) => {
     onStop();
+    const promises = [];
     for (const serverStopCallback of serverStopCallbackSet) {
-      serverStopCallback(reason);
+      promises.push(serverStopCallback(reason));
     }
     serverStopCallbackSet.clear();
+    await Promise.all(promises);
   });
   startDevServerTask.done();
   if (hostname) {
@@ -13090,8 +13332,9 @@ const startDevServer = async ({
   return {
     origin: server.origin,
     sourceDirectoryUrl,
-    stop: () => {
-      server.stop();
+    stop: async () => {
+      await server.stop();
+      await stopCallbacksPromise;
     },
     kitchenCache,
   };

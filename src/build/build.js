@@ -85,6 +85,7 @@ import { createBuildSpecifierManager } from "./build_specifier_manager.js";
 import { createBuildUrlsGenerator } from "./build_urls_generator.js";
 import { jsenvPluginLineBreakNormalization } from "./jsenv_plugin_line_break_normalization.js";
 import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
+import { precompressBuildFiles } from "./precompression.js";
 
 /**
  * Generate an optimized version of source files into a directory.
@@ -117,6 +118,9 @@ import { jsenvPluginMappings } from "./jsenv_plugin_mappings.js";
  *        Whether to handle SIGINT for graceful shutdown
  * @param {boolean} [params.writeOnFileSystem=true]
  *        Whether to write build files to the filesystem
+ * @param {boolean} [params.precompression=false]
+ *        Write next to each textual file its brotli version at the best quality ("main.js.br"),
+ *        for a server able to send it as is: "precompressionEnabled" in @jsenv/server
  * @param {boolean|object} [params.skipWhenUpToDate=false]
  *        Do not build when the build directory already contains what the build would write:
  *        same params, same contents for the files the last build has read and for the ones it has
@@ -301,6 +305,7 @@ export const build = async ({
   handleSIGINT = true,
 
   writeOnFileSystem = true,
+  precompression = false,
   skipWhenUpToDate = false,
 
   watch = false,
@@ -528,6 +533,7 @@ entryPoints: {
         sourceDirectoryUrl,
         buildDirectoryUrl,
         buildDirectoryCleanPatterns,
+        precompression: Boolean(precompression),
         returnBuildManifest: Boolean(returnBuildManifest),
         returnBuildFileVersions: Boolean(returnBuildFileVersions),
       });
@@ -1022,12 +1028,20 @@ entryPoints: {
           buildStartMs: startDate,
         });
       }
+      let writtenFileContents = buildFileContents;
       if (writeOnFileSystem) {
+        if (precompression) {
+          writtenFileContents = {
+            ...buildFileContents,
+            ...(await precompressBuildFiles(buildFileContents, {
+              buildDirectoryUrl,
+            })),
+          };
+        }
         clearDirectorySync(buildDirectoryUrl, buildDirectoryCleanPatterns);
-        const buildRelativeUrls = Object.keys(buildFileContents);
-        for (const buildRelativeUrl of buildRelativeUrls) {
+        for (const buildRelativeUrl of Object.keys(writtenFileContents)) {
           const buildUrl = new URL(buildRelativeUrl, buildDirectoryUrl);
-          writeFileSync(buildUrl, buildFileContents[buildRelativeUrl]);
+          writeFileSync(buildUrl, writtenFileContents[buildRelativeUrl]);
         }
         if (buildSideEffectUrlSet.size && packageDirectory.url) {
           const normalizeSideEffectFileUrl = (url) => {
@@ -1141,7 +1155,7 @@ entryPoints: {
           buildRecord.write({
             inputs,
             updatedInputUrl,
-            buildFileContents,
+            writtenFileContents,
             returnValue,
           });
         } else {

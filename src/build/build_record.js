@@ -198,14 +198,14 @@ export const createBuildRecord = ({
       }
       return { inputs };
     },
-    write: ({ inputs, updatedInputUrl, buildFileContents, returnValue }) => {
+    write: ({ inputs, updatedInputUrl, writtenFileContents, returnValue }) => {
       if (updatedInputUrl && Object.hasOwn(inputs, updatedInputUrl)) {
         inputs[updatedInputUrl] = readEtag(updatedInputUrl);
       }
       const outputs = {};
-      for (const buildRelativeUrl of Object.keys(buildFileContents)) {
+      for (const buildRelativeUrl of Object.keys(writtenFileContents)) {
         outputs[buildRelativeUrl] = contentToEtag(
-          buildFileContents[buildRelativeUrl],
+          writtenFileContents[buildRelativeUrl],
         );
       }
       writeFileSync(

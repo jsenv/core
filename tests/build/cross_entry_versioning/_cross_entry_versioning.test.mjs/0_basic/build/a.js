@@ -1,3 +1,3 @@
-import { b } from "/b.js?v=a5ce9f63";
+import { b } from "/b.js?v=ee37816f";
 
 console.log(b);

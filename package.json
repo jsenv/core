@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/core",
-  "version": "41.5.68",
+  "version": "41.6.0",
   "type": "module",
   "description": "Tool to develop, test and build js projects",
   "repository": {
@@ -79,7 +79,7 @@
     "@jsenv/plugin-minification": "1.8.6",
     "@jsenv/plugin-supervisor": "1.8.43",
     "@jsenv/plugin-transpilation": "1.7.28",
-    "@jsenv/server": "17.7.6",
+    "@jsenv/server": "17.8.0",
     "@jsenv/sourcemap": "1.4.23",
     "react-table": "7.8.0"
   },

@@ -1,18 +1,19 @@
 import cluster from "node:cluster";
 import { extname } from "node:path";
 import { parse } from "node:querystring";
-import require$$0, { STATUS_CODES } from "node:http";
+import require$$0, { validateHeaderName, validateHeaderValue, STATUS_CODES } from "node:http";
 import { Http2ServerResponse } from "node:http2";
 import net, { Socket, createServer, isIP } from "node:net";
-import { Stream, Writable, Readable } from "node:stream";
+import { Stream, Writable, Readable, pipeline } from "node:stream";
 import { hostname, networkInterfaces } from "node:os";
 import { lookup } from "node:dns";
 import { readFileSync, existsSync, readdirSync, lstatSync, createReadStream } from "node:fs";
-import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { performance as performance$1 } from "node:perf_hooks";
-import { stat, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { stat, readFile, open } from "node:fs/promises";
+import { pipeline as pipeline$1 } from "node:stream/promises";
+import { createGzip, createDeflate, createBrotliCompress, constants } from "node:zlib";
 
 const createCallbackListNotifiedOnce = () => {
   let callbacks = [];
@@ -844,6 +845,9 @@ const CONTENT_TYPE = {
 
   isTextual: (value) => {
     const mediaType = CONTENT_TYPE.asMediaType(value);
+    if (!mediaType) {
+      return false;
+    }
     if (mediaType.startsWith("text/")) {
       return true;
     }
@@ -1341,6 +1345,9 @@ const observableFromNodeStream = (nodeStream) => {
  */
 
 
+// `signal` aborts when the client leaves before it got the response, or when
+// the server stops. It cannot come from the "close" event of nodeRequest: node
+// emits it as soon as the request body is read, the client being still there.
 const fromNodeRequest = (
   nodeRequest,
   { serverOrigin, signal, logger, requestBodyMaxSize = Infinity },
@@ -1364,17 +1371,6 @@ const fromNodeRequest = (
         }),
       );
     }
-  });
-
-  const handleRequestOperation = Abort.startOperation();
-  if (signal) {
-    handleRequestOperation.addAbortSignal(signal);
-  }
-  handleRequestOperation.addAbortSource((abort) => {
-    nodeRequest.once("close", abort);
-    return () => {
-      nodeRequest.removeListener("close", abort);
-    };
   });
 
   const headers = headersFromObject(nodeRequest.headers);
@@ -1422,7 +1418,8 @@ const fromNodeRequest = (
   // for now we'll just return { fields, files } it's good enough to work with
   const formData = async () => {
     const contentType = headers["content-type"];
-    if (contentType !== "multipart/form-data") {
+    // the header holds more than the media type: "multipart/form-data; boundary=…"
+    if (CONTENT_TYPE.asMediaType(contentType) !== "multipart/form-data") {
       console.warn(
         `formData() called on a request with content-type: "${contentType}". multipart/form-data was expected.`,
       );
@@ -1460,12 +1457,25 @@ const fromNodeRequest = (
       maxSize,
       headers,
     });
-    const requestBodyJSON = JSON.parse(requestBodyString);
-    return requestBodyJSON;
+    try {
+      return JSON.parse(requestBodyString);
+    } catch (e) {
+      // the client is at fault: answered 400, not as an internal error
+      e.asResponse = () => {
+        return {
+          status: 400,
+          statusMessage: `The request body is not valid JSON: ${e.message}`,
+        };
+      };
+      throw e;
+    }
   };
   const queryString = async ({ maxSize = requestBodyMaxSize } = {}) => {
     const contentType = headers["content-type"];
-    if (contentType !== "application/x-www-form-urlencoded") {
+    if (
+      CONTENT_TYPE.asMediaType(contentType) !==
+      "application/x-www-form-urlencoded"
+    ) {
       console.warn(
         `queryString() called on a request with content-type "${contentType}". application/x-www-form-urlencoded was expected.`,
       );
@@ -1520,7 +1530,7 @@ const fromNodeRequest = (
     host,
     hostForwarded,
     params: {},
-    signal: handleRequestOperation.signal,
+    signal,
     http2: Boolean(nodeRequest.stream),
     origin: requestOrigin,
     ...getPropertiesFromResource({
@@ -1789,10 +1799,6 @@ const isFileHandle = (value) => {
   return value && value.constructor && value.constructor.name === "FileHandle";
 };
 
-const observableFromFileHandle = (fileHandle) => {
-  return observableFromNodeStream(fileHandleToReadableStream(fileHandle));
-};
-
 const fileHandleToReadableStream = (fileHandle) => {
   return fileHandle.createReadStream();
 };
@@ -1837,112 +1843,44 @@ const isNodeStream = (value) => {
   return false;
 };
 
-// https://nodejs.org/api/webstreams.html#readablestreamgetreaderoptions
-// https://nodejs.org/api/webstreams.html
-// we can read as text using TextDecoder, see https://developer.mozilla.org/fr/docs/Web/API/Fetch_API/Using_Fetch#traiter_un_fichier_texte_ligne_%C3%A0_ligne
+/*
+ * Sends response properties on a node response: http, http2 compat api, or the
+ * bare socket of an upgrade request answered with something else than 101.
+ *
+ * The body is read at the pace of the client. A source that can wait (node
+ * stream, web stream, file handle) is paused while the response is full:
+ * writing regardless would hold in memory everything a slow client has not
+ * received. It is also released as soon as the response is over, whatever the
+ * reason, otherwise a client leaving in the middle keeps a file open.
+ */
 
-const observableFromNodeWebReadableStream = (nodeWebReadableStream) => {
-  const observable = createObservable(
-    ({ next, error, complete, addTeardown }) => {
-      const reader = nodeWebReadableStream.getReader();
 
-      const readNext = async () => {
-        try {
-          const { done, value } = await reader.read();
-          if (done) {
-            complete();
-            return;
-          }
-          next(value);
-          readNext();
-        } catch (e) {
-          error(e);
-        }
-      };
-      readNext();
-      addTeardown(() => {
-        reader.cancel();
-      });
-    },
-  );
-
-  return observable;
-};
-
-const observableFromPromise = (promise) => {
-  return createObservable(async ({ next, error, complete }) => {
-    try {
-      const value = await promise;
-      next(value);
-      complete();
-    } catch (e) {
-      error(e);
-    }
-  });
-};
-
-const observableFromValue = (value) => {
-  const observableValueType = getObservableValueType(value);
-  if (observableValueType === "observable") {
-    return value;
-  }
-  if (observableValueType === "promise") {
-    return observableFromPromise(value);
-  }
-  if (observableValueType === "file_handle") {
-    return observableFromFileHandle(value);
-  }
-  if (observableValueType === "node_stream") {
-    return observableFromNodeStream(value);
-  }
-  if (observableValueType === "node_web_stream") {
-    return observableFromNodeWebReadableStream(value);
-  }
-  return createObservable(({ next, complete, addTeardown }) => {
-    next(value);
-    const timer = setTimeout(() => {
-      complete();
-    });
-    addTeardown(() => {
-      clearTimeout(timer);
-    });
-  });
-};
-
+// Throws when the headers cannot be sent (a character they cannot hold for
+// instance), nothing is written in that case.
 const writeNodeResponse = async (
   responseStream,
   { status, statusText, headers, body },
   { signal, ignoreBody, onAbort, onError, onHeadersSent, onEnd } = {},
 ) => {
-  const bodyObservableType = getObservableValueType(body);
-  const destroyBody = () => {
-    if (bodyObservableType === "file_handle") {
-      body.close();
-      return;
-    }
-    if (bodyObservableType === "node_stream") {
-      body.destroy();
-      return;
-    }
-    if (bodyObservableType === "node_web_stream") {
-      body.cancel();
-      return;
-    }
-  };
-
   if (signal.aborted) {
-    destroyBody();
+    releaseResponseBody(body);
     responseStream.destroy();
     onAbort();
     return;
   }
 
-  writeHead(responseStream, {
-    status,
-    statusText,
-    headers,
-    onHeadersSent,
-  });
+  try {
+    writeHead(responseStream, {
+      status,
+      statusText,
+      headers,
+      body,
+      onHeadersSent,
+    });
+  } catch (e) {
+    releaseResponseBody(body);
+    throw e;
+  }
 
   if (!body) {
     onEnd();
@@ -1952,119 +1890,266 @@ const writeNodeResponse = async (
 
   if (ignoreBody) {
     onEnd();
-    destroyBody();
+    releaseResponseBody(body);
     responseStream.end();
     return;
   }
 
   await new Promise((resolve) => {
-    const abortController = new AbortController();
-    raceCallbacks(
-      {
-        abort: (cb) => {
-          signal.addEventListener("abort", cb);
-          return () => {
-            signal.removeEventListener("abort", cb);
-          };
-        },
-        error: (cb) => {
-          responseStream.on("error", cb);
-          return () => {
-            responseStream.removeListener("error", cb);
-          };
-        },
-        close: (cb) => {
-          responseStream.on("close", cb);
-          return () => {
-            responseStream.removeListener("close", cb);
-          };
-        },
-        finish: (cb) => {
-          responseStream.on("finish", cb);
-          return () => {
-            responseStream.removeListener("finish", cb);
-          };
-        },
-      },
-      (winner) => {
-        const raceEffects = {
-          abort: () => {
-            abortController.abort();
-            responseStream.destroy();
-            onAbort();
-            resolve();
-          },
-          error: (error) => {
-            abortController.abort();
-            responseStream.destroy();
-            onError(error);
-            resolve();
-          },
-          close: () => {
-            // close body in case nodeResponse is prematurely closed
-            // while body is writing
-            // it may happen in case of server sent event
-            // where body is kept open to write to client
-            // and the browser is reloaded or closed for instance
-            abortController.abort();
-            responseStream.destroy();
-            onAbort();
-            resolve();
-          },
-          finish: () => {
-            onEnd();
-            resolve();
-          },
-        };
-        raceEffects[winner.name](winner.data);
-      },
-    );
+    let isOver = false;
+    let stopBody = null;
+    const over = () => {
+      isOver = true;
+      signal.removeEventListener("abort", onSignalAbort);
+      responseStream.removeListener("close", onClose);
+      responseStream.removeListener("finish", onFinish);
+      resolve();
+    };
+    const interrupt = () => {
+      over();
+      if (stopBody) {
+        stopBody();
+      }
+      responseStream.destroy();
+    };
+    const onSignalAbort = () => {
+      interrupt();
+      onAbort();
+    };
+    // "close" without "finish": the client left while the body was written
+    const onClose = () => {
+      interrupt();
+      onAbort();
+    };
+    const onFinish = () => {
+      if (!responseIsFullySent(responseStream)) {
+        onClose();
+        return;
+      }
+      over();
+      onEnd();
+    };
+    const fail = (error) => {
+      if (isOver) {
+        return;
+      }
+      interrupt();
+      onError(error);
+    };
+    signal.addEventListener("abort", onSignalAbort);
+    responseStream.once("close", onClose);
+    responseStream.once("finish", onFinish);
+    // stays once the response is over: without a listener an error emitted
+    // late would be thrown
+    responseStream.on("error", fail);
 
-    // a string or a buffer is written and ended in one go
-    if (typeof body === "string" || body instanceof Uint8Array) {
-      responseStream.end(body);
+    // returns false when the source should wait for "drain"
+    const write = (data) => {
+      if (isOver) {
+        return true;
+      }
+      try {
+        return responseStream.write(data);
+      } catch (e) {
+        // Node can leave an http2 stream in a state where write() throws
+        // although it is not destroyed and "close" was not emitted
+        if (e.code !== "ERR_HTTP2_INVALID_STREAM") {
+          fail(e);
+        }
+        return true;
+      }
+    };
+    const end = (data) => {
+      if (!isOver && !responseStream.writableEnded) {
+        responseStream.end(data);
+      }
+    };
+    const onceDrained = (callback) => {
+      responseStream.once("drain", callback);
+    };
+
+    let stop;
+    try {
+      stop = writeBody(body, { write, end, fail, onceDrained });
+    } catch (e) {
+      fail(e);
       return;
     }
-
-    const observable = observableFromValue(body);
-    signal.addEventListener("abort", () => {
-      abortController.abort();
-    });
-    observable.subscribe(
-      {
-        next: (data) => {
-          try {
-            responseStream.write(data);
-          } catch (e) {
-            // Something inside Node.js sometimes puts stream
-            // in a state where .write() throw despites nodeResponse.destroyed
-            // being undefined and "close" event not being emitted.
-            // I have tested if we are the one calling destroy
-            // (I have commented every .destroy() call)
-            // but issue still occurs
-            // For the record it's "hard" to reproduce but can be by running
-            // a lot of tests against a browser in the context of @jsenv/core testing
-            if (e.code === "ERR_HTTP2_INVALID_STREAM") {
-              return;
-            }
-            responseStream.emit("error", e);
-          }
-        },
-        error: (value) => {
-          responseStream.emit("error", value);
-        },
-        complete: () => {
-          responseStream.end();
-        },
-      },
-      { signal: abortController.signal },
-    );
+    if (isOver) {
+      stop();
+    } else {
+      stopBody = stop;
+    }
   });
+};
+
+/**
+ * Tells, once a response is closed, if the client left before the end. An
+ * http2 response emits "finish" in both cases, only `writableEnded` differs.
+ */
+const responseIsFullySent = (responseStream) => {
+  return responseStream.writableEnded && responseStream.writableFinished;
+};
+
+/**
+ * Let go of a body that will not be sent: closes the file or the stream it
+ * reads from.
+ */
+const releaseResponseBody = (body) => {
+  const bodyType = getObservableValueType(body);
+  if (bodyType === "promise") {
+    body.then(releaseResponseBody, () => {});
+    return;
+  }
+  if (bodyType === "file_handle") {
+    body.close().catch(() => {});
+    return;
+  }
+  if (bodyType === "node_stream") {
+    destroyNodeStream(body);
+    return;
+  }
+  if (bodyType === "node_web_stream") {
+    body.cancel().catch(() => {});
+  }
+};
+
+// a stream still opening its file emits "error" after destroy() when the file
+// cannot be opened
+const destroyNodeStream = (nodeStream) => {
+  nodeStream.on("error", () => {});
+  nodeStream.destroy();
+};
+
+// Each writer returns the function interrupting it
+const writeBody = (body, writer) => {
+  const bodyType = getObservableValueType(body);
+  if (bodyType === "promise") {
+    return writePromise(body, writer);
+  }
+  if (bodyType === "observable") {
+    return writeObservable(body, writer);
+  }
+  if (bodyType === "file_handle") {
+    return writeNodeStream(fileHandleToReadableStream(body), writer);
+  }
+  if (bodyType === "node_stream") {
+    return writeNodeStream(body, writer);
+  }
+  if (bodyType === "node_web_stream") {
+    return writeWebStream(body, writer);
+  }
+  writer.end(body);
+  return () => {};
+};
+
+const writePromise = (promise, writer) => {
+  let interrupted = false;
+  let stop = () => {};
+  promise.then(
+    (value) => {
+      if (interrupted) {
+        releaseResponseBody(value);
+        return;
+      }
+      try {
+        stop = writeBody(value, writer);
+      } catch (e) {
+        writer.fail(e);
+      }
+    },
+    (e) => {
+      writer.fail(e);
+    },
+  );
+  return () => {
+    interrupted = true;
+    stop();
+  };
+};
+
+// an observable pushes its values, it cannot be asked to wait
+const writeObservable = (observable, { write, end, fail }) => {
+  const abortController = new AbortController();
+  observable.subscribe(
+    {
+      next: (value) => {
+        write(value);
+      },
+      error: fail,
+      complete: () => {
+        end();
+      },
+    },
+    { signal: abortController.signal },
+  );
+  return () => {
+    abortController.abort();
+  };
+};
+
+const writeNodeStream = (nodeStream, { write, end, fail, onceDrained }) => {
+  nodeStream.on("error", fail);
+  if (nodeStream.errored) {
+    fail(nodeStream.errored);
+  } else if (nodeStream.readableEnded || nodeStream.destroyed) {
+    end();
+  } else {
+    nodeStream.once("end", () => {
+      end();
+    });
+    nodeStream.once("close", () => {
+      end();
+    });
+    nodeStream.on("data", (data) => {
+      if (!write(data)) {
+        nodeStream.pause();
+        onceDrained(() => {
+          nodeStream.resume();
+        });
+      }
+    });
+    nodeStream.resume();
+  }
+  return () => {
+    destroyNodeStream(nodeStream);
+  };
+};
+
+const writeWebStream = (webStream, { write, end, fail, onceDrained }) => {
+  const reader = webStream.getReader();
+  let interrupted = false;
+  const readUntilDone = async () => {
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (interrupted) {
+          return;
+        }
+        if (done) {
+          end();
+          return;
+        }
+        if (!write(value)) {
+          await new Promise((resolve) => {
+            onceDrained(resolve);
+          });
+        }
+      }
+    } catch (e) {
+      fail(e);
+    }
+  };
+  readUntilDone();
+  return () => {
+    interrupted = true;
+    reader.cancel().catch(() => {});
+  };
 };
 
 const writeHead = (
   responseStream,
-  { status, statusText, headers, onHeadersSent },
+  { status, statusText, headers, body, onHeadersSent },
 ) => {
   const responseIsNetSocket = responseStream instanceof Socket;
   const responseIsHttp2ServerResponse =
@@ -2072,6 +2157,7 @@ const writeHead = (
   const nodeHeaders = headersToNodeHeaders(headers, {
     // https://github.com/nodejs/node/blob/79296dc2d02c0b9872bbfcbb89148ea036a546d0/lib/internal/http2/compat.js#L112
     ignoreConnectionHeader: responseIsHttp2ServerResponse,
+    contentLength: getContentLength(status, body),
   });
   statusText =
     statusText === undefined
@@ -2086,12 +2172,17 @@ const writeHead = (
   if (responseIsNetSocket) {
     // a websocket upgrade request answered with something else than 101:
     // the response is written by hand on the socket
-    const headersString = Object.keys(nodeHeaders)
-      .map((h) => `${h}: ${nodeHeaders[h]}`)
-      .join("\r\n");
-    responseStream.write(
-      `HTTP/1.1 ${status} ${statusText}\r\n${headersString}\r\n\r\n`,
-    );
+    let head = `HTTP/1.1 ${status} ${statusText}\r\n`;
+    for (const name of Object.keys(nodeHeaders)) {
+      const value = nodeHeaders[name];
+      // several values (set-cookie) are as many lines
+      for (const singleValue of Array.isArray(value) ? value : [value]) {
+        validateHeaderName(name);
+        validateHeaderValue(name, singleValue);
+        head += `${name}: ${singleValue}\r\n`;
+      }
+    }
+    responseStream.write(`${head}\r\n`);
     onHeadersSent({ nodeHeaders, status, statusText });
     return;
   }
@@ -2102,13 +2193,41 @@ const writeHead = (
 const statusTextFromStatus = (status) =>
   require$$0.STATUS_CODES[status] || "not specified";
 
-const headersToNodeHeaders = (headers, { ignoreConnectionHeader }) => {
+// Known for a body held in memory. Without the header node sends the body
+// chunked, and closes the connection of an http/1.0 client.
+const getContentLength = (status, body) => {
+  if (status < 200 || status === 204 || status === 304) {
+    return undefined;
+  }
+  if (typeof body === "string") {
+    return Buffer.byteLength(body);
+  }
+  if (body instanceof Uint8Array) {
+    return body.byteLength;
+  }
+  return undefined;
+};
+
+const headersToNodeHeaders = (
+  headers,
+  { ignoreConnectionHeader, contentLength },
+) => {
   const nodeHeaders = {};
   for (const name of Object.keys(headers)) {
-    if (name === "connection" && ignoreConnectionHeader) {
+    const nameLowerCase = name.toLowerCase();
+    if (nameLowerCase === "connection" && ignoreConnectionHeader) {
       continue;
     }
+    if (
+      nameLowerCase === "content-length" ||
+      nameLowerCase === "transfer-encoding"
+    ) {
+      contentLength = undefined;
+    }
     nodeHeaders[name] = headers[name];
+  }
+  if (contentLength !== undefined) {
+    nodeHeaders["content-length"] = contentLength;
   }
   return nodeHeaders;
 };
@@ -2279,18 +2398,17 @@ const composeTwoCommaSeparatedValues = (value, nextValue) => {
   if (!nextValue) {
     return value;
   }
-  const currentValues = value
-    .split(", ")
-    .map((part) => part.trim().toLowerCase());
-  const nextValues = nextValue
-    .split(", ")
-    .map((part) => part.trim().toLowerCase());
-  for (const nextValue of nextValues) {
-    if (!currentValues.includes(nextValue)) {
-      currentValues.push(nextValue);
+  const composedValues = value.split(",").map((part) => part.trim());
+  const valueSet = new Set(composedValues.map((part) => part.toLowerCase()));
+  for (const nextPart of nextValue.split(",")) {
+    const nextPartTrimmed = nextPart.trim();
+    const nextPartLowerCase = nextPartTrimmed.toLowerCase();
+    if (!valueSet.has(nextPartLowerCase)) {
+      valueSet.add(nextPartLowerCase);
+      composedValues.push(nextPartTrimmed);
     }
   }
-  return currentValues.join(", ");
+  return composedValues.join(", ");
 };
 
 const HEADER_NAMES_COMPOSITION = {
@@ -3016,6 +3134,7 @@ const destroyConnection = (connection, reason) => {
 
 const trackServerPendingRequests = (nodeServer) => {
   const pendingClients = new Set();
+  let onceNonePending = null;
 
   const removeRequestListener = listenRequest(
     nodeServer,
@@ -3024,6 +3143,9 @@ const trackServerPendingRequests = (nodeServer) => {
       pendingClients.add(client);
       nodeResponse.once("close", () => {
         pendingClients.delete(client);
+        if (pendingClients.size === 0 && onceNonePending) {
+          onceNonePending();
+        }
       });
     },
   );
@@ -3061,7 +3183,22 @@ const trackServerPendingRequests = (nodeServer) => {
     );
   };
 
-  return { stop };
+  // Resolves once every request got its response, or after that many ms.
+  // null when nothing is pending: the caller can go on synchronously.
+  const waitForNonePending = (ms) => {
+    if (pendingClients.size === 0) {
+      return null;
+    }
+    return new Promise((resolve) => {
+      const timeout = setTimeout(resolve, ms);
+      onceNonePending = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
+    });
+  };
+
+  return { stop, waitForNonePending };
 };
 
 /**
@@ -3087,7 +3224,8 @@ const trackServerPendingRequests = (nodeServer) => {
  * @param {(websocket: import("ws").WebSocket) => void | (() => void)} webSocketHandler
  *   Called with the raw `ws` socket once the upgrade completes. Use
  *   `websocket.on("message", …)` / `websocket.send(…)`. If it returns a
- *   function, that function runs as cleanup when the socket closes.
+ *   function, that function runs as cleanup when the socket closes. If it
+ *   throws, the error is logged and the socket closed with the code 1011.
  * @param {object} [init]
  * @param {number} [init.status=101]
  * @param {string} [init.statusText]
@@ -3373,7 +3511,8 @@ const createServerEvents = ({
         };
       }
       // "kick-oldest"
-      const oldestClient = clientArray.shift();
+      const [oldestClient] = clientArray;
+      removeClient(oldestClient);
       oldestClient.close();
     }
 
@@ -3492,10 +3631,11 @@ const createServerEvents = ({
       return;
     }
     logger.debug(`closing, number of client : ${clientArray.length}`);
-    for (const client of clientArray) {
+    // removing a client mutates clientArray
+    for (const client of [...clientArray]) {
+      removeClient(client);
       client.close();
     }
-    clientArray.length = 0;
     clearInterval(interval);
     eventHistory.reset();
     serverEventSource.closed = true;
@@ -3540,9 +3680,13 @@ const stringifySourceEvent = ({ data, type = "message", id, retry }) => {
     string += `event:${type}\n`;
   }
 
-  string += `data:${data}\n\n`;
+  // a line break ends a field: each line of data is a field of its own, the
+  // client joins them back
+  for (const line of String(data).split(/\r\n|\r|\n/)) {
+    string += `data:${line}\n`;
+  }
 
-  return string;
+  return `${string}\n`;
 };
 
 const createEventHistory = (limit) => {
@@ -3651,7 +3795,7 @@ const COOKIE = {
     return { name, value, options };
   },
   stringify: ({ name, value, options }) => {
-    let str = `${name}=${value}`;
+    let str = `${name}=${encodeUnsafeChars(value)}`;
     if (options.expires) {
       str += `; Expires=${options.expires.toUTCString()}`;
     }
@@ -3689,6 +3833,13 @@ const COOKIE = {
     }
     return headers;
   },
+};
+
+// Only what a cookie value cannot hold: ";" would end it, the others make node
+// refuse the header. request.cookies decodes them. The rest is left as is, "%"
+// included: the value may already be encoded.
+const encodeUnsafeChars = (value) => {
+  return String(value).replace(/[^\x20-\x3a\x3c-\x7e]+/g, encodeURIComponent);
 };
 
 const serverPluginResponseCookies = () => {
@@ -4210,7 +4361,7 @@ const serverPluginOpenFile = () => {
         endpoint: "GET /.internal/open_file/*",
         description: "Can be used to open a given file in your editor.",
         declarationSource: import.meta.url,
-        fetch: (request) => {
+        fetch: async (request) => {
           const file = request.params[0];
           if (!file) {
             return {
@@ -4228,9 +4379,8 @@ const serverPluginOpenFile = () => {
             };
           }
           const filePath = urlToFileSystemPath(fileUrl);
-          const require = createRequire(import.meta.url);
-          const launch = require("launch-editor");
-          launch(filePath, () => {
+          const { default: launchEditor } = await import("launch-editor");
+          launchEditor(filePath, () => {
             // ignore error for now
           });
           return {
@@ -4364,6 +4514,29 @@ const createPluginsController = async ({
     addPluginToHookSetMap(plugin);
   };
 
+  // What "init" and "effect" return belongs to this controller, not to the
+  // plugin: the same plugin object can be given to several controllers (the
+  // jsenv dev server has one per browser), each has its own cleanup to do.
+  const cleanupsByPlugin = new Map();
+  const addCleanup = (plugin, cleanup) => {
+    const cleanups = cleanupsByPlugin.get(plugin);
+    if (cleanups) {
+      cleanups.push(cleanup);
+    } else {
+      cleanupsByPlugin.set(plugin, [cleanup]);
+    }
+  };
+  const callCleanups = async (plugin) => {
+    const cleanups = cleanupsByPlugin.get(plugin);
+    if (!cleanups) {
+      return;
+    }
+    cleanupsByPlugin.delete(plugin);
+    for (const cleanup of cleanups) {
+      await cleanup();
+    }
+  };
+
   const pluginCandidates = plugins.flat(Infinity);
   const activePlugins = [];
   const pluginsWithEffect = [];
@@ -4373,7 +4546,10 @@ const createPluginsController = async ({
       pluginCandidate.destroy?.();
       continue;
     }
-    const active = await callInitOnPlugin(pluginCandidate, getInitPluginArgs);
+    const active = await callInitOnPlugin(pluginCandidate, {
+      getInitPluginArgs,
+      addCleanup,
+    });
     if (!active) {
       pluginCandidate.destroy?.();
       continue;
@@ -4389,11 +4565,12 @@ const createPluginsController = async ({
     const effectArgs = getEffectArgs({ otherPlugins: activePlugins });
     const returnValue = pluginWithEffect.effect(...effectArgs);
     if (!returnValue) {
+      await callCleanups(pluginWithEffect);
       continue;
     }
     activePlugins.push(pluginWithEffect);
-    if (typeof returnValue === "function" && !pluginWithEffect.destroy) {
-      pluginWithEffect.destroy = returnValue;
+    if (typeof returnValue === "function") {
+      addCleanup(pluginWithEffect, returnValue);
     }
   }
 
@@ -4632,6 +4809,7 @@ const createPluginsController = async ({
     getCurrentHookName: () => currentHookName,
     destroyAllPlugins: async () => {
       for (const plugin of activePlugins) {
+        await callCleanups(plugin);
         if (plugin.destroy) {
           await plugin.destroy();
         }
@@ -4640,7 +4818,7 @@ const createPluginsController = async ({
   };
 };
 
-const callInitOnPlugin = async (plugin, getInitPluginArgs) => {
+const callInitOnPlugin = async (plugin, { getInitPluginArgs, addCleanup }) => {
   const { init } = plugin;
   if (!init) {
     return true;
@@ -4650,8 +4828,8 @@ const callInitOnPlugin = async (plugin, getInitPluginArgs) => {
   if (initReturnValue === false) {
     return false;
   }
-  if (typeof initReturnValue === "function" && !plugin.destroy) {
-    plugin.destroy = initReturnValue;
+  if (typeof initReturnValue === "function") {
+    addCleanup(plugin, initReturnValue);
   }
   return true;
 };
@@ -5730,13 +5908,24 @@ const createPattern = (
         ? generateWhenPatternUsesOnlyStarParams
         : generateWhenPatternUsesNamedAndStarParams;
 
+  // what every match starts with: comparing it first spares the regexp for
+  // most of the patterns that do not match
+  const staticStart = parts[0].value;
+
   return {
     regexp,
     match: (value) => {
       if (value === undefined) {
         return null;
       }
-      const match = String(value).match(regexp);
+      value = String(value);
+      if (isStatic) {
+        return value === pattern ? { named: null, stars: null } : null;
+      }
+      if (!value.startsWith(staticStart)) {
+        return null;
+      }
+      const match = value.match(regexp);
       if (!match) {
         return null;
       }
@@ -5878,6 +6067,28 @@ const createHeadersPattern = (headers) => {
   return PATTERN.createKeyValue(headers);
 };
 
+/**
+ * Split and decode a resource once, to match it against many patterns: a
+ * router tries every route, and decoding for each of them is what matching
+ * mostly costs.
+ *
+ * @param {string} resource
+ * @returns {{ pathname: string|null, search: string, hash: string }}
+ *   `pathname` is null when it cannot be decoded (/%c0): the resource comes
+ *   from the client, such a path names nothing and matches no pattern
+ */
+const parseResource = (resource) => {
+  const [pathname, search, hash] = resourceToParts(resource);
+  if (!pathname.includes("%")) {
+    return { pathname, search, hash };
+  }
+  try {
+    return { pathname: decodeURIComponent(pathname), search, hash };
+  } catch {
+    return { pathname: null, search, hash };
+  }
+};
+
 const createResourcePattern = (pattern) => {
   const [pathnamePatternString, searchPatternString, hashPatternString] =
     resourceToParts(pattern);
@@ -5916,14 +6127,14 @@ const createResourcePattern = (pattern) => {
 
   return {
     matchesEveryResource,
+    // accepts what parseResource returns too
     match: (resource) => {
-      const [pathname, search, hash] = resourceToParts(resource);
-      let decodedPathname;
-      try {
-        decodedPathname = decodeURIComponent(pathname);
-      } catch {
-        // the path comes from the client: one that cannot be decoded (/%c0)
-        // names no resource, it is not an internal error
+      const {
+        pathname: decodedPathname,
+        search,
+        hash,
+      } = typeof resource === "string" ? parseResource(resource) : resource;
+      if (decodedPathname === null) {
         return null;
       }
       let result = pathnamePattern.match(decodedPathname);
@@ -6239,42 +6450,6 @@ const createRouter = (
   const routeSet = new Set();
   let someRouteHasPermissions = false;
 
-  const constructAvailableEndpoints = () => {
-    // TODO: memoize
-    // TODO: construct only if the route is visible to that client
-    const availableEndpoints = [];
-    const createEndpoint = ({ method, resource }) => {
-      return {
-        method,
-        resource,
-        toString: () => {
-          return `${method} ${resource}`;
-        },
-      };
-    };
-
-    for (const route of routeSet) {
-      const endpointResource = route.resourcePattern.generateExample();
-      if (route.method === "*") {
-        for (const HTTP_METHOD of HTTP_METHODS) {
-          availableEndpoints.push(
-            createEndpoint({
-              method: HTTP_METHOD,
-              resource: endpointResource,
-            }),
-          );
-        }
-      } else {
-        availableEndpoints.push(
-          createEndpoint({
-            method: route.method,
-            resource: endpointResource,
-          }),
-        );
-      }
-    }
-    return availableEndpoints;
-  };
   const createResourceOptions = () => {
     const acceptedMediaTypeSet = new Set();
     const postAcceptedMediaTypeSet = new Set();
@@ -6330,8 +6505,9 @@ const createRouter = (
   };
   const inferResourceOPTIONS = (request) => {
     const resourceOptions = createResourceOptions();
+    const resourceParsed = parseResource(request.resource);
     for (const route of routeSet) {
-      if (!route.matchResource(request.resource)) {
+      if (!route.matchResource(resourceParsed)) {
         continue;
       }
       const accessControlRequestMethodHeader =
@@ -6529,9 +6705,10 @@ It should be should be one of route.${routePropertyName}: ${availableValues.join
         upgrade: false,
       };
 
+      const resourceParsed = parseResource(request.resource);
       for (const route of routeSet) {
         onRouteMatchStart(route);
-        const resourceMatchResult = route.matchResource(request.resource);
+        const resourceMatchResult = route.matchResource(resourceParsed);
         if (!resourceMatchResult) {
           continue;
         }
@@ -6687,6 +6864,11 @@ It should be should be one of route.${routePropertyName}: ${availableValues.join
           resourceMatchResult,
           headersMatchResult,
         );
+        // the request is shared: what an earlier route captured before
+        // declining is not a param of this one
+        for (const paramName of Object.keys(request.params)) {
+          delete request.params[paramName];
+        }
         Object.assign(request.params, named, stars);
         fetchSecondArg.contentNegotiation = contentNegotiationResult;
         let fetchReturnValue = route.fetch(request, fetchSecondArg);
@@ -6736,7 +6918,6 @@ It should be should be one of route.${routePropertyName}: ${availableValues.join
           statusMessage: `The request requires the upgrade to a webSocket connection`,
         };
       }
-      constructAvailableEndpoints();
       return createRouteNotFoundResponse(request);
     }; // end matchRoutes
 
@@ -6918,8 +7099,8 @@ const createRoute = ({
     matchResource:
       resource === "*"
         ? () => true
-        : (requestResource) => {
-            return resourcePattern.match(requestResource);
+        : (requestResourceParsed) => {
+            return resourcePattern.match(requestResourceParsed);
           },
     matchesEveryResource:
       resource === "*" || resourcePattern.matchesEveryResource,
@@ -7399,6 +7580,9 @@ const TIMING_NOOP = () => {
  * @param {boolean} [params.stopOnSIGINT] - Stop on SIGINT (ctrl+c). Defaults to true, except
  *   inside a cluster worker where the primary process is in charge.
  * @param {boolean} [params.stopOnExit=true] - Stop on SIGHUP, SIGTERM, beforeExit and exit.
+ * @param {number} [params.stopGracePeriod=4000] - Ms given to the requests still running
+ *   when the server stops, before they are answered 503. `0` answers them at once. The default
+ *   fits the shortest delay hosting platforms leave between SIGTERM and SIGKILL (5 seconds).
  * @param {boolean} [params.stopOnInternalError=false] - Stop as soon as a route throws. The
  *   request that threw and every other pending request are answered 500 with no body, the
  *   "handleError" plugins' response is not sent.
@@ -7433,7 +7617,8 @@ const TIMING_NOOP = () => {
  * @returns {Promise<Object>} The server: `{ origin, origins, port, hostname, nodeServer,
  *   webSocketOrigin, stop, stoppedPromise, getStatus, addEffect }`.
  *   - `origins`: `{ local, localip, externalip }`, `origin` being `origins.local`.
- *   - `stop(reason)`: answers the pending requests with 503, closes every connection and
+ *   - `stop(reason)`: refuses new connections, lets the pending requests finish during
+ *     `stopGracePeriod`, answers the others with 503, closes every connection and
  *     resolves once done; `reason` can be anything, becomes the 503 status text and
  *     defaults to `STOP_REASON_NOT_SPECIFIED`.
  *   - `stoppedPromise`: resolves with the reason the server stopped for (one of the
@@ -7467,6 +7652,7 @@ const startServer = async ({
   stopOnSIGINT = !cluster.isWorker,
   // auto close the server when the process exits
   stopOnExit = true,
+  stopGracePeriod = 4_000,
   // auto close when requestToResponse throw an error
   stopOnInternalError = false,
   keepProcessAlive = true,
@@ -7667,12 +7853,16 @@ const startServer = async ({
   // (otherwise an AbortError is thrown to the code calling "startServer")
   // we can proceed to create a stop function to stop it gacefully
   // and add a request handler
-  stopCallbackSet.add(({ reason }) => {
+  // Stopping has two phases: what must happen at once (stopCallbackImmediateSet),
+  // then, once the pending requests are done, the rest: what those requests
+  // rely on must outlive them.
+  const stopCallbackImmediateSet = new Set();
+  stopCallbackImmediateSet.add(({ reason }) => {
     if (reason !== STOP_REASON_PROCESS_BEFORE_EXIT) {
       logger.info(`${serverName} stopping server (reason: ${reason})`);
     }
   });
-  stopCallbackSet.add(async () => {
+  stopCallbackImmediateSet.add(async () => {
     await stopListening(nodeServer);
   });
   let stoppedResolve;
@@ -7682,6 +7872,23 @@ const startServer = async ({
   const stop = memoize(async (reason = STOP_REASON_NOT_SPECIFIED) => {
     status = "stopping";
     const promises = [];
+    for (const stopCallback of stopCallbackImmediateSet) {
+      promises.push(stopCallback({ reason }));
+    }
+    stopCallbackImmediateSet.clear();
+    // No time for that when the process exits, everything must be synchronous.
+    // And after an internal error the server is in an unknown state.
+    if (
+      stopGracePeriod > 0 &&
+      reason !== STOP_REASON_PROCESS_EXIT &&
+      reason !== STOP_REASON_INTERNAL_ERROR
+    ) {
+      const nonePendingPromise =
+        pendingRequestsTracker.waitForNonePending(stopGracePeriod);
+      if (nonePendingPromise) {
+        await nonePendingPromise;
+      }
+    }
     for (const stopCallback of stopCallbackSet) {
       promises.push(stopCallback({ reason }));
     }
@@ -7708,7 +7915,7 @@ const startServer = async ({
       stop(PROCESS_TEARDOWN_EVENTS_MAP[winner.name]);
     },
   );
-  stopCallbackSet.add(cancelProcessTeardownRace);
+  stopCallbackImmediateSet.add(cancelProcessTeardownRace);
 
   const onError = (error) => {
     if (status === "stopping" && error.code === "ECONNRESET") {
@@ -7756,27 +7963,22 @@ const startServer = async ({
     return request;
   };
 
-  const prepareHandleRequestOperations = (nodeRequest, nodeResponse) => {
-    const receiveRequestOperation = Abort.startOperation();
-    receiveRequestOperation.addAbortSignal(stopAbortSignal);
-    const sendResponseOperation = Abort.startOperation();
-    sendResponseOperation.addAbortSignal(stopAbortSignal);
-    receiveRequestOperation.addAbortSource((abort) => {
-      const closeEventCallback = () => {
-        if (nodeRequest.complete) {
-          receiveRequestOperation.end();
-        } else {
-          nodeResponse.destroy();
-          abort();
-        }
-      };
-      nodeRequest.once("close", closeEventCallback);
-      return () => {
-        nodeRequest.removeListener("close", closeEventCallback);
-      };
+  // Aborts when the server stops or when the connection closes before the
+  // response is fully sent: the client left. For an upgrade request the
+  // response stream is the socket, its end is always the client leaving.
+  const createRequestSignal = (responseStream, { isUpgrade = false } = {}) => {
+    const abortController = new AbortController();
+    const abort = () => {
+      abortController.abort();
+    };
+    stopAbortSignal.addEventListener("abort", abort);
+    responseStream.once("close", () => {
+      stopAbortSignal.removeEventListener("abort", abort);
+      if (isUpgrade || !responseIsFullySent(responseStream)) {
+        abort();
+      }
     });
-    sendResponseOperation.addAbortSignal(receiveRequestOperation.signal);
-    return [receiveRequestOperation, sendResponseOperation];
+    return abortController.signal;
   };
   const { serverTimingEnabled, serverTimingMinDuration } =
     resolveServerTiming(serverTiming);
@@ -7852,9 +8054,6 @@ const startServer = async ({
           timingToServerTimingResponseHeaders(timingsWorthReading),
         );
       }
-      if (requestWaitingMs) {
-        clearTimeout(requestWaitingTimeout);
-      }
       if (
         request.method !== "HEAD" &&
         responseProperties.headers &&
@@ -7897,6 +8096,10 @@ const startServer = async ({
 
     let timeout;
     let timedOut = false;
+    const clearTimeouts = () => {
+      clearTimeout(timeout);
+      clearTimeout(requestWaitingTimeout);
+    };
     try {
       request = applyRequestInternalRedirection(request);
       const timeoutResponsePropertiesPromise = new Promise((resolve) => {
@@ -7949,29 +8152,36 @@ const startServer = async ({
         );
         return routerResponseProperties;
       })();
-      // once the 504 is sent the route keeps running: what it throws
-      // afterwards would have nobody to reject to
-      routerResponsePropertiesPromise.catch((e) => {
-        if (timedOut) {
-          logger.error(
-            createDetailedMessage(`error after the 504 timeout response`, {
-              "request url": request.url,
-              "error stack": e.stack,
-            }),
-          );
-        }
-      });
+      // once the 504 is sent the route keeps running: what it responds or
+      // throws afterwards has nobody to go to
+      routerResponsePropertiesPromise.then(
+        (lateResponseProperties) => {
+          if (timedOut) {
+            releaseResponseBody(lateResponseProperties.body);
+          }
+        },
+        (e) => {
+          if (timedOut) {
+            logger.error(
+              createDetailedMessage(`error after the 504 timeout response`, {
+                "request url": request.url,
+                "error stack": e?.stack,
+              }),
+            );
+          }
+        },
+      );
       const responseProperties = await Promise.race([
         timeoutResponsePropertiesPromise,
         routerResponsePropertiesPromise,
       ]);
-      clearTimeout(timeout);
+      clearTimeouts();
       return finalizeResponseProperties(responseProperties);
     } catch (e) {
-      clearTimeout(timeout);
-      if (e.name === "AbortError" && request.signal.aborted) {
-        // let it propagate to the caller that should catch this
-        throw e;
+      clearTimeouts();
+      if (request.signal.aborted && isErrorCausedByAbort(e)) {
+        // nobody waits for a response, and nothing went wrong
+        return null;
       }
       // an error carrying its own response (a request body too large for
       // instance) is not an internal error: it is answered as such, whatever
@@ -8008,7 +8218,7 @@ const startServer = async ({
       }
       request.logger.error(
         createDetailedMessage(`internal error while handling request`, {
-          "error stack": e.stack,
+          "error stack": e?.stack,
         }),
       );
       const responseProperties = composeTwoResponses(
@@ -8035,17 +8245,47 @@ const startServer = async ({
       return;
     }
     const lingerTimeout = setTimeout(() => {
-      nodeRequest.socket.destroy();
+      if (nodeRequest.stream) {
+        // the other requests of an http2 connection are left alone
+        nodeRequest.stream.close();
+      } else {
+        nodeRequest.socket.destroy();
+      }
     }, REQUEST_BODY_LINGER_MS).unref();
     nodeRequest.once("close", () => {
       clearTimeout(lingerTimeout);
     });
   };
+  // Event streams never end by themselves: they are cut as soon as the server
+  // stops, their clients reconnect elsewhere.
+  const eventStreamResponseSet = new Set();
+  stopCallbackImmediateSet.add(() => {
+    for (const responseStream of eventStreamResponseSet) {
+      responseStream.destroy();
+    }
+    eventStreamResponseSet.clear();
+  });
   const sendResponse = async (
     responseStream,
     responseProperties,
     { signal, request },
   ) => {
+    if (isEventStream(responseProperties)) {
+      if (status === "stopping") {
+        releaseResponseBody(responseProperties.body);
+        responseProperties = { status: 503, headers: {} };
+      } else {
+        eventStreamResponseSet.add(responseStream);
+        responseStream.once("close", () => {
+          eventStreamResponseSet.delete(responseStream);
+        });
+      }
+    }
+    if (status === "stopping" && !request.http2) {
+      // node adds "connection: close": the client must not send its next
+      // request on a connection about to be closed
+      responseStream.shouldKeepAlive = false;
+    }
     const ignoreBody = request.method === "HEAD";
     await writeNodeResponse(responseStream, responseProperties, {
       signal,
@@ -8073,6 +8313,32 @@ const startServer = async ({
         request.logger.end();
       },
     });
+  };
+
+  // Returns false when the client left (or the server stopped) while the
+  // response was being made
+  const requestIsStillPending = (request, responseProperties) => {
+    if (!request.signal.aborted) {
+      return true;
+    }
+    if (responseProperties) {
+      releaseResponseBody(responseProperties.body);
+    }
+    request.logger.info(`request aborted`);
+    request.logger.end();
+    return false;
+  };
+  // A response that cannot be sent (a header value node refuses, a websocket
+  // response to a regular request...) concerns this request alone: the
+  // plugins have already had their say, it is answered 500 and the server
+  // goes on.
+  const logResponseFailure = (request, error) => {
+    request.logger.error(
+      createDetailedMessage(`response cannot be sent`, {
+        "error stack": error?.stack,
+      }),
+    );
+    request.logger.end();
   };
 
   {
@@ -8113,12 +8379,10 @@ const startServer = async ({
         return;
       }
 
-      const [receiveRequestOperation, sendResponseOperation] =
-        prepareHandleRequestOperations(nodeRequest, nodeResponse);
       let request;
       try {
         request = fromNodeRequest(nodeRequest, {
-          signal: stopAbortSignal,
+          signal: createRequestSignal(nodeResponse),
           serverOrigin,
           logger,
           requestBodyMaxSize,
@@ -8136,25 +8400,33 @@ const startServer = async ({
         return;
       }
 
+      const responseProperties = await getResponseProperties(request);
+      if (!requestIsStillPending(request, responseProperties)) {
+        return;
+      }
       try {
-        const responseProperties = await getResponseProperties(request);
-        const webSocketHandler = getWebSocketHandler(responseProperties);
-        if (webSocketHandler) {
+        if (getWebSocketHandler(responseProperties)) {
           throw new Error(
             "unexpected websocketResponse received for request that does not want to be upgraded to websocket. A regular response was expected.",
           );
         }
-        if (receiveRequestOperation.signal.aborted) {
-          return;
-        }
         await sendResponse(nodeResponse, responseProperties, {
-          signal: sendResponseOperation.signal,
+          signal: request.signal,
           request,
         });
-        lingerAfterEarlyResponse(nodeRequest);
-      } finally {
-        await sendResponseOperation.end();
+      } catch (e) {
+        logResponseFailure(request, e);
+        if (nodeResponse.headersSent) {
+          nodeResponse.destroy();
+          return;
+        }
+        for (const headerName of nodeResponse.getHeaderNames()) {
+          nodeResponse.removeHeader(headerName);
+        }
+        nodeResponse.writeHead(500);
+        nodeResponse.end();
       }
+      lingerAfterEarlyResponse(nodeRequest);
     };
     const removeRequestListener = listenRequest(
       nodeServer,
@@ -8171,23 +8443,29 @@ const startServer = async ({
       : `ws://${hostname}:${port}`;
     server.webSocketOrigin = webSocketOrigin;
     const webSocketSet = new Set();
-    let upgradeRequestToWebSocket;
-    const loadUpgradeRequestToWebSocket = async () => {
+    const loadUpgradeRequestToWebSocket = memoize(async () => {
       const { WebSocketServer } = await import("./ws/ws.js");
-      let webSocketServer = new WebSocketServer({ noServer: true });
+      const webSocketServer = new WebSocketServer({ noServer: true });
       stopCallbackSet.add(() => {
         webSocketServer.close();
-        webSocketServer = null;
       });
-      upgradeRequestToWebSocket = async ({ nodeRequest, socket, head }) => {
-        const websocket = await new Promise((resolve) => {
+      return ({ nodeRequest, socket, head }) => {
+        return new Promise((resolve) => {
           webSocketServer.handleUpgrade(nodeRequest, socket, head, resolve);
         });
-        return websocket;
       };
-    };
+    });
     // https://github.com/websockets/ws/blob/b92745a9d6760e6b4b2394bfac78cbcd258a8c8d/lib/websocket-server.js#L491
     const upgradeEventHandler = async (nodeRequest, socket, head) => {
+      // node hands the socket over without any listener: a client resetting
+      // the connection would be an uncaught error. "close" always follows.
+      socket.on("error", (error) => {
+        logger.debug(
+          createDetailedMessage(`error on upgraded socket`, {
+            "error stack": error.stack,
+          }),
+        );
+      });
       const requestTarget = readRequestTarget(nodeRequest.url);
       if (!requestTarget) {
         socket.write(`HTTP/1.1 400 Request url is not supported\r\n\r\n`);
@@ -8208,7 +8486,7 @@ const startServer = async ({
       let request;
       try {
         request = fromNodeRequest(nodeRequest, {
-          signal: stopAbortSignal,
+          signal: createRequestSignal(socket, { isUpgrade: true }),
           serverOrigin,
           logger,
           requestBodyMaxSize,
@@ -8224,29 +8502,34 @@ const startServer = async ({
         socket.destroy();
         return;
       }
-      const [receiveRequestOperation, sendResponseOperation] =
-        prepareHandleRequestOperations(nodeRequest, socket);
       const responseProperties = await getResponseProperties(request);
-      if (receiveRequestOperation.signal.aborted) {
+      if (!requestIsStillPending(request, responseProperties)) {
         return;
       }
-      if (responseProperties.status !== 101) {
-        await sendResponse(socket, responseProperties, {
-          signal: sendResponseOperation.signal,
-          request,
-        });
-        return;
-      }
-      const webSocketHandler = getWebSocketHandler(responseProperties);
-      if (!webSocketHandler) {
-        throw new Error(
-          "unexpected response received for request that wants to be upgraded to websocket. A webSocketResponse was expected.",
+      let webSocketHandler;
+      try {
+        if (responseProperties.status !== 101) {
+          await sendResponse(socket, responseProperties, {
+            signal: request.signal,
+            request,
+          });
+          return;
+        }
+        webSocketHandler = getWebSocketHandler(responseProperties);
+        if (!webSocketHandler) {
+          throw new Error(
+            "unexpected response received for request that wants to be upgraded to websocket. A webSocketResponse was expected.",
+          );
+        }
+      } catch (e) {
+        logResponseFailure(request, e);
+        socket.end(
+          `HTTP/1.1 500 Internal Server Error\r\nconnection: close\r\n\r\n`,
         );
+        return;
       }
-      if (!upgradeRequestToWebSocket) {
-        await loadUpgradeRequestToWebSocket();
-      }
-      if (sendResponseOperation.signal.aborted) {
+      const upgradeRequestToWebSocket = await loadUpgradeRequestToWebSocket();
+      if (!requestIsStillPending(request)) {
         return;
       }
       const webSocket = await upgradeRequestToWebSocket({
@@ -8254,29 +8537,50 @@ const startServer = async ({
         socket,
         head,
       });
-      if (sendResponseOperation.signal.aborted) {
-        webSocket.destroy();
-        return;
-      }
-      const webSocketAbortController = new AbortController();
+      // ws reports here what the client did wrong (an invalid frame for
+      // instance) and closes the socket itself. Without a listener any client
+      // could take the process down.
+      webSocket.on("error", (error) => {
+        logger.warn(
+          createDetailedMessage(`websocket error`, {
+            "request url": request.url,
+            "error stack": error.stack,
+          }),
+        );
+      });
       webSocketSet.add(webSocket);
+      let webSocketIsClosed = false;
+      let cleanup;
       webSocket.once("close", () => {
+        webSocketIsClosed = true;
         webSocketSet.delete(webSocket);
-        webSocketAbortController.abort();
+        if (cleanup) {
+          cleanup();
+        }
       });
       request.logger.onHeadersSent({
         status: 101,
         statusText: "Switching Protocols",
       });
       request.logger.end();
-      let websocketHandlerReturnValue = await webSocketHandler(webSocket);
-      if (typeof websocketHandlerReturnValue === "function") {
-        webSocket.once("close", () => {
-          websocketHandlerReturnValue();
-          websocketHandlerReturnValue = undefined;
-        });
+      try {
+        const returnValue = await webSocketHandler(webSocket);
+        if (typeof returnValue === "function") {
+          if (webSocketIsClosed) {
+            returnValue();
+          } else {
+            cleanup = returnValue;
+          }
+        }
+      } catch (e) {
+        logger.error(
+          createDetailedMessage(`error in websocket handler`, {
+            "request url": request.url,
+            "error stack": e?.stack,
+          }),
+        );
+        webSocket.close(WEBSOCKET_INTERNAL_ERROR_CODE);
       }
-      return;
     };
     // see server_polyglot.js, upgrade must be listened on https server when used
     const facadeServer = nodeServer._tlsServer || nodeServer;
@@ -8285,8 +8589,8 @@ const startServer = async ({
       "upgrade",
       upgradeEventHandler,
     );
-    stopCallbackSet.add(removeUpgradeCallback);
-    stopCallbackSet.add(() => {
+    stopCallbackImmediateSet.add(removeUpgradeCallback);
+    stopCallbackImmediateSet.add(() => {
       for (const websocket of webSocketSet) {
         websocket.close();
       }
@@ -8370,7 +8674,30 @@ const httpsUrlFromHttpRequest = ({
   return `${httpsUrl.origin}${resource}`;
 };
 
+const isEventStream = ({ headers }) => {
+  const contentType = headers && headers["content-type"];
+  return (
+    typeof contentType === "string" &&
+    contentType.startsWith("text/event-stream")
+  );
+};
+
 const REQUEST_BODY_LINGER_MS = 5_000;
+
+// https://www.rfc-editor.org/rfc/rfc6455#section-7.4.1
+const WEBSOCKET_INTERNAL_ERROR_CODE = 1011;
+
+// What a route throws once request.signal is aborted: an AbortError from the
+// work it had bound to the signal, or node's error for a body that stops coming
+const isErrorCausedByAbort = (error) => {
+  if (!error) {
+    return false;
+  }
+  return (
+    error.name === "AbortError" ||
+    (error.code === "ECONNRESET" && error.message === "aborted")
+  );
+};
 
 const PROCESS_TEARDOWN_EVENTS_MAP = {
   SIGHUP: STOP_REASON_PROCESS_SIGHUP,
@@ -8850,9 +9177,12 @@ const bufferToEtag = (buffer) => {
   const hash = createHash("sha1");
   hash.update(buffer, "utf8");
 
+  return hashToEtag(hash, buffer.length);
+};
+
+const hashToEtag = (hash, length) => {
   const hashBase64String = hash.digest("base64");
   const hashBase64StringSubset = hashBase64String.slice(0, 27);
-  const length = buffer.length;
 
   return `"${length.toString(16)}-${hashBase64StringSubset}"`;
 };
@@ -9032,7 +9362,7 @@ const fileSystemPathToUrl = (value) => {
 
 /*
  * Turns a request for a file into response properties: content type, client
- * cache (etag or mtime), compression, directory listing or main file. The
+ * cache (etag or mtime), compression, partial content (range requests), directory listing or main file. The
  * response is a plain object so that it composes with what the router and
  * the plugins add.
  */
@@ -9081,6 +9411,10 @@ const createFileSystemFetch = (directoryUrl, options) => {
  * @param {boolean} [options.compressionEnabled=false] - Compress textual files with brotli,
  *   gzip or deflate according to `accept-encoding`.
  * @param {number} [options.compressionSizeThreshold=1024] - Files smaller than that (bytes) are not compressed.
+ * @param {boolean} [options.precompressionEnabled=false] - Send `main.js.br`, when it exists and
+ *   `accept-encoding` allows brotli, for a request to `main.js`. These files are written by
+ *   `precompression` in the build of @jsenv/core; one left from an other version of the file
+ *   would be sent all the same.
  * @param {string|((request: Object) => string)} [options.cacheControl] - The `cache-control`
  *   response header. Defaults to 30 days immutable for versioned urls (see `isVersioned`) and
  *   `private,max-age=0,must-revalidate` otherwise. `"no-store"` disables etag and mtime.
@@ -9104,6 +9438,7 @@ const fetchFileSystem = async (
     mtimeEnabled = false,
     compressionEnabled = false,
     compressionSizeThreshold = 1024,
+    precompressionEnabled = false,
     cacheControl,
     isVersioned = defaultIsVersioned,
     canReadDirectory = false,
@@ -9129,7 +9464,9 @@ const fetchFileSystem = async (
   );
   let resource;
   if (request.params && "0" in request.params) {
-    resource = request.params["0"];
+    // the router decodes params: "a%23b.txt" is "a#b.txt" here, and must be
+    // encoded again to be resolved as a url
+    resource = request.params["0"].split("/").map(encodeURIComponent).join("/");
   } else {
     resource = request.resource;
   }
@@ -9216,6 +9553,22 @@ const fetchFileSystem = async (
         fileUrl,
       });
 
+      const isTextual = CONTENT_TYPE.isTextual(
+        CONTENT_TYPE.fromUrlExtension(fileUrl),
+      );
+      const canCompress =
+        compressionEnabled &&
+        fileStat.size >= compressionSizeThreshold &&
+        isTextual;
+      const precompressedFile =
+        precompressionEnabled && isTextual
+          ? await findPrecompressedFile(fileUrl)
+          : null;
+      // whatever this response ends up being, a cache must know that another
+      // request can get the file encoded differently
+      const varyHeaders =
+        canCompress || precompressedFile ? { vary: "accept-encoding" } : {};
+
       // send 304 (redirect response to client cache)
       // because the response body does not have to be transmitted
       if (clientCacheResponse.status === 304) {
@@ -9223,26 +9576,54 @@ const fetchFileSystem = async (
           {
             headers: {
               ...(cacheControl ? { "cache-control": cacheControl } : {}),
+              ...varyHeaders,
             },
           },
           clientCacheResponse,
         );
       }
 
+      const withBody = request.method !== "HEAD";
       let response;
-      if (compressionEnabled && fileStat.size >= compressionSizeThreshold) {
-        const compressedResponse = await getCompressedResponse({
+      if (precompressedFile) {
+        response = await getPrecompressedResponse({
           headers: request.headers,
           fileUrl,
+          precompressedFile,
+          withBody,
         });
-        if (compressedResponse) {
-          response = compressedResponse;
-        }
+      }
+      if (!response && canCompress) {
+        response = await getCompressedResponse({
+          headers: request.headers,
+          fileUrl,
+          withBody,
+        });
       }
       if (!response) {
+        // A range is a range of the file: it is ignored, as http allows, when
+        // the response is compressed.
+        const range =
+          request.method === "GET"
+            ? readRange(request.headers, {
+                size: fileStat.size,
+                validators: clientCacheResponse.headers,
+              })
+            : null;
+        if (range === RANGE_NOT_SATISFIABLE) {
+          return {
+            status: 416,
+            headers: {
+              "accept-ranges": "bytes",
+              "content-range": `bytes */${fileStat.size}`,
+            },
+          };
+        }
         response = await getRawResponse({
           fileStat,
           fileUrl,
+          withBody,
+          range,
         });
       }
 
@@ -9250,6 +9631,7 @@ const fetchFileSystem = async (
         {
           headers: {
             ...(cacheControl ? { "cache-control": cacheControl } : {}),
+            ...varyHeaders,
             // even if client cache is disabled, server can still
             // send his own cache control but client should just ignore it
             // and keep sending cache-control: 'no-store'
@@ -9260,7 +9642,9 @@ const fetchFileSystem = async (
         },
         response,
       );
-      return composeTwoResponses(intermediateResponse, clientCacheResponse);
+      return composeTwoResponses(intermediateResponse, {
+        headers: clientCacheResponse.headers || {},
+      });
     } catch (e) {
       if (e.code === "ENOENT") {
         if (mainFileRelativeUrl) {
@@ -9353,13 +9737,15 @@ const getEtagResponse = async ({
   });
   etagTiming?.end();
 
-  const requestHasIfNoneMatchHeader = "if-none-match" in headers;
   if (
-    requestHasIfNoneMatchHeader &&
-    headers["if-none-match"] === fileContentEtag
+    "if-none-match" in headers &&
+    ifNoneMatchIncludesEtag(headers["if-none-match"], fileContentEtag)
   ) {
     return {
       status: 304,
+      headers: {
+        etag: fileContentEtag,
+      },
     };
   }
 
@@ -9369,6 +9755,25 @@ const getEtagResponse = async ({
       etag: fileContentEtag,
     },
   };
+};
+
+// "*", or a list of etags compared without their weakness (RFC 9110 section
+// 13.1.2): a proxy compressing a response turns its etag into a weak one,
+// W/"...", that the client then sends back.
+const ifNoneMatchIncludesEtag = (ifNoneMatch, etag) => {
+  if (ifNoneMatch === etag || ifNoneMatch.trim() === "*") {
+    return true;
+  }
+  for (const candidate of ifNoneMatch.split(",")) {
+    const candidateTrimmed = candidate.trim();
+    const candidateStrong = candidateTrimmed.startsWith("W/")
+      ? candidateTrimmed.slice(2)
+      : candidateTrimmed;
+    if (candidateStrong === etag) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const ETAG_MEMORY_MAP = new Map();
@@ -9387,8 +9792,10 @@ const computeEtag = async ({
       return etagMemoryEntry.eTag;
     }
   }
-  const fileContentAsBuffer = await readFile(new URL(fileUrl));
-  const eTag = bufferToEtag(fileContentAsBuffer);
+  const eTag =
+    fileStat.size <= FILE_SIZE_READ_AT_ONCE
+      ? bufferToEtag(await readFile(new URL(fileUrl)))
+      : await computeEtagOfBigFile(fileUrl);
   if (etagMemory) {
     if (ETAG_MEMORY_MAP.size >= etagMemoryMaxSize) {
       // a Map iterates in insertion order: the first key is the oldest entry
@@ -9398,6 +9805,13 @@ const computeEtag = async ({
     ETAG_MEMORY_MAP.set(fileUrl, { fileStat, eTag });
   }
   return eTag;
+};
+
+const computeEtagOfBigFile = async (fileUrl) => {
+  const hash = createHash("sha1");
+  const fileReadableStream = createReadStream(new URL(fileUrl));
+  await pipeline$1(fileReadableStream, hash);
+  return hashToEtag(hash, fileReadableStream.bytesRead);
 };
 
 // https://nodejs.org/api/fs.html#fs_class_fs_stats
@@ -9448,41 +9862,79 @@ const getMtimeResponse = async ({ headers, fileStat }) => {
   };
 };
 
-const getCompressedResponse = async ({ fileUrl, headers }) => {
-  const contentType = CONTENT_TYPE.fromUrlExtension(fileUrl);
-  if (CONTENT_TYPE.isBinary(contentType)) {
+const PRECOMPRESSION_FORMAT = "br";
+const findPrecompressedFile = async (fileUrl) => {
+  const precompressedFileUrl = `${fileUrl}.${PRECOMPRESSION_FORMAT}`;
+  try {
+    const precompressedFileStat = await stat(new URL(precompressedFileUrl));
+    return precompressedFileStat.isFile()
+      ? { url: precompressedFileUrl, stat: precompressedFileStat }
+      : null;
+  } catch (e) {
+    if (e.code === "ENOENT") {
+      return null;
+    }
+    throw e;
+  }
+};
+const getPrecompressedResponse = async ({
+  headers,
+  fileUrl,
+  precompressedFile,
+  withBody,
+}) => {
+  if (!pickContentEncoding({ headers }, [PRECOMPRESSION_FORMAT])) {
     return null;
   }
+  const response = await getRawResponse({
+    fileUrl: precompressedFile.url,
+    fileStat: precompressedFile.stat,
+    withBody,
+  });
+  return {
+    status: response.status,
+    headers: {
+      "content-type": CONTENT_TYPE.fromUrlExtension(fileUrl),
+      "content-encoding": PRECOMPRESSION_FORMAT,
+      "content-length": response.headers["content-length"],
+    },
+    body: response.body,
+  };
+};
+
+const getCompressedResponse = async ({ fileUrl, headers, withBody }) => {
   const acceptedCompressionFormat = pickContentEncoding(
     { headers },
-    Object.keys(availableCompressionFormats),
+    COMPRESSION_FORMATS,
   );
   if (!acceptedCompressionFormat) {
     return null;
   }
 
-  const fileReadableStream = fileUrlToReadableStream(fileUrl);
-  const body =
-    await availableCompressionFormats[acceptedCompressionFormat](
-      fileReadableStream,
-    );
-
   return {
     status: 200,
     headers: {
-      "content-type": contentType,
+      "content-type": CONTENT_TYPE.fromUrlExtension(fileUrl),
       "content-encoding": acceptedCompressionFormat,
-      "vary": "accept-encoding",
     },
-    body,
+    body: withBody
+      ? pipeline(
+          await openFileReadableStream(fileUrl),
+          compressorFactories[acceptedCompressionFormat](),
+          // errors are emitted on the returned stream, where whoever sends the
+          // body listens; destroying it closes the file
+          () => {},
+        )
+      : undefined,
   };
 };
 
-const fileUrlToReadableStream = (fileUrl) => {
-  return createReadStream(new URL(fileUrl), {
-    emitClose: true,
-    autoClose: true,
-  });
+// Opening the file before responding is what lets a file that cannot be read
+// (permissions, too many open files) be answered 403 or 503: once the headers
+// are sent the response can only be cut.
+const openFileReadableStream = async (fileUrl, options) => {
+  const fileHandle = await open(new URL(fileUrl));
+  return fileHandle.createReadStream(options);
 };
 
 // Brotli's default quality (11) is meant for compressing assets once, ahead
@@ -9491,36 +9943,107 @@ const fileUrlToReadableStream = (fileUrl) => {
 // compressing better.
 const BROTLI_QUALITY_FOR_ON_THE_FLY_COMPRESSION = 4;
 
-const availableCompressionFormats = {
-  br: async (fileReadableStream) => {
-    const { constants, createBrotliCompress } = await import("node:zlib");
-    return fileReadableStream.pipe(
-      createBrotliCompress({
-        params: {
-          [constants.BROTLI_PARAM_QUALITY]:
-            BROTLI_QUALITY_FOR_ON_THE_FLY_COMPRESSION,
-        },
-      }),
-    );
+const compressorFactories = {
+  br: () => {
+    return createBrotliCompress({
+      params: {
+        [constants.BROTLI_PARAM_QUALITY]:
+          BROTLI_QUALITY_FOR_ON_THE_FLY_COMPRESSION,
+      },
+    });
   },
-  deflate: async (fileReadableStream) => {
-    const { createDeflate } = await import("node:zlib");
-    return fileReadableStream.pipe(createDeflate());
-  },
-  gzip: async (fileReadableStream) => {
-    const { createGzip } = await import("node:zlib");
-    return fileReadableStream.pipe(createGzip());
-  },
+  deflate: () => createDeflate(),
+  gzip: () => createGzip(),
+};
+const COMPRESSION_FORMATS = Object.keys(compressorFactories);
+
+// Up to that size a file is read in memory rather than streamed: one read
+// costs much less than setting up a stream.
+const FILE_SIZE_READ_AT_ONCE = 64 * 1024;
+
+const RANGE_NOT_SATISFIABLE = {};
+
+// https://www.rfc-editor.org/rfc/rfc9110#section-14
+// Returns null when the whole file must be sent: no range, one that cannot be
+// read, several of them (allowed by http, a client asking for several must
+// handle the whole file), or a file that changed since the client got the
+// beginning ("if-range").
+const readRange = (headers, { size, validators = {} }) => {
+  const rangeHeader = headers["range"];
+  if (!rangeHeader) {
+    return null;
+  }
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match) {
+    return null;
+  }
+  const ifRange = headers["if-range"];
+  if (
+    ifRange &&
+    ifRange !== validators["etag"] &&
+    ifRange !== validators["last-modified"]
+  ) {
+    return null;
+  }
+  const [, startString, endString] = match;
+  if (startString === "") {
+    if (endString === "") {
+      return null;
+    }
+    // "bytes=-500": the last 500 bytes
+    const length = Number(endString);
+    if (length === 0 || size === 0) {
+      return RANGE_NOT_SATISFIABLE;
+    }
+    return { start: length > size ? 0 : size - length, end: size - 1 };
+  }
+  const start = Number(startString);
+  const lastByte = size - 1;
+  const endRequested = endString === "" ? lastByte : Number(endString);
+  if (endString !== "" && endRequested < start) {
+    return null;
+  }
+  if (start > lastByte) {
+    return RANGE_NOT_SATISFIABLE;
+  }
+  return { start, end: endRequested > lastByte ? lastByte : endRequested };
 };
 
-const getRawResponse = async ({ fileUrl, fileStat }) => {
+const getRawResponse = async ({ fileUrl, fileStat, withBody, range }) => {
+  if (range) {
+    const { start, end } = range;
+    return {
+      status: 206,
+      headers: {
+        "content-type": CONTENT_TYPE.fromUrlExtension(fileUrl),
+        "content-length": end - start + 1,
+        "content-range": `bytes ${start}-${end}/${fileStat.size}`,
+        "accept-ranges": "bytes",
+      },
+      body: await openFileReadableStream(fileUrl, { start, end }),
+    };
+  }
+  let contentLength = fileStat.size;
+  let body;
+  if (withBody) {
+    if (fileStat.size <= FILE_SIZE_READ_AT_ONCE) {
+      body = await readFile(new URL(fileUrl));
+      contentLength = body.length;
+    } else {
+      body = await openFileReadableStream(fileUrl, {
+        // a file growing meanwhile must not exceed the announced length
+        end: fileStat.size - 1,
+      });
+    }
+  }
   return {
     status: 200,
     headers: {
       "content-type": CONTENT_TYPE.fromUrlExtension(fileUrl),
-      "content-length": fileStat.size,
+      "content-length": contentLength,
+      "accept-ranges": "bytes",
     },
-    body: fileUrlToReadableStream(fileUrl),
+    body,
   };
 };
 

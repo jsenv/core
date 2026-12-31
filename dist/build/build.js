@@ -1,21 +1,22 @@
-import { parseHtml, injectHtmlNodeAsEarlyAsPossible, createHtmlNode, stringifyHtmlAst, applyBabelPlugins, generateUrlForInlineContent, injectJsenvScript, parseJsWithAcorn, visitHtmlNodes, analyzeScriptNode, getHtmlNodeText, getHtmlNodeAttribute, getHtmlNodePosition, getUrlForContentInsideHtml, setHtmlNodeAttributes, setHtmlNodeText, parseCssUrls, getHtmlNodeAttributePosition, parseSrcSet, removeHtmlNodeText, parseJsUrls, hasCssOpaqueDirective, getUrlForContentInsideJs, renderCssTemplateLiteral, visitJsAst, getImportMetaPropertyName, visitJsAstUntil, analyzeLinkNode, findHtmlNode, removeHtmlNode, insertHtmlNodeAfter } from "@jsenv/ast";
-import { lookupPackageDirectory, urlIsOrIsInsideOf, registerDirectoryLifecycle, urlToRelativeUrl, createDetailedMessage, stringifyUrlSite, generateContentFrame, validateResponseIntegrity, ensureWindowsDriveLetter, setUrlFilename, moveUrl, getCallerPosition, urlToBasename, urlToExtension, asSpecifierWithoutSearch, asUrlWithoutSearch, injectQueryParamsIntoSpecifier, bufferToEtag, isFileSystemPath, urlToPathname, setUrlBasename, urlToFileSystemPath, writeFileSync, createLogger, URL_META, applyNodeEsmResolution, normalizeUrl, ANSI, RUNTIME_COMPAT, CONTENT_TYPE, readPackageAtOrNull, urlToFilename, DATA_URL, errorToHTML, normalizeImportMap, composeTwoImportMaps, resolveImport, UNICODE, JS_QUOTES, readCustomConditionsFromProcessArgs, collectFiles, readEntryStatSync, applyFileSystemMagicResolution, getExtensionsToTry, ensurePathnameTrailingSlash, compareFileUrls, setUrlExtension, isSpecifierForNodeBuiltin, injectQueryParams, renderDetails, humanizeDuration, humanizeFileSize, renderTable, renderBigSection, distributePercentages, humanizeMemory, comparePathnames, escapeRegexpSpecialChars, injectQueryParamIntoSpecifierWithoutEncoding, renderUrlOrRelativeUrlFilename, assertAndNormalizeDirectoryUrl, Abort, startMonitoringMemoryUsage, inferRuntimeCompatFromClosestPackage, browserDefaultRuntimeCompat, nodeDefaultRuntimeCompat, clearDirectorySync, createTaskLog, createLookupPackageDirectory, ensureEmptyDirectory, updateJsonFileSync, raceProcessTeardownEvents, createDynamicLog } from "./jsenv_core_packages.js";
+import { parseHtml, injectHtmlNodeAsEarlyAsPossible, createHtmlNode, stringifyHtmlAst, applyBabelPlugins, generateUrlForInlineContent, injectJsenvScript, parseJsWithAcorn, visitHtmlNodes, analyzeScriptNode, getHtmlNodeText, getHtmlNodeAttribute, getHtmlNodePosition, getUrlForContentInsideHtml, setHtmlNodeAttributes, setHtmlNodeText, parseCssUrls, getHtmlNodeAttributePosition, parseSrcSet, stringifySrcSet, removeHtmlNodeText, parseJsUrls, hasCssOpaqueDirective, getUrlForContentInsideJs, renderCssTemplateLiteral, visitJsAst, getImportMetaPropertyName, visitJsAstUntil, analyzeLinkNode, findHtmlNode, removeHtmlNode, insertHtmlNodeAfter } from "@jsenv/ast";
+import { lookupPackageDirectory, urlIsOrIsInsideOf, registerDirectoryLifecycle, urlToRelativeUrl, createDetailedMessage, stringifyUrlSite, generateContentFrame, validateResponseIntegrity, ensureWindowsDriveLetter, setUrlFilename, moveUrl, getCallerPosition, urlToBasename, urlToExtension, asSpecifierWithoutSearch, asUrlWithoutSearch, injectQueryParamsIntoSpecifier, bufferToEtag, isFileSystemPath, urlToPathname, setUrlBasename, urlToFileSystemPath, writeFileSync, createLogger, URL_META, applyNodeEsmResolution, normalizeUrl, ANSI, RUNTIME_COMPAT, CONTENT_TYPE, readPackageAtOrNull, urlToFilename, DATA_URL, errorToHTML, normalizeImportMap, composeTwoImportMaps, resolveImport, UNICODE, JS_QUOTES, readCustomConditionsFromProcessArgs, collectFiles, readEntryStatSync, applyFileSystemMagicResolution, getExtensionsToTry, ensurePathnameTrailingSlash, compareFileUrls, setUrlExtension, isSpecifierForNodeBuiltin, injectQueryParams, renderDetails, humanizeDuration, humanizeFileSize, renderTable, renderBigSection, distributePercentages, humanizeMemory, removeFileSync, comparePathnames, escapeRegexpSpecialChars, injectQueryParamIntoSpecifierWithoutEncoding, renderUrlOrRelativeUrlFilename, assertAndNormalizeDirectoryUrl, Abort, startMonitoringMemoryUsage, assertAndNormalizeFileUrl, inferRuntimeCompatFromClosestPackage, browserDefaultRuntimeCompat, nodeDefaultRuntimeCompat, clearDirectorySync, updateJsonFileSync, createTaskLog, createLookupPackageDirectory, ensureEmptyDirectory, raceProcessTeardownEvents, createDynamicLog } from "./jsenv_core_packages.js";
 import { bundleJsModules, jsenvPluginBundling } from "@jsenv/plugin-bundling";
 import { jsenvPluginMinification } from "@jsenv/plugin-minification";
 import { jsenvPluginTranspilation, jsenvPluginJsModuleFallback } from "@jsenv/plugin-transpilation";
-import { memoryUsage } from "node:process";
 import { readFileSync, existsSync, statSync, realpathSync, readdirSync, lstatSync } from "node:fs";
+import { memoryUsage } from "node:process";
 import { pathToFileURL } from "node:url";
 import { generateSourcemapFileUrl, createMagicSource, composeTwoSourcemaps, generateSourcemapDataUrl, SOURCEMAP, applyContentEditsOnSourcemap, composeSourcemaps } from "@jsenv/sourcemap";
 import { createPluginsController } from "@jsenv/server/src/plugins_controller.js";
 import { jsenvPluginSupervisor } from "@jsenv/plugin-supervisor";
 import { WebSocketResponse, pickContentType } from "@jsenv/server";
 import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { constants, brotliCompress } from "node:zlib";
 import "./jsenv_core_node_modules.js";
 import "node:os";
 import "node:tty";
 import "node:path";
-import "node:util";
 
 const getDirectoryWatchPatterns = (
   directoryUrl,
@@ -113,7 +114,10 @@ const watchSourceFiles = (
     for (const workspace of workspaces) {
       const workspaceDirectoryUrl = workspace.endsWith("*")
         ? new URL(workspace.slice(0, -1), packageDirectoryUrl)
-        : new URL(workspace, packageDirectoryUrl);
+        : new URL(
+            workspace.endsWith("/") ? workspace : `${workspace}/`,
+            packageDirectoryUrl,
+          );
       addDirectoryToWatch(workspaceDirectoryUrl, {
         // The source directory patterns already cover a workspace inside it.
         // Every pattern is tested against every file found while watching, so
@@ -995,6 +999,22 @@ const prependJsClassicInJsClassic = (jsUrlInfo, urlInfoToPrepend) => {
   });
 };
 
+const prependImportInJsModule = (jsUrlInfo, specifier) => {
+  const magicSource = createMagicSource(jsUrlInfo.content);
+  const importStatement = `import ${JSON.stringify(specifier)};\n`;
+  const hashbangMatch = jsUrlInfo.content.match(/^#!.*\n/);
+  if (hashbangMatch) {
+    // must remain the very first line
+    magicSource.insert({
+      position: hashbangMatch[0].length,
+      text: importStatement,
+    });
+  } else {
+    magicSource.prepend(importStatement);
+  }
+  jsUrlInfo.mutateContent(magicSource.toContentAndSourcemap());
+};
+
 const prependJsClassicInJsModule = async (jsUrlInfo, urlInfoToPrepend) => {
   const { code, map } = await applyBabelPlugins({
     babelPlugins: [
@@ -1028,7 +1048,8 @@ const babelPluginPrependCodeInJsModule = (babel) => {
           bodyNodePath.insertBefore(astToPrepend.program.body);
           return;
         }
-        bodyNodePaths.unshift(astToPrepend.program.body);
+        // the module contains only imports
+        programPath.pushContainer("body", astToPrepend.program.body);
       },
     },
   };
@@ -1282,6 +1303,7 @@ const createDependencies = (ownerUrlInfo) => {
  * - "js_inline_content"
  * - "sourcemap_comment"
  * - "webmanifest_icon_src"
+ * - "webmanifest_screenshot_src"
  * - "package_json"
  * - "side_effect_file"
  * */
@@ -1984,7 +2006,7 @@ const urlSpecifierEncoding = {
 const formatters = {
   "js_import": { encode: JSON.stringify, decode: JSON.parse },
   "js_url": { encode: JSON.stringify, decode: JSON.parse },
-  "css_@import": { encode: JSON.stringify, decode: JSON.stringify },
+  "css_@import": { encode: JSON.stringify, decode: JSON.parse },
   // https://github.com/webpack-contrib/css-loader/pull/627/files
   "css_url": {
     encode: (url) => {
@@ -2089,6 +2111,8 @@ const createUrlGraph = ({
     return referencedUrlInfo;
   };
 
+  // "specifier" is expected without "?hot", the param a hot reload
+  // injects in the specifiers of the files it re-fetches
   const inferReference = (specifier, parentUrl) => {
     const parentUrlInfo = getUrlInfo(parentUrl);
     if (!parentUrlInfo) {
@@ -2097,7 +2121,17 @@ const createUrlGraph = ({
     const seen = [];
     const search = (urlInfo) => {
       for (const referenceToOther of urlInfo.referenceToOthersSet) {
-        if (urlSpecifierEncoding.decode(referenceToOther) === specifier) {
+        let specifierCandidate = urlSpecifierEncoding.decode(referenceToOther);
+        if (
+          typeof specifierCandidate === "string" &&
+          /[?&]hot=/.test(specifierCandidate)
+        ) {
+          specifierCandidate = injectQueryParamsIntoSpecifier(
+            specifierCandidate,
+            { hot: undefined },
+          );
+        }
+        if (specifierCandidate === specifier) {
           return referenceToOther;
         }
       }
@@ -2273,38 +2307,7 @@ const createUrlInfo = (url, context) => {
     get: () => urlInfo.packageJSON?.name,
   });
   urlInfo.dependencies = createDependencies(urlInfo);
-  urlInfo.isUsed = () => {
-    if (urlInfo.isRoot) {
-      return true;
-    }
-    for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
-      if (referenceFromOther.urlInfo !== urlInfo) {
-        continue;
-      }
-      if (referenceFromOther.ownerUrlInfo.isRoot) {
-        return true;
-      }
-      const ref = referenceFromOther.original || referenceFromOther;
-      if (ref.isWeak) {
-        // weak reference don't count as using the url
-        continue;
-      }
-      if (ref.gotInlined()) {
-        if (ref.ownerUrlInfo.isUsed()) {
-          return true;
-        }
-        // the url info was inlined, an other reference is required
-        // to consider the non-inlined urlInfo as used
-        continue;
-      }
-      return ref.ownerUrlInfo.isUsed();
-    }
-    // nothing uses this url anymore
-    // - versioning update inline content
-    // - file converted for import assertion or js_classic conversion
-    // - urlInfo for a file that is now inlined
-    return false;
-  };
+  urlInfo.isUsed = () => isUrlInfoUsed(urlInfo, new Set());
   urlInfo.findParentIfInline = () => {
     let currentUrlInfo = urlInfo;
     const graph = urlInfo.graph;
@@ -2447,6 +2450,18 @@ const createUrlInfo = (url, context) => {
         // from disk) leaves the graph claiming the owner is fresh.
         if (referenceFromOther.hasVersioningEffect) {
           considerModified(referenceFromOther.ownerUrlInfo);
+          continue;
+        }
+        // Same for the "exports"/"imports" of a package.json: they decide the
+        // urls written in the cooked content of every file importing the
+        // package. Without a versioning effect the "version" field is not
+        // written anywhere.
+        if (
+          referenceFromOther.type === "package_json" &&
+          referenceFromOther.subtype !== "version"
+        ) {
+          const { ownerUrlInfo } = referenceFromOther;
+          considerModified(ownerUrlInfo.findParentIfInline() || ownerUrlInfo);
         }
       }
       for (const searchParamVariant of urlInfo.searchParamVariantSet) {
@@ -2510,6 +2525,40 @@ ${urlInfo.url}`,
 
   // Object.preventExtensions(urlInfo) // useful to ensure all properties are declared here
   return urlInfo;
+};
+
+// An url is used when a chain of strong references goes from the root to it
+const isUrlInfoUsed = (urlInfo, seenSet) => {
+  if (urlInfo.isRoot) {
+    return true;
+  }
+  if (seenSet.has(urlInfo)) {
+    // files referencing each other do not keep themselves alive
+    return false;
+  }
+  seenSet.add(urlInfo);
+  for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
+    if (referenceFromOther.urlInfo !== urlInfo) {
+      continue;
+    }
+    const { ownerUrlInfo } = referenceFromOther;
+    if (ownerUrlInfo.isRoot) {
+      return true;
+    }
+    const ref = referenceFromOther.original || referenceFromOther;
+    if (ref.isWeak) {
+      // weak reference don't count as using the url
+      continue;
+    }
+    if (isUrlInfoUsed(ref.ownerUrlInfo, seenSet)) {
+      return true;
+    }
+  }
+  // nothing uses this url anymore
+  // - versioning update inline content
+  // - file converted for import assertion or js_classic conversion
+  // - urlInfo for a file that is now inlined
+  return false;
 };
 
 const injectionSymbol = Symbol.for("jsenv_injection");
@@ -4044,7 +4093,7 @@ ${urlInfo.firstReference.trace.message}`;
           urlInfo.context.dev &&
           // but if we are explicitely requesting inline content file then we throw
           // to properly send 500 to the browser
-          urlInfo.context.reference !== urlInfo.url
+          urlInfo.context.requestedUrl !== urlInfo.url
         ) {
           logger.error(errorWrapperMessage);
           return;
@@ -4173,7 +4222,10 @@ const debounceCook = (cook) => {
     try {
       await promise;
     } finally {
-      pendingDishes.delete(url);
+      // a cook started since then, for a more recent modification, stays pending
+      if (pendingDishes.get(url)?.promise === promise) {
+        pendingDishes.delete(url);
+      }
     }
   };
 };
@@ -4248,6 +4300,10 @@ const inferUrlInfoType = (urlInfo) => {
     return "svg";
   }
   if (CONTENT_TYPE.isJson(mediaType)) {
+    if (expectedType === "webmanifest") {
+      // <link rel="manifest" href="manifest.json">
+      return "webmanifest";
+    }
     return "json";
   }
   if (CONTENT_TYPE.isTextual(mediaType)) {
@@ -4730,52 +4786,46 @@ const createJsenvPluginStore = async (plugins) => {
   const allServerPlugins = [];
   const pluginArray = [];
 
-  const pluginPromises = [];
-  const addPlugin = async (plugin) => {
-    if (plugin && typeof plugin.then === "function") {
-      pluginPromises.push(plugin);
-      const value = await plugin;
-      addPlugin(value);
-      return;
-    }
-    if (Array.isArray(plugin)) {
-      for (const subplugin of plugin) {
-        addPlugin(subplugin);
-      }
-      return;
-    }
+  const addPlugin = (plugin) => {
     if (plugin === null || typeof plugin !== "object") {
-      throw new TypeError(`plugin must be objects, got ${plugin}`);
+      throw new TypeError(`plugin must be an object, got ${plugin}`);
     }
     if (!plugin.name) {
       plugin.name = "anonymous";
     }
-    const { serverRoutes } = plugin;
+    const { serverRoutes, serverPlugins } = plugin;
     if (serverRoutes) {
-      for (const serverRoute of serverRoutes) {
-        allServerRoutes.push(serverRoute);
-      }
+      allServerRoutes.push(...serverRoutes);
     }
-    const { serverPlugins } = plugin;
     if (serverPlugins) {
-      const serverPlugins = plugin.serverPlugins;
-      for (const serverPlugin of serverPlugins) {
-        allServerPlugins.push(serverPlugin);
-      }
+      allServerPlugins.push(...serverPlugins);
     }
     pluginArray.push(plugin);
   };
-  addPlugin(jsenvPluginHtmlSyntaxErrorFallback());
-  for (const plugin of plugins) {
+  const pluginsResolved = await resolvePlugins([
+    jsenvPluginHtmlSyntaxErrorFallback(),
+    ...plugins,
+  ]);
+  for (const plugin of pluginsResolved) {
     addPlugin(plugin);
   }
-  await Promise.all(pluginPromises);
 
   return {
     pluginArray,
     allServerRoutes,
     allServerPlugins,
   };
+};
+
+// Arrays and promises can be nested in any way,
+// plugins are returned in the order they are written.
+const resolvePlugins = async (value) => {
+  const valueResolved = await value;
+  if (!Array.isArray(valueResolved)) {
+    return [valueResolved];
+  }
+  const arrays = await Promise.all(valueResolved.map(resolvePlugins));
+  return arrays.flat();
 };
 
 const createJsenvPluginsController = async (
@@ -5370,7 +5420,7 @@ const jsenvPluginHtmlReferenceAnalysis = ({
           const actions = [];
           const finalizeCallbacks = [];
 
-          const createExternalReference = (
+          const createAttributeReference = (
             node,
             attributeName,
             attributeValue,
@@ -5430,6 +5480,20 @@ const jsenvPluginHtmlReferenceAnalysis = ({
               astInfo: { node, attributeName },
               ...rest,
             });
+            return reference;
+          };
+          const createExternalReference = (
+            node,
+            attributeName,
+            attributeValue,
+            referenceProps,
+          ) => {
+            const reference = createAttributeReference(
+              node,
+              attributeName,
+              attributeValue,
+              referenceProps,
+            );
             actions.push(async () => {
               await reference.readGeneratedSpecifier();
               mutations.push(() => {
@@ -5463,14 +5527,34 @@ const jsenvPluginHtmlReferenceAnalysis = ({
             const srcset = getHtmlNodeAttribute(node, "srcset");
             if (srcset) {
               const srcCandidates = parseSrcSet(srcset);
-              return srcCandidates.map((srcCandidate) => {
-                return createExternalReference(
+              const references = srcCandidates.map((srcCandidate) => {
+                return createAttributeReference(
                   node,
                   "srcset",
                   srcCandidate.specifier,
                   referenceProps,
                 );
               });
+              // all candidates share one attribute: it is written once, with
+              // every generated specifier and its descriptor
+              actions.push(async () => {
+                await Promise.all(
+                  references.map((reference) =>
+                    reference.readGeneratedSpecifier(),
+                  ),
+                );
+                mutations.push(() => {
+                  setHtmlNodeAttributes(node, {
+                    srcset: stringifySrcSet(
+                      srcCandidates.map(({ descriptor }, index) => ({
+                        specifier: references[index].generatedSpecifier,
+                        descriptor,
+                      })),
+                    ),
+                  });
+                });
+              });
+              return references;
             }
             return null;
           };
@@ -5833,7 +5917,7 @@ const readFetchMetas = (node) => {
 
 const decideLinkExpectedType = (linkReference, htmlUrlInfo) => {
   const rel = getHtmlNodeAttribute(linkReference.astInfo.node, "rel");
-  if (rel === "webmanifest") {
+  if (rel === "manifest") {
     return "webmanifest";
   }
   if (rel === "modulepreload") {
@@ -5988,7 +6072,7 @@ const parseAndTransformJsReferences = async (
           // back; a template literal is written whatever the runtime supports,
           // transpilation runs after and lowers it when it has to
           renderCssTemplateLiteral(inlineUrlInfo.content, substitutions)
-        : JS_QUOTES.escapeSpecialChars(inlineUrlInfo.content, { quote });
+        : JS_QUOTES.stringify(inlineUrlInfo.content, { quote });
       if (replacement === null) {
         // a placeholder did not survive the css transformation: giving the
         // expressions back would not give back what the source said
@@ -6238,17 +6322,27 @@ const parseAndTransformWebmanifestUrls = async (urlInfo) => {
   const content = urlInfo.content;
   const manifest = JSON.parse(content);
   const actions = [];
-  const { icons = [] } = manifest;
-  icons.forEach((icon) => {
-    const iconReference = urlInfo.dependencies.found({
-      type: "webmanifest_icon_src",
-      specifier: icon.src,
-    });
-    actions.push(async () => {
-      await iconReference.readGeneratedSpecifier();
-      icon.src = iconReference.generatedSpecifier;
-    });
-  });
+  const visitImages = (images = [], type) => {
+    for (const image of images) {
+      if (!image.src) {
+        continue;
+      }
+      const imageReference = urlInfo.dependencies.found({
+        type,
+        specifier: image.src,
+      });
+      actions.push(async () => {
+        await imageReference.readGeneratedSpecifier();
+        image.src = imageReference.generatedSpecifier;
+      });
+    }
+  };
+  const { icons, shortcuts = [], screenshots } = manifest;
+  visitImages(icons, "webmanifest_icon_src");
+  for (const shortcut of shortcuts) {
+    visitImages(shortcut.icons, "webmanifest_icon_src");
+  }
+  visitImages(screenshots, "webmanifest_screenshot_src");
 
   if (actions.length === 0) {
     return null;
@@ -7246,7 +7340,9 @@ const jsenvPluginFsRedirection = ({
       // ) {
       //   return `ignore:${reference.url}`;
       // }
+      const { onUrlTried } = reference.ownerUrlInfo.context;
       const urlObject = new URL(reference.url);
+      onUrlTried?.(urlObject.href);
       let fsStat = readEntryStatSync(urlObject, { nullIfNotFound: true });
       reference.fsStat = fsStat;
       const { search, hash } = urlObject;
@@ -7268,6 +7364,7 @@ const jsenvPluginFsRedirection = ({
               magicExtensions,
               reference.ownerUrlInfo.url,
             ),
+            onUrlTried,
           },
         );
         if (filesystemResolution.stat) {
@@ -7297,7 +7394,10 @@ const jsenvPluginFsRedirection = ({
         }
         if (fsStat.isDirectory()) {
           // When requesting a directory, check if we have an HTML entry file for that directory
-          const directoryEntryFileUrl = getDirectoryEntryFileUrl(urlObject);
+          const directoryEntryFileUrl = getDirectoryEntryFileUrl(
+            urlObject,
+            onUrlTried,
+          );
           if (directoryEntryFileUrl) {
             reference.fsStat = readEntryStatSync(directoryEntryFileUrl);
             return directoryEntryFileUrl;
@@ -7367,13 +7467,15 @@ const resolveSymlink = (fileUrl) => {
   return realUrlObject.href;
 };
 
-const getDirectoryEntryFileUrl = (directoryUrl) => {
+const getDirectoryEntryFileUrl = (directoryUrl, onUrlTried) => {
   const indexHtmlFileUrl = new URL(`index.html`, directoryUrl);
+  onUrlTried?.(indexHtmlFileUrl.href);
   if (existsSync(indexHtmlFileUrl)) {
     return indexHtmlFileUrl.href;
   }
   const filename = urlToFilename(directoryUrl);
   const htmlFileUrlCandidate = new URL(`${filename}.html`, directoryUrl);
+  onUrlTried?.(htmlFileUrlCandidate.href);
   if (existsSync(htmlFileUrlCandidate)) {
     return htmlFileUrlCandidate.href;
   }
@@ -8368,33 +8470,40 @@ const asInheritedInjections = (injections) => {
  * Some code uses globals specific to Node.js in code meant to run in browsers...
  * This plugin will replace some node globals to things compatible with web:
  * - process.env.NODE_ENV
- * - __filename
- * - __dirname
+ * - __filename: path of the file url, "/js/main.js" in a browser and the
+ *   filesystem path in Node.js
+ * - __dirname: same without the filename (and no trailing slash)
  * - global
+ *
+ * A variable declared by the code under one of these names is left untouched.
  */
 
 
-const jsenvPluginCommonJsGlobals = () => {
+const jsenvPluginCommonJsGlobals = ({ dev } = {}) => {
   const transformCommonJsGlobals = async (urlInfo) => {
     if (
       !urlInfo.content.includes("process.env.NODE_ENV") &&
       !urlInfo.content.includes("__filename") &&
-      !urlInfo.content.includes("__dirname")
+      !urlInfo.content.includes("__dirname") &&
+      !/\bglobal\b/.test(urlInfo.content)
     ) {
       return null;
     }
     const isJsModule = urlInfo.type === "js_module";
+    // - the url is percent encoded, a path is not
+    // - on windows "file:///C:/file.js" has "/C:/file.js" as pathname
+    const filenameExpression = `decodeURIComponent(new URL(${
+      isJsModule
+        ? `import.meta.url`
+        : `document.currentScript.src, document.baseURI`
+    }).pathname).replace(/^\\/(?=[a-zA-Z]:\\/)/, "")`;
     const replaceMap = {
       "process.env.NODE_ENV": `("${
-        urlInfo.context.dev ? "development" : "production"
+        dev || urlInfo.context.dev ? "development" : "production"
       }")`,
       "global": "globalThis",
-      "__filename": isJsModule
-        ? `import.meta.url.slice('file:///'.length)`
-        : `document.currentScript.src`,
-      "__dirname": isJsModule
-        ? `import.meta.url.slice('file:///'.length).replace(/[\\\/\\\\][^\\\/\\\\]*$/, '')`
-        : `new URL('./', document.currentScript.src).href`,
+      "__filename": filenameExpression,
+      "__dirname": `(${filenameExpression}.replace(/\\/[^\\/]*$/, "") || "/")`,
     };
     const { metadata } = await applyBabelPlugins({
       babelPlugins: [
@@ -8422,7 +8531,9 @@ const jsenvPluginCommonJsGlobals = () => {
         magicSource.replace({
           start: path.node.start,
           end: path.node.end,
-          replacement: replaceMap[key],
+          replacement: isShorthandPropertyValue(path)
+            ? `${key}: ${replaceMap[key]}`
+            : replaceMap[key],
         });
       });
     });
@@ -8437,6 +8548,15 @@ const jsenvPluginCommonJsGlobals = () => {
       js_module: transformCommonJsGlobals,
     },
   };
+};
+
+// { __dirname } -> { __dirname: "value" }
+const isShorthandPropertyValue = (path) => {
+  return (
+    path.key === "value" &&
+    path.parent.type === "ObjectProperty" &&
+    path.parent.shorthand
+  );
 };
 
 // heavily inspired from https://github.com/jviide/babel-plugin-transform-replace-expressions
@@ -8518,6 +8638,13 @@ const babelPluginMetadataExpressionPaths = (
                 path.node,
               );
             });
+            if (
+              candidateFound &&
+              path.node.type === "Identifier" &&
+              path.scope.hasBinding(path.node.name, true)
+            ) {
+              return;
+            }
             if (candidateFound) {
               try {
                 types.validate(
@@ -8639,10 +8766,11 @@ const jsenvPluginImportMetaScenarios = ({ dev } = {}) => {
  * - __DEV__
  * - __BUILD__
  * That will be replaced with true/false
+ * In a dev-flavored build (entryPoint.dev) both are true
  */
 
 
-const jsenvPluginGlobalScenarios = () => {
+const jsenvPluginGlobalScenarios = ({ dev } = {}) => {
   const transformIfNeeded = (urlInfo) => {
     // Do not scan node modules for __DEV__/__BUILD__
     // - node modules won't have this in their code
@@ -8654,7 +8782,7 @@ const jsenvPluginGlobalScenarios = () => {
     }
     return {
       contentInjections: {
-        __DEV__: INJECTIONS.optional(urlInfo.context.dev),
+        __DEV__: INJECTIONS.optional(Boolean(dev || urlInfo.context.dev)),
         __BUILD__: INJECTIONS.optional(urlInfo.context.build),
       },
     };
@@ -8972,7 +9100,7 @@ const collectHotDataFromHtmlAst = (htmlAst) => {
 };
 
 const nodeNamesWithHref = ["link", "a", "image", "use"];
-const nodeNamesWithSrc = ["script", "iframe", "img"];
+const nodeNamesWithSrc = ["script", "iframe", "img", "source"];
 const nodeNamesWithSrcset = ["img", "source"];
 
 const getNodeContext = (node) => {
@@ -9022,7 +9150,7 @@ const analyzeImportMetaHot = (ast) => {
   const importMetaHotNodes = [];
   let hotDecline = false;
   let hotAcceptSelf = false;
-  let hotAcceptSpecifiers = [];
+  const hotAcceptSpecifiers = [];
   visitJsAst(ast, {
     MemberExpression: (node) => {
       if (getImportMetaPropertyName(node) === "hot") {
@@ -9039,18 +9167,18 @@ const analyzeImportMetaHot = (ast) => {
         }
         const [firstArg] = args;
         if (isStringLiteral(firstArg)) {
-          hotAcceptSpecifiers = [firstArg.value];
+          hotAcceptSpecifiers.push(firstArg.value);
           return;
         }
         if (firstArg.type === "ArrayExpression") {
-          hotAcceptSpecifiers = firstArg.elements.map((element) => {
+          for (const element of firstArg.elements) {
             if (!isStringLiteral(element)) {
               throw new Error(
                 `all array elements must be strings in "import.meta.hot.accept(array)"`,
               );
             }
-            return element.value;
-          });
+            hotAcceptSpecifiers.push(element.value);
+          }
           return;
         }
         // accept first arg can be "anything" such as
@@ -9113,7 +9241,10 @@ const jsenvPluginImportMetaHot = () => {
             for (const referenceToOther of htmlUrlInfo.referenceToOthersSet) {
               if (
                 referenceToOther.type === type &&
-                referenceToOther.specifier === specifier
+                // the html read here is the one where specifiers
+                // are already replaced by the generated ones
+                (referenceToOther.generatedSpecifier === specifier ||
+                  referenceToOther.specifier === specifier)
               ) {
                 existingReference = referenceToOther;
                 break;
@@ -9145,6 +9276,10 @@ const jsenvPluginImportMetaHot = () => {
           return null;
         }
         if (!urlInfo.content.includes("import.meta.hot")) {
+          urlInfo.data.hotDecline = false;
+          urlInfo.data.hotAcceptSelf = false;
+          urlInfo.data.hotAcceptDependencies = [];
+          urlInfo.data.hotAcceptSpecifiersByUrl = {};
           return null;
         }
         const {
@@ -9155,8 +9290,19 @@ const jsenvPluginImportMetaHot = () => {
         } = analyzeImportMetaHot(urlInfo.contentAst);
         urlInfo.data.hotDecline = hotDecline;
         urlInfo.data.hotAcceptSelf = hotAcceptSelf;
-        urlInfo.data.hotAcceptDependencies = hotAcceptSpecifiers.map(
-          (specifier) => resolveHotAcceptSpecifier(urlInfo, specifier),
+        // The browser knows only the specifiers given to accept(): they are
+        // kept so it can be told which ones a changed url corresponds to.
+        const hotAcceptSpecifiersByUrl = {};
+        for (const specifier of hotAcceptSpecifiers) {
+          const url = resolveHotAcceptSpecifier(urlInfo, specifier);
+          if (!Object.hasOwn(hotAcceptSpecifiersByUrl, url)) {
+            hotAcceptSpecifiersByUrl[url] = [];
+          }
+          hotAcceptSpecifiersByUrl[url].push(specifier);
+        }
+        urlInfo.data.hotAcceptSpecifiersByUrl = hotAcceptSpecifiersByUrl;
+        urlInfo.data.hotAcceptDependencies = Object.keys(
+          hotAcceptSpecifiersByUrl,
         );
         if (importMetaHotNodes.length === 0) {
           return null;
@@ -9333,7 +9479,7 @@ const jsenvPluginAutoreloadServer = ({
                     ),
                   };
                 }
-                const { hotAcceptDependencies = [] } =
+                const { hotAcceptDependencies = [], hotAcceptSpecifiersByUrl } =
                   urlInfoReferencingThisOne.data;
                 if (hotAcceptDependencies.includes(urlInfo.url)) {
                   boundaries.add(urlInfoReferencingThisOne);
@@ -9341,6 +9487,12 @@ const jsenvPluginAutoreloadServer = ({
                     type: urlInfoReferencingThisOne.type,
                     boundary: formatUrlForClient(urlInfoReferencingThisOne.url),
                     acceptedBy: formatUrlForClient(urlInfo.url),
+                    ...(hotAcceptSpecifiersByUrl
+                      ? {
+                          acceptedSpecifiers:
+                            hotAcceptSpecifiersByUrl[urlInfo.url],
+                        }
+                      : {}),
                   });
                   continue;
                 }
@@ -9367,6 +9519,21 @@ const jsenvPluginAutoreloadServer = ({
                   return dependentPropagationResult;
                 }
                 // declined by absence of boundary, we can keep searching
+              }
+              // "file.js?param" has the content of "file.js": what references
+              // the first is concerned by a change of the second.
+              for (const searchParamVariant of urlInfo.searchParamVariantSet) {
+                if (!isReferencedAsWritten(searchParamVariant)) {
+                  // visited above, by the file having the original reference
+                  continue;
+                }
+                const variantPropagationResult = iterateMemoized(
+                  searchParamVariant,
+                  [...chain, searchParamVariant.url],
+                );
+                if (variantPropagationResult.declinedBy) {
+                  return variantPropagationResult;
+                }
               }
               if (instructionCountBefore === instructions.length) {
                 return {
@@ -9419,7 +9586,7 @@ const jsenvPluginAutoreloadServer = ({
               seen.add(urlInfoReferencingThisOne);
               // see https://github.com/vitejs/vite/blob/ab5bb40942c7023046fa6f6d0b49cabc105b6073/packages/vite/src/node/server/moduleGraph.ts#L205C5-L207C6
               if (boundaries.has(urlInfoReferencingThisOne)) {
-                return;
+                continue;
               }
               urlInfoReferencingThisOne.descendantModifiedTimestamp =
                 Date.now();
@@ -9463,7 +9630,7 @@ const jsenvPluginAutoreloadServer = ({
           for (const action of actionSet) {
             if (action.type === "change") {
               const { changedUrlInfo, event } = action;
-              if (!changedUrlInfo.isUsed()) {
+              if (!isUsedWithOrWithoutSearchParams(changedUrlInfo)) {
                 continue;
               }
               const hotUpdate = update(changedUrlInfo);
@@ -9575,13 +9742,6 @@ const jsenvPluginAutoreloadServer = ({
             changedUrlInfo,
             event,
           });
-          // for (const searchParamVariant of changedUrlInfo.searchParamVariantSet) {
-          //   delayAction({
-          //     type: "change",
-          //     changedUrlInfo: searchParamVariant,
-          //     event,
-          //   });
-          // }
         });
         clientFileDereferencedEventEmitter.on(
           (prunedUrlInfo, lastReferenceFromOther) => {
@@ -9626,6 +9786,29 @@ const jsenvPluginAutoreloadServer = ({
       },
     ],
   };
+};
+
+// true for import "./file.js?param", false when the param comes from a plugin
+// redirecting the reference ("./file.css" to "./file.css?as_css_module")
+const isReferencedAsWritten = (urlInfo) => {
+  for (const referenceFromOther of urlInfo.referenceFromOthersSet) {
+    if (!referenceFromOther.isWeak && !referenceFromOther.original) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isUsedWithOrWithoutSearchParams = (urlInfo) => {
+  if (urlInfo.isUsed()) {
+    return true;
+  }
+  for (const searchParamVariant of urlInfo.searchParamVariantSet) {
+    if (searchParamVariant.isUsed()) {
+      return true;
+    }
+  }
+  return false;
 };
 
 /*
@@ -10559,6 +10742,18 @@ const getCorePlugins = ({
       appliesDuring: "*",
       resolveReference: (reference) => {
         const { ownerUrlInfo } = reference;
+        if (ownerUrlInfo.context.build) {
+          // "/" is an url of the website, not a file: which file is served
+          // there is decided by the server of the build directory.
+          // The build only applies "base" on it (see build_specifier_manager.js)
+          if (
+            /^\/(?:$|[?#])/.test(reference.specifier) &&
+            !ownerUrlInfo.originalUrl?.startsWith("http")
+          ) {
+            return `ignore:${reference.specifier}`;
+          }
+          return null;
+        }
         if (reference.specifierPathname === "/") {
           const { mainFilePath, rootDirectoryUrl } = ownerUrlInfo.context;
           const url = new URL(mainFilePath, rootDirectoryUrl);
@@ -10591,9 +10786,9 @@ const getCorePlugins = ({
       : []),
 
     jsenvPluginImportMetaCss(),
-    jsenvPluginCommonJsGlobals(),
+    jsenvPluginCommonJsGlobals({ dev }),
     jsenvPluginImportMetaScenarios({ dev }),
-    ...(scenarioPlaceholders ? [jsenvPluginGlobalScenarios()] : []),
+    ...(scenarioPlaceholders ? [jsenvPluginGlobalScenarios({ dev })] : []),
     jsenvPluginNodeRuntime({ runtimeCompat }),
 
     jsenvPluginImportMetaHot(),
@@ -10892,12 +11087,340 @@ const logsDefault = {
   animated: true,
 };
 
+/*
+ * What "skipWhenUpToDate" reads to know that a build would write what the build
+ * directory already contains: everything the last build depended on and
+ * everything it wrote, each with a hash.
+ *
+ * - Contents are compared, never dates: a git checkout moves dates without
+ *   changing anything, or the other way around.
+ * - The build directory is compared too: it can be committed, edited, or written
+ *   by a build with other params.
+ * - A doubt means a build. There is no record while a build runs, so an
+ *   interrupted one leaves none, and none is written when what the build used
+ *   cannot be told.
+ *
+ * What goes in the inputs is mostly known by the graph. The rest is told by the
+ * code looking at the filesystem, through "addInput": the package.json files, and
+ * the files that were looked for and not found, as creating one of them changes
+ * what an import leads to. Those are recorded with null for hash.
+ */
+
+
+// "src/" from the sources, "dist/" once built: the directory around the code that
+// is running, not a directory of the sources. new URL("../", import.meta.url) says
+// the latter to the build, which rewrites it into "../src/", missing from "dist/".
+const moduleUrl = import.meta.url;
+const jsenvOwnDirectoryUrl = new URL("../", moduleUrl).href;
+
+// Written by package managers at each install. They stand for the files of
+// node_modules a build depends on without having them in its graph: the code of
+// the plugins, of the bundler, a package installed closer to its importer...
+const installFileRelativeUrls = [
+  "node_modules/.package-lock.json", // npm
+  "node_modules/.pnpm/lock.yaml", // pnpm
+  "node_modules/.yarn-integrity", // yarn 1
+  "node_modules/.yarn-state.yml", // yarn
+  "bun.lock",
+  "bun.lockb",
+];
+
+const createBuildRecord = ({
+  sourceDirectoryUrl,
+  buildDirectoryUrl,
+  outDirectoryUrl,
+  // sources of the entry points: several builds can write in the same directory
+  entryPointKeys,
+  // what must be equal, by name
+  params,
+  // files given by the caller
+  files,
+}) => {
+  const recordId = createHash("sha256")
+    .update(JSON.stringify([buildDirectoryUrl, entryPointKeys]))
+    .digest("hex")
+    .slice(0, 8);
+  const recordFileUrl = new URL(
+    `build_records/${urlToFilename(buildDirectoryUrl)}_${recordId}.json`,
+    outDirectoryUrl,
+  );
+  // hashes: the values can be secrets and have no reason to be written on disk
+  const paramEtags = {};
+  for (const name of Object.keys(params)) {
+    paramEtags[name] = contentToEtag(JSON.stringify(params[name]) ?? "");
+  }
+
+  const inputUrlSet = new Set(files);
+  for (const entry of readdirSync(new URL(jsenvOwnDirectoryUrl), {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (entry.isFile()) {
+      inputUrlSet.add(pathToFileURL(`${entry.parentPath}/${entry.name}`).href);
+    }
+  }
+  forEachSelfAndAncestorDirectoryUrl(sourceDirectoryUrl, (directoryUrl) => {
+    for (const installFileRelativeUrl of installFileRelativeUrls) {
+      inputUrlSet.add(`${directoryUrl}${installFileRelativeUrl}`);
+    }
+  });
+  const addInput = (url) => {
+    const urlObject = new URL(url);
+    urlObject.search = "";
+    urlObject.hash = "";
+    inputUrlSet.add(urlObject.href);
+    return urlObject.href;
+  };
+
+  return {
+    addInput,
+    observePackageDirectory: (packageDirectory) => {
+      const visitedDirectoryUrlSet = new Set();
+      return {
+        ...packageDirectory,
+        find: (url) => {
+          const packageDirectoryUrl = packageDirectory.find(url);
+          const urlString = String(url);
+          if (urlString.startsWith("file:")) {
+            forEachSelfAndAncestorDirectoryUrl(urlString, (directoryUrl) => {
+              if (visitedDirectoryUrlSet.has(directoryUrl)) {
+                return false;
+              }
+              visitedDirectoryUrlSet.add(directoryUrl);
+              addInput(`${directoryUrl}package.json`);
+              return directoryUrl !== packageDirectoryUrl;
+            });
+          }
+          return packageDirectoryUrl;
+        },
+        read: (packageDirectoryUrl) => {
+          addInput(new URL("./package.json", packageDirectoryUrl));
+          return packageDirectory.read(packageDirectoryUrl);
+        },
+      };
+    },
+    /**
+     * @returns {{ returnValue?: object, outdatedReason?: string }}
+     */
+    compare: () => {
+      let record;
+      try {
+        record = JSON.parse(readFileSync(recordFileUrl, "utf8"));
+      } catch {
+        return { outdatedReason: "there is no record of the previous build" };
+      }
+      const paramNameSet = new Set([
+        ...Object.keys(record.params),
+        ...Object.keys(paramEtags),
+      ]);
+      for (const paramName of paramNameSet) {
+        if (record.params[paramName] !== paramEtags[paramName]) {
+          return { outdatedReason: `${paramName} is different` };
+        }
+      }
+      for (const url of Object.keys(record.inputs)) {
+        if (readEtag(url) !== record.inputs[url]) {
+          return { outdatedReason: `${url} has changed` };
+        }
+      }
+      for (const buildRelativeUrl of Object.keys(record.outputs)) {
+        const buildFileUrl = new URL(buildRelativeUrl, buildDirectoryUrl).href;
+        if (readEtag(buildFileUrl) !== record.outputs[buildRelativeUrl]) {
+          return {
+            outdatedReason: `${buildFileUrl} is not what the build wrote`,
+          };
+        }
+      }
+      return { returnValue: record.returnValue };
+    },
+    remove: () => {
+      removeFileSync(recordFileUrl, { allowUseless: true });
+    },
+    /**
+     * Must be called before writing in the build directory.
+     *
+     * @returns {{ inputs?: object, unknownReason?: string }}
+     */
+    captureInputs: ({ graphs, buildStartMs }) => {
+      const readUrlSet = new Set();
+      for (const graph of graphs) {
+        for (const urlInfo of graph.urlInfoMap.values()) {
+          if (urlInfo.isInline || urlInfo === graph.rootUrlInfo) {
+            continue;
+          }
+          if (!urlInfo.url.startsWith("file:")) {
+            continue;
+          }
+          // put in the build by the "http" param
+          if (urlInfo.originalUrl?.startsWith("http")) {
+            return {
+              unknownReason: `${urlInfo.originalUrl} would have to be fetched to know if it has changed`,
+            };
+          }
+          const isRead = urlInfo.content !== undefined;
+          if (!isRead && urlInfo.url.endsWith("/")) {
+            continue;
+          }
+          const inputUrl = addInput(urlInfo.url);
+          if (urlInfo.data.fileStat) {
+            readUrlSet.add(inputUrl);
+          }
+        }
+      }
+      const inputs = {};
+      for (const url of inputUrlSet) {
+        const etag = readEtag(url);
+        if (
+          etag === null
+            ? readUrlSet.has(url)
+            : etag !== DIRECTORY_ETAG && isChangedSince(url, buildStartMs)
+        ) {
+          return { unknownReason: `${url} has changed during the build` };
+        }
+        inputs[url] = etag;
+      }
+      return { inputs };
+    },
+    write: ({ inputs, updatedInputUrl, writtenFileContents, returnValue }) => {
+      if (updatedInputUrl && Object.hasOwn(inputs, updatedInputUrl)) {
+        inputs[updatedInputUrl] = readEtag(updatedInputUrl);
+      }
+      const outputs = {};
+      for (const buildRelativeUrl of Object.keys(writtenFileContents)) {
+        outputs[buildRelativeUrl] = contentToEtag(
+          writtenFileContents[buildRelativeUrl],
+        );
+      }
+      writeFileSync(
+        recordFileUrl,
+        JSON.stringify(
+          { params: paramEtags, inputs, outputs, returnValue },
+          null,
+          "  ",
+        ),
+      );
+    },
+  };
+};
+
+/**
+ * Turn params into something that can be compared as JSON.
+ * What cannot (a function, a plugin) is listed in "opaqueNames": its code is
+ * partly visible, the values it closes over are not.
+ */
+const describeParams = (value, name) => {
+  const opaqueNames = [];
+  const ancestors = [];
+  const describe = (value, name) => {
+    if (typeof value === "function") {
+      opaqueNames.push(name);
+      return String(value);
+    }
+    if (typeof value === "bigint") {
+      return String(value);
+    }
+    if (value === null || typeof value !== "object") {
+      return value;
+    }
+    if (value instanceof URL || value instanceof RegExp) {
+      return String(value);
+    }
+    if (ancestors.includes(value)) {
+      return "[circular]";
+    }
+    ancestors.push(value);
+    let description;
+    if (Array.isArray(value)) {
+      description = value.map((item, index) =>
+        describe(item, `${name}[${index}]`),
+      );
+    } else if (isPlainObject(value)) {
+      description = {};
+      for (const key of Object.keys(value)) {
+        description[key] = describe(value[key], `${name}.${key}`);
+      }
+    } else {
+      opaqueNames.push(name);
+      description = `[${value.constructor?.name}]`;
+    }
+    ancestors.pop();
+    return description;
+  };
+  return { description: describe(value, name), opaqueNames };
+};
+
+// A plugin can hold a state that differs from one process to an other, only its
+// name is worth comparing
+const describePlugins = (plugins) => {
+  return [plugins]
+    .flat(Infinity)
+    .filter(Boolean)
+    .map((plugin) => plugin.name);
+};
+
+const readNodeParams = () => {
+  return {
+    "node version": process.version,
+    "node --conditions": readCustomConditionsFromProcessArgs(),
+  };
+};
+
+const isPlainObject = (value) => {
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
+};
+
+const forEachSelfAndAncestorDirectoryUrl = (url, callback) => {
+  let directoryUrl = new URL("./", url).href;
+  while (callback(directoryUrl) !== false) {
+    const parentDirectoryUrl = new URL("../", directoryUrl).href;
+    if (parentDirectoryUrl === directoryUrl) {
+      return;
+    }
+    directoryUrl = parentDirectoryUrl;
+  }
+};
+
+const contentToEtag = (content) => {
+  return bufferToEtag(Buffer.from(content));
+};
+
+const DIRECTORY_ETAG = "directory";
+// null when there is nothing at this url
+const readEtag = (url) => {
+  const urlObject = new URL(url);
+  try {
+    if (url.endsWith("/")) {
+      return contentToEtag(JSON.stringify(readdirSync(urlObject).sort()));
+    }
+    if (statSync(urlObject).isDirectory()) {
+      return DIRECTORY_ETAG;
+    }
+    return bufferToEtag(readFileSync(urlObject));
+  } catch (e) {
+    if (e.code === "ENOENT" || e.code === "ENOTDIR") {
+      return null;
+    }
+    throw e;
+  }
+};
+
+// ctime and not mtime: a file moved over an other keeps its mtime
+const isChangedSince = (url, ms) => {
+  const stat = statSync(new URL(url), { throwIfNoEntry: false });
+  return !stat || stat.ctimeMs >= ms;
+};
+
 // https://bundlers.tooling.report/hashing/avoid-cascade/
 
 
 // we nevery minify those because they are already very small
 // and would hurt the readability of something that can be critical to debug
-const injectGlobalMappings = async (urlInfo, mappings) => {
+const injectGlobalMappings = async (
+  urlInfo,
+  mappings,
+  { specifiersAreRelative },
+) => {
   if (
     urlInfo.type !== "html" &&
     urlInfo.type !== "js_classic" &&
@@ -10910,9 +11433,26 @@ const injectGlobalMappings = async (urlInfo, mappings) => {
   // );
   const content = generateClientCodeForMappings(mappings, {
     globalName: getGlobalName(urlInfo),
+    specifiersAreRelative,
     minification: false,
   });
   await prependContent(urlInfo, { type: "js_classic", content });
+};
+
+// The file can be imported by a page and by a worker:
+// "self" names the global object in both, "window" does not.
+const generateGlobalMappingsFileContent = (
+  urlInfo,
+  mappings,
+  { specifiersAreRelative },
+) => {
+  return generateClientCodeForMappings(mappings, {
+    globalName: urlInfo.context.isSupportedOnCurrentClients("global_this")
+      ? "globalThis"
+      : "self",
+    specifiersAreRelative,
+    minification: false,
+  });
 };
 
 // "globalThis" names the global object in a window and in a worker alike;
@@ -10929,14 +11469,21 @@ const getGlobalName = (urlInfo) => {
 
 const generateClientCodeForMappings = (
   versionMappings,
-  { globalName, minification },
+  { globalName, specifiersAreRelative, minification },
 ) => {
+  const params = specifiersAreRelative
+    ? `specifier, pathToBuildDirectory`
+    : `specifier`;
+  const lookup = `__versionMappings__[specifier] || specifier`;
+  const result = specifiersAreRelative
+    ? `pathToBuildDirectory + (${lookup})`
+    : lookup;
   return `;(function() {
   var __versionMappings__ = {
     ${stringifyParams(versionMappings, "    ")}
   };
-  ${globalName}.__v__ = function (specifier) {
-    return __versionMappings__[specifier] || specifier
+  ${globalName}.__v__ = function (${params}) {
+    return ${result}
   };
 })();`;
 };
@@ -11036,9 +11583,48 @@ const createBuildSpecifierManager = ({
   const placeholderToReferenceMap = new Map();
   const urlInfoToBuildUrlMap = new Map();
   const buildUrlToUrlInfoMap = new Map();
-  const buildUrlToBuildSpecifierMap = new Map();
+  // A specifier is written for one file to read: base "./" makes it relative
+  // to that file, so the same build url has as many specifiers as there are
+  // directories referencing it, and the same specifier found in two directories
+  // leads to two files.
+  const specifiersAreRelative = base === "./";
+  const getBuildSpecifier = (buildUrl, parentBuildUrl) => {
+    if (specifiersAreRelative) {
+      const urlRelativeToParent = urlToRelativeUrl(buildUrl, parentBuildUrl);
+      if (urlRelativeToParent[0] === ".") {
+        return urlRelativeToParent;
+      }
+      // ensure "./" on relative url (otherwise it could be a "bare specifier")
+      return `./${urlRelativeToParent}`;
+    }
+    const urlRelativeToBuildDirectory = urlToRelativeUrl(
+      buildUrl,
+      buildDirectoryUrl,
+    );
+    return `${base}${urlRelativeToBuildDirectory}`;
+  };
+  // the build url of the file where a specifier written by "urlInfo" is read
+  const getParentBuildUrl = (urlInfo) => {
+    if (urlInfo.isRoot) {
+      return buildDirectoryUrl;
+    }
+    return urlInfoToBuildUrlMap.get(
+      urlInfo.isInline ? urlInfo.findParentIfInline() : urlInfo,
+    );
+  };
+
+  // references to "/", the root of the website
+  const websiteRootReferenceSet = new Set();
 
   const generateReplacement = (reference) => {
+    if (websiteRootReferenceSet.has(reference)) {
+      const buildSpecifier = getBuildSpecifier(
+        buildDirectoryUrl,
+        getParentBuildUrl(reference.ownerUrlInfo),
+      );
+      const searchAndHash = reference.url.slice("ignore:/".length);
+      return `${buildSpecifier}${searchAndHash}`;
+    }
     let buildUrl;
     const buildUrlInfo = reference.urlInfo;
     if (reference.type === "sourcemap_comment") {
@@ -11064,39 +11650,9 @@ const createBuildSpecifierManager = ({
       });
     }
 
-    let buildSpecifier;
-    if (base === "./") {
-      const { ownerUrlInfo } = reference;
-      const parentBuildUrl = ownerUrlInfo.isRoot
-        ? buildDirectoryUrl
-        : urlInfoToBuildUrlMap.get(
-            ownerUrlInfo.isInline
-              ? ownerUrlInfo.findParentIfInline()
-              : ownerUrlInfo,
-          );
-      const urlRelativeToParent = urlToRelativeUrl(buildUrl, parentBuildUrl);
-      if (urlRelativeToParent[0] === ".") {
-        buildSpecifier = urlRelativeToParent;
-      } else {
-        // ensure "./" on relative url (otherwise it could be a "bare specifier")
-        buildSpecifier = `./${urlRelativeToParent}`;
-      }
-    } else {
-      const urlRelativeToBuildDirectory = urlToRelativeUrl(
-        buildUrl,
-        buildDirectoryUrl,
-      );
-      buildSpecifier = `${base}${urlRelativeToBuildDirectory}`;
-    }
-
     urlInfoToBuildUrlMap.set(reference.urlInfo, buildUrl);
     buildUrlToUrlInfoMap.set(buildUrl, reference.urlInfo);
-    buildUrlToBuildSpecifierMap.set(buildUrl, buildSpecifier);
-    const buildGeneratedSpecifier = applyVersioningOnBuildSpecifier(
-      buildSpecifier,
-      reference,
-    );
-    return buildGeneratedSpecifier;
+    return generateSpecifier(reference, buildUrl);
   };
   const internalRedirections = new Map();
   const bundleInfoMap = new Map();
@@ -11137,6 +11693,14 @@ const createBuildSpecifierManager = ({
     // to mutate reference (inject ?js_module_fallback)
     // before it gets redirected to build directory
     resolveReference: (reference) => {
+      if (/^ignore:\/(?:$|[?#])/.test(reference.specifier)) {
+        const { specifier } = reference;
+        const placeholder = placeholderAPI.generate();
+        placeholderToReferenceMap.set(placeholder, reference);
+        websiteRootReferenceSet.add(reference);
+        reference.specifier = `ignore:${placeholder}`;
+        return specifier;
+      }
       const { ownerUrlInfo } = reference;
       if (ownerUrlInfo.remapReference && !reference.isInline) {
         if (reference.specifier.startsWith("file:")) {
@@ -11356,9 +11920,38 @@ const createBuildSpecifierManager = ({
     },
   };
 
-  const buildSpecifierToBuildSpecifierVersionedMap = new Map();
-
   const versionMap = new Map();
+  // build urls with at least one reference carrying a version
+  const versionedBuildUrlSet = new Set();
+  const injectVersion = (buildSpecifier, urlInfo) =>
+    injectVersionIntoBuildSpecifier({
+      buildSpecifier,
+      versioningMethod,
+      version: versionMap.get(urlInfo),
+    });
+
+  // The version of a file leaves out what the build writes in it to resolve the
+  // versions of other files (importmap, global mappings). Its url says nothing
+  // about them when it is not versioned: this one identifies the exact bytes.
+  const contentVersionMap = new Map();
+  const getContentVersion = (urlInfo) => {
+    const contentVersionFromMap = contentVersionMap.get(urlInfo);
+    if (contentVersionFromMap) {
+      return contentVersionFromMap;
+    }
+    const contentVersion = generateVersion([urlInfo.content], versionLength);
+    contentVersionMap.set(urlInfo, contentVersion);
+    return contentVersion;
+  };
+  const hasContentVersion = (urlInfo) => {
+    if (!versioning) {
+      return false;
+    }
+    if (urlInfo.type === "directory" || urlInfo.type === "entry_build") {
+      return false;
+    }
+    return !versionedBuildUrlSet.has(urlInfoToBuildUrlMap.get(urlInfo));
+  };
 
   const referenceInSeparateContextSet = new Set();
   const referenceVersioningInfoMap = new Map();
@@ -11377,9 +11970,9 @@ const createBuildSpecifierManager = ({
       // that is finally replaced by invalid css background-image: url("__v__("/other/file.png")")
       return {
         type: "global",
-        render: (buildSpecifier) => {
+        render: (buildUrl) => {
           return placeholderAPI.markAsCode(
-            `${ownerUrlInfo.jsQuote}+__v__(${JSON.stringify(buildSpecifier)})+${
+            `${ownerUrlInfo.jsQuote}+${generateGlobalMappingCall(reference, buildUrl)}+${
               ownerUrlInfo.jsQuote
             }`,
           );
@@ -11389,9 +11982,9 @@ const createBuildSpecifierManager = ({
     if (reference.type === "js_url") {
       return {
         type: "global",
-        render: (buildSpecifier) => {
+        render: (buildUrl) => {
           return placeholderAPI.markAsCode(
-            `__v__(${JSON.stringify(buildSpecifier)})`,
+            generateGlobalMappingCall(reference, buildUrl),
           );
         },
       };
@@ -11400,9 +11993,9 @@ const createBuildSpecifierManager = ({
       if (reference.subtype === "import_dynamic") {
         return {
           type: "global",
-          render: (buildSpecifier) => {
+          render: (buildUrl) => {
             return placeholderAPI.markAsCode(
-              `__v__(${JSON.stringify(buildSpecifier)})`,
+              generateGlobalMappingCall(reference, buildUrl),
             );
           },
         };
@@ -11410,9 +12003,9 @@ const createBuildSpecifierManager = ({
       if (reference.subtype === "import_meta_resolve") {
         return {
           type: "global",
-          render: (buildSpecifier) => {
+          render: (buildUrl) => {
             return placeholderAPI.markAsCode(
-              `__v__(${JSON.stringify(buildSpecifier)})`,
+              generateGlobalMappingCall(reference, buildUrl),
             );
           },
         };
@@ -11420,18 +12013,23 @@ const createBuildSpecifierManager = ({
       if (canUseImportmap && !isInsideSeparateContext(reference)) {
         return {
           type: "importmap",
-          render: (buildSpecifier) => {
-            return buildSpecifier;
+          render: (buildUrl) => {
+            return getBuildSpecifier(
+              buildUrl,
+              getParentBuildUrl(reference.ownerUrlInfo),
+            );
           },
         };
       }
     }
     return {
       type: "inline",
-      render: (buildSpecifier) => {
-        const buildSpecifierVersioned =
-          buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier);
-        return buildSpecifierVersioned;
+      render: (buildUrl) => {
+        const buildSpecifier = getBuildSpecifier(
+          buildUrl,
+          getParentBuildUrl(reference.ownerUrlInfo),
+        );
+        return injectVersion(buildSpecifier, reference.urlInfo);
       },
     };
   };
@@ -11483,6 +12081,9 @@ const createBuildSpecifierManager = ({
     return urlInfo.type !== "webmanifest";
   };
   const shouldApplyVersioningOnReference = (reference) => {
+    if (websiteRootReferenceSet.has(reference)) {
+      return false;
+    }
     if (reference.isInline) {
       return false;
     }
@@ -11570,7 +12171,13 @@ const createBuildSpecifierManager = ({
             urlInfo,
             containedPlaceholderSet,
           );
-          const contentVersion = generateVersion([content], versionLength);
+          const contentParts = [content];
+          if (containedPlaceholderSet.size > 0 && base !== "/") {
+            // placeholders hide how references are written in this file,
+            // which depends on "base"
+            contentParts.push(base);
+          }
+          const contentVersion = generateVersion(contentParts, versionLength);
           contentOnlyVersionMap.set(urlInfo, contentVersion);
         },
         {
@@ -11689,62 +12296,116 @@ const createBuildSpecifierManager = ({
     }
   };
 
-  const importMappings = {};
+  const importmapUrlInfoSet = new Set();
   const globalMappings = {};
 
-  const applyVersioningOnBuildSpecifier = (buildSpecifier, reference) => {
-    if (!versioning) {
-      return buildSpecifier;
+  // The key given to __v__ must designate a single file whoever calls it.
+  // When specifiers are relative the key is relative to the build directory,
+  // and the path leading there from the caller is given apart.
+  const getGlobalMappingKey = (buildUrl) => {
+    if (specifiersAreRelative) {
+      return urlToRelativeUrl(buildUrl, buildDirectoryUrl);
     }
-    const referenceVersioningInfo = getReferenceVersioningInfo(reference);
-    if (referenceVersioningInfo.type === "not_versioned") {
-      return buildSpecifier;
-    }
-    const version = versionMap.get(reference.urlInfo);
-    if (version === undefined) {
-      return buildSpecifier;
-    }
-    const buildSpecifierVersioned = injectVersionIntoBuildSpecifier({
-      buildSpecifier,
-      versioningMethod,
-      version,
-    });
-    buildSpecifierToBuildSpecifierVersionedMap.set(
-      buildSpecifier,
-      buildSpecifierVersioned,
-    );
-    return referenceVersioningInfo.render(buildSpecifier);
+    return getBuildSpecifier(buildUrl);
   };
-  const finishVersioning = async () => {
-    {
-      for (const [reference, versioningInfo] of referenceVersioningInfoMap) {
-        if (versioningInfo.type === "global") {
-          const urlInfo = reference.urlInfo;
-          const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
-          const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-          const buildSpecifierVersioned =
-            buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier);
-          globalMappings[buildSpecifier] = buildSpecifierVersioned;
-        }
-        if (versioningInfo.type === "importmap") {
-          const urlInfo = reference.urlInfo;
-          const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
-          const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-          const buildSpecifierVersioned =
-            buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier);
-          importMappings[buildSpecifier] = buildSpecifierVersioned;
-        }
+  const generateGlobalMappingCall = (reference, buildUrl) => {
+    const key = JSON.stringify(getGlobalMappingKey(buildUrl));
+    if (specifiersAreRelative) {
+      const pathToBuildDirectory = getBuildSpecifier(
+        buildDirectoryUrl,
+        getParentBuildUrl(reference.ownerUrlInfo),
+      );
+      return `__v__(${key}, ${JSON.stringify(pathToBuildDirectory)})`;
+    }
+    return `__v__(${key})`;
+  };
+
+  const generateSpecifier = (reference, buildUrl) => {
+    if (versioning) {
+      const versioningInfo = getReferenceVersioningInfo(reference);
+      if (
+        versioningInfo.type !== "not_versioned" &&
+        versionMap.get(reference.urlInfo) !== undefined
+      ) {
+        versionedBuildUrlSet.add(buildUrl);
+        return versioningInfo.render(buildUrl);
+      }
+    }
+    return getBuildSpecifier(
+      buildUrl,
+      getParentBuildUrl(reference.ownerUrlInfo),
+    );
+  };
+  const finishVersioning = () => {
+    for (const [reference, versioningInfo] of referenceVersioningInfoMap) {
+      const urlInfo = reference.urlInfo;
+      const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
+      if (!versionedBuildUrlSet.has(buildUrl)) {
+        continue;
+      }
+      if (versioningInfo.type === "global") {
+        const key = getGlobalMappingKey(buildUrl);
+        globalMappings[key] = injectVersion(key, urlInfo);
+      }
+      if (versioningInfo.type === "importmap") {
+        importmapUrlInfoSet.add(urlInfo);
       }
     }
   };
+  // browsers resolve what is inside an importmap against the html url
+  const getImportMappings = (htmlUrlInfo) => {
+    const importMappings = {};
+    const htmlBuildUrl = getParentBuildUrl(htmlUrlInfo);
+    for (const urlInfo of importmapUrlInfoSet) {
+      const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
+      const buildSpecifier = getBuildSpecifier(buildUrl, htmlBuildUrl);
+      importMappings[buildSpecifier] = injectVersion(buildSpecifier, urlInfo);
+    }
+    return importMappings;
+  };
 
-  const getBuildGeneratedSpecifier = (urlInfo) => {
+  const getBuildGeneratedSpecifier = (urlInfo, parentUrlInfo) => {
     const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
-    const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-    const buildGeneratedSpecifier =
-      buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier) ||
-      buildSpecifier;
-    return buildGeneratedSpecifier;
+    if (!buildUrl) {
+      return undefined;
+    }
+    const buildSpecifier = getBuildSpecifier(
+      buildUrl,
+      getParentBuildUrl(parentUrlInfo),
+    );
+    return versionedBuildUrlSet.has(buildUrl)
+      ? injectVersion(buildSpecifier, urlInfo)
+      : buildSpecifier;
+  };
+
+  // The imports of a js module are executed before its body: mappings written
+  // there come too late for them. They go into a file of their own, imported first.
+  const importGlobalMappingsFile = (jsModuleUrlInfo) => {
+    const reference = jsModuleUrlInfo.dependencies.inject({
+      type: "side_effect_file",
+      expectedType: "js_module",
+      specifier: `${buildDirectoryUrl}${assetsDirectory}js/${urlToBasename(entryKey)}.version_mappings.js`,
+    });
+    const mappingsUrlInfo = reference.urlInfo;
+    if (mappingsUrlInfo.content === undefined) {
+      const content = generateGlobalMappingsFileContent(
+        jsModuleUrlInfo,
+        globalMappings,
+        { specifiersAreRelative },
+      );
+      mappingsUrlInfo.type = "js_module";
+      mappingsUrlInfo.contentType = "text/javascript";
+      mappingsUrlInfo.content = content;
+      mappingsUrlInfo.contentSideEffects.push({
+        has: true,
+        reason: "defines what the build uses to version urls",
+      });
+      versionMap.set(
+        mappingsUrlInfo,
+        generateVersion([content], versionLength),
+      );
+    }
+    prependImportInJsModule(jsModuleUrlInfo, generateReplacement(reference));
   };
 
   return {
@@ -11802,7 +12463,7 @@ const createBuildSpecifierManager = ({
       );
       referenceInSeparateContextSet.clear();
       if (versioning) {
-        await finishVersioning();
+        finishVersioning();
       }
       const actions = [];
       const visitors = [];
@@ -11814,8 +12475,19 @@ const createBuildSpecifierManager = ({
           if (!urlInfo.isEntryPoint) {
             return;
           }
+          if (!urlInfoSet.has(urlInfo)) {
+            // not part of the build, replaced by an other version of itself
+            // (worker.js by worker.nomodule.js for instance)
+            return;
+          }
           actions.push(async () => {
-            await injectGlobalMappings(urlInfo, globalMappings);
+            if (urlInfo.type === "js_module" && hasStaticImport(urlInfo)) {
+              importGlobalMappingsFile(urlInfo);
+              return;
+            }
+            await injectGlobalMappings(urlInfo, globalMappings, {
+              specifiersAreRelative,
+            });
           });
         });
       }
@@ -11832,6 +12504,7 @@ const createBuildSpecifierManager = ({
           }
 
           actions.push(async () => {
+            const importMappings = getImportMappings(urlInfo);
             await injectImportmapMappings(urlInfo, (topLevelMappings) => {
               if (!topLevelMappings) {
                 return importMappings;
@@ -11971,7 +12644,10 @@ const createBuildSpecifierManager = ({
               });
               return;
             }
-            const buildGeneratedSpecifier = getBuildGeneratedSpecifier(urlInfo);
+            const buildGeneratedSpecifier = getBuildGeneratedSpecifier(
+              urlInfo,
+              htmlUrlInfo,
+            );
             registerHtmlMutation(() => {
               setHtmlNodeAttributes(node, {
                 href: buildGeneratedSpecifier,
@@ -11992,8 +12668,10 @@ const createBuildSpecifierManager = ({
           },
         });
         for (const [referencedUrlInfo, { node }] of hintToInjectMap) {
-          const buildGeneratedSpecifier =
-            getBuildGeneratedSpecifier(referencedUrlInfo);
+          const buildGeneratedSpecifier = getBuildGeneratedSpecifier(
+            referencedUrlInfo,
+            htmlUrlInfo,
+          );
           const found = findHtmlNode(htmlAst, (htmlNode) => {
             return (
               htmlNode.nodeName === "link" &&
@@ -12033,7 +12711,7 @@ const createBuildSpecifierManager = ({
         return null;
       }
       return async () => {
-        const allResourcesFromJsenvBuild = {};
+        const resourceUrlInfoSet = new Set();
         GRAPH_VISITOR.forEachUrlInfoStronglyReferenced(
           finalKitchen.graph.rootUrlInfo,
           (urlInfo) => {
@@ -12044,37 +12722,46 @@ const createBuildSpecifierManager = ({
               return;
             }
 
-            const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
-            const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-            if (canUseVersionedUrl(urlInfo)) {
-              const buildSpecifierVersioned = versioning
-                ? buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier)
-                : null;
-              allResourcesFromJsenvBuild[buildSpecifier] = {
-                version: versionMap.get(urlInfo),
-                versionedUrl: buildSpecifierVersioned,
-              };
-            } else {
-              // when url is not versioned we compute a "version" for that url anyway
-              // so that service worker source still changes and navigator
-              // detect there is a change
-              allResourcesFromJsenvBuild[buildSpecifier] = {
-                version: versionMap.get(urlInfo),
-              };
-            }
+            resourceUrlInfoSet.add(urlInfo);
           },
         );
         for (const serviceWorkerEntryUrlInfo of serviceWorkerEntryUrlInfos) {
-          const resourcesFromJsenvBuild = {
-            ...allResourcesFromJsenvBuild,
-          };
+          const resourcesFromJsenvBuild = {};
           const serviceWorkerBuildUrl = urlInfoToBuildUrlMap.get(
             serviceWorkerEntryUrlInfo,
           );
-          const serviceWorkerBuildSpecifier = buildUrlToBuildSpecifierMap.get(
-            serviceWorkerBuildUrl,
-          );
-          delete resourcesFromJsenvBuild[serviceWorkerBuildSpecifier];
+          for (const urlInfo of resourceUrlInfoSet) {
+            const buildUrl = urlInfoToBuildUrlMap.get(urlInfo);
+            if (buildUrl === serviceWorkerBuildUrl) {
+              continue;
+            }
+            const buildSpecifier = getBuildSpecifier(
+              buildUrl,
+              serviceWorkerBuildUrl,
+            );
+            const version = versionMap.get(urlInfo);
+            if (hasContentVersion(urlInfo)) {
+              // when url is not versioned we compute a "version" for that url anyway
+              // so that service worker source still changes and navigator
+              // detect there is a change
+              resourcesFromJsenvBuild[buildSpecifier] = {
+                version,
+                contentVersion: getContentVersion(urlInfo),
+              };
+              continue;
+            }
+            if (!canUseVersionedUrl(urlInfo)) {
+              resourcesFromJsenvBuild[buildSpecifier] = { version };
+              continue;
+            }
+            let versionedUrl;
+            if (!versioning) {
+              versionedUrl = null;
+            } else if (versionedBuildUrlSet.has(buildUrl)) {
+              versionedUrl = injectVersion(buildSpecifier, urlInfo);
+            }
+            resourcesFromJsenvBuild[buildSpecifier] = { version, versionedUrl };
+          }
           await prependContent(serviceWorkerEntryUrlInfo, {
             type: "js_classic",
             content: `self.resourcesFromJsenvBuild = ${JSON.stringify(
@@ -12110,28 +12797,21 @@ const createBuildSpecifierManager = ({
           if (urlInfo.type === "entry_build") {
             return;
           }
-          const buildSpecifier = buildUrlToBuildSpecifierMap.get(buildUrl);
-          const buildSpecifierVersioned = versioning
-            ? buildSpecifierToBuildSpecifierVersionedMap.get(buildSpecifier)
-            : null;
           const buildRelativeUrl = urlToRelativeUrl(
             buildUrl,
             buildDirectoryUrl,
           );
-          buildFileVersions[buildRelativeUrl] = versionMap.get(urlInfo);
+          buildFileVersions[buildRelativeUrl] = hasContentVersion(urlInfo)
+            ? getContentVersion(urlInfo)
+            : versionMap.get(urlInfo);
 
           let contentKey;
-          // if to guard for html where versioned build specifier is not generated
-          if (buildSpecifierVersioned) {
-            // The version goes on the build url, not on the specifier: a
-            // specifier is written for one importer to read (base: "./" makes
-            // it relative to that importer, base: "https://cdn…" makes it
-            // absolute elsewhere) and says nothing about where the file lands.
-            const buildUrlVersioned = injectVersionIntoBuildSpecifier({
-              buildSpecifier: buildUrl,
-              version: versionMap.get(urlInfo),
-              versioningMethod,
-            });
+          // if to guard for html, never referenced by a versioned url
+          if (versionedBuildUrlSet.has(buildUrl)) {
+            // The version goes on the build url, not on a specifier: base
+            // "https://cdn…" makes specifiers absolute elsewhere, they say
+            // nothing about where the file lands.
+            const buildUrlVersioned = injectVersion(buildUrl, urlInfo);
             const buildRelativeUrlVersioned = urlToRelativeUrl(
               buildUrlVersioned,
               buildDirectoryUrl,
@@ -12327,6 +13007,20 @@ const mayUsePlaceholder = (urlInfo) => {
     return false;
   }
   return true;
+};
+
+const hasStaticImport = (urlInfo) => {
+  for (const reference of urlInfo.referenceToOthersSet) {
+    if (
+      reference.type === "js_import" &&
+      ["import_static", "export_named", "export_all"].includes(
+        reference.subtype,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const isWrappedByQuote = (content, start, end) => {
@@ -12732,6 +13426,72 @@ const jsenvPluginMappings = (mappings) => {
 // });
 
 /*
+ * The brotli version of the build files, for a server to send as is
+ * ("precompressionEnabled" in @jsenv/server).
+ *
+ * What compresses during a request favours speed: a proxy or a cdn sends files a
+ * third to a half bigger than what brotli does at its best. That takes seconds,
+ * paid here once per build.
+ *
+ * Only brotli: every browser running js modules accepts it. A client that does
+ * not gets the file itself, compressed or not by whatever is in front of it.
+ */
+
+
+const brotliCompressAsync = promisify(brotliCompress);
+
+// under that size the response headers weigh as much as what is saved
+const PRECOMPRESSION_SIZE_THRESHOLD = 1024;
+
+/**
+ * @param {Object} buildFileContents - Content of each build file, by build relative url.
+ * @param {{ buildDirectoryUrl: string }} options
+ * @returns {Promise<Object>} The compressed files only, by build relative url.
+ */
+const precompressBuildFiles = async (
+  buildFileContents,
+  { buildDirectoryUrl },
+) => {
+  const compressedFileContents = {};
+  await Promise.all(
+    Object.keys(buildFileContents).map(async (buildRelativeUrl) => {
+      // the version of a file can be in its url, "main.js?v=abc": the name on
+      // disk is what comes before
+      const fileUrl = asUrlWithoutSearch(
+        new URL(buildRelativeUrl, buildDirectoryUrl).href,
+      );
+      // read by devtools only
+      if (urlToExtension(fileUrl) === ".map") {
+        return;
+      }
+      if (!CONTENT_TYPE.isTextual(CONTENT_TYPE.fromUrlExtension(fileUrl))) {
+        return;
+      }
+      const buffer = Buffer.from(buildFileContents[buildRelativeUrl]);
+      if (buffer.length < PRECOMPRESSION_SIZE_THRESHOLD) {
+        return;
+      }
+      const compressedBuffer = await brotliCompressAsync(buffer, {
+        params: {
+          [constants.BROTLI_PARAM_QUALITY]:
+            constants.BROTLI_MAX_QUALITY,
+          [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+          [constants.BROTLI_PARAM_SIZE_HINT]: buffer.length,
+        },
+      });
+      if (compressedBuffer.length < buffer.length) {
+        const compressedFileRelativeUrl = urlToRelativeUrl(
+          `${fileUrl}.br`,
+          buildDirectoryUrl,
+        );
+        compressedFileContents[compressedFileRelativeUrl] = compressedBuffer;
+      }
+    }),
+  );
+  return compressedFileContents;
+};
+
+/*
  * Build is split in 3 steps:
  * 1. craft
  * 2. shape
@@ -12762,11 +13522,13 @@ const jsenvPluginMappings = (mappings) => {
  *        Object where keys are paths to source files and values are configuration objects for each entry point.
  *        Keys are relative to sourceDirectoryUrl or bare specifiers
  * @param {object} [params.logs]
- *        Configuration for build logging
+ *        Configuration for build logging: { level: "info", animated: true } by default,
+ *        a key left out keeps its default
  * @param {string|url} [params.outDirectoryUrl]
  *        Directory for temporary build files and cache
  * @param {object} [params.buildDirectoryCleanPatterns]
- *        Patterns for files to clean from build directory before building (defaults to all files)
+ *        Patterns for files to clean from build directory before building (defaults to all files).
+ *        The build is refused when they can match files inside the source directory
  * @param {boolean} [params.returnBuildInlineContents]
  *        Whether to return inline contents in the result
  * @param {boolean} [params.returnBuildManifest]
@@ -12779,8 +13541,29 @@ const jsenvPluginMappings = (mappings) => {
  *        Whether to handle SIGINT for graceful shutdown
  * @param {boolean} [params.writeOnFileSystem=true]
  *        Whether to write build files to the filesystem
+ * @param {boolean} [params.precompression=false]
+ *        Write next to each textual file its brotli version at the best quality ("main.js.br"),
+ *        for a server able to send it as is: "precompressionEnabled" in @jsenv/server
+ * @param {boolean|object} [params.skipWhenUpToDate=false]
+ *        Do not build when the build directory already contains what the build would write:
+ *        same params, same contents for the files the last build has read and for the ones it has
+ *        written. The promise resolves to what that last build returned. A file of the build
+ *        directory the build did not write is ignored.
+ *        What jsenv cannot see is told by an object:
+ *
+ *          skipWhenUpToDate: {
+ *            files: [import.meta.url], // read by the build script or a plugin, or holding their code
+ *            values: { BACKEND_URL }, // compared as JSON
+ *          }
+ *
+ *        "files" is required as soon as a param is a function or there are plugins. The
+ *        values these use must be in "values": when one is missing, changing it does not
+ *        trigger a build.
+ *        The build always happens when it contains files fetched over http.
  * @param {boolean} [params.watch=false]
- *        Whether to enable watch mode for continuous building
+ *        Whether to enable watch mode for continuous building. A failing build is logged and
+ *        retried on the next change; the promise resolves once a build succeeds, to a function
+ *        that stops watching
  * @param {object} [params.sourceFilesConfig]
  *        Configuration for source file watching
  * @param {number} [params.cooldownBetweenFileEvents]
@@ -12789,28 +13572,92 @@ const jsenvPluginMappings = (mappings) => {
  * Entry point configuration (values in params.entryPoints):
  * @param {string} [entryPoint.buildRelativeUrl]
  *        Relative URL where this entry point will be written in the build directory
+ *        (defaults to its path in the source directory)
+ * @param {'package'} [entryPoint.mode]
+ *        "package" sets the defaults of a build meant to be published on npm: "./" as base,
+ *        no minification, no versioning, comments preserved, sourcemaps in files
+ *        and package dependencies kept as imports
+ * @param {Array} [entryPoint.plugins=[]]
+ *        jsenv plugins
+ * @param {object} [entryPoint.mappings]
+ *        Replace a file or package by an other, as { "react": "preact/compat" }
+ * @param {object} [entryPoint.ignore]
+ *        Urls left as they are written and kept out of the build, as { urlPattern: boolean }.
+ *        Patterns are relative to sourceDirectoryUrl
+ * @param {('auto'|'ignore'|'include')|object} [entryPoint.packageDependencies="auto"]
+ *        What to do of the "dependencies" and "optionalDependencies" of the package.json:
+ *        "include" puts them in the build, "ignore" keeps the imports,
+ *        "auto" ignores them when building a package or for node.
+ *        An object decides per dependency: { "*": "ignore", "lodash": "include" }
+ * @param {boolean|object} [entryPoint.http=false]
+ *        Put the http urls in the build: true for all, { include: { urlPattern: boolean } }
+ *        to choose. Otherwise they are left as they are written
  * @param {object} [entryPoint.runtimeCompat]
  *        Runtime compatibility configuration for this entry point
  * @param {boolean} [entryPoint.dev=false]
  *        Produce a dev-flavored build: import.meta.dev is replaced by true
- *        (instead of undefined) and dependencies resolve their "development"
+ *        (instead of undefined), process.env.NODE_ENV by "development"
+ *        (instead of "production"), __DEV__ by true and dependencies resolve their "development"
  *        package export condition (instead of "production"). Meant for packages
  *        publishing two flavors, the dev one exposed to consumers via the
  *        "development" condition in their package.json "exports"
  * @param {string} [entryPoint.assetsDirectory]
  *        Directory where asset files will be written for this entry point
+ *        (defaults to the directory of buildRelativeUrl)
  * @param {string|url} [entryPoint.base]
- *        Base URL prefix for references in this entry point
+ *        Base URL prefix for references in this entry point (the trailing "/" is optional).
+ *        Defaults to "/", or "./" when building a package or for node
  * @param {boolean|object} [entryPoint.bundling=true]
  *        Whether to enable bundling for this entry point
- * @param {boolean|object} [entryPoint.minification=true]
+ * @param {boolean|object} [entryPoint.minification]
  *        Whether to enable minification for this entry point
- * @param {boolean} [entryPoint.versioning=true]
+ *        (defaults to true, false when building a package or for node)
+ * @param {boolean} [entryPoint.preserveComments]
+ *        Whether comments are kept in the js files that are not minified
+ *        (defaults to true when building a package or for node)
+ * @param {boolean} [entryPoint.versioning]
  *        Whether to enable versioning for this entry point
+ *        (defaults to true, false when building a package or for node)
  * @param {('search_param'|'filename')} [entryPoint.versioningMethod]
  *        How URLs are versioned for this entry point (defaults to "search_param")
+ * @param {number} [entryPoint.versionLength=8]
+ *        Number of characters of a version
+ * @param {boolean} [entryPoint.versioningViaImportmap=true]
+ *        Write the versions of js modules in an importmap when the browsers support it, so that
+ *        a file changing does not change the version of the files importing it
+ * @param {boolean} [entryPoint.assetManifest]
+ *        Write a json file associating each build file to its versioned url
+ *        (defaults to true when versioningMethod is "filename")
+ * @param {string} [entryPoint.assetManifestFileRelativeUrl="asset-manifest.json"]
+ *        Where that file is written in the build directory
  * @param {('none'|'inline'|'file'|'programmatic')} [entryPoint.sourcemaps]
- *        Sourcemap generation strategy for this entry point (defaults to "none")
+ *        Sourcemap generation strategy for this entry point
+ *        (defaults to "none", "file" when building a package)
+ * @param {boolean} [entryPoint.sourcemapsSourcesContent=true]
+ *        Whether sourcemaps contain the source of the files
+ * @param {boolean} [entryPoint.packageSideEffects=true]
+ *        Whether the "sideEffects" field of package.json files is used to drop unused modules
+ * @param {('error'|'copy'|'preserve')|object|Function} [entryPoint.directoryReferenceEffect="error"]
+ *        What to do of an url leading to a directory: fail, copy the directory in the build or
+ *        keep the url as it is written. An object decides per url pattern
+ * @param {object} [entryPoint.referenceAnalysis]
+ *        See startDevServer
+ * @param {object} [entryPoint.nodeEsmResolution]
+ *        See startDevServer
+ * @param {object} [entryPoint.packageConditions]
+ *        See startDevServer
+ * @param {object} [entryPoint.packageConditionsConfig]
+ *        See startDevServer
+ * @param {Array<string>} [entryPoint.magicExtensions=["inherit", ".js"]]
+ *        See startDevServer
+ * @param {boolean} [entryPoint.magicDirectoryIndex=true]
+ *        See startDevServer
+ * @param {object} [entryPoint.transpilation]
+ *        Configuration of what is transpiled for runtimeCompat
+ * @param {boolean} [entryPoint.scenarioPlaceholders=true]
+ *        Whether __DEV__ and __BUILD__ are replaced in source files
+ * @param {boolean} [entryPoint.lineBreakNormalization]
+ *        Whether to write unix line breaks in the build files (defaults to true on windows)
  * @param {boolean|object} [entryPoint.ribbon=false]
  *        Inject a ribbon marking the page as non-production. Disabled by default
  *        because the ribbon ends up inside the build directory: enable it on the
@@ -12854,13 +13701,17 @@ const jsenvPluginMappings = (mappings) => {
  *        and INJECTIONS.global(value) to inject `Object.assign(globalThis, { ... })` instead of
  *        replacing a placeholder.
  *
- * @return {Promise<Object>} buildReturnValue
+ * @return {Promise<Object|Function>} buildReturnValue
+ *        With "watch", the function that stops watching
  * @return {Promise<Object>} [buildReturnValue.buildInlineContents]
  *        Contents that are inlined into build files (if returnBuildInlineContents is true)
  * @return {Promise<Object>} [buildReturnValue.buildManifest]
  *        Map of build file paths without versioning to versioned file paths (if returnBuildManifest is true)
  * @return {Promise<Object>} [buildReturnValue.buildFileVersions]
- *        Version information for build files (if returnBuildFileVersions is true)
+ *        Version of each build file, by build relative url (if returnBuildFileVersions is true):
+ *        the one in its url, or for a file whose url is not versioned (an html) the hash of its
+ *        content, called `contentVersion` in the `resourcesFromJsenvBuild` of a service worker.
+ *        A server can compare it with the version a request asks for.
  */
 const build = async ({
   sourceDirectoryUrl,
@@ -12877,6 +13728,8 @@ const build = async ({
   handleSIGINT = true,
 
   writeOnFileSystem = true,
+  precompression = false,
+  skipWhenUpToDate = false,
 
   watch = false,
   sourceFilesConfig = {},
@@ -12885,6 +13738,8 @@ const build = async ({
   ...rest
 }) => {
   const entryPointArray = [];
+  let upToDateFiles;
+  let upToDateParams;
 
   // param validation
   {
@@ -12915,6 +13770,29 @@ entryPoints: {
         buildDirectoryUrl,
         "buildDirectoryUrl",
       );
+      if (
+        writeOnFileSystem &&
+        urlIsOrIsInsideOf(sourceDirectoryUrl, buildDirectoryUrl) &&
+        URL_META.urlChildMayMatch({
+          url: sourceDirectoryUrl,
+          associations: URL_META.resolveAssociations(
+            { remove: buildDirectoryCleanPatterns },
+            buildDirectoryUrl,
+          ),
+          predicate: ({ remove }) => remove,
+        })
+      ) {
+        throw new Error(
+          createDetailedMessage(
+            `cleaning "buildDirectoryUrl" would delete source files`,
+            {
+              "source directory": sourceDirectoryUrl,
+              "build directory": buildDirectoryUrl,
+              "suggestion": `use a build directory that does not contain the source directory, or exclude the source directory with "buildDirectoryCleanPatterns"`,
+            },
+          ),
+        );
+      }
     }
     // entry points
     {
@@ -13046,7 +13924,7 @@ entryPoints: {
     if (logs === undefined) {
       logs = logsDefault;
     } else {
-      if (typeof logs !== "object") {
+      if (logs === null || typeof logs !== "object") {
         throw new TypeError(
           `The value "${logs}" is invalid for param logs: it must be an object.`,
         );
@@ -13059,12 +13937,29 @@ entryPoints: {
           `The param logs have unknown params: ${unexpectedLogsKeys.join(",")}.`,
         );
       }
+      logs = { ...logsDefault, ...logs };
     }
     if (outDirectoryUrl !== undefined) {
       outDirectoryUrl = assertAndNormalizeDirectoryUrl(
         outDirectoryUrl,
         "outDirectoryUrl",
       );
+    }
+    if (skipWhenUpToDate) {
+      ({ files: upToDateFiles, params: upToDateParams } =
+        normalizeSkipWhenUpToDate(skipWhenUpToDate, {
+          entryPoints,
+          writeOnFileSystem,
+          returnBuildInlineContents,
+        }));
+      Object.assign(upToDateParams, {
+        sourceDirectoryUrl,
+        buildDirectoryUrl,
+        buildDirectoryCleanPatterns,
+        precompression: Boolean(precompression),
+        returnBuildManifest: Boolean(returnBuildManifest),
+        returnBuildFileVersions: Boolean(returnBuildFileVersions),
+      });
     }
   }
 
@@ -13111,6 +14006,9 @@ entryPoints: {
     let content = "";
 
     const applyColorOnFileRelativeUrl = (fileRelativeUrl, color) => {
+      if (!rootPackageDirectoryUrl) {
+        return ANSI.color(fileRelativeUrl, color);
+      }
       const fileUrl = new URL(fileRelativeUrl, rootPackageDirectoryUrl);
       const packageDirectoryUrl = lookupPackageDirectory(fileUrl);
       if (
@@ -13247,6 +14145,12 @@ entryPoints: {
             }, renderDynamicLog());
           };
         },
+        onBuildError: () => {
+          clearInterval(interval);
+          dynamicLog.update("");
+          dynamicLog.destroy();
+          dynamicLog = null;
+        },
         onBuildEnd: ({
           buildFileContents,
           duration,
@@ -13292,6 +14196,7 @@ entryPoints: {
             );
           };
         },
+        onBuildError: () => {},
         onBuildEnd: ({
           buildFileContents,
           duration,
@@ -13333,6 +14238,11 @@ entryPoints: {
       outDirectoryUrl = `${packageDirectory.url}.jsenv/`;
     }
   }
+  if (skipWhenUpToDate && !outDirectoryUrl) {
+    throw new Error(
+      `"skipWhenUpToDate" needs "outDirectoryUrl" to remember the build: it has no default as there is no package.json above ${sourceDirectoryUrl}`,
+    );
+  }
   let rootPackageDirectoryUrl;
   if (packageDirectory.url) {
     const parentPackageDirectoryUrl = packageDirectory.find(
@@ -13346,12 +14256,6 @@ entryPoints: {
   const runBuild = async ({ signal }) => {
     const startDate = Date.now();
     const cpuUsageAtStart = process.cpuUsage();
-    const { onBuildEnd, onEntryPointBuildStart } = startBuildLogs();
-
-    const buildUrlsGenerator = createBuildUrlsGenerator({
-      sourceDirectoryUrl,
-      buildDirectoryUrl,
-    });
 
     let someEntryPointUseNode = false;
     for (const entryPoint of entryPointArray) {
@@ -13376,227 +14280,318 @@ entryPoints: {
       }
     }
 
-    const entryBuildInfoMap = new Map();
-    let entryPointIndex = 0;
-    const entryOutDirSet = new Set();
-    for (const entryPoint of entryPointArray) {
-      let entryOutDirCandidate = `entry_${urlToBasename(entryPoint.sourceRelativeUrl)}/`;
-      let entryInteger = 1;
-      while (entryOutDirSet.has(entryOutDirCandidate)) {
-        entryInteger++;
-        entryOutDirCandidate = `entry_${urlToBasename(entryPoint.sourceRelativeUrl)}_${entryInteger}/`;
-      }
-      const entryOutDirname = entryOutDirCandidate;
-      entryOutDirSet.add(entryOutDirname);
-      const entryOutDirectoryUrl = new URL(entryOutDirname, outDirectoryUrl);
-      const { entryReference, buildEntryPoint } = await prepareEntryPointBuild(
-        {
-          signal,
-          sourceDirectoryUrl,
-          buildDirectoryUrl,
-          outDirectoryUrl: entryOutDirectoryUrl,
-          sourceRelativeUrl: entryPoint.sourceRelativeUrl,
-          packageDirectory,
-          buildUrlsGenerator,
-          someEntryPointUseNode,
+    let buildRecord;
+    if (skipWhenUpToDate) {
+      buildRecord = createBuildRecord({
+        sourceDirectoryUrl,
+        buildDirectoryUrl,
+        outDirectoryUrl,
+        entryPointKeys: entryPointArray.map(({ key }) => key),
+        files: upToDateFiles,
+        params: {
+          ...upToDateParams,
+          runtimeCompat: entryPointArray.map(
+            ({ params }) => params.runtimeCompat,
+          ),
         },
-        entryPoint.params,
-      );
-      const entryPointBuildRelativeUrl = entryPoint.params.buildRelativeUrl;
-      const entryBuildInfo = {
-        index: entryPointIndex,
-        entryReference,
-        entryUrlInfo: entryReference.urlInfo,
-        buildRelativeUrl: entryPointBuildRelativeUrl,
-        buildFileContents: undefined,
-        buildFileVersions: undefined,
-        buildInlineContents: undefined,
-        buildManifest: undefined,
-        duration: null,
-        buildEntryPoint: () => {
-          const sourceUrl = new URL(
-            entryPoint.sourceRelativeUrl,
-            sourceDirectoryUrl,
-          );
-          const buildUrl = new URL(
-            entryPointBuildRelativeUrl,
-            buildDirectoryUrl,
-          );
-          const sourceUrlToLog = rootPackageDirectoryUrl
-            ? urlToRelativeUrl(sourceUrl, rootPackageDirectoryUrl)
-            : entryPoint.key;
-          const buildUrlToLog = rootPackageDirectoryUrl
-            ? urlToRelativeUrl(buildUrl, rootPackageDirectoryUrl)
-            : entryPointBuildRelativeUrl;
-
-          const entryPointBuildStartMs = Date.now();
-          const onEntryPointBuildEnd = onEntryPointBuildStart(entryBuildInfo, {
-            sourceUrlToLog,
-            buildUrlToLog,
-          });
-          const promise = (async () => {
-            const result = await buildEntryPoint({
-              getOtherEntryBuildInfo: (url) => {
-                if (url === entryReference.url) {
-                  return null;
-                }
-                const otherEntryBuildInfo = entryBuildInfoMap.get(url);
-                if (!otherEntryBuildInfo) {
-                  return null;
-                }
-                return otherEntryBuildInfo;
-              },
-            });
-            entryBuildInfo.buildFileContents = result.buildFileContents;
-            entryBuildInfo.buildFileVersions = result.buildFileVersions;
-            entryBuildInfo.buildInlineContents = result.buildInlineContents;
-            entryBuildInfo.buildManifest = result.buildManifest;
-            entryBuildInfo.buildSideEffectFiles = result.buildSideEffectFiles;
-            entryBuildInfo.phaseTimings = result.phaseTimings;
-            entryBuildInfo.duration = Date.now() - entryPointBuildStartMs;
-            onEntryPointBuildEnd();
-          })();
-          entryBuildInfo.promise = promise;
-          return promise;
-        },
-      };
-      entryBuildInfoMap.set(entryReference.url, entryBuildInfo);
-      entryPointIndex++;
-    }
-
-    const promises = [];
-    for (const [, entryBuildInfo] of entryBuildInfoMap) {
-      const promise = entryBuildInfo.buildEntryPoint();
-      promises.push(promise);
-    }
-    await Promise.all(promises);
-
-    const buildFileContents = {};
-    const buildFileVersions = {};
-    const buildInlineContents = {};
-    const buildManifest = {};
-    const buildSideEffectUrlSet = new Set();
-    for (const [, entryBuildInfo] of entryBuildInfoMap) {
-      Object.assign(buildFileContents, entryBuildInfo.buildFileContents);
-      Object.assign(buildFileVersions, entryBuildInfo.buildFileVersions);
-      Object.assign(buildInlineContents, entryBuildInfo.buildInlineContents);
-      Object.assign(buildManifest, entryBuildInfo.buildManifest);
-      for (const buildSideEffectUrl of entryBuildInfo.buildSideEffectFiles) {
-        buildSideEffectUrlSet.add(buildSideEffectUrl);
+      });
+      const { returnValue, outdatedReason } = buildRecord.compare();
+      if (returnValue) {
+        const buildDirectoryToLog = rootPackageDirectoryUrl
+          ? urlToRelativeUrl(buildDirectoryUrl, rootPackageDirectoryUrl)
+          : buildDirectoryUrl;
+        logger.info(`${buildDirectoryToLog} is up to date, build skipped`);
+        return returnValue;
       }
+      logger.debug(`build needed: ${outdatedReason}`);
+      buildRecord.remove();
     }
-    if (writeOnFileSystem) {
-      clearDirectorySync(buildDirectoryUrl, buildDirectoryCleanPatterns);
-      const buildRelativeUrls = Object.keys(buildFileContents);
-      for (const buildRelativeUrl of buildRelativeUrls) {
-        const buildUrl = new URL(buildRelativeUrl, buildDirectoryUrl);
-        writeFileSync(buildUrl, buildFileContents[buildRelativeUrl]);
-      }
-      if (buildSideEffectUrlSet.size) {
-        const normalizeSideEffectFileUrl = (url) => {
-          const urlRelativeToPackage = urlToRelativeUrl(
-            url,
-            packageDirectory.url,
+
+    const { onBuildEnd, onBuildError, onEntryPointBuildStart } =
+      startBuildLogs();
+    // The same plugin object can be used by several entry points: plugins are
+    // destroyed once every entry point is done with them.
+    const jsenvPluginsControllerSet = new Set();
+    try {
+      const buildUrlsGenerator = createBuildUrlsGenerator({
+        sourceDirectoryUrl,
+        buildDirectoryUrl,
+      });
+
+      const observedPackageDirectory = buildRecord
+        ? buildRecord.observePackageDirectory(packageDirectory)
+        : packageDirectory;
+      const entryBuildInfoMap = new Map();
+      let entryPointIndex = 0;
+      const entryOutDirSet = new Set();
+      for (const entryPoint of entryPointArray) {
+        let entryOutDirCandidate = `entry_${urlToBasename(entryPoint.sourceRelativeUrl)}/`;
+        let entryInteger = 1;
+        while (entryOutDirSet.has(entryOutDirCandidate)) {
+          entryInteger++;
+          entryOutDirCandidate = `entry_${urlToBasename(entryPoint.sourceRelativeUrl)}_${entryInteger}/`;
+        }
+        const entryOutDirname = entryOutDirCandidate;
+        entryOutDirSet.add(entryOutDirname);
+        const entryOutDirectoryUrl = outDirectoryUrl
+          ? new URL(entryOutDirname, outDirectoryUrl)
+          : undefined;
+        const { entryReference, buildEntryPoint } =
+          await prepareEntryPointBuild(
+            {
+              signal,
+              sourceDirectoryUrl,
+              buildDirectoryUrl,
+              outDirectoryUrl: entryOutDirectoryUrl,
+              sourceRelativeUrl: entryPoint.sourceRelativeUrl,
+              packageDirectory: observedPackageDirectory,
+              onUrlTried: buildRecord?.addInput,
+              buildUrlsGenerator,
+              someEntryPointUseNode,
+              jsenvPluginsControllerSet,
+            },
+            entryPoint.params,
           );
-          return urlRelativeToPackage[0] === "."
-            ? urlRelativeToPackage
-            : `./${urlRelativeToPackage}`;
-        };
-        const updatePackageSideEffects = (sideEffectUrlSet) => {
-          const packageJsonFileUrl = new URL(
-            "./package.json",
-            packageDirectory.url,
-          ).href;
-          const sideEffectRelativeUrlArray = [];
-          for (const sideEffectUrl of sideEffectUrlSet) {
-            sideEffectRelativeUrlArray.push(
-              normalizeSideEffectFileUrl(sideEffectUrl),
+        const entryPointBuildRelativeUrl = entryPoint.params.buildRelativeUrl;
+        const entryBuildInfo = {
+          index: entryPointIndex,
+          entryReference,
+          entryUrlInfo: entryReference.urlInfo,
+          buildRelativeUrl: entryPointBuildRelativeUrl,
+          buildFileContents: undefined,
+          buildFileVersions: undefined,
+          buildInlineContents: undefined,
+          buildManifest: undefined,
+          duration: null,
+          buildEntryPoint: () => {
+            const sourceUrl = new URL(
+              entryPoint.sourceRelativeUrl,
+              sourceDirectoryUrl,
             );
-          }
-          updateJsonFileSync(packageJsonFileUrl, {
-            sideEffects: sideEffectRelativeUrlArray,
-          });
+            const buildUrl = new URL(
+              entryPointBuildRelativeUrl,
+              buildDirectoryUrl,
+            );
+            const sourceUrlToLog = rootPackageDirectoryUrl
+              ? urlToRelativeUrl(sourceUrl, rootPackageDirectoryUrl)
+              : entryPoint.key;
+            const buildUrlToLog = rootPackageDirectoryUrl
+              ? urlToRelativeUrl(buildUrl, rootPackageDirectoryUrl)
+              : entryPointBuildRelativeUrl;
+
+            const entryPointBuildStartMs = Date.now();
+            const onEntryPointBuildEnd = onEntryPointBuildStart(
+              entryBuildInfo,
+              {
+                sourceUrlToLog,
+                buildUrlToLog,
+              },
+            );
+            const promise = (async () => {
+              const result = await buildEntryPoint({
+                getOtherEntryBuildInfo: (url) => {
+                  if (url === entryReference.url) {
+                    return null;
+                  }
+                  const otherEntryBuildInfo = entryBuildInfoMap.get(url);
+                  if (!otherEntryBuildInfo) {
+                    return null;
+                  }
+                  return otherEntryBuildInfo;
+                },
+              });
+              entryBuildInfo.buildFileContents = result.buildFileContents;
+              entryBuildInfo.buildFileVersions = result.buildFileVersions;
+              entryBuildInfo.buildInlineContents = result.buildInlineContents;
+              entryBuildInfo.buildManifest = result.buildManifest;
+              entryBuildInfo.buildSideEffectFiles = result.buildSideEffectFiles;
+              entryBuildInfo.phaseTimings = result.phaseTimings;
+              entryBuildInfo.duration = Date.now() - entryPointBuildStartMs;
+              onEntryPointBuildEnd();
+            })();
+            entryBuildInfo.promise = promise;
+            return promise;
+          },
         };
-        const sideEffects = packageDirectory.read(
-          packageDirectory.url,
-        )?.sideEffects;
-        if (sideEffects === false) {
-          updatePackageSideEffects(buildSideEffectUrlSet);
-        } else if (Array.isArray(sideEffects)) {
-          const sideEffectUrlSet = new Set();
-          const packageSideEffectUrlSet = new Set();
-          for (const sideEffectFileRelativeUrl of sideEffects) {
-            const sideEffectFileUrl = new URL(
-              sideEffectFileRelativeUrl,
+        entryBuildInfoMap.set(entryReference.url, entryBuildInfo);
+        entryPointIndex++;
+      }
+
+      const promises = [];
+      for (const [, entryBuildInfo] of entryBuildInfoMap) {
+        const promise = entryBuildInfo.buildEntryPoint();
+        promises.push(promise);
+      }
+      await Promise.all(promises);
+
+      const buildFileContents = {};
+      const buildFileVersions = {};
+      const buildInlineContents = {};
+      const buildManifest = {};
+      const buildSideEffectUrlSet = new Set();
+      for (const [, entryBuildInfo] of entryBuildInfoMap) {
+        Object.assign(buildFileContents, entryBuildInfo.buildFileContents);
+        Object.assign(buildFileVersions, entryBuildInfo.buildFileVersions);
+        Object.assign(buildInlineContents, entryBuildInfo.buildInlineContents);
+        Object.assign(buildManifest, entryBuildInfo.buildManifest);
+        for (const buildSideEffectUrl of entryBuildInfo.buildSideEffectFiles) {
+          buildSideEffectUrlSet.add(buildSideEffectUrl);
+        }
+      }
+      let capturedInputs;
+      let updatedInputUrl;
+      if (buildRecord) {
+        capturedInputs = buildRecord.captureInputs({
+          graphs: Array.from(
+            entryBuildInfoMap.values(),
+            ({ entryUrlInfo }) => entryUrlInfo.graph,
+          ),
+          buildStartMs: startDate,
+        });
+      }
+      let writtenFileContents = buildFileContents;
+      if (writeOnFileSystem) {
+        if (precompression) {
+          writtenFileContents = {
+            ...buildFileContents,
+            ...(await precompressBuildFiles(buildFileContents, {
+              buildDirectoryUrl,
+            })),
+          };
+        }
+        clearDirectorySync(buildDirectoryUrl, buildDirectoryCleanPatterns);
+        for (const buildRelativeUrl of Object.keys(writtenFileContents)) {
+          const buildUrl = new URL(buildRelativeUrl, buildDirectoryUrl);
+          writeFileSync(buildUrl, writtenFileContents[buildRelativeUrl]);
+        }
+        if (buildSideEffectUrlSet.size && packageDirectory.url) {
+          const normalizeSideEffectFileUrl = (url) => {
+            const urlRelativeToPackage = urlToRelativeUrl(
+              url,
+              packageDirectory.url,
+            );
+            return urlRelativeToPackage[0] === "."
+              ? urlRelativeToPackage
+              : `./${urlRelativeToPackage}`;
+          };
+          const updatePackageSideEffects = (sideEffectUrlSet) => {
+            const packageJsonFileUrl = new URL(
+              "./package.json",
               packageDirectory.url,
             ).href;
-            packageSideEffectUrlSet.add(sideEffectFileUrl);
-          }
-          // A side effect entry is outdated (and pruned) only when this build
-          // owns it: it is inside the build directory AND the clean patterns
-          // would remove it. A file kept by buildDirectoryCleanPatterns
-          // belongs to another build writing inside this directory (e.g. a
-          // dev-flavored build in a subdirectory, possibly running in
-          // parallel): its entries must be preserved, like files outside the
-          // build directory.
-          const cleanAssociations = URL_META.resolveAssociations(
-            { remove: buildDirectoryCleanPatterns },
-            buildDirectoryUrl,
-          );
-          const isOwnedByThisBuild = (url) => {
-            if (!urlIsOrIsInsideOf(url, buildDirectoryUrl)) {
-              return false;
+            const sideEffectRelativeUrlArray = [];
+            for (const sideEffectUrl of sideEffectUrlSet) {
+              sideEffectRelativeUrlArray.push(
+                normalizeSideEffectFileUrl(sideEffectUrl),
+              );
             }
-            const { remove } = URL_META.applyAssociations({
-              url,
-              associations: cleanAssociations,
+            updateJsonFileSync(packageJsonFileUrl, {
+              sideEffects: sideEffectRelativeUrlArray,
             });
-            return Boolean(remove);
+            updatedInputUrl = packageJsonFileUrl;
           };
-          let hasSomeOutdatedSideEffectUrl = false;
-          for (const packageSideEffectUrl of packageSideEffectUrlSet) {
-            if (
-              isOwnedByThisBuild(packageSideEffectUrl) &&
-              !buildSideEffectUrlSet.has(packageSideEffectUrl)
-            ) {
-              hasSomeOutdatedSideEffectUrl = true;
-            } else {
-              sideEffectUrlSet.add(packageSideEffectUrl);
+          const sideEffects = packageDirectory.read(
+            packageDirectory.url,
+          )?.sideEffects;
+          if (sideEffects === false) {
+            updatePackageSideEffects(buildSideEffectUrlSet);
+          } else if (Array.isArray(sideEffects)) {
+            const sideEffectUrlSet = new Set();
+            const packageSideEffectUrlSet = new Set();
+            for (const sideEffectFileRelativeUrl of sideEffects) {
+              const sideEffectFileUrl = new URL(
+                sideEffectFileRelativeUrl,
+                packageDirectory.url,
+              ).href;
+              packageSideEffectUrlSet.add(sideEffectFileUrl);
             }
-          }
-          let hasSomeNewSideEffectsUrl = false;
-          for (const buildSideEffectUrl of buildSideEffectUrlSet) {
-            if (packageSideEffectUrlSet.has(buildSideEffectUrl)) {
-              continue;
+            // A side effect entry is outdated (and pruned) only when this build
+            // owns it: it is inside the build directory AND the clean patterns
+            // would remove it. A file kept by buildDirectoryCleanPatterns
+            // belongs to another build writing inside this directory (e.g. a
+            // dev-flavored build in a subdirectory, possibly running in
+            // parallel): its entries must be preserved, like files outside the
+            // build directory.
+            const cleanAssociations = URL_META.resolveAssociations(
+              { remove: buildDirectoryCleanPatterns },
+              buildDirectoryUrl,
+            );
+            const isOwnedByThisBuild = (url) => {
+              if (!urlIsOrIsInsideOf(url, buildDirectoryUrl)) {
+                return false;
+              }
+              const { remove } = URL_META.applyAssociations({
+                url,
+                associations: cleanAssociations,
+              });
+              return Boolean(remove);
+            };
+            let hasSomeOutdatedSideEffectUrl = false;
+            for (const packageSideEffectUrl of packageSideEffectUrlSet) {
+              if (
+                isOwnedByThisBuild(packageSideEffectUrl) &&
+                !buildSideEffectUrlSet.has(packageSideEffectUrl)
+              ) {
+                hasSomeOutdatedSideEffectUrl = true;
+              } else {
+                sideEffectUrlSet.add(packageSideEffectUrl);
+              }
             }
-            hasSomeNewSideEffectsUrl = true;
-            sideEffectUrlSet.add(buildSideEffectUrl);
-          }
-          if (hasSomeOutdatedSideEffectUrl || hasSomeNewSideEffectsUrl) {
-            updatePackageSideEffects(sideEffectUrlSet);
+            let hasSomeNewSideEffectsUrl = false;
+            for (const buildSideEffectUrl of buildSideEffectUrlSet) {
+              if (packageSideEffectUrlSet.has(buildSideEffectUrl)) {
+                continue;
+              }
+              hasSomeNewSideEffectsUrl = true;
+              sideEffectUrlSet.add(buildSideEffectUrl);
+            }
+            if (hasSomeOutdatedSideEffectUrl || hasSomeNewSideEffectsUrl) {
+              updatePackageSideEffects(sideEffectUrlSet);
+            }
           }
         }
       }
+      // entry points are built concurrently, interleaved on the same thread:
+      // their phases overlap and only a single one can be told apart
+      const phaseTimings =
+        entryBuildInfoMap.size === 1
+          ? entryBuildInfoMap.values().next().value.phaseTimings
+          : null;
+      onBuildEnd({
+        buildFileContents,
+        buildInlineContents,
+        buildManifest,
+        duration: Date.now() - startDate,
+        cpuUsage: process.cpuUsage(cpuUsageAtStart),
+        phaseTimings,
+      });
+      const returnValue = {
+        ...(returnBuildInlineContents ? { buildInlineContents } : {}),
+        ...(returnBuildManifest ? { buildManifest } : {}),
+        ...(returnBuildFileVersions ? { buildFileVersions } : {}),
+      };
+      if (buildRecord) {
+        const { inputs, unknownReason } = capturedInputs;
+        if (inputs) {
+          buildRecord.write({
+            inputs,
+            updatedInputUrl,
+            writtenFileContents,
+            returnValue,
+          });
+        } else {
+          logger.info(`next build will not be skipped: ${unknownReason}`);
+        }
+      }
+      return returnValue;
+    } catch (e) {
+      onBuildError();
+      throw e;
+    } finally {
+      for (const jsenvPluginsController of jsenvPluginsControllerSet) {
+        await jsenvPluginsController.destroyAllPlugins();
+      }
     }
-    // entry points are built concurrently, interleaved on the same thread:
-    // their phases overlap and only a single one can be told apart
-    const phaseTimings =
-      entryBuildInfoMap.size === 1
-        ? entryBuildInfoMap.values().next().value.phaseTimings
-        : null;
-    onBuildEnd({
-      buildFileContents,
-      buildInlineContents,
-      buildManifest,
-      duration: Date.now() - startDate,
-      cpuUsage: process.cpuUsage(cpuUsageAtStart),
-      phaseTimings,
-    });
-    return {
-      ...(returnBuildInlineContents ? { buildInlineContents } : {}),
-      ...(returnBuildManifest ? { buildManifest } : {}),
-      ...(returnBuildFileVersions ? { buildFileVersions } : {}),
-    };
   };
 
   if (!watch) {
@@ -13611,10 +14606,8 @@ entryPoints: {
   }
 
   let resolveFirstBuild;
-  let rejectFirstBuild;
-  const firstBuildPromise = new Promise((resolve, reject) => {
+  const firstBuildPromise = new Promise((resolve) => {
     resolveFirstBuild = resolve;
-    rejectFirstBuild = reject;
   });
   let buildAbortController;
   let watchFilesTask;
@@ -13632,14 +14625,12 @@ entryPoints: {
     } catch (e) {
       if (Abort.isAbortError(e)) {
         buildTask.fail(`build aborted`);
-      } else if (e.code === "PARSE_ERROR") {
-        buildTask.fail();
-        console.error(e.stack);
-        watchFilesTask = createTaskLog("watch files");
       } else {
+        // whatever the error (syntax error, import of a file not created yet...)
+        // the next change in the source files might fix it: keep watching
         buildTask.fail();
-        rejectFirstBuild(e);
-        throw e;
+        console.error(e);
+        watchFilesTask = createTaskLog("watch files");
       }
     }
   };
@@ -13673,6 +14664,97 @@ entryPoints: {
   });
   await firstBuildPromise;
   return stopWatchingSourceFiles;
+};
+
+const normalizeSkipWhenUpToDate = (
+  skipWhenUpToDate,
+  { entryPoints, writeOnFileSystem, returnBuildInlineContents },
+) => {
+  if (skipWhenUpToDate === true) {
+    skipWhenUpToDate = {};
+  }
+  if (typeof skipWhenUpToDate !== "object") {
+    throw new TypeError(
+      `The value "${skipWhenUpToDate}" for "skipWhenUpToDate" is invalid: it must be a boolean or an object.`,
+    );
+  }
+  const { files = [], values = {}, ...rest } = skipWhenUpToDate;
+  const unexpectedKeys = Object.keys(rest);
+  if (unexpectedKeys.length > 0) {
+    throw new TypeError(
+      `"skipWhenUpToDate" contains unknown keys: ${unexpectedKeys.join(",")}.`,
+    );
+  }
+  if (!writeOnFileSystem) {
+    throw new TypeError(
+      `"skipWhenUpToDate" cannot be used with "writeOnFileSystem: false": there is no build directory to compare.`,
+    );
+  }
+  if (returnBuildInlineContents) {
+    throw new TypeError(
+      `"skipWhenUpToDate" cannot be used with "returnBuildInlineContents": these contents are not kept from one build to the next.`,
+    );
+  }
+  if (!Array.isArray(files)) {
+    throw new TypeError(
+      `The value "${files}" for "skipWhenUpToDate.files" is invalid: it must be an array.`,
+    );
+  }
+  const fileUrls = files.map((file) => {
+    const fileUrl = assertAndNormalizeFileUrl(
+      file,
+      undefined,
+      "skipWhenUpToDate.files",
+    );
+    if (!existsSync(new URL(fileUrl))) {
+      throw new Error(`"skipWhenUpToDate.files": no file at ${fileUrl}`);
+    }
+    return fileUrl;
+  });
+
+  const params = { ...readNodeParams(), files: fileUrls };
+  if (values === null || typeof values !== "object") {
+    throw new TypeError(
+      `The value "${values}" for "skipWhenUpToDate.values" is invalid: it must be an object.`,
+    );
+  }
+  for (const key of Object.keys(values)) {
+    const name = `skipWhenUpToDate.values.${key}`;
+    const { description, opaqueNames } = describeParams(values[key], name);
+    if (opaqueNames.length > 0) {
+      throw new TypeError(
+        `${opaqueNames.join(", ")} cannot be compared from one build to the next: use strings, numbers, arrays, objects.`,
+      );
+    }
+    params[name] = description;
+  }
+  const namesNeedingFiles = [];
+  for (const key of Object.keys(entryPoints)) {
+    const { plugins = [], ...entryPointParams } = entryPoints[key];
+    const name = `entryPoints["${key}"]`;
+    const pluginNames = describePlugins(plugins);
+    if (pluginNames.length > 0) {
+      namesNeedingFiles.push(`${name}.plugins`);
+    }
+    const { description, opaqueNames } = describeParams(entryPointParams, name);
+    namesNeedingFiles.push(...opaqueNames);
+    params[name] = { ...description, plugins: pluginNames };
+  }
+  if (namesNeedingFiles.length > 0 && fileUrls.length === 0) {
+    throw new TypeError(
+      createDetailedMessage(
+        `"skipWhenUpToDate" needs "files": the code of some params cannot be compared from one build to the next`,
+        {
+          params: namesNeedingFiles,
+          suggestion: `skipWhenUpToDate: {
+  files: [import.meta.url], // the files where this code is
+  values: {}, // the values it uses, like environment variables
+}`,
+        },
+      ),
+    );
+  }
+  return { files: fileUrls, params };
 };
 
 const entryPointDefaultParams = {
@@ -13727,8 +14809,10 @@ const prepareEntryPointBuild = async (
     outDirectoryUrl,
     sourceRelativeUrl,
     packageDirectory,
+    onUrlTried,
     buildUrlsGenerator,
     someEntryPointUseNode,
+    jsenvPluginsControllerSet,
   },
   entryPointParams,
 ) => {
@@ -13813,6 +14897,11 @@ const prepareEntryPointBuild = async (
     }
     if (entryPointParams.base === undefined) {
       base = mode === "package" || someEntryPointUseNode ? "./" : "/";
+    } else {
+      base = String(base);
+      if (base && !base.endsWith("/")) {
+        base = `${base}/`;
+      }
     }
     if (entryPointParams.bundling === undefined) {
       bundling = true;
@@ -13867,6 +14956,7 @@ const prepareEntryPointBuild = async (
     assetsDirectory,
     versioning,
     versioningViaImportmap,
+    onUrlTried,
   };
   const rawKitchen = createKitchen({
     signal,
@@ -13969,6 +15059,7 @@ const prepareEntryPointBuild = async (
     rawKitchen,
   );
   rawKitchen.setJsenvPluginsController(rawJsenvPluginsController);
+  jsenvPluginsControllerSet.add(rawJsenvPluginsController);
 
   const rawRootUrlInfo = rawKitchen.graph.rootUrlInfo;
   let entryReference;

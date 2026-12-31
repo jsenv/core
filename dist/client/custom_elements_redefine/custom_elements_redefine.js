@@ -36,11 +36,51 @@ const allowCustomElementsRedefine = ({
   };
 
   const customElementClassMap = new Map();
+  const facadeMap = new Map();
+  const facadeByClassMap = new WeakMap();
+  const classWithPatchedParentSet = new WeakSet();
+  // The browser constructs only the classes it knows, and it knows the facade:
+  // "new MyElement()" would throw "Illegal constructor". The native constructor
+  // reached by "super()" is given the facade in place of the class.
+  const allowDirectConstruction = (customElementClass, CustomElementFacade) => {
+    facadeByClassMap.set(customElementClass, CustomElementFacade);
+    let ClassCandidate = customElementClass;
+    while (!classWithPatchedParentSet.has(ClassCandidate)) {
+      const ParentClass = Object.getPrototypeOf(ClassCandidate);
+      if (typeof ParentClass !== "function" || !ParentClass.prototype) {
+        return;
+      }
+      if (window[ParentClass.name] === ParentClass) {
+        if (ParentClass.prototype instanceof Element) {
+          classWithPatchedParentSet.add(ClassCandidate);
+          Object.setPrototypeOf(
+            ClassCandidate,
+            new Proxy(ParentClass, {
+              construct: (target, args, newTarget) => {
+                return Reflect.construct(
+                  target,
+                  args,
+                  facadeByClassMap.get(newTarget) || newTarget,
+                );
+              },
+            }),
+          );
+          return;
+        }
+      }
+      ClassCandidate = ParentClass;
+    }
+  };
   const defineOriginal = customElements.define;
   const definePatched = (customElementName, customElementClass, options) => {
     const registeredCustomElement = customElements.get(customElementName);
     customElementClassMap.set(customElementName, customElementClass);
     if (registeredCustomElement) {
+      const existingFacade = facadeMap.get(customElementName);
+      if (existingFacade) {
+        allowDirectConstruction(customElementClass, existingFacade);
+        updateFacadePrototype(existingFacade, customElementClass);
+      }
       onCustomElementChange();
       return;
     }
@@ -48,6 +88,8 @@ const allowCustomElementsRedefine = ({
       customElementName,
       customElementClass,
     );
+    facadeMap.set(customElementName, CustomElementFacade);
+    allowDirectConstruction(customElementClass, CustomElementFacade);
     defineOriginal.call(
       customElements,
       customElementName,
@@ -70,37 +112,6 @@ const allowCustomElementsRedefine = ({
 
       constructor(...args) {
         const CustomElementClass = customElementClassMap.get(customElementName);
-
-        if (CustomElementClass !== customElementFirstClass) {
-          {
-            let ClassCandidate = CustomElementClass;
-            while (ClassCandidate) {
-              const nextClassCandidate = Object.getPrototypeOf(ClassCandidate);
-              if (!nextClassCandidate) {
-                break;
-              }
-              const name = nextClassCandidate.name;
-              if (name) {
-                const constructor = window[name];
-                if (constructor && constructor.prototype instanceof Element) {
-                  patchProperties(
-                    CustomElementFacade.prototype,
-                    ClassCandidate.prototype,
-                  );
-                  break;
-                }
-              }
-              ClassCandidate = nextClassCandidate;
-            }
-          }
-          {
-            const CustomElementPrototype = CustomElementClass.prototype;
-            patchProperties(
-              CustomElementFacade.prototype,
-              CustomElementPrototype,
-            );
-          }
-        }
         const customElementInstance = Reflect.construct(
           CustomElementClass,
           args,
@@ -186,6 +197,31 @@ const allowCustomElementsRedefine = ({
       }
     }
     return CustomElementFacade;
+  };
+  const updateFacadePrototype = (CustomElementFacade, customElementClass) => {
+    let ClassCandidate = customElementClass;
+    while (ClassCandidate) {
+      const nextClassCandidate = Object.getPrototypeOf(ClassCandidate);
+      if (!nextClassCandidate) {
+        break;
+      }
+      const name = nextClassCandidate.name;
+      if (name) {
+        const constructor = window[name];
+        if (constructor && constructor.prototype instanceof Element) {
+          patchProperties(
+            CustomElementFacade.prototype,
+            ClassCandidate.prototype,
+          );
+          break;
+        }
+      }
+      ClassCandidate = nextClassCandidate;
+    }
+    patchProperties(
+      CustomElementFacade.prototype,
+      customElementClass.prototype,
+    );
   };
   const patchProperties = (into, from) => {
     const ownPropertyNames = Object.getOwnPropertyNames(from);

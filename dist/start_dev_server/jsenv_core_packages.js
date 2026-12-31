@@ -3739,6 +3739,9 @@ const CONTENT_TYPE = {
 
   isTextual: (value) => {
     const mediaType = CONTENT_TYPE.asMediaType(value);
+    if (!mediaType) {
+      return false;
+    }
     if (mediaType.startsWith("text/")) {
       return true;
     }
@@ -6078,6 +6081,26 @@ const JS_QUOTES = {
     return defaultQuote;
   },
 
+  // Writes a string value as a JS string literal: what the literal evaluates
+  // to is "value", whatever backslashes it holds.
+  stringify: (
+    value,
+    { quote = "pickBest", canUseTemplateString, defaultQuote } = {},
+  ) => {
+    quote =
+      quote === "pickBest"
+        ? JS_QUOTES.pickBest(value, { canUseTemplateString, defaultQuote })
+        : quote;
+    const escaped = value.replace(
+      JS_VALUE_SPECIAL_CHARS[quote],
+      (char) => JS_VALUE_ESCAPES[char],
+    );
+    return `${quote}${escaped}${quote}`;
+  },
+
+  // Quotes the body of a literal already written as JS source: an escape
+  // sequence in "string" is kept as written, so a value must go through
+  // stringify instead.
   escapeSpecialChars: (
     string,
     {
@@ -6151,6 +6174,20 @@ const lineEndingEscapes = {
   "\r": "\\r",
   "\u2028": "\\u2028",
   "\u2029": "\\u2029",
+};
+const JS_VALUE_ESCAPES = {
+  "\\": "\\\\",
+  '"': '\\"',
+  "'": "\\'",
+  "`": "\\`",
+  "$": "\\$",
+  ...lineEndingEscapes,
+};
+const JS_VALUE_SPECIAL_CHARS = {
+  [DOUBLE]: /[\\"\n\r\u2028\u2029]/g,
+  [SINGLE]: /[\\'\n\r\u2028\u2029]/g,
+  // a raw "\r" in a template literal evaluates to "\n"
+  [BACKTICK]: /[\\`$\r]/g,
 };
 const JS_QUOTE_REPLACEMENTS = {
   [DOUBLE]: {
@@ -7245,7 +7282,7 @@ const resolvePackageSymlink = (packageDirectoryUrl) => {
 
 const applyFileSystemMagicResolution = (
   fileUrl,
-  { fileStat, magicDirectoryIndex, magicExtensions },
+  { fileStat, magicDirectoryIndex, magicExtensions, onUrlTried = () => {} },
 ) => {
   const result = {
     stat: null,
@@ -7255,6 +7292,7 @@ const applyFileSystemMagicResolution = (
     lastENOENTError: null,
   };
 
+  onUrlTried(fileUrl);
   if (fileStat === undefined) {
     try {
       fileStat = readEntryStatSync(new URL(fileUrl));
@@ -7280,6 +7318,7 @@ const applyFileSystemMagicResolution = (
       const subResult = applyFileSystemMagicResolution(indexFileUrl, {
         magicDirectoryIndex: false,
         magicExtensions,
+        onUrlTried,
       });
       return {
         ...result,
@@ -7297,6 +7336,7 @@ const applyFileSystemMagicResolution = (
     const urlFilename = urlToFilename(fileUrl);
     for (const extensionToTry of magicExtensions) {
       const urlCandidate = `${parentUrl}${urlFilename}${extensionToTry}`;
+      onUrlTried(urlCandidate);
       let stat;
       try {
         stat = readEntryStatSync(new URL(urlCandidate));
