@@ -187,6 +187,35 @@
           </section>
 
           <section class="demo-section">
+            <h2>
+              <code>edgeFade</code>
+            </h2>
+            <div class="demo-row">
+              <div>
+                <h3>
+                  <code>overflow="auto"</code>
+                </h3>
+                <Box className="scroller" overflow="auto" edgeFade>
+                  <Filler />
+                </Box>
+              </div>
+              <div>
+                <h3>
+                  on <code>body</code>
+                </h3>
+                <Box className="scroller" overflow="auto">
+                  <Box header className="part" padding="s">
+                    header
+                  </Box>
+                  <Box body edgeFade="3rem">
+                    <Filler />
+                  </Box>
+                </Box>
+              </div>
+            </div>
+          </section>
+
+          <section class="demo-section">
             <h2>focus outline</h2>
             <div class="demo-row">
               <div>

@@ -96,6 +96,68 @@ const css = /* css */ `
       overflow-clip-margin: padding-box calc((1lh - 1em) / 2);
     }
 
+    /* shortForm. The row is one line tall and hides what falls under it:
+       - the short form (::before) takes the whole first line, and is what the
+         ellipsis cuts;
+       - the text comes back over it by a margin of -100%, so the two together
+         are as wide as the text: it stays on the first line when it fits, and
+         wraps out of sight when it does not.
+       On the line they share, the text makes the line 4lh tall and the short
+       form sits at its end, 2lh down: out of sight too, without a background
+       painted over it. The line left between what shows and what is hidden is
+       for the clip margin above. */
+    .navi_text_forms {
+      display: block;
+      /* The widths the element offers its own layout, read from two lines
+         without height since the row counts for nothing (contain): the text at
+         most, the short form at least. */
+      &::before,
+      &::after {
+        display: block;
+        height: 0;
+        visibility: hidden;
+        overflow: clip;
+      }
+      &::before {
+        white-space: normal;
+        /* anywhere, and not break-word: the breaks count in min-content. */
+        overflow-wrap: anywhere;
+        content: attr(data-form-long);
+      }
+      &::after {
+        white-space: nowrap;
+        content: attr(data-form-short);
+      }
+    }
+    .navi_text_forms_row {
+      display: flex;
+      contain: inline-size;
+      height: 1lh;
+      flex-wrap: wrap;
+      align-content: flex-start;
+
+      &::before {
+        min-width: 0;
+        margin-bottom: 1lh;
+        flex: 0 0 100%;
+        align-self: flex-end;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: clip;
+        content: attr(data-form-short);
+        /* Silent: the text is there to be read. */
+        content: attr(data-form-short) / "";
+      }
+    }
+    .navi_text_form_long {
+      margin-inline-start: -100%;
+      padding-bottom: 3lh;
+      flex: 1 0 auto;
+      /* The baseline of the row is the one of the line that shows. */
+      align-self: baseline;
+      white-space: nowrap;
+    }
+
     &[data-skeleton] {
       /* Positioned for the overlay it draws, and only then: a text positioned
          for nothing is the containing block of whatever a caller stretches
@@ -533,6 +595,7 @@ const shouldInjectSpacingBetween = (left, right) => {
  *   bold?: boolean,
  *   noWrap?: boolean,
  *   maxLines?: number,
+ *   shortForm?: string,
  *   onTruncatedChange?: (truncated: boolean) => void,
  *   spacing?: string | number | import("preact").ComponentChildren,
  *   loading?: boolean,
@@ -562,11 +625,21 @@ const shouldInjectSpacingBetween = (left, right) => {
  *   content: `maxLines` sets `min-width: 0` here, but each `Box` between this
  *   one and the element that carries the width must set it too.
  *
+ * @param {string} [shortForm]
+ *   With `maxLines={1}`, the words that stand for the text when it does not fit
+ *   whole ("avec Mathias M." for "avec Mathias Moreau"), and that the ellipsis
+ *   cuts when they do not fit either. CSS alone decides. The text must be
+ *   strings. The document holds the text only: it is what a screen reader, a
+ *   copy and a test read. In a flex row the element takes the width of the
+ *   text and gives it back first; `minWidth="min-content"` has it stop at the
+ *   width of the short form, its neighbours giving way after that.
+ *
  * @param {(truncated: boolean) => void} [onTruncatedChange]
  *   Told whether `maxLines` cuts the text: once measured, then each time the
  *   answer changes — the text changing, the box resizing (a rotation, a wider
  *   column), a font arriving late. For a cut text that opens the whole of it
- *   on a press, and only when something is actually cut. While it is cut the
+ *   on a press, and only when something is actually cut. A `shortForm` shown in
+ *   its place counts as cut. While it is cut the
  *   element also wears `data-truncated`, for a rule to read. Nothing is
  *   measured or observed unless this is given; without `maxLines` nothing is
  *   ever cut.
@@ -648,6 +721,14 @@ export const Text = (props) => {
           : { ...props, noWrap: false };
     }
   }
+  if (props.shortForm && props.maxLines !== 1 && props.maxLines !== "1") {
+    if (import.meta.dev) {
+      console.warn(
+        `Text: "shortForm" stands for a text that does not fit on its line, and needs maxLines={1}.`,
+      );
+    }
+    props = { ...props, shortForm: undefined };
+  }
   if (props.onTruncatedChange) {
     return <TextReportingTruncation {...props} />;
   }
@@ -721,6 +802,16 @@ const TextShrinkWrap = (props) => {
 // scroll extent holds the padding, so a text cut inside its end padding would
 // read as fitting.
 const isTextTruncated = (element, maxLines) => {
+  const longForm = element.querySelector(
+    ":scope > .navi_text_forms .navi_text_form_long",
+  );
+  if (longForm) {
+    // Wrapped out of sight: the short form stands in its place.
+    const row = longForm.parentElement;
+    return (
+      longForm.getBoundingClientRect().top >= row.getBoundingClientRect().bottom
+    );
+  }
   if (maxLines === 1 || maxLines === "1") {
     const content = getContentEdges(element);
     // The ellipsis is painted over a line laid out at its full width. The
@@ -969,7 +1060,21 @@ const TextSkeleton = ({ loading, children, ...props }) => {
     </Text>
   );
 };
-const TextOverflow = ({ noWrap, spacing, capitalize, children, ...rest }) => {
+const TextOverflow = ({
+  noWrap,
+  spacing,
+  capitalize,
+  shortForm,
+  children,
+  ...rest
+}) => {
+  if (shortForm) {
+    const forms = renderTextForms(children, shortForm, capitalize);
+    if (forms) {
+      children = forms;
+      capitalize = false;
+    }
+  }
   return (
     <Text
       block
@@ -990,6 +1095,40 @@ const TextOverflow = ({ noWrap, spacing, capitalize, children, ...rest }) => {
     >
       {children}
     </Text>
+  );
+};
+const renderTextForms = (children, shortForm, capitalize) => {
+  const parts = toChildArray(children);
+  let long = "";
+  for (const part of parts) {
+    if (typeof part !== "string" && typeof part !== "number") {
+      if (import.meta.dev) {
+        console.warn(
+          `Text: "shortForm" stands for a text made of strings, this one holds an element. The short form is ignored.`,
+        );
+      }
+      return null;
+    }
+    long += part;
+  }
+  let short = shortForm;
+  if (capitalize) {
+    long = capitalizeFirstLetter(long);
+    short = capitalizeFirstLetter(short);
+  }
+  if (!long || long === short) {
+    return null;
+  }
+  return (
+    <span
+      className="navi_text_forms"
+      data-form-long={long}
+      data-form-short={short}
+    >
+      <span className="navi_text_forms_row" data-form-short={short}>
+        <span className="navi_text_form_long">{long}</span>
+      </span>
+    </span>
   );
 };
 const saysWhiteSpace = ({ noWrap, pre, preWrap, preLine }) => {

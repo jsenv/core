@@ -49,6 +49,7 @@ import {
   stringifyStyleValue,
 } from "./box_style_util.js";
 import { getDefaultDisplay } from "./display_defaults.js";
+import { resolveEdgeFade } from "./edge_fade.js";
 import { MountAfterPaint, MountNear } from "./box_mount.jsx";
 import { BoxScrollMemory } from "./box_scroll_memory.jsx";
 import {
@@ -461,6 +462,10 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   and cuts what sticks out along the other. Given an `id`, the box comes back
  *   where it was left, in pixels, when its page is come back to or reloaded; the
  *   `id` then names one scroller of the app.
+ * @param {boolean|number|string} [edgeFade] For a scrolling box: each edge with
+ *   more past it fades, and is sharp once the end is reached. A number (px) or
+ *   a length sets how far (1.5rem). With a `body`, goes on the `body`. Not for a
+ *   reversed column. See docs/scroll.md.
  * @param {boolean} [scrollResetOnNavigation=false] For a scrolling box with an
  *   `id`: opens at its start on every return, keeping nothing.
  * @param {boolean} [header] A part that stays put at the top of the scrolling
@@ -647,7 +652,7 @@ const computeBox = (props, parentBoxFlow) => {
     className,
 
     // style management
-    style,
+    style: styleProp,
     styleCSSVars = STYLE_CSS_VARS_DEFAULT,
     basePseudoState,
     pseudoState, // for demo purposes it's possible to control pseudo state from props
@@ -687,6 +692,7 @@ const computeBox = (props, parentBoxFlow) => {
     // answer (see self_interactions.js).
     selfInteractions,
     scrollResetOnNavigation,
+    edgeFade,
     ...rest
   } = props;
   if (selfInteractions) {
@@ -694,6 +700,7 @@ const computeBox = (props, parentBoxFlow) => {
       selfInteractionsAttributeValue(selfInteractions);
   }
   let as = asProp;
+  let style = styleProp;
   if (import.meta.dev && Object.hasOwn(rest, "action")) {
     // A control (Button, Link, a field) takes `action` off its props before
     // reaching here, so an `action` still present is one nothing will run. A
@@ -769,6 +776,23 @@ const computeBox = (props, parentBoxFlow) => {
     }
     if (flush) {
       rest["data-body-flush"] = "";
+    }
+  }
+  if (edgeFade) {
+    const axes = rest["data-scrollable"] || (body ? "y" : "");
+    const fade = resolveEdgeFade(edgeFade, axes);
+    if (fade) {
+      rest["data-edge-fade"] = fade.attribute;
+      style = {
+        "--navi-edge-fade-size": fade.size,
+        // What is scrolled into view stops before the fade, not under it.
+        "scrollPadding": `max(var(--navi-scroll-padding, var(--navi-s)), ${fade.size})`,
+        ...(typeof style === "string" ? normalizeStyles(style, "css") : style),
+      };
+    } else if (import.meta.dev) {
+      console.warn(
+        `Box: "edgeFade" is for a box that scrolls. Say which way with overflowX, overflowY or overflow, or put it on the "body" when the box has one.`,
+      );
     }
   }
   // A box that paints something of its own, or that insets what it holds, is

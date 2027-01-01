@@ -154,7 +154,8 @@ which export solves a problem.
   keyboard, a document wider than the screen. Before hand-writing an offset to
   clear a `FixedBar`.
 - `scroll.md`: where scrolling happens, a `List`'s `scroller`, a list or a box
-  that comes back, many items (`<List.Items>`), many sections (`<Box mount>`).
+  that comes back, many items (`<List.Items>`), many sections (`<Box mount>`),
+  an edge that fades where there is more (`edgeFade`).
   Before writing CSS to make something scroll, and before rendering a collection
   as `<List.Item>` children.
 - `z_index.md`: DOM order first, navi's bands, `aboveModals`. Before writing a

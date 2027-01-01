@@ -43,6 +43,7 @@ import {
   isScrollingOverflow,
 } from "../../box/box.jsx";
 import { stringifySpacingStyle } from "../../box/box_style_util.js";
+import { resolveEdgeFade } from "../../box/edge_fade.js";
 import { isGeneratedId } from "../../nav/browser_integration/document_state_signal.js";
 import { addListRead } from "../../nav/list_reads.js";
 import { RoutePageContext } from "../../nav/route_page_context.js";
@@ -299,17 +300,35 @@ const css = /* css */ `
     /* Even putting a scroll margin on the input won't fix */
     /* The only solution is to use scroll-margins on each item that can scroll */
     /* This is why these props are named list-scroll-spacing-top and applied via scroll-margin on items */
+    /* edgeFade: what is brought into view stops before the fade, past the
+       sticky header it starts after. Zero here for a list held by a fading
+       one; the fading list writes its own inline. */
+    --x-list-edge-fade-block: 0px;
+    --x-list-edge-fade-inline: 0px;
     --x-list-scroll-spacing-top: calc(
-      var(--list-header-height, 0px) + var(--list-scroll-padding-top, 0px)
+      var(--list-header-height, 0px) +
+        max(var(--list-scroll-padding-top, 0px), var(--x-list-edge-fade-block))
     );
     --x-list-scroll-spacing-bottom: calc(
-      var(--list-footer-height, 0px) + var(--list-scroll-padding-bottom, 0px)
+      var(--list-footer-height, 0px) +
+        max(
+          var(--list-scroll-padding-bottom, 0px),
+          var(--x-list-edge-fade-block)
+        )
     );
     --x-list-scroll-spacing-left: calc(
-      var(--list-header-width, 0px) + var(--list-scroll-padding-left, 0px)
+      var(--list-header-width, 0px) +
+        max(
+          var(--list-scroll-padding-left, 0px),
+          var(--x-list-edge-fade-inline)
+        )
     );
     --x-list-scroll-spacing-right: calc(
-      var(--list-footer-width, 0px) + var(--list-scroll-padding-right, 0px)
+      var(--list-footer-width, 0px) +
+        max(
+          var(--list-scroll-padding-right, 0px),
+          var(--x-list-edge-fade-inline)
+        )
     );
     /* The place an item takes in its scroll box once a hand lets go (snap),
        declared on every list so that a list inside an item of a snapping one
@@ -352,10 +371,18 @@ const css = /* css */ `
        the left (see the sticky parts below). */
     &:dir(rtl) {
       --x-list-scroll-spacing-left: calc(
-        var(--list-footer-width, 0px) + var(--list-scroll-padding-left, 0px)
+        var(--list-footer-width, 0px) +
+          max(
+            var(--list-scroll-padding-left, 0px),
+            var(--x-list-edge-fade-inline)
+          )
       );
       --x-list-scroll-spacing-right: calc(
-        var(--list-header-width, 0px) + var(--list-scroll-padding-right, 0px)
+        var(--list-header-width, 0px) +
+          max(
+            var(--list-scroll-padding-right, 0px),
+            var(--x-list-edge-fade-inline)
+          )
       );
     }
 
@@ -413,6 +440,9 @@ const css = /* css */ `
       --x-list-padding-right: 0px;
       --x-list-padding-bottom: 0px;
       --x-list-padding-left: 0px;
+      /* edgeFade starts past the list's sticky header and footer. */
+      --x-edge-fade-inset-top: var(--list-header-height, 0px);
+      --x-edge-fade-inset-bottom: var(--list-footer-height, 0px);
       /* This box carries the list's padding while the sizes it takes are the
          sizes of the list itself: the padding has to fit inside them rather
          than grow the box past its frame. */
@@ -443,6 +473,17 @@ const css = /* css */ `
        (overflow="auto", see data-scrollable-overflow in box.jsx).
        A vertical list keeps both: its width is the one it is given, and
        scrolling is the only way to what is wider (the columns of a table). */
+    &[data-horizontal] > .navi_list_scroll_container {
+      --x-edge-fade-inset-top: 0px;
+      --x-edge-fade-inset-bottom: 0px;
+      --x-edge-fade-inset-left: var(--list-header-width, 0px);
+      --x-edge-fade-inset-right: var(--list-footer-width, 0px);
+
+      &:dir(rtl) {
+        --x-edge-fade-inset-left: var(--list-footer-width, 0px);
+        --x-edge-fade-inset-right: var(--list-header-width, 0px);
+      }
+    }
     &[data-horizontal]:not([data-scroller], [data-flex-wrap], [data-grid]) {
       > .navi_list_scroll_container:not([data-scrollable-overflow]) {
         overflow-x: auto;
@@ -473,30 +514,52 @@ const css = /* css */ `
     &[data-snap]:not([data-scroller]) {
       > .navi_list_scroll_container {
         --x-list-scroll-spacing-top: calc(
-          var(--list-header-height, 0px) + var(--x-list-padding-top) +
-            var(--list-scroll-padding-top, 0px)
+          var(--list-header-height, 0px) +
+            max(
+              var(--x-list-padding-top) + var(--list-scroll-padding-top, 0px),
+              var(--x-list-edge-fade-block)
+            )
         );
         --x-list-scroll-spacing-bottom: calc(
-          var(--list-footer-height, 0px) + var(--x-list-padding-bottom) +
-            var(--list-scroll-padding-bottom, 0px)
+          var(--list-footer-height, 0px) +
+            max(
+              var(--x-list-padding-bottom) +
+                var(--list-scroll-padding-bottom, 0px),
+              var(--x-list-edge-fade-block)
+            )
         );
         --x-list-scroll-spacing-left: calc(
-          var(--list-header-width, 0px) + var(--x-list-padding-left) +
-            var(--list-scroll-padding-left, 0px)
+          var(--list-header-width, 0px) +
+            max(
+              var(--x-list-padding-left) + var(--list-scroll-padding-left, 0px),
+              var(--x-list-edge-fade-inline)
+            )
         );
         --x-list-scroll-spacing-right: calc(
-          var(--list-footer-width, 0px) + var(--x-list-padding-right) +
-            var(--list-scroll-padding-right, 0px)
+          var(--list-footer-width, 0px) +
+            max(
+              var(--x-list-padding-right) +
+                var(--list-scroll-padding-right, 0px),
+              var(--x-list-edge-fade-inline)
+            )
         );
 
         &:dir(rtl) {
           --x-list-scroll-spacing-left: calc(
-            var(--list-footer-width, 0px) + var(--x-list-padding-left) +
-              var(--list-scroll-padding-left, 0px)
+            var(--list-footer-width, 0px) +
+              max(
+                var(--x-list-padding-left) +
+                  var(--list-scroll-padding-left, 0px),
+                var(--x-list-edge-fade-inline)
+              )
           );
           --x-list-scroll-spacing-right: calc(
-            var(--list-header-width, 0px) + var(--x-list-padding-right) +
-              var(--list-scroll-padding-right, 0px)
+            var(--list-header-width, 0px) +
+              max(
+                var(--x-list-padding-right) +
+                  var(--list-scroll-padding-right, 0px),
+                var(--x-list-edge-fade-inline)
+              )
           );
         }
         &:not([navi-list-gliding]) {
@@ -1362,6 +1425,7 @@ const LIST_SCROLL_BOX_CSS_VARS = {
   paddingRight: "--x-list-padding-right",
   paddingBottom: "--x-list-padding-bottom",
   paddingLeft: "--x-list-padding-left",
+  edgeFadeSize: ["--navi-edge-fade-size", "width"],
 };
 const SNAP_SET = new Set(["start", "center", "end"]);
 
@@ -1444,6 +1508,7 @@ const ListUI = (props) => {
     error,
     horizontal,
     snap,
+    edgeFade: edgeFadeProp,
     spacing,
     overflow,
     overflowX,
@@ -1456,6 +1521,15 @@ const ListUI = (props) => {
       `List: snap ${JSON.stringify(snap)} is not an alignment; it takes "start", "center" or "end".`,
     );
   }
+  if (import.meta.dev && edgeFadeProp && scroller !== "self") {
+    console.warn(
+      `List: "edgeFade" fades the edges of the list's own scroll box, and something else scrolls this one (scroller). Put it on the box that scrolls.`,
+    );
+  }
+  const edgeFade =
+    scroller === "self"
+      ? resolveEdgeFade(edgeFadeProp, horizontal ? "x" : "y")
+      : null;
   // Remembered by name, and a name made up at render (see ListFirstResolver)
   // names no list a later mount would recognize.
   const listId = rest.id;
@@ -1843,6 +1917,8 @@ const ListUI = (props) => {
       navi-refreshing={listItems.refreshingSignal.value ? "" : undefined}
       navi-error={error ? "" : undefined}
       styleCSSVars={LIST_STYLE_CSS_VARS}
+      edgeFadeBlock={horizontal ? undefined : edgeFade?.size}
+      edgeFadeInline={horizontal ? edgeFade?.size : undefined}
       pseudoClasses={LIST_PSEUDO_CLASSES}
       hasChildUsingForwardedProps
       childPropSet={LIST_TRACK_PROP_SET}
@@ -1897,6 +1973,7 @@ const ListUI = (props) => {
         overflow={overflow}
         overflowX={scrollBoxOverflowX}
         overflowY={scrollBoxOverflowY}
+        edgeFade={edgeFade}
         scrollBoxPaddingProps={scrollBoxPaddingProps}
       >
         {content}
@@ -1994,6 +2071,7 @@ const ListContent = ({
   overflow,
   overflowX,
   overflowY,
+  edgeFade,
   scrollBoxPaddingProps,
   children,
 }) => {
@@ -2011,6 +2089,8 @@ const ListContent = ({
         overflowX={overflowX}
         overflowY={overflowY}
         styleCSSVars={LIST_SCROLL_BOX_CSS_VARS}
+        data-edge-fade={edgeFade?.attribute}
+        edgeFadeSize={edgeFade?.size}
         {...scrollBoxPaddingProps}
       >
         <UnorderedList
@@ -2056,6 +2136,8 @@ const LIST_STYLE_CSS_VARS = {
   borderRadius: "--list-border-radius",
   borderWidth: "--list-border-width",
   backgroundColor: "--list-background-color",
+  edgeFadeBlock: ["--x-list-edge-fade-block", "width"],
+  edgeFadeInline: ["--x-list-edge-fade-inline", "width"],
 };
 const LIST_PSEUDO_CLASSES = [
   ":hover",
@@ -10400,6 +10482,11 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   that no card rests cut in half (`<List horizontal snap="start">`). Only with
  *   `scroller="self"`. Costs one element per item left out of the render window:
  *   for tens or hundreds of items, not a long feed (see docs/scroll.md).
+ * @param {boolean|number|string} [props.edgeFade]
+ *   Each edge of the list's own scroll box fades while it hides items, and is
+ *   sharp once the end is reached; a number (px) or a length sets how far
+ *   (1.5rem). A sticky header or footer stays sharp, a sticky group label fades
+ *   with the items. Only with `scroller="self"` (see docs/scroll.md).
  * @param {string} [props.overflow]
  *   `"visible"` lets the items paint outside the list (a badge crossing the
  *   edge), and gives up scrolling. A horizontal list scrolls along x only and

@@ -7,6 +7,7 @@ Where a navigation LANDS (a push, a `#id`, a back, a row of tabs) is in
 [navigation.md](./navigation.md#where-a-navigation-lands-the-scroll).
 
 - [What makes header/body/footer work: the overflow](#what-makes-headerbodyfooter-work-the-overflow)
+- [A fade where there is more: `edgeFade`](#a-fade-where-there-is-more-edgefade)
 - [1. The document scrolls](#1-the-document-scrolls)
 - [2. A part of the document scrolls](#2-a-part-of-the-document-scrolls)
 - [3. A popup scrolls](#3-a-popup-scrolls)
@@ -63,6 +64,24 @@ ring; `--navi-scroll-padding` changes that room.
 
 Demos: `src/box/demos/8_scrollable_demo.html`,
 `src/box/demos/9_scrollable_z_index_demo.html`.
+
+## A fade where there is more: `edgeFade`
+
+```jsx
+<Box overflowX="auto" edgeFade>…</Box>
+<List maxHeight="300" edgeFade="2rem">…</List>
+```
+
+It says that the content goes on past an edge: each edge fades only while
+something is hidden behind it, and a box whose content fits has no fade. What is
+scrolled into view stops short of it. Do not write a `mask-image` by hand: one
+that stands there for good still says "there is more" at the end.
+
+- **It goes on what scrolls**: the `body` when there is one, and a `List` only
+  when it is the scroller (`scroller="self"`).
+- **The header and footer of a list stay sharp.** A sticky group label does not:
+  it fades with the items.
+- A browser without scroll timelines draws sharp edges.
 
 ## 1. The document scrolls
 

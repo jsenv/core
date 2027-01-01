@@ -61,6 +61,21 @@ The prop is the same on a `Picker`'s value (1 by default), a `Spin`'s value,
 `Binder`'s tab labels and a [`BadgeList`](#badgelist)'s rows. On a plain `Box` it
 is the raw CSS mapping.
 
+### Shorter words before the ellipsis: `shortForm`
+
+```jsx
+<Text maxLines={1} shortForm="Quarters">
+  Quarter-finals
+</Text>
+```
+
+The short words are drawn when the long ones do not fit, and the ellipsis comes
+only when the short ones do not fit either. Nothing is measured, and what is read
+aloud or copied is always the long text. Both forms are strings.
+
+In a flex row, `minWidth="min-content"` keeps the text from getting narrower
+than its short form.
+
 ## A row: icon, text, icon
 
 One question decides how the row is built: **when there is not enough room, does

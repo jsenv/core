@@ -105,6 +105,10 @@
               <h2 id="s-text-align">Text Align</h2>
               <TextAlignSection />
             </section>
+            <section>
+              <h2 id="s-short-form">shortForm</h2>
+              <ShortFormSection />
+            </section>
           </div>
         );
       };
@@ -176,6 +180,9 @@
               </li>
               <li>
                 <a href="#s-text-align">Text Align</a>
+              </li>
+              <li>
+                <a href="#s-short-form">shortForm</a>
               </li>
             </ol>
           </nav>
@@ -867,6 +874,18 @@
           </Box>
         );
       };
+
+      const ShortFormSection = () => (
+        <Box flex="y" spacing="s">
+          {[220, 140, 70].map((width) => (
+            <Box key={width} width={width} border="1px solid #ccc">
+              <Text maxLines={1} shortForm="with Mathias M.">
+                with Mathias Moreau
+              </Text>
+            </Box>
+          ))}
+        </Box>
+      );
 
       const TextAlignSection = () => {
         const shortText = "Short text";
