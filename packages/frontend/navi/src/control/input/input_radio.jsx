@@ -1,8 +1,10 @@
-import { useRef } from "preact/hooks";
+import { useContext, useRef } from "preact/hooks";
 
 import { Box } from "@jsenv/navi/src/box/box.jsx";
 import { LoadingOutline } from "../../graphic/loading/loading_outline.jsx";
 import { useAccentColorAttributes } from "../../utils/use_accent_color_attributes.js";
+import { useGeneratedId } from "../../utils/use_generated_id.js";
+import { RadioGroupSegmentedContext } from "./radio_group_context.js";
 import { useCheckableProps } from "./use_checkable_props.js";
 
 const css = /* css */ `
@@ -103,6 +105,12 @@ const css = /* css */ `
       --height: auto;
       --outline-offset: 2px;
       --outline-width: 2px;
+    }
+    .navi_radio[data-variant="segment"] {
+      --margin: 0;
+      --outline-offset: 0px;
+      --width: auto;
+      --height: auto;
     }
     .navi_radio[data-variant="button"] {
       --margin: 0;
@@ -228,6 +236,13 @@ const css = /* css */ `
       &[data-checked] {
         --x-background-color: rgba(0, 0, 0, 0.15);
       }
+    }
+
+    /* Segment variant: words in the letter of the group around them (the rest
+       of its look is the group's, radio_group.jsx) */
+    &[data-variant="segment"] {
+      font-size: inherit;
+      font-family: inherit;
     }
 
     /* Radio variant */
@@ -395,29 +410,42 @@ const InputRadioHeadless = (props) => {
     />
   );
 };
-const VARIANT_SET = new Set(["icon", "button", "radio"]);
+const VARIANT_SET = new Set(["icon", "button", "radio", "segment"]);
 const InputRadioFieldInterface = (props) => {
   import.meta.css = css;
   const [radioRootProps, radioHostProps] = useCheckableProps(props);
   const { icon, variant } = props;
-  let variantResolved = variant || (icon ? "icon" : "radio");
+  const segmented = useContext(RadioGroupSegmentedContext);
+  let variantResolved =
+    variant || (segmented ? "segment" : icon ? "icon" : "radio");
   if (variant && !VARIANT_SET.has(variant)) {
     console.warn(
       `InputRadio: unsupported variant "${variant}". Falling back to "radio".`,
     );
     variantResolved = "radio";
   }
-  const { basePseudoState, checked } = radioHostProps;
+  const { basePseudoState, checked, children } = radioHostProps;
+  const isSegment = variantResolved === "segment";
+  const wordsId = useGeneratedId();
   const loading = basePseudoState[":-navi-loading"];
   const boxRef = useRef();
   // The icon is the app's drawing: the radio paints nothing with the accent.
-  const accentPainted = variantResolved !== "icon";
+  const accentPainted = variantResolved !== "icon" && !isSegment;
   useAccentColorAttributes(boxRef, props.accentColor, {
     elementSelector: ".navi_radio_accent_probe",
     enabled: accentPainted,
   });
   let visualVNode;
-  if (variantResolved === "icon" || icon) {
+  if (isSegment) {
+    visualVNode = (
+      <>
+        {icon}
+        <span className="navi_radio_words" id={wordsId}>
+          {children}
+        </span>
+      </>
+    );
+  } else if (variantResolved === "icon" || icon) {
     visualVNode = Array.isArray(icon) ? icon[checked ? 1 : 0] : icon;
   } else {
     // variantResolved === "radio"
@@ -435,6 +463,7 @@ const InputRadioFieldInterface = (props) => {
       icon={undefined}
       variant={undefined}
       data-variant={variantResolved}
+      navi-segment={isSegment ? "" : undefined}
       baseClassName="navi_radio"
       pseudoStateSelector=".navi_control_input"
       basePseudoState={basePseudoState}
@@ -455,7 +484,18 @@ const InputRadioFieldInterface = (props) => {
         color="var(--loader-color)"
       />
       {visualVNode}
-      <RealInputRadio {...radioHostProps} />
+      <RealInputRadio
+        {...radioHostProps}
+        {...(isSegment
+          ? {
+              "children": undefined,
+              "aria-labelledby":
+                radioHostProps["aria-label"] === undefined
+                  ? (radioHostProps["aria-labelledby"] ?? wordsId)
+                  : radioHostProps["aria-labelledby"],
+            }
+          : undefined)}
+      />
     </Box>
   );
 };

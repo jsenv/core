@@ -71,7 +71,22 @@ is the raw CSS mapping.
 
 The short words are drawn when the long ones do not fit, and the ellipsis comes
 only when the short ones do not fit either. Nothing is measured, and what is read
-aloud or copied is always the long text. Both forms are strings.
+aloud or copied is always the long text. Every form is a string.
+
+A list gives up detail piece by piece, from the longest to the shortest:
+
+```jsx
+<Text
+  maxLines={1}
+  shortForm={["Wednesday, Sep 17 · 8pm", "Wed, 9/17 · 8pm", "9/17 · 8pm"]}
+>
+  Wednesday, September 17 · 8pm
+</Text>
+```
+
+What must stay next to the words (the hour above) goes in every form, not in a
+sibling: a text showing a short form is still as wide as the room it was given,
+and a neighbour would stand away from it.
 
 In a flex row, `minWidth="min-content"` keeps the text from getting narrower
 than its short form.

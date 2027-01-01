@@ -136,7 +136,7 @@ const css = /* css */ `
       flex-wrap: wrap;
       align-content: flex-start;
 
-      &::before {
+      &[data-form-short]::before {
         min-width: 0;
         margin-bottom: 1lh;
         flex: 0 0 100%;
@@ -156,6 +156,21 @@ const css = /* css */ `
       /* The baseline of the row is the one of the line that shows. */
       align-self: baseline;
       white-space: nowrap;
+
+      /* A form between the longest and the shortest: as silent as the
+         shortest. */
+      &[data-form]::before {
+        content: attr(data-form);
+        content: attr(data-form) / "";
+      }
+    }
+    /* More than two forms: the place of the short one is taken by a row of the
+       same kind, which chooses among the forms left. */
+    .navi_text_forms_row > .navi_text_forms_row {
+      min-width: 0;
+      margin-bottom: 1lh;
+      flex: 0 0 100%;
+      align-self: flex-end;
     }
 
     &[data-skeleton] {
@@ -595,7 +610,7 @@ const shouldInjectSpacingBetween = (left, right) => {
  *   bold?: boolean,
  *   noWrap?: boolean,
  *   maxLines?: number,
- *   shortForm?: string,
+ *   shortForm?: string | string[],
  *   onTruncatedChange?: (truncated: boolean) => void,
  *   spacing?: string | number | import("preact").ComponentChildren,
  *   loading?: boolean,
@@ -625,10 +640,11 @@ const shouldInjectSpacingBetween = (left, right) => {
  *   content: `maxLines` sets `min-width: 0` here, but each `Box` between this
  *   one and the element that carries the width must set it too.
  *
- * @param {string} [shortForm]
+ * @param {string|string[]} [shortForm]
  *   With `maxLines={1}`, the words that stand for the text when it does not fit
  *   whole ("avec Mathias M." for "avec Mathias Moreau"), and that the ellipsis
- *   cuts when they do not fit either. CSS alone decides. The text must be
+ *   cuts when they do not fit either. A list goes from the longest to the
+ *   shortest, and the first that fits is drawn. CSS alone decides. The text must be
  *   strings. The document holds the text only: it is what a screen reader, a
  *   copy and a test read. In a flex row the element takes the width of the
  *   text and gives it back first; `minWidth="min-content"` has it stop at the
@@ -803,7 +819,7 @@ const TextShrinkWrap = (props) => {
 // read as fitting.
 const isTextTruncated = (element, maxLines) => {
   const longForm = element.querySelector(
-    ":scope > .navi_text_forms .navi_text_form_long",
+    ":scope > .navi_text_forms > .navi_text_forms_row > .navi_text_form_long",
   );
   if (longForm) {
     // Wrapped out of sight: the short form stands in its place.
@@ -1111,23 +1127,48 @@ const renderTextForms = (children, shortForm, capitalize) => {
     }
     long += part;
   }
-  let short = shortForm;
-  if (capitalize) {
-    long = capitalizeFirstLetter(long);
-    short = capitalizeFirstLetter(short);
-  }
-  if (!long || long === short) {
+  if (!long) {
     return null;
   }
+  const forms = [];
+  for (let form of [long, ...[shortForm].flat()]) {
+    if (!form) {
+      continue;
+    }
+    if (capitalize) {
+      form = capitalizeFirstLetter(form);
+    }
+    if (form !== forms.at(-1)) {
+      forms.push(form);
+    }
+  }
+  if (forms.length === 1) {
+    return null;
+  }
+  const shortest = forms.at(-1);
+  const renderRow = (index) => {
+    const nextIsShortest = index === forms.length - 2;
+    return (
+      <span
+        className="navi_text_forms_row"
+        data-form-short={nextIsShortest ? shortest : undefined}
+      >
+        {nextIsShortest ? null : renderRow(index + 1)}
+        {index === 0 ? (
+          <span className="navi_text_form_long">{forms[0]}</span>
+        ) : (
+          <span className="navi_text_form_long" data-form={forms[index]} />
+        )}
+      </span>
+    );
+  };
   return (
     <span
       className="navi_text_forms"
-      data-form-long={long}
-      data-form-short={short}
+      data-form-long={forms[0]}
+      data-form-short={shortest}
     >
-      <span className="navi_text_forms_row" data-form-short={short}>
-        <span className="navi_text_form_long">{long}</span>
-      </span>
+      {renderRow(0)}
     </span>
   );
 };

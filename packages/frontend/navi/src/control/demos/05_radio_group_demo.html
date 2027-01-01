@@ -76,6 +76,7 @@
             <div>
               <TableOfContents />
               <StandaloneDemo />
+              <SegmentedDemo />
               <ImageButtonDemo />
               <InFormDemo />
               <RequiredDemo />
@@ -93,6 +94,9 @@
             <ol style={{ margin: 0, paddingLeft: "20px", lineHeight: "2" }}>
               <li>
                 <a href="#standalone">Standalone</a>
+              </li>
+              <li>
+                <a href="#segmented">Segmented</a>
               </li>
               <li>
                 <a href="#image-buttons">Horizontal, image buttons</a>
@@ -172,6 +176,49 @@
             </RadioGroup>
 
             <CallLog entries={entries} onClear={clear} />
+          </div>
+        );
+      };
+
+      const SegmentedDemo = () => {
+        return (
+          <div class="demo-section" id="segmented">
+            <h2>Segmented</h2>
+            <RadioGroup segmented defaultValue="all" aria-label="Courts">
+              <Input type="radio" value="all">
+                Everywhere
+              </Input>
+              <Input type="radio" value="covered">
+                Indoor
+              </Input>
+              <Input type="radio" value="outdoor">
+                Outdoor
+              </Input>
+            </RadioGroup>
+            <br />
+            <RadioGroup
+              segmented
+              expandX
+              defaultValue="department"
+              aria-label="Zone"
+              borderRadius="999px"
+              marginTop="m"
+              style={{
+                "--segment-color": "#002853",
+                "--segment-color-checked": "white",
+                "--segment-background-color-checked": "#002853",
+              }}
+            >
+              <Input type="radio" value="club">
+                Club
+              </Input>
+              <Input type="radio" value="department">
+                Department
+              </Input>
+              <Input type="radio" value="country" disabled>
+                Country
+              </Input>
+            </RadioGroup>
           </div>
         );
       };

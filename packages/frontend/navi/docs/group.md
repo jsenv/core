@@ -102,5 +102,7 @@ padding) already stop them.
   See [control_object.md](./control_object.md).
 - Radio buttons or checkboxes sharing a name and a validation: `RadioGroup` /
   `CheckboxGroup`. Put them inside a `Group` if they also share a frame.
+- One question among a few positions, the checked one on a surface that glides:
+  `<RadioGroup segmented>`, which draws its own frame.
 - Controls that are ONE value with words written inside the frame (the hours and
   the minutes of "07h30"): `SpinGroup`, which drops the members' frames.

@@ -91,7 +91,8 @@ import { resolveInputProps } from "./resolve_input_props.js";
  *   drawn. `"button"` is a button that stays pressed (a mode, show/hide, a
  *   setting), its children being its words and its accessible name; without
  *   children it is a square around its checkmark, or its `icon`, which takes an
- *   `[off, on]` pair.
+ *   `[off, on]` pair. A radio inside a `<RadioGroup segmented>` is drawn as one
+ *   of its positions, its children being its words and its accessible name.
  * @param {"discrete"} [buttonVariant] A checkbox drawn as that variant of
  *   `Button`, no box at rest and a wash on hover. Implies `variant="button"`.
  * @param {"GET"|"POST"|"PUT"|"PATCH"|"DELETE"} [actionVerb] What a plain
