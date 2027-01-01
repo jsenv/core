@@ -79,6 +79,26 @@ Never from where the previous one was heading. The traps:
   border's width, and rapid back-and-forth drifts the whole track.
 - An already-moving element gets `ease-out`, not `ease`, which would stall it.
 
+## Until the target is known, keep the current size
+
+When what comes next is still loading, its size is unknown. Do not animate towards the size of
+"nothing" or of a default: the user sees two movements, often there and back, for a change that may
+not exist. **Hold the size on screen, and move once, when the real target is known.**
+
+- The current size is also the best guess: the next state usually resembles the one before it (a
+  rainy day follows a rainy day).
+- It holds even when the target was likely to differ: one late movement is better than an
+  intermediate size that was never true.
+- "Unknown" and "known to be empty" are two states, and the code must tell them apart. A boolean
+  like `hasRain = Boolean(data?.rain)` merges them, and collapses the box at each load.
+- "Known" includes a failure, and an answer that will never come: the box then goes to its empty size
+  instead of holding forever.
+- With nothing on screen before (a first display), there is no size to hold: see
+  [First paint](#first-paint).
+
+To verify, delay the answer and log the height at each frame: it is constant until the answer, then
+goes one way only.
+
 ## The pace is the distance
 
 Time scales with what is left to cover: a move interrupted a fifth of the way and

@@ -133,8 +133,9 @@ refined by a keystroke — the blank is what is wrong, and the action says so:
 const searchAddresses = createAction(search, { inheritData: true });
 ```
 
-The new instance then starts on what the previous one held, its failure
-included, with `loading` true. A resource declares this for its reads: one item
+The instance moved to then holds what the previous one held, its failure
+included, with `loading` true, until it answers: also when it was asked ahead
+(a prefetch) and is still running. A resource declares this for its reads: one item
 starts on nothing, a list hands over
 ([resource.md](./resource.md#what-a-read-shows-while-its-params-move)). A
 binding overrides it, in either direction:

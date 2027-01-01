@@ -1085,12 +1085,6 @@ export const createAction = (callback, rootOptions = {}) => {
       data,
       meta = {},
       completeSideEffect,
-      // What a binding moving to these params hands over (inheritData, see
-      // createActionProxyFromSignal): the instance starts on it, but it is
-      // another question's answer, never this instance's own — a reset goes
-      // back to the declared `value`, not to it.
-      standInValue,
-      standInError,
     } = options;
     if (!Object.hasOwn(options, "params")) {
       // even undefined should be respected it's only when not provided at all we use default
@@ -1111,12 +1105,8 @@ export const createAction = (callback, rootOptions = {}) => {
     // kept from the previous document — is set before any run completes, and
     // is not one (see readActionAsyncData).
     const answeredSignal = signal(false);
-    const errorSignal = signal(
-      standInError === undefined ? error : standInError,
-    );
-    const valueSignal = signal(
-      standInValue === undefined ? valueInitial : standInValue,
-    );
+    const errorSignal = signal(error);
+    const valueSignal = signal(valueInitial);
     const dataSignal = valueToData
       ? computed(() => valueToData(valueSignal.value))
       : valueSignal;
@@ -1877,6 +1867,26 @@ export const createAction = (callback, rootOptions = {}) => {
         });
       };
 
+      // What a binding moving to these params hands over (inheritData, see
+      // createActionProxyFromSignal), until this instance answers. It is
+      // another question's answer, never this instance's own: it does not count
+      // as answered, and a reset goes back to the declared `value`, not to it.
+      // What the instance holds of its own stays: its answer, a provisional
+      // value, the failure of a run asked ahead.
+      const takeStandIn = ({ value, error }) => {
+        if (answeredSignal.peek()) {
+          return;
+        }
+        writeActionState(() => {
+          if (value !== undefined && valueSignal.peek() === valueInitial) {
+            valueSignal.value = value;
+          }
+          if (error !== undefined && errorSignal.peek() === undefined) {
+            errorSignal.value = error;
+          }
+        });
+      };
+
       const privateProperties = {
         valueInitial,
         provisionalValue,
@@ -1890,6 +1900,7 @@ export const createAction = (callback, rootOptions = {}) => {
 
         performRun,
         performReset,
+        takeStandIn,
 
         nameSignal: actionNameSignal,
         callSourceSignal: actionCallSourceSignal,
@@ -1926,7 +1937,7 @@ export const createAction = (callback, rootOptions = {}) => {
  * @param {Object} action - The base action to proxy
  * @param {Signal} paramsSignal - Signal containing parameters for the action
  * @param {Object} options - Configuration options
- * @param {boolean} options.inheritData - Whether a new target action starts with the previous target's value
+ * @param {boolean} options.inheritData - Whether a target action without an answer yet holds the previous target's value
  *   and error, instead of nothing. Defaults to what the action declares (createAction).
  *   When true, the facade stays on the latest known data: `action.dataSignal.value` only changes when a
  *   new action completes, not when it starts loading. Code that needs to distinguish loading state can still
@@ -1976,17 +1987,22 @@ const createActionProxyFromSignal = (
   const currentActionSignal = signal(action);
 
   const createTarget = (params) => {
+    const target = action.bindParams(params);
     // `undefined` is "nothing to ask": no answer is coming to replace a stand-in,
     // and that one instance is shared by every binding of the action.
     if (inheritData && params !== undefined) {
-      const previousActionTarget = actionTargetPreviousWeakRef?.deref();
-      const previousTarget = previousActionTarget || action;
-      return action.bindParams(params, {
-        standInError: previousTarget.errorSignal.peek(),
-        standInValue: previousTarget.valueSignal.peek(),
-      });
+      const previousTarget = actionTargetPreviousWeakRef?.deref() || action;
+      if (previousTarget !== target) {
+        // Handed over on arrival, not at the creation of the target: it may
+        // exist already without an answer, asked ahead (a prefetch, a
+        // neighbour prerun) and still running.
+        getActionPrivateProperties(target).takeStandIn({
+          value: previousTarget.valueSignal.peek(),
+          error: previousTarget.errorSignal.peek(),
+        });
+      }
     }
-    return action.bindParams(params);
+    return target;
   };
 
   let isUpdatingTarget = false;
@@ -2226,6 +2242,7 @@ const createActionProxyFromSignal = (
 
       performRun: proxyPrivateMethod("performRun"),
       performReset: proxyPrivateMethod("performReset"),
+      takeStandIn: proxyPrivateMethod("takeStandIn"),
     };
     onActionTargetChange(() => {
       proxyPrivateProperties.childActionWeakSet =
