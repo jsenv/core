@@ -87,6 +87,12 @@ const SAFE_AREA_CSS = /* css */ `
     initial-value: 0px;
   }
 
+  @property --navi-free-band-height {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+
   @layer navi {
     /* Layered whole, rules included: the two rules below are offers, not
        structure. [data-navi-safe-area] is an attribute the app puts on its own
@@ -170,6 +176,23 @@ const SAFE_AREA_CSS = /* css */ `
           max(env(safe-area-inset-left), var(--navi-fixed-bar-space-left))
       );
 
+      /* What is left between the top and bottom edges, for a page that must
+         fit the screen or fill it: level 2, and the strips stuck under a bar
+         (useTransitionCover).
+
+         Counted down from 100dvh rather than --navi-vvh: a keyboard that
+         shrinks the visual viewport covers the bottom bar, so the two take the
+         same room and the larger one counts, not their sum. */
+      --navi-free-band-height: calc(
+        100dvh - var(--navi-safe-area-inset-top) - max(
+            var(--navi-safe-area-inset-bottom),
+            100dvh - var(--navi-vvh)
+          ) - var(--navi-transition-cover-top, 0px) - var(
+            --navi-transition-cover-bottom,
+            0px
+          )
+      );
+
       /* The document is the scrollport in the common case, and something the
          browser scrolls to — an anchor, a focused field, a restored position —
          landing under a bar is never what anyone wants. */
@@ -233,6 +256,12 @@ const SAFE_AREA_CSS = /* css */ `
       );
       --navi-safe-area-inset-left: calc(
         var(--navi-app-inset-left) + env(safe-area-inset-left, 0px)
+      );
+      --navi-free-band-height: calc(
+        100dvh - var(--navi-safe-area-inset-top) - max(
+            var(--navi-safe-area-inset-bottom),
+            100dvh - var(--navi-vvh)
+          )
       );
     }
 

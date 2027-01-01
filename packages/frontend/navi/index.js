@@ -337,6 +337,7 @@ export { TextBox } from "./src/text/text_box.jsx";
 export { Time, TimeRange } from "./src/text/time.jsx";
 export { Title, useTitleLevel } from "./src/text/title.jsx";
 export { Unit } from "./src/text/unit.jsx";
+export { VisuallyHidden } from "./src/text/visually_hidden.jsx";
 
 // Graphics
 export { Image } from "./src/graphic/image.jsx";

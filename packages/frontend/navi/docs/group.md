@@ -37,7 +37,9 @@ Live examples: `src/control/demos/15_group_demo.html`.
 - **Seams**: the two borders along a seam become one line. Members that draw no
   border have no line to share: `seamColor` (and `seamWidth`, 1px by default)
   paints one between them. In css, `--group-seam-color` and `--group-seam-width`,
-  set on the group or around it.
+  set on the group or around it. That is the divided card of a settings screen,
+  rows of `Link` or `Box` in one frame:
+  `<Group row seamColor={line} border={`1px solid ${line}`} borderRadius="s">`.
 - **Corners**: a member loses the radius on each side where it faces another
   member. A single member keeps its own radius.
 - **Members only**: a `Dialog`, `Popover` or callout written next to the button

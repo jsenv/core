@@ -14,6 +14,8 @@
  * own.
  */
 
+import { VisuallyHidden } from "../text/visually_hidden.jsx";
+
 const css = /* css */ `
   .navi_badge_mark {
     position: absolute;
@@ -40,15 +42,6 @@ const css = /* css */ `
     &[data-dot][data-on="icon"] {
       width: var(--navi-badge-mark-size, 40%);
     }
-  }
-
-  .navi_badge_mark_label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    white-space: nowrap;
-    clip-path: inset(50%);
-    overflow: hidden;
   }
 `;
 
@@ -78,9 +71,8 @@ export const BadgeMark = ({ badge, on }) => {
 };
 
 export const BadgeMarkLabel = ({ children }) => {
-  import.meta.css = css;
   // The leading space: it is read right after the host's own text.
-  return <span className="navi_badge_mark_label"> {children}</span>;
+  return <VisuallyHidden> {children}</VisuallyHidden>;
 };
 
 // How a host says what its mark means. A name given by `aria-label` replaces

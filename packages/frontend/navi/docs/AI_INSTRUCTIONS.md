@@ -102,8 +102,8 @@ which export solves a problem.
 - `control_object.md`: one value made of several controls (`ControlGroup`,
   `Form`, `<Picker type="object">`). Before putting anything in a picker popup or
   lazy-mounting anything that holds named controls.
-- `group.md`: `<Group>`, several controls reading as one framed object. Before
-  negative margins or `border-radius: 0` by hand.
+- `group.md`: `<Group>`, several controls or rows reading as one framed object. Before
+  negative margins, `border-radius: 0` or a line between two rows by hand.
 - `form_changed.md`: a form sends nothing when nothing changed. Before
   `canSendWhileUnchanged`, and before a control inside a group whose value it has
   no business joining.

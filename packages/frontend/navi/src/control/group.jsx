@@ -134,13 +134,13 @@ const css = /* css */ `
     &:not([data-vertical]) {
       /* A member with a member before it: its left corners are on that seam,
          and it is the one pulled back so the two borders there become one
-         line — same relationship, so the same rule. */
+         line — same relationship, so the same rule. A seam width says the
+         members draw no border: there is nothing to cover, they stand that
+         far apart and the line fills the gap. */
       > *:not([navi-out-of-flow]) ~ *:not([navi-out-of-flow]) {
-        margin-left: calc(
-          var(--group-seam-width, 0px) - var(
-              --border-width,
-              var(--group-border-width)
-            )
+        margin-left: var(
+          --group-seam-width,
+          calc(-1 * var(--border-width, var(--group-border-width)))
         );
 
         --x-corner-top-left-radius: 0;
@@ -165,11 +165,9 @@ const css = /* css */ `
       /* A member with a member above it — see the horizontal block's own
          comments, this is the same thing turned a quarter. */
       > *:not([navi-out-of-flow]) ~ *:not([navi-out-of-flow]) {
-        margin-top: calc(
-          var(--group-seam-width, 0px) - var(
-              --border-width,
-              var(--group-border-width)
-            )
+        margin-top: var(
+          --group-seam-width,
+          calc(-1 * var(--border-width, var(--group-border-width)))
         );
 
         --x-corner-top-left-radius: 0;

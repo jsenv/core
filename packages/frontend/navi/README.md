@@ -140,7 +140,7 @@ Components are styled from `@layer navi` and `--navi-*` tokens, so an app theme 
 
 ### Text & i18n
 
-**`Text`** and related components (`Title`, `Paragraph`, `Code`, `Caption`) handle typography consistently across the app — including the parts of a line that are not text: icons, counts, truncation (`maxLines`), skeletons, and where a line may break. Values have components of their own: `Time`, `TimeRange`, `Quantity`, `Unit`, `Meter`, `Badge`, `BadgeList`, and `BadgeCount` for a count beside a word. See [docs/typography.md](./docs/typography.md).
+**`Text`** and related components (`Title`, `Paragraph`, `Code`, `Caption`) handle typography consistently across the app — including the parts of a line that are not text: icons, counts, truncation (`maxLines`), skeletons, and where a line may break. Values have components of their own: `Time`, `TimeRange`, `Quantity`, `Unit`, `Meter`, `Badge`, `BadgeList`, and `BadgeCount` for a count beside a word. `VisuallyHidden` holds words a screen reader reads and the page does not show. See [docs/typography.md](./docs/typography.md).
 
 Icons are a piece that is often missing or painful in web projects. The `Icon` component makes icons behave like text — they scale with font size, inherit color, and align naturally in any layout. No sizing hacks, no SVG wrangling.
 

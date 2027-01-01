@@ -90,6 +90,11 @@ const LAYOUT_PROPS = {
   grid: () => {},
   gridTemplateColumns: PASS_THROUGH,
   gridTemplateRows: PASS_THROUGH,
+  gridAutoFlow: PASS_THROUGH,
+  gridAutoColumns: PASS_THROUGH,
+  gridAutoRows: PASS_THROUGH,
+  containerType: PASS_THROUGH,
+  containerName: PASS_THROUGH,
   display: PASS_THROUGH, // in case people write "display: none" (even if hidden prop is recommended)
   row: () => {},
   column: () => {},
@@ -114,6 +119,7 @@ const OUTER_PROPS = {
 
   // not really related to flow but should be on the container element if any
   pointerEvents: PASS_THROUGH,
+  touchAction: PASS_THROUGH,
   viewTransitionName: PASS_THROUGH,
   viewTransitionClass: PASS_THROUGH,
 };
@@ -373,6 +379,8 @@ const POSITION_PROPS = {
   // the whole page, fixed bars included.
   isolation: PASS_THROUGH,
   order: PASS_THROUGH,
+  gridColumn: PASS_THROUGH,
+  gridRow: PASS_THROUGH,
   left: (value) => {
     return { left: value === true ? 0 : value };
   },
@@ -472,6 +480,8 @@ const TYPO_PROPS = {
   font: applyOnCSSProp("fontFamily"),
   fontFamily: PASS_THROUGH,
   fontWeight: PASS_THROUGH,
+  fontStretch: PASS_THROUGH,
+  fontVariantNumeric: PASS_THROUGH,
   size: applyOnCSSProp("fontSize"),
   fontSize: PASS_THROUGH,
   bold: applyToCssPropWhenTruthy("fontWeight", "bold", "normal"),
@@ -493,6 +503,7 @@ const TYPO_PROPS = {
   uppercase: applyToCssPropWhenTruthy("textTransform", "uppercase", "none"),
   lowercase: applyToCssPropWhenTruthy("textTransform", "lowercase", "none"),
   letterSpacing: PASS_THROUGH,
+  textWrap: PASS_THROUGH,
   // How many lines before truncation, for anything that is not a `Text`.
   // On a `Text`, `maxLines` is the prop to use and it does more than this
   // mapping (block display, min-width, white-space per tag) — see
@@ -584,7 +595,11 @@ const VISUAL_PROPS = {
   overflowX: PASS_THROUGH,
   overflowY: PASS_THROUGH,
   overflowClipMargin: PASS_THROUGH,
+  overscrollBehavior: PASS_THROUGH,
+  overscrollBehaviorX: PASS_THROUGH,
+  overscrollBehaviorY: PASS_THROUGH,
   objectFit: PASS_THROUGH,
+  objectPosition: PASS_THROUGH,
   accentColor: PASS_THROUGH,
   scrollbarWidth: PASS_THROUGH,
   scrollbarGutter: PASS_THROUGH,

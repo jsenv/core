@@ -67,22 +67,12 @@ Beware of making that container a scroller by accident: see
 
 ### A page that fits the free band
 
-A screen that must fit (a wizard, a head over a part that scrolls):
+A screen that must fit (a wizard, a head over a part that scrolls) is `height: var(--navi-free-band-height)`; a
+page that must at least reach the bottom bar is the same as a `min-height`.
 
-```css
-.wizard {
-  height: calc(
-    var(--navi-vvh) - var(--navi-safe-area-inset-top) -
-      var(--navi-safe-area-inset-bottom) -
-      var(--navi-transition-cover-top, 0px) -
-      var(--navi-transition-cover-bottom, 0px)
-  );
-}
-```
-
-`--navi-vvh` and not `100dvh`: it follows the keyboard. The last two are the
-[strips under a bar](#a-strip-under-a-bar). Never read `--navi-fixed-bar-space-*`: it misses the notch, the app's
-bands and the keyboard.
+It is the safe area, minus the [strips under a bar](#a-strip-under-a-bar), and it follows the keyboard. Never rewrite
+the sum: with the keyboard up, the bottom bar is behind it, and subtracting both leaves a hole. Never read
+`--navi-fixed-bar-space-*` either: it misses the notch, the app's bands and the keyboard.
 
 ### A strip under a bar
 
