@@ -127,6 +127,10 @@ export const usePopupStandIn = (props) => {
       if (signal) {
         preloadOpening(signal, value, e);
       }
+      if (e.detail.now) {
+        build("warm");
+        return;
+      }
       if (pressWarmRef.current) {
         return;
       }

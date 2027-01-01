@@ -2,7 +2,7 @@
 
 - [What we want](#what-we-want)
 - [The prop](#the-prop)
-  - [The four values](#the-four-values)
+  - [The values](#the-values)
   - [The interactions navi detects](#the-interactions-navi-detects)
   - [A hold that follows the finger](#a-hold-that-follows-the-finger)
   - [Keys](#keys)
@@ -59,14 +59,15 @@ A plain `Box` does nothing with `action` (dev warns). A click on it is an
 interaction like the others: `interactions={{ click: onSelect }}`. The click left
 behind by a gesture is swallowed.
 
-### The four values
+### The values
 
-| Value                 | Meaning                                              |
-| --------------------- | ---------------------------------------------------- |
-| `"request_action"`    | ask the nearest control for its `action` prop        |
-| `"request_ui_action"` | ask it for a ui action (what says "the user acted")  |
-| a function            | do this, with the interaction event as only argument |
-| `"refuse"`            | it does not happen, and the hand is told so          |
+| Value                 | Meaning                                               |
+| --------------------- | ----------------------------------------------------- |
+| `"request_action"`    | ask the nearest control for its `action` prop         |
+| `"request_ui_action"` | ask it for a ui action (what says "the user acted")   |
+| a function            | do this, with the interaction event as only argument  |
+| `"--navi-…"`          | run this command, aimed by the element's `commandFor` |
+| `"refuse"`            | it does not happen, and the hand is told so           |
 
 A falsy value means "not this one": `{ swipe_right: canArchive && archive }`.
 `"refuse"` is for the carrying interactions, where an object is locked rather than
@@ -74,7 +75,7 @@ deaf (see
 [`refuse`](./drag_interactions.md#the-hand-pulls-and-nothing-follows-refuse)).
 
 A value can also be an object, `{ answer, verb, optimistic }`, `answer` being one
-of the four:
+of these:
 
 ```jsx
 <List.Item
@@ -281,6 +282,10 @@ navi never makes the row disappear: that is your answer's job. Render before the
 answer settles, or the element moves twice.
 
 A scroller inside the element keeps the press while it has room that way.
+
+Nothing of this is drawn by a swipe answered by `--navi-open` that pulls a popup in:
+the popup follows the finger, past the element, and the element stays (see
+[popup_open.md](./popup_open.md#pulled-in-by-hand)).
 
 ### Not on a popup's own element
 

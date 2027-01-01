@@ -4,7 +4,7 @@
  */
 import { installImportMetaCssBuild, touchScreenSignal, windowHeightSignal, windowWidthSignal, visualViewportHeightSignal, visualViewportWidthSignal, getAppHeight, getAppWidth, smallTouchScreenSignal, getSafeAreaInsets } from "./jsenv_navi_side_effects.js";
 export { setTouchScreen } from "./jsenv_navi_side_effects.js";
-import { getScrollContainer, createPubSub, createIterableWeakSet, dispatchInternalCustomEvent, dispatchCustomEvent, mergeOneStyle, findFocusable, getElementSignature, findEvent, elementIsFocusable, clickIsSuppressed, chainEvent, isTouchDrivenEvent, getKeyboardEventDefaultAction, isPressDrivenClick, getVisuallyVisibleInfo, getFirstVisuallyVisibleAncestor, createValueEffect, findFocusDelegateTarget, scrollIntoViewThroughScrollables, allowWheelThrough, dispatchPublicCustomEvent, resolveCSSColor, getScrollContainerSet, ELEMENT_SIZE_CHANGE, findSelfOrAncestorFixedPosition, visibleRectEffect, pickPositionRelativeTo, getBorderSizes, getPaddingSizes, applyNewPosition, measureLongestVisualLineWidth, keepTouchRefusable, waitForTap, waitForPressHeld, suppressClickAfterGesture, startDragToTravel, scrollRoomTowards, dragSourceThatStoodDown, markDragSource, refuseDragTo, startDragTo, installPanZoom, createInternalCustomEvent, activeElementSignal, normalizeStyle, getPositionedParent, normalizeStyles, createGroupTransitionController, getBorderRadius, preventIntermediateScrollbar, createOpacityTransition, trapScrollInside, scrollIntoViewScoped, isPressDisputedByDrag, closestOpenableAncestor, isAncestorOpen, isDisplayedDespiteClosedAncestor, observeAncestorOpenState, getAncestorOpenType, findBefore, findAfter, resolveCSSSize, hasCSSSizeUnit, releaseWheelGesture, getScrollIntoViewScopedOffsets, wheelGestureIsTakenFrom, claimWheelGesture, initFocusGroup, stringifyStyle as stringifyStyle$1, isScrollable, resolveOklchLightness, contrastColor, overflowGoesToViewport, getVirtualKeyboardOverlayHeight, subscribeVisualViewportResizeSettled, subscribeVirtualKeyboardGeometryChange, parsePositionArea, snapToPixel, trapFocusInside, onAncestorReopen, measureWidestChildRow, preventFocusNav, canScroll, performTabNavigation, mergeTwoStyles, dragAfterIntent, stickyAsRelativeCoords, createDragToMoveGestureController, getDropTargetInfo, getBoundingRect, setStyles, addActiveElementEffect, isFocusNavMarked, setVirtualKeyboardOverlaysContent } from "@jsenv/dom";
+import { getScrollContainer, createPubSub, createIterableWeakSet, dispatchInternalCustomEvent, dispatchCustomEvent, mergeOneStyle, findFocusable, getElementSignature, findEvent, elementIsFocusable, clickIsSuppressed, trapScrollInside, chainEvent, isTouchDrivenEvent, getKeyboardEventDefaultAction, isPressDrivenClick, getVisuallyVisibleInfo, getFirstVisuallyVisibleAncestor, createValueEffect, findFocusDelegateTarget, scrollIntoViewThroughScrollables, allowWheelThrough, dispatchPublicCustomEvent, resolveCSSColor, getScrollContainerSet, ELEMENT_SIZE_CHANGE, findSelfOrAncestorFixedPosition, visibleRectEffect, pickPositionRelativeTo, getBorderSizes, getPaddingSizes, applyNewPosition, measureLongestVisualLineWidth, startDragToTravel, scrollRoomTowards, keepTouchRefusable, waitForTap, waitForPressHeld, suppressClickAfterGesture, dragSourceThatStoodDown, markDragSource, refuseDragTo, startDragTo, installPanZoom, createInternalCustomEvent, activeElementSignal, normalizeStyle, getPositionedParent, normalizeStyles, createGroupTransitionController, getBorderRadius, preventIntermediateScrollbar, createOpacityTransition, scrollIntoViewScoped, isPressDisputedByDrag, closestOpenableAncestor, isAncestorOpen, isDisplayedDespiteClosedAncestor, observeAncestorOpenState, getAncestorOpenType, findBefore, findAfter, resolveCSSSize, hasCSSSizeUnit, releaseWheelGesture, getScrollIntoViewScopedOffsets, wheelGestureIsTakenFrom, claimWheelGesture, initFocusGroup, stringifyStyle as stringifyStyle$1, isScrollable, resolveOklchLightness, contrastColor, overflowGoesToViewport, getVirtualKeyboardOverlayHeight, subscribeVisualViewportResizeSettled, subscribeVirtualKeyboardGeometryChange, parsePositionArea, snapToPixel, trapFocusInside, onAncestorReopen, measureWidestChildRow, preventFocusNav, canScroll, performTabNavigation, mergeTwoStyles, dragAfterIntent, stickyAsRelativeCoords, createDragToMoveGestureController, getDropTargetInfo, getBoundingRect, setStyles, addActiveElementEffect, isFocusNavMarked, setVirtualKeyboardOverlaysContent } from "@jsenv/dom";
 export { chainEvent, clickIsSuppressed, contrastColor, createDragGestureController, dragAfterIntent, findEvent, markDragSource, startDragTo } from "@jsenv/dom";
 import { signal, computed, effect, batch, untracked, useComputed, useSignal } from "@preact/signals";
 import { useState, useLayoutEffect, useContext, useErrorBoundary, useMemo, useRef, useReducer, useEffect, useCallback } from "preact/hooks";
@@ -19179,217 +19179,6 @@ const isPlainObject$1 = obj => {
 };
 
 /**
- * A control placed inside a region that expands on click — a `<summary>`, an
- * accordion header carrying `aria-expanded` — has its click read twice: once by
- * the control it was aimed at, once by the region around it. The second reading
- * is never wanted; a menu opened from a collapsed row should not also unfold the
- * row.
- *
- * Cancelling the click is the only way to stop the region: a `<summary>` runs
- * its default action after the propagation, so `stopPropagation` does not reach
- * it. And it can only be done once the control has taken the click for itself —
- * navi refuses an interaction on an already-cancelled event (see
- * `onRequestInteraction`), so cancelling any earlier silences the control
- * instead of the region.
- *
- * That moment — right after an interaction was allowed — only exists inside
- * navi, which is why the cancellation lives here rather than in application code.
- */
-
-const CLICK_TO_EXPAND_SELECTOR = "summary, [aria-expanded]";
-// A popup is written inside whatever opened it, but it is not part of it on
-// screen: a control inside a popup must not be read as a click on the region
-// the popup happens to be nested in.
-const POPUP_SELECTOR$3 = "[navi-control='popover'], [navi-control='dialog']";
-
-/**
- * Cancels `event` when the control consumed a click that a surrounding
- * click-to-expand region would otherwise read as "unfold me".
- *
- * Does nothing when cancelling the click would also cancel what the control
- * itself does with it (a link navigating, a checkbox toggling): there, the two
- * behaviours cannot be separated and the control's own comes first.
- */
-const preventClickToExpand = (element, event) => {
-  if (!event || event.type !== "click") {
-    return;
-  }
-  if (event.defaultPrevented) {
-    return;
-  }
-  if (!clickDefaultActionIsInert(element, event)) {
-    return;
-  }
-  const parentElement = element.parentElement;
-  if (!parentElement) {
-    return;
-  }
-  // From the parent: a control that opens something carries its own
-  // `aria-expanded` and would find itself.
-  const clickToExpandRegion = findClickToExpandRegion(parentElement);
-  if (!clickToExpandRegion) {
-    return;
-  }
-  event.preventDefault();
-};
-
-const findClickToExpandRegion = (element) => {
-  let ancestor = element;
-  while (ancestor) {
-    // Tested first: a popup carries `aria-expanded` of its own, so it would
-    // otherwise pass for the region containing its own content.
-    if (ancestor.matches(POPUP_SELECTOR$3)) {
-      return null;
-    }
-    if (ancestor.matches(CLICK_TO_EXPAND_SELECTOR)) {
-      return ancestor;
-    }
-    ancestor = ancestor.parentElement;
-  }
-  return null;
-};
-
-const clickDefaultActionIsInert = (element, event) => {
-  if (!isInertOnClick(element)) {
-    return false;
-  }
-  // The activation belongs to what was clicked, which can be deeper than the
-  // control host (a button inside it) or above it (a label wrapping it).
-  const { target } = event;
-  if (target && target !== element && target.nodeType === 1) {
-    let ancestor = target;
-    while (ancestor) {
-      if (!isInertOnClick(ancestor)) {
-        return false;
-      }
-      ancestor = ancestor.parentElement;
-    }
-  }
-  return true;
-};
-
-const NON_INERT_INPUT_TYPE_SET = new Set([
-  "checkbox",
-  "radio",
-  "submit",
-  "reset",
-  "image",
-  "file",
-]);
-
-const isInertOnClick = (element) => {
-  const { tagName } = element;
-  if (tagName === "A" || tagName === "AREA") {
-    return !element.hasAttribute("href");
-  }
-  if (tagName === "LABEL") {
-    // A label forwards the click to its control, whose activation would be
-    // cancelled along with the click.
-    return false;
-  }
-  if (tagName === "INPUT") {
-    return !NON_INERT_INPUT_TYPE_SET.has(element.type);
-  }
-  if (tagName === "BUTTON") {
-    return element.type === "button";
-  }
-  if (tagName === "SELECT") {
-    // The click opens the option list; cancelling it leaves the select shut.
-    return false;
-  }
-  return true;
-};
-
-/*
- * Everything dev-only in this module hangs off one `import.meta.dev` test at
- * the binding level (`import.meta.dev ? naviDebug.x : noop`), not inside the
- * function bodies. Rollup follows a binding to the function it names, but
- * not an early `return noop` inside a body: the first shape lets it drop every
- * `debugX("…")` call site of the production build, the second keeps them all.
- */
-
-const debugNoop = () => {};
-const useDebugNoop = () => debugNoop;
-const NaviDebugNoop = ({
-  children
-}) => children;
-
-// The hooks below expose one concern's logger to components inside <NaviDebug>.
-// Each returns the logger function enabled for that concern, or a no-op when the
-// concern is off — so call sites can `const debug = useDebugX()` unconditionally.
-// The logger is called as `debug(message, …)` or, to group a side effect under
-// the native event that caused it, `debug(event, message, …)`.
-// In production every hook is the no-op returner and the bundler drops the
-// call sites whose arguments are pure. One whose message costs something to
-// build (a value stringified, an element's signature) builds it behind
-// `isDebugNoop` (below), or the production build still builds it.
-
-/** Logger for navi command dispatch (`--navi-*`), or a no-op when disabled. */
-const useDebugCommand = useDebugNoop;
-/** Logger for gated interactions (click/scroll/select/…), or a no-op. */
-const useDebugInteraction = useDebugNoop;
-/** Logger for focus moves and focus-visible decisions, or a no-op. */
-const useDebugFocus = useDebugNoop;
-/**
- * Logger for virtual scroll / wheel motion (drag, momentum, glide) and for what
- * a virtualized list does about it — the render window moving, and the rows the
- * run asks for or decides not to ask for. Or a no-op.
- */
-const useDebugScroll = useDebugNoop;
-/** Logger for popover/dialog open/close/positioning, or a no-op. */
-const useDebugPopup = useDebugNoop;
-/** Logger for the action lifecycle (request → run → end), or a no-op. */
-const useDebugAction = useDebugNoop;
-/** Logger for UI-state transitions, validation and synthetic events, or a no-op. */
-const useDebugUIState = useDebugNoop;
-
-/**
- * Turns on navi's color-coded console logging for everything rendered inside it.
- * Navi has many moving parts (interactions, focus, scroll, popups, commands,
- * actions, ui-state); each concern logs to its own console group so you can
- * watch what navi is doing and why. Components read a concern via its hook
- * (`useDebugScroll`, `useDebugInteraction`, …).
- *
- * Every prop accepts one of:
- * - `true` — log with the built-in color-coded logger (grouped by initiator event)
- * - a function — log with your own callback instead
- * - `false` / omitted — disabled (the concern's hook returns a no-op)
- *
- * `debugAll` is the default for every other prop, so `<NaviDebug debugAll>`
- * turns everything on. Passing `debugInteraction` also enables `debugFocus`,
- * `debugScroll` and `debugPopup` unless those are set explicitly, since they
- * describe the same interaction.
- *
- * Dev-only: the production build of navi renders the children and logs nothing.
- *
- * @param {object} props
- * @param {boolean|Function} [props.debugAll] - Default for every concern below.
- * @param {boolean|Function} [props.debugCommand] - navi command dispatch (`--navi-*`).
- * @param {boolean|Function} [props.debugInteraction] - Gated interactions; also implies focus/scroll/popup.
- * @param {boolean|Function} [props.debugFocus] - Focus moves and focus-visible decisions.
- * @param {boolean|Function} [props.debugScroll] - Virtual scroll / wheel motion,
- *   the render window of a virtualized list, and every pass of its run — what it
- *   asked for, or why it asked for nothing (see docs/list_refresh.md).
- * @param {boolean|Function} [props.debugPopup] - Popover/dialog open/close/positioning.
- * @param {boolean|Function} [props.debugAction] - Action lifecycle.
- * @param {boolean|Function} [props.debugUIState] - UI-state transitions and validation.
- * @param {import("preact").ComponentChildren} props.children
- *
- * @example
- * // Log everything under this subtree
- * <NaviDebug debugAll>
- *   <Picker>…</Picker>
- * </NaviDebug>
- *
- * @example
- * // Only wheel/scroll motion, via a custom sink
- * <NaviDebug debugScroll={(...args) => myLogger.log(...args)}>
- *   <Wheel>…</Wheel>
- * </NaviDebug>
- */
-const NaviDebug = NaviDebugNoop;
-
-/**
  * CSS durations and easing curves, for a movement played from JS that has to look
  * like one played by CSS: a row scrolled frame by frame next to a track animated by
  * the browser, a view transition walked back from where its curve has it.
@@ -23071,6 +22860,1772 @@ const useNavStateBasic = (
 const useNavState = useNavStateBasic;
 
 /**
+ * The values a movement hands to its pictures, written where only the pictures
+ * read them: on ::view-transition, the root of the pseudo-element tree, rather
+ * than on the document's root.
+ *
+ * A custom property written on :root is inherited by every element of the
+ * document, and writing one restyles all of them. A movement writes its
+ * numbers as its pages are held, again whenever a scroll moves the window, and
+ * takes them off as it ends — each time a whole-document restyle of a page that
+ * can be thousands of elements long. On ::view-transition they reach every
+ * picture by plain inheritance, and no element at all.
+ *
+ * An inline style cannot target a pseudo-element, so they are declarations of
+ * one rule, in a sheet of their own. Written only: what a pseudo-element that
+ * is not on screen computes is not reliably readable, so nothing reads them
+ * back from there.
+ */
+
+let valuesStyle = null;
+const getValuesStyle = () => {
+  if (valuesStyle) {
+    return valuesStyle;
+  }
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(":root::view-transition {}");
+  const [rule] = sheet.cssRules;
+  if (rule) {
+    document.adoptedStyleSheets.push(sheet);
+    valuesStyle = rule.style;
+  } else {
+    // A browser without view transitions drops the rule: the movement runs its
+    // steps all the same (see start_view_transition_polyfill.js), with no
+    // pictures to hand anything to.
+    valuesStyle = document.createElement("div").style;
+  }
+  return valuesStyle;
+};
+
+const setTransitionValue = (name, value) => {
+  getValuesStyle().setProperty(name, value);
+};
+
+const removeTransitionValue = (name) => {
+  getValuesStyle().removeProperty(name);
+};
+
+/**
+ * Where an element shows in the page, for a picture of it drawn by a view
+ * transition: pictures are drawn above everything and outside the boxes
+ * clipping the element in the page, so what hides part of it there has to be
+ * given back to its picture (see popup_lift.js, kept_in_view.js).
+ *
+ * A room is in viewport coordinates, and bounded by the viewport on a side
+ * nothing else bounds: the clip slides from one end's room to the other's (see
+ * view_transition_clip.js), and a side open to infinity at one end would only
+ * reach the other end's edge on the last frame.
+ */
+
+// The fixed bars (fixed_bar.jsx), painted over the page: a box in the page
+// shows between them only, unless it is in a bar.
+const FIXED_BAR_SELECTOR$1 = ".navi_fixed_bar";
+// What is shown in the top layer: above the page and its bars, and clipped by
+// nothing around it.
+const TOP_LAYER_SELECTOR$1 = ":modal, :popover-open";
+
+const measureViewport = () => {
+  return {
+    top: 0,
+    right: window.innerWidth,
+    bottom: window.innerHeight,
+    left: 0,
+  };
+};
+
+// The room the fixed bars leave in the viewport.
+const measureRoomBetweenBars = () => {
+  const room = measureViewport();
+  for (const bar of document.querySelectorAll(FIXED_BAR_SELECTOR$1)) {
+    const rect = bar.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      // Not displayed (a bar the app keeps for narrow screens): its rectangle
+      // stands at the viewport's origin, and would leave no room at all.
+      continue;
+    }
+    const area = bar.getAttribute("data-area");
+    if (area === "top" && rect.bottom > room.top) {
+      room.top = rect.bottom;
+    } else if (area === "bottom" && rect.top < room.bottom) {
+      room.bottom = rect.top;
+    } else if (area === "left" && rect.right > room.left) {
+      room.left = rect.right;
+    } else if (area === "right" && rect.left < room.right) {
+      room.right = rect.left;
+    }
+  }
+  return room;
+};
+
+// Where `element` shows. Its picture is drawn on its own, above everything and
+// outside the boxes clipping it in the page, so what hides part of it there is
+// given back to the picture: the overflow of each ancestor it is placed in (a
+// scroller, a local dialog's frame, the popup holding it), and for a box under
+// the bars the bars painted over it. Nothing around the top layer clips what
+// is in it, and the bars are under it; a box in a bar is painted with it, not
+// under it. A box scrolled out of its scroller's view gets a room it is not
+// in: hidden at that end, it is hidden in its picture too, and comes out from
+// behind that edge on the way.
+const measureVisibleRoom = (element, roomBetweenBars) => {
+  const topLayerElement = element.closest(TOP_LAYER_SELECTOR$1);
+  const underTheBars = !topLayerElement && !element.closest(FIXED_BAR_SELECTOR$1);
+  const room = underTheBars ? { ...roomBetweenBars } : measureViewport();
+  let position = getComputedStyle(element).position;
+  let child = element;
+  while (child !== topLayerElement) {
+    const ancestor = child.parentElement;
+    // Their overflow is the viewport's, or clips at the document's whole size:
+    // nothing that hides a box.
+    if (
+      !ancestor ||
+      ancestor === document.body ||
+      ancestor === document.documentElement
+    ) {
+      break;
+    }
+    child = ancestor;
+    const style = getComputedStyle(ancestor);
+    // No box of its own: it neither clips nor places anything.
+    if (style.display === "contents") {
+      continue;
+    }
+    if (!placesBox(style, position)) {
+      continue;
+    }
+    position = style.position;
+    cutRoomToOverflow(room, ancestor, style);
+  }
+  return room;
+};
+
+// Whether a box positioned `position` is placed in the element of `style`, or
+// in a box inside it, so that this element's overflow clips it: an absolute
+// box escapes the static ancestors up to the positioned one it is placed
+// against, a fixed box every ancestor up to one framing fixed boxes.
+const placesBox = (style, position) => {
+  if (position === "absolute") {
+    return style.position !== "static" || framesFixedBoxes(style);
+  }
+  if (position === "fixed") {
+    return framesFixedBoxes(style);
+  }
+  return true;
+};
+
+// What makes an element the frame of the fixed boxes inside it, the viewport
+// being their frame otherwise: a transform, a filter, a containment.
+const FIXED_FRAME_PROPERTIES = [
+  "transform",
+  "translate",
+  "rotate",
+  "scale",
+  "perspective",
+  "filter",
+];
+const framesFixedBoxes = (style) => {
+  for (const property of FIXED_FRAME_PROPERTIES) {
+    if (style[property] !== "none") {
+      return true;
+    }
+  }
+  return (
+    /paint|layout|strict|content/.test(style.contain) ||
+    /transform|perspective|filter/.test(style.willChange)
+  );
+};
+
+// Cuts `room` to the padding box of `element` on each axis its overflow clips:
+// what it holds shows there, its border and scrollbars stay outside. An inline
+// box clips nothing, overflow not applying to it.
+const cutRoomToOverflow = (room, element, style) => {
+  const { overflowX, overflowY } = style;
+  if (style.display === "inline") {
+    return;
+  }
+  if (overflowX === "visible" && overflowY === "visible") {
+    return;
+  }
+  const rect = element.getBoundingClientRect();
+  const left = rect.left + element.clientLeft;
+  const top = rect.top + element.clientTop;
+  if (overflowY !== "visible") {
+    const bottom = top + element.clientHeight;
+    if (top > room.top) {
+      room.top = top;
+    }
+    if (bottom < room.bottom) {
+      room.bottom = bottom;
+    }
+  }
+  if (overflowX !== "visible") {
+    const right = left + element.clientWidth;
+    if (left > room.left) {
+      room.left = left;
+    }
+    if (right < room.right) {
+      room.right = right;
+    }
+  }
+};
+
+/**
+ * What navi stands over a kept element (kept_in_view.js) — a bar, a toast, a
+ * modal — kept over its pictures for the length of a view transition.
+ *
+ * The browser draws the pictures of named elements over the one picture it
+ * takes of the rest of the page, and what stands over the element at rest is in
+ * that one. Named as well, it has a picture of its own, ranked as it is painted
+ * at rest. So it is marked for the length of the transition, and the css that
+ * names the items names what is marked (list.jsx):
+ *
+ * - A fixed bar paints outside its box, over the page: its shadow, a button
+ *   standing up out of it. Its shadow alone is photographed; the bar whole when
+ *   something stands out of it, which its shadow would be drawn over. Not in
+ *   every case: a picture of the bar hides what the application stands over the
+ *   bar (a banner, the dev server's ribbon).
+ * - A popup in the top layer: a popover and the wall it paints, a toast, a
+ *   callout, a dialog without a wall. One open in both states is shown by the
+ *   picture of the state being left, held still, and not live: the browser gives
+ *   up on the whole transition when an element it draws live is gone before the
+ *   end, and a toast goes by itself.
+ * - A modal cannot be named with its wall, which is a pseudo-element. The other
+ *   way round: what the page holds under it is not named, and stays in the
+ *   picture the modal is painted over.
+ *
+ * Left out:
+ * - A popup with layer="local", in the page and maybe clipped there: its picture
+ *   would not be.
+ * - A popup opened while the pictures move: the browser reads the names once.
+ */
+
+
+// Holds the name of the element's picture, which the css gives it.
+const APART_ATTRIBUTE = "data-navi-photographed-apart";
+// Worn by a popup whose picture stands for it: the css leaves it unpainted.
+const HELD_ATTRIBUTE = "data-navi-picture-held";
+// Read by the stylesheet naming the kept element, which then does not.
+const UNDER_MODAL_ATTRIBUTE = "data-navi-under-modal";
+
+// Worn by the root while the pages move, or a popup lifts. A route transition
+// photographs bars and popups itself (nav/transition_furniture.js), and the
+// picture of a popup lifting ranks where its anchor stood in the page: under
+// whatever has a picture of its own.
+const LEFT_ALONE_SELECTOR =
+  "[data-navi-route-transition], [data-navi-popup-lift]";
+// navi's own, and not all of what is shown as a popover: the copy a drag
+// carries is in one too, and has a name already.
+const POPUP_SELECTOR$3 =
+  ".navi_popover, .navi_popover_backdrop, .navi_dialog, .navi_callout";
+
+let nameCount$1 = 0;
+const createName = () => {
+  nameCount$1++;
+  return `navi-photographed-apart-${nameCount$1}`;
+};
+
+// One transition at a time: starting one skips the one before, whose end comes
+// after the marks of the new one are written, and must leave them.
+let photographInProgress = null;
+
+/**
+ * @param {Map<Element, string>} nameByElementMap The kept elements.
+ * @returns {{settleAfter: (updated: any) => Promise<any>, hold: () => void, release: () => void}|null}
+ *   null when nothing in the page is kept, or drawn apart: the css names
+ *   the kept elements only where groups can be nested.
+ */
+const photographPageApart = (nameByElementMap) => {
+  photographInProgress?.release();
+  if (
+    nameByElementMap.size === 0 ||
+    !CSS.supports("view-transition-group", "contain")
+  ) {
+    return null;
+  }
+  const kept = Array.from(nameByElementMap.keys());
+  const marked = new Map();
+  const mark = (element, attribute, value = "") => {
+    element.setAttribute(attribute, value);
+    marked.set(element, attribute);
+  };
+  const unmark = (element) => {
+    element.removeAttribute(marked.get(element));
+    marked.delete(element);
+  };
+  const photographApart = (element) => {
+    const name = createName();
+    mark(element, APART_ATTRIBUTE, name);
+    return name;
+  };
+
+  if (document.querySelector(":modal")) {
+    for (const element of kept) {
+      if (!element.closest(TOP_LAYER_SELECTOR$1)) {
+        mark(element, UNDER_MODAL_ATTRIBUTE);
+      }
+    }
+  }
+  const leftAlone = document.documentElement.matches(LEFT_ALONE_SELECTOR);
+  // The ones named, and so drawn over the page.
+  const named = kept.filter((element) => !marked.has(element));
+  const popupsLeaving = new Map();
+  if (!leftAlone && named.length > 0) {
+    // Everything is read before the first write: a read after it would have the
+    // browser settle the page again.
+    const barParts = findBarsOver(named).map((bar) =>
+      holdsItsContent(bar) ? bar.querySelector(BAR_SHADOW_SELECTOR) : bar,
+    );
+    const popups = findPopupsOver(named, isShownInTopLayer);
+    const rects = popups.map((popup) => popup.getBoundingClientRect());
+    for (const barPart of barParts) {
+      photographApart(barPart);
+    }
+    popups.forEach((popup, index) => {
+      popupsLeaving.set(popup, {
+        name: photographApart(popup),
+        rect: rects[index],
+      });
+    });
+  }
+  const namesHeld = [];
+  const holds = [];
+
+  const photograph = {
+    // The popups of the state arriving. One the update closed is let go of, and
+    // its picture fades out; it can be shown still, for its exit. One the update
+    // opened comes in live. One open in both is held, unless the picture is not
+    // the whole of it: it has moved, or a kept element in it is drawn live.
+    settleAfter: async (updated) => {
+      const result = await updated;
+      if (leftAlone) {
+        return result;
+      }
+      // A popup opens in an effect of the render the update asked for, and no
+      // promise says when that is done: past the microtasks, it is.
+      await new Promise((resolve) => {
+        setTimeout(resolve);
+      });
+      if (photographInProgress !== photograph) {
+        return result;
+      }
+      const popupsArriving = findPopupsOver(
+        named.filter((element) => element.isConnected),
+        isOpenInTopLayer,
+      );
+      const rects = popupsArriving.map((popup) =>
+        popup.getBoundingClientRect(),
+      );
+      for (const [popup, { name, rect }] of popupsLeaving) {
+        const index = popupsArriving.indexOf(popup);
+        if (index === -1) {
+          unmark(popup);
+        } else if (
+          isSameRect(rects[index], rect) &&
+          !named.some((element) => popup.contains(element))
+        ) {
+          unmark(popup);
+          mark(popup, HELD_ATTRIBUTE);
+          namesHeld.push(name);
+        }
+      }
+      for (const popup of popupsArriving) {
+        if (!popupsLeaving.has(popup)) {
+          photographApart(popup);
+        }
+      }
+      return result;
+    },
+    // Once the pictures are up: the browser fades out one that only the state
+    // being left has.
+    hold: () => {
+      for (const name of namesHeld) {
+        holds.push(
+          document.documentElement.animate(
+            { opacity: [1, 1] },
+            {
+              duration: 0,
+              fill: "both",
+              pseudoElement: `::view-transition-old(${name})`,
+            },
+          ),
+        );
+      }
+    },
+    release: () => {
+      for (const hold of holds) {
+        hold.cancel();
+      }
+      if (photographInProgress !== photograph) {
+        return;
+      }
+      photographInProgress = null;
+      for (const element of [...marked.keys()]) {
+        unmark(element);
+      }
+    },
+  };
+  photographInProgress = photograph;
+  return photograph;
+};
+
+/**
+ * For a route transition, which names bars and popups itself: it reads a name on
+ * one as the application's, and leaves it alone.
+ */
+const givePageBack = () => {
+  photographInProgress?.release();
+};
+
+const findBarsOver = (named) => {
+  const someUnderBars = named.some(
+    (element) =>
+      !element.closest(TOP_LAYER_SELECTOR$1) &&
+      !element.closest(FIXED_BAR_SELECTOR$1),
+  );
+  if (!someUnderBars) {
+    return [];
+  }
+  return Array.from(document.querySelectorAll(FIXED_BAR_SELECTOR$1));
+};
+
+const BAR_SHADOW_SELECTOR = ":scope > .navi_fixed_bar_shadow";
+// Whether nothing the bar holds stands out of it over the page.
+const holdsItsContent = (bar) => {
+  const area = bar.getAttribute("data-area");
+  const barRect = bar.getBoundingClientRect();
+  for (const descendant of bar.querySelectorAll("*")) {
+    const rect = descendant.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      continue;
+    }
+    let overflow;
+    if (area === "top") {
+      overflow = rect.bottom - barRect.bottom;
+    } else if (area === "bottom") {
+      overflow = barRect.top - rect.top;
+    } else if (area === "left") {
+      overflow = rect.right - barRect.right;
+    } else {
+      overflow = barRect.left - rect.left;
+    }
+    // Under a pixel is a rounding of the layout. In the top layer, it is a
+    // popup the bar opened, painted apart from it already.
+    if (overflow >= 1 && !descendant.closest(TOP_LAYER_SELECTOR$1)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const findPopupsOver = (named, isShown) => {
+  const modals = Array.from(document.querySelectorAll(":modal"));
+  const popups = [];
+  for (const popup of document.querySelectorAll(POPUP_SELECTOR$3)) {
+    // Over every modal open, or under one of them: which of two is on top is
+    // read nowhere, and inside is the one place that is always over.
+    if (!modals.every((modal) => modal !== popup && modal.contains(popup))) {
+      continue;
+    }
+    if (isShown(popup) && !paintsNothing(popup)) {
+      popups.push(popup);
+    }
+  }
+  // One of them covered is enough for all to be photographed: left in the page's
+  // picture, one would be under the others whichever is on top.
+  const someCovered = popups.some((popup) =>
+    named.some((element) => !popup.contains(element)),
+  );
+  if (!someCovered) {
+    return [];
+  }
+  return popups.filter((popup) => isWholeInPicture(popup, named));
+};
+
+const isOpenInTopLayer = (popup) => popup.matches(":popover-open");
+// Its exit too: closed, and shown until it is over.
+const isShownInTopLayer = (popup) =>
+  isOpenInTopLayer(popup) || getComputedStyle(popup).overlay === "auto";
+
+const isSameRect = (a, b) =>
+  a.top === b.top &&
+  a.left === b.left &&
+  a.width === b.width &&
+  a.height === b.height;
+
+// A wall that only takes the presses: a picture the size of the screen, for
+// nothing.
+const paintsNothing = (popup) => {
+  if (!popup.matches(".navi_popover_backdrop")) {
+    return false;
+  }
+  const { backgroundColor, backgroundImage, backdropFilter } =
+    getComputedStyle(popup);
+  return (
+    backgroundColor === "rgba(0, 0, 0, 0)" &&
+    backgroundImage === "none" &&
+    backdropFilter === "none"
+  );
+};
+
+// A popup written inside a kept element (the menu of an item) has its picture in
+// that element's, and is cut with it. One standing out of it stays in the page's
+// picture, where what stands out is seen.
+const isWholeInPicture = (popup, named) => {
+  const holder = named.find((element) => element.contains(popup));
+  if (!holder) {
+    return true;
+  }
+  const room = measureVisibleRoom(holder, measureRoomBetweenBars());
+  const holderRect = holder.getBoundingClientRect();
+  const rect = popup.getBoundingClientRect();
+  return (
+    rect.top >= Math.max(room.top, holderRect.top) &&
+    rect.right <= Math.min(room.right, holderRect.right) &&
+    rect.bottom <= Math.min(room.bottom, holderRect.bottom) &&
+    rect.left >= Math.max(room.left, holderRect.left)
+  );
+};
+
+/**
+ * Keeps the moving image of a view transition inside what one sees of a room,
+ * from one end of the movement to the other.
+ *
+ * A named element is drawn in the transition's own layer, above the whole
+ * page: it crosses a sticky head it passed under, and leaves the scroller it
+ * was in. Nothing of the page reaches it, since the page is only a picture
+ * under it. So its image is clipped, all the way along, from the room seen
+ * where its box leaves to the room seen where it arrives. The clip moves with
+ * the browser's own morph: same duration, same easing, read off the group's
+ * animation.
+ *
+ * Called once the transition's `ready` resolved: before that there is no group
+ * to read.
+ *
+ * @param {object} options
+ * @param {string} options.name The `view-transition-name` of the moving element.
+ * @param {{top: number, right: number, bottom: number, left: number}} options.roomFrom
+ *   What can be seen of the room where the box leaves from, in the viewport.
+ * @param {{top: number, right: number, bottom: number, left: number}} options.roomTo
+ *   The same, where it arrives.
+ * @param {{top: number, right: number, bottom: number, left: number}} options.boxFrom
+ *   The moving box where it leaves from, in the viewport.
+ * @param {{top: number, right: number, bottom: number, left: number}} options.boxTo
+ *   The moving box where it arrives.
+ * @param {string} [options.cornersFrom] A `border-radius` for the clip at the
+ *   start: the corners of the box it leaves.
+ * @param {string} [options.cornersTo] The corners of the box it arrives on.
+ *   Given with `cornersFrom`, or the clip keeps square corners.
+ * @returns {Animation|null} null when the group has no animation: the
+ *   transition was skipped, or nothing wears that name.
+ */
+const animateViewTransitionClip = ({
+  name,
+  roomFrom,
+  roomTo,
+  boxFrom,
+  boxTo,
+  cornersFrom,
+  cornersTo,
+}) => {
+  const groupAnimation = findGroupAnimation(name);
+  if (!groupAnimation) {
+    return null;
+  }
+  // Two keyframes are enough. The clip is written in the moving box's own
+  // coordinates, and the box goes from one rectangle to the other along the
+  // browser's easing: each inset is an affine function of that progress, so
+  // keyframes on the group's clock follow the box exactly, the room sliding
+  // from one end's to the other's. A negative inset, the box clear of that
+  // edge, clips nothing.
+  const { duration, easing } = readGroupPace(groupAnimation);
+  const from = { clipPath: insetToRoom(roomFrom, boxFrom), easing };
+  const to = { clipPath: insetToRoom(roomTo, boxTo) };
+  if (cornersFrom !== undefined && cornersTo !== undefined) {
+    from.borderRadius = cornersFrom;
+    to.borderRadius = cornersTo;
+  }
+  return document.documentElement.animate([from, to], {
+    duration,
+    fill: "both",
+    pseudoElement: `::view-transition-image-pair(${name})`,
+  });
+};
+
+/**
+ * The same clip on a whole group, what is nested in it included, for an element
+ * that holds the moving ones rather than moving itself (see kept_in_view.js).
+ *
+ * An element only one of the two states has stands still: the browser animates
+ * no group for it, and the one end it has is its clip for the whole movement.
+ *
+ * @param {object} options
+ * @param {string} options.name
+ * @param {{box: DOMRect, room: object}|undefined} options.from Where the element
+ *   stands in the state being left, and what shows of it there.
+ * @param {{box: DOMRect, room: object}|undefined} options.to The same, in the
+ *   state arriving.
+ * @returns {Animation} To be cancelled with the transition: it would go on
+ *   applying its last value to the next picture wearing this name.
+ */
+const animateViewTransitionGroupClip = ({ name, from, to }) => {
+  const start = from || to;
+  const end = to || from;
+  const groupAnimation = findGroupAnimation(name);
+  const { duration, easing } = groupAnimation
+    ? readGroupPace(groupAnimation)
+    : { duration: 0, easing: "linear" };
+  return document.documentElement.animate(
+    [
+      { clipPath: insetToRoom(start.room, start.box), easing },
+      { clipPath: insetToRoom(end.room, end.box) },
+    ],
+    {
+      duration,
+      fill: "both",
+      pseudoElement: `::view-transition-group(${name})`,
+    },
+  );
+};
+
+const findGroupAnimation = (name) =>
+  document
+    .getAnimations()
+    .find(
+      (animation) =>
+        animation.effect?.pseudoElement === `::view-transition-group(${name})`,
+    );
+// The easing is the one on the group's keyframes: a CSS animation carries it
+// there, and the animation's own timing reads linear.
+const readGroupPace = (groupAnimation) => {
+  const { duration } = groupAnimation.effect.getTiming();
+  const [firstKeyframe] = groupAnimation.effect.getKeyframes();
+  return { duration, easing: firstKeyframe?.easing || "ease" };
+};
+
+const insetToRoom = (room, box) =>
+  `inset(${room.top - box.top}px ${box.right - room.right}px ${box.bottom - room.bottom}px ${room.left - box.left}px)`;
+
+/**
+ * Elements whose picture stays inside what the page shows of them, in whatever
+ * view transition is started (start_view_transition_polyfill.js).
+ *
+ * A named element is drawn above the whole page, outside the boxes clipping it
+ * there and over the bars painted over it. Nested groups give what moves the
+ * edge of the box holding it (see "What moves inside a box stays inside the
+ * box" in the animations skill), but that box is a picture too: a list standing
+ * taller than the scroller around it, half under a fixed bar, is drawn whole.
+ * So its group is cut to the room the page leaves it, measured in each of the
+ * two states.
+ *
+ * Measured rather than nested one level further up, in the box that clips it: a
+ * name lifts that box out of the page for the movement, over whatever the page
+ * paints over it, and the box is not navi's to name. A bar clips nothing, and
+ * no nesting brings a picture back under it.
+ *
+ * A room is a rectangle, and what stands over the element does not always stop
+ * at one: a bar's shadow, a toast (see photographed_apart.js).
+ */
+
+
+const nameByElementMap = new Map();
+
+/**
+ * @param {Element} element
+ * @param {string} name The `view-transition-name` its stylesheet gives it.
+ * @returns {() => void}
+ */
+const keepPictureInView = (element, name) => {
+  nameByElementMap.set(element, name);
+  return () => {
+    nameByElementMap.delete(element);
+  };
+};
+
+// What a transition does with them. Created right before it starts, which is
+// when the names are settled; then `update` is its callback: the state being
+// left is read once its pictures are taken, the change made, and the names
+// settled for the state arriving. `clip` once the pictures of both states are
+// up, `release` when the transition is over.
+const createPictureKeeper = () => {
+  const apart = photographPageApart(nameByElementMap);
+  let placesLeft = null;
+  let clips = [];
+  return {
+    update: (updateCallback) => {
+      placesLeft = readPlaces();
+      if (!apart) {
+        return updateCallback();
+      }
+      return apart.settleAfter(updateCallback());
+    },
+    clip: () => {
+      apart?.hold();
+      const placesArrived = readPlaces();
+      const names = new Set([...placesLeft.keys(), ...placesArrived.keys()]);
+      for (const name of names) {
+        clips.push(
+          animateViewTransitionGroupClip({
+            name,
+            from: placesLeft.get(name),
+            to: placesArrived.get(name),
+          }),
+        );
+      }
+    },
+    release: () => {
+      apart?.release();
+      for (const clip of clips) {
+        clip.cancel();
+      }
+      clips = [];
+    },
+  };
+};
+
+const readPlaces = () => {
+  const placeByNameMap = new Map();
+  let roomBetweenBars = null;
+  for (const [element, name] of nameByElementMap) {
+    // The stylesheet decides whether the element is named (the browser, the
+    // movement being played), and what is not displayed is not photographed.
+    if (
+      getComputedStyle(element).viewTransitionName !== name ||
+      !element.checkVisibility()
+    ) {
+      continue;
+    }
+    if (!roomBetweenBars) {
+      roomBetweenBars = measureRoomBetweenBars();
+    }
+    placeByNameMap.set(name, {
+      box: element.getBoundingClientRect(),
+      room: measureVisibleRoom(element, roomBetweenBars),
+    });
+  }
+  return placeByNameMap;
+};
+
+/**
+ * View transitions, made safe to call.
+ *
+ * Calling this installs `document.startViewTransition` when the browser has
+ * none — so code that runs after it can take the API for granted — and returns
+ * the function to actually call, which does three things the raw API leaves to
+ * every caller:
+ *
+ * - It runs the update no matter what. A transition is about the animation,
+ *   never about the change.
+ * - It swallows the rejection a SKIPPED transition produces. Starting a
+ *   transition while another is running skips that other one, and so does the
+ *   document going hidden or its viewport changing size mid-movement; a skipped
+ *   transition rejects `ready` with a DOMException that has no stack. Nothing
+ *   is waiting on it, so the rejection surfaces as an unhandled error (a full
+ *   error overlay in dev, an `unhandledrejection` in an app's error reporting)
+ *   for something that is not an error at all — two updates close together is
+ *   normal in a list that is being edited, and a phone locks its screen.
+ * - It keeps the pictures of a `<List itemTransition>` inside what the page shows
+ *   of the list (see kept_in_view.js), and under what navi stands over it (see
+ *   photographed_apart.js).
+ *
+ * navi calls it wherever it plays a view transition — a route transition, a
+ * popup lifted out of its anchor, a list's items, a dragged item put back
+ * (route_transition.jsx, popup_lift.js, list.jsx, interaction_drag.js) —
+ * which is why an application using navi finds the API already there.
+ *
+ *   const startViewTransition = ensureDocumentStartViewTransition();
+ *   startViewTransition(() => setItems(next));
+ */
+const ensureDocumentStartViewTransition = () => {
+  if (!document.startViewTransition) {
+    // The update runs at once, as the API runs it when nothing can be
+    // animated, and its outcome is the transition's: a throw or a rejection
+    // rejects the three promises, and `finished` waits for an update that
+    // returns a promise (an async callback).
+    const startViewTransitionPolyfill = (updateCallback) => {
+      const updateCallbackDone = new Promise((resolve) => {
+        resolve(updateCallback());
+      }).then(() => {});
+      return {
+        updateCallbackDone,
+        ready: updateCallbackDone,
+        finished: updateCallbackDone,
+        skipTransition: () => {},
+      };
+    };
+    // Said out loud, because the difference matters to whoever needs the
+    // transition itself rather than the change: there is no picture of the
+    // state being left here, so nothing can be animated between the two — and
+    // once this is installed, asking the document is no longer a way to know.
+    startViewTransitionPolyfill.isPolyfill = true;
+    document.startViewTransition = startViewTransitionPolyfill;
+  }
+  return startViewTransition$1;
+};
+
+// A transition a hand is holding still (see navToHeld in route_transition.jsx)
+// is let go of before any other one starts, and this is the one place that
+// knows a new one is about to. The hold is written in CSS against whatever
+// transition is running, so left on, it takes hold of the transition replacing
+// the held one: born paused and held by nobody, that one never finishes, and
+// its pictures stand over a page nothing can touch.
+let releaseHeldViewTransition = null;
+const holdViewTransition = (release) => {
+  releaseHeldViewTransition = release;
+  return () => {
+    if (releaseHeldViewTransition === release) {
+      releaseHeldViewTransition = null;
+    }
+  };
+};
+
+// The last transition started here, for code that runs a callback of the
+// application's and has to know whether that callback started one — an
+// optimistic drag answer draws inside one and returns its write instead (see
+// interaction_drag.js).
+let lastViewTransition = null;
+const peekLastViewTransition = () => lastViewTransition;
+
+// "Skipped" is an outcome, not a failure — and it is told by its outcome, not
+// by its wording, which each engine writes its own way. The update callback is
+// the application's: when it throws, that error rejects `updateCallbackDone`,
+// and keeps travelling from there, once. `ready` and `finished` reject with it
+// too, and say nothing more. `ready` rejecting while the callback went through
+// is a skip, whatever the reason the browser gives — another transition
+// starting, `skipTransition()`, the document hidden mid-movement, the viewport
+// resized under it — except a callback taking too long: the browser gave up on
+// the page frozen for seconds, which development says.
+const startViewTransition$1 = (updateCallback) => {
+  if (releaseHeldViewTransition) {
+    const release = releaseHeldViewTransition;
+    releaseHeldViewTransition = null;
+    release();
+  }
+  const pictureKeeper = createPictureKeeper();
+  const viewTransition = document.startViewTransition(() =>
+    pictureKeeper.update(updateCallback),
+  );
+  viewTransition.ready.then(pictureKeeper.clip, () => {});
+  viewTransition.finished.then(pictureKeeper.release, pictureKeeper.release);
+  viewTransition.updateCallbackDone.catch((e) => {
+    throw e;
+  });
+  viewTransition.ready.catch((e) => {
+  });
+  viewTransition.finished.catch(() => {});
+  lastViewTransition = viewTransition;
+  return viewTransition;
+};
+
+installImportMetaCssBuild(import.meta);
+
+// The name the two boxes take turns wearing. A single literal one is enough,
+// and unique by construction: a document has one view transition, so it has at
+// most one popup lifting, and the movement being replaced gives the name back
+// before the next one takes it (see releaseLiftInProgress).
+const NAME = "navi-popup-lift";
+const NAME_PROPERTY$1 = "view-transition-name";
+// Worn by the root for the length of the movement, saying which way it goes
+// ("opening" | "closing") — what the CSS keys the page's own opt-out and the
+// clip near the anchor's end on, and the movement's only trace in the document.
+const ROOT_ATTRIBUTE = "data-navi-popup-lift";
+// What the two boxes are to each other (Dialog's `lift`: "box" | "scene"),
+// worn by the root too — it decides how each picture sits in the moving box.
+const KIND_ATTRIBUTE = "data-navi-popup-lift-kind";
+// Worn by the root when the two pictures fit the moving box the whole way
+// (see picturesFitTheBox): the box's edge then has nothing to cut but the
+// pictures' own ink — a halo, a shadow — and the CSS lets it through.
+const FIT_ATTRIBUTE = "data-navi-popup-lift-fit";
+// The one node that IS the anchor once in front: the popup itself, or a node
+// inside it.
+const TARGET_SELECTOR = "[data-lift]";
+// Worn by the popup from its opening to the reveal, keeping it unpainted
+// (dialog.jsx): the popup is brought in by the movement, not by the open.
+const ARRIVING_ATTRIBUTE = "data-navi-popup-lift-arriving";
+// How long an opening waits for something to lift. What arrives with an
+// opening — code fetched for the address, a row fetched for the popup — is a
+// matter of a few hundred milliseconds; past this the popup is shown where it
+// stands, without a movement, so a target that never comes cannot keep it
+// unpainted.
+const TARGET_WAIT_MS = 1000;
+// How long a closing waits for the box it comes back to, when that box is
+// brought by the close (see this file's top comment). The page is frozen on
+// the picture of the open popup meanwhile, so the wait is short: what it
+// covers is a render, not a fetch. Past it the popup's picture plays out on
+// its own.
+const LANDING_WAIT_MS = 300;
+// What the pictures are told — the popup's pace, the lifted card's paint, the
+// corners — is written on ::view-transition (transition_values.js), the root of
+// the pseudo-element tree they inherit from. Never on the document's root: a
+// custom property there is inherited by every element, and writing or removing
+// it restyles the whole document — at the press, again when the app reads
+// style before the first picture, and once more as the movement ends.
+//
+// The popup's own animation duration, for the pictures; the wall reads it off
+// the popup itself (dialog.jsx).
+const DURATION_PROPERTY = "--navi-popup-lift-duration";
+// The paint of the lifted node: the box wears the card's own background, so
+// where it has grown past the picture it carries it is the card that has
+// grown, not a picture fading into a bigger one. Read off the lifted node
+// rather than the anchor: the anchor is often a bare trigger around the card,
+// painting nothing of its own, while the lifted node IS the card — and a card
+// does not change colour on the way.
+const BACKGROUND_COLOR_PROPERTY = "--navi-popup-lift-background-color";
+const BACKGROUND_IMAGE_PROPERTY = "--navi-popup-lift-background-image";
+// The corners of the box the movement starts from — and, unlike the paint, not
+// kept for the length of the movement: a corner is written per box, on
+// purpose, the same card at two sizes not wanting the same round (a 6px corner
+// stops showing on a big card). The moving box leaves with the corners of the
+// box it leaves and arrives with those of the box it arrives on, the two
+// authored values interpolated on the group's own clock (see
+// animateMovingBox).
+const BORDER_RADIUS_PROPERTY = "--navi-popup-lift-border-radius";
+// Under lift="scene", where the band the anchor shows was cut from the scene:
+// 0 its top, 1 its bottom (see readSceneCut). Read off the anchor whichever
+// way the movement goes, the band being the anchor's.
+const SCENE_CUT_PROPERTY = "--navi-popup-lift-scene-cut";
+
+const css$1e = /* css */ `:root[data-navi-popup-lift] {
+  &::view-transition-group(navi-popup-lift), &::view-transition-old(navi-popup-lift), &::view-transition-new(navi-popup-lift), &::view-transition-group(root), &::view-transition-old(root), &::view-transition-new(root) {
+    animation-duration: var(--navi-popup-lift-duration, .25s);
+  }
+
+  &::view-transition-image-pair(navi-popup-lift) {
+    background-image: var(--navi-popup-lift-background-image, none);
+    background-color: var(--navi-popup-lift-background-color, transparent);
+    border-radius: var(--navi-popup-lift-border-radius, 0);
+    overflow: clip;
+  }
+
+  &::view-transition-old(navi-popup-lift), &::view-transition-new(navi-popup-lift) {
+    block-size: auto;
+    inline-size: auto;
+  }
+
+  &[data-navi-popup-lift-fit]::view-transition-image-pair(navi-popup-lift) {
+    overflow: visible;
+  }
+
+  &::view-transition-old(navi-popup-lift) {
+    mix-blend-mode: normal;
+    animation-name: navi-popup-lift-leave;
+  }
+
+  &::view-transition-new(navi-popup-lift) {
+    mix-blend-mode: normal;
+    animation-name: navi-popup-lift-arrive;
+  }
+
+  &[data-navi-popup-lift-kind="scene"] {
+    &::view-transition-old(navi-popup-lift), &::view-transition-new(navi-popup-lift) {
+      inline-size: 100%;
+      translate: 0 calc(var(--navi-popup-lift-scene-cut, .5) * -100%);
+      inset-block-start: calc(var(--navi-popup-lift-scene-cut, .5) * 100%);
+    }
+  }
+}
+
+@keyframes navi-popup-lift-leave {
+  0%, 55% {
+    opacity: 1;
+  }
+
+  85%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes navi-popup-lift-arrive {
+  0%, 45% {
+    opacity: 0;
+  }
+
+  85%, 100% {
+    opacity: 1;
+  }
+}
+`;
+
+// Shared by Dialog and Popover, which both lift (a popover on its close only).
+const installPopupLiftCss = () => {
+  import.meta.css = [css$1e, "@jsenv/navi/src/layout/popup_lift.js"];
+};
+
+let releaseLiftInProgress = null;
+// What the moving box is told frame by frame on top of the browser's own morph
+// (animateMovingBox: its corners, its clip to where each box shows),
+// cancelled with the movement so a finished one cannot go on applying its
+// last values to the next movement's picture.
+let boxAnimationInProgress = null;
+// The page held still from the first read about it to the end of the
+// movement. Its picture is frozen anyway, and the browser keeps following the
+// live anchor: a scroll would carry the arriving box along under a page that
+// does not move, and past its clip, computed where the boxes stood — and read
+// once, before the opening waits for its target (see liftPopupFromAnchor).
+let releaseScrollHold = null;
+// Who is waiting for the page to hold still (see afterPopupLift).
+const liftOverCallbackSet = new Set();
+
+/**
+ * Runs `callback` once no popup is lifting: at once when none is, otherwise
+ * when the movement is over. For what has to measure a box, or put something
+ * in the top layer, inside a popup being lifted: its box is still being moved
+ * by the transition, and whatever the top layer gains meanwhile is painted
+ * only inside the root's frozen picture — see `--navi-grab` in commands.js.
+ *
+ * Also through the time an opening waits for its `data-lift` target, with the
+ * popup open and unpainted: the movement has not begun, and nothing in the
+ * popup is where it will be.
+ */
+const afterPopupLift = (callback) => {
+  if (!releaseLiftInProgress) {
+    callback();
+    return;
+  }
+  liftOverCallbackSet.add(callback);
+};
+
+/**
+ * Runs `applyChange` — the DOM change that opens or closes `popupEl` — inside
+ * a view transition morphing the anchor's box into the lifted node's, or back.
+ *
+ * `opened` says which way: the box being left is the anchor when the popup is
+ * opening and the lifted node when it is closing. `resolveAnchor` is read on
+ * the spot for an opening, and once the change is made for a closing;
+ * `waitForAnchor` has a closing wait for it when it is not there yet. `lift`
+ * is Dialog's own prop of that name.
+ */
+const liftPopupFromAnchor = (
+  popupEl,
+  resolveAnchor,
+  applyChange,
+  { opened, lift, waitForAnchor },
+) => {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // Whoever asked to see less motion is answered first: the popup opens or
+    // closes where it stands. Not a cross-fade in its place: that is still a
+    // view transition, and the page is frozen under its pictures as long as it
+    // plays (see the css above) — for a fade nobody asked for.
+    applyChange();
+    return;
+  }
+  const startViewTransition = ensureDocumentStartViewTransition();
+  // A movement still wearing the name would make the name two elements wide,
+  // and a name belonging to two elements aborts the transition for the whole
+  // document.
+  releaseLiftInProgress?.();
+
+  const elementLeaving = opened ? resolveAnchor() : resolveLiftTarget(popupEl);
+  // Everything read about the leaving side, before the first write: a read
+  // brings the style up to date, and one placed after the writes below would
+  // pay for them on the spot, in the press. Nothing on the leaving side moves
+  // before the movement, the page being held from here on.
+  releaseScrollHold = trapScrollInside(popupEl, { backdrop: true });
+  const duration = getComputedStyle(popupEl)
+    .getPropertyValue("--popup-animation-duration")
+    .trim();
+  const cornersLeaving = readCorners(elementLeaving);
+  const roomBetweenBars = measureRoomBetweenBars();
+  const boxLeaving = elementLeaving.getBoundingClientRect();
+  const roomLeaving = measureVisibleRoom(elementLeaving, roomBetweenBars);
+  const paintLeaving = opened ? null : readBoxPaint(elementLeaving);
+  const sceneCutLeaving =
+    opened && lift === "scene" ? readSceneCut(elementLeaving) : null;
+  const giveBackNameLeaving = wearLiftName(elementLeaving);
+  const root = document.documentElement;
+  root.setAttribute(ROOT_ATTRIBUTE, opened ? "opening" : "closing");
+  root.setAttribute(KIND_ATTRIBUTE, lift);
+  if (duration) {
+    // Empty would substitute into `animation-duration:` as nothing at all,
+    // which computes to 0s — a movement nobody sees rather than one at the
+    // browser's own pace.
+    setTransitionValue(DURATION_PROPERTY, duration);
+  }
+  setTransitionValue(BORDER_RADIUS_PROPERTY, cornersLeaving);
+  if (paintLeaving) {
+    publishBoxPaint(paintLeaving);
+  }
+  if (sceneCutLeaving !== null) {
+    setTransitionValue(SCENE_CUT_PROPERTY, sceneCutLeaving);
+  }
+
+  let giveBackNameArriving = null;
+  let stopWaitingForTarget = null;
+  let stopWaitingForAnchor = null;
+  let giveBackRendering = null;
+  const release = () => {
+    if (releaseLiftInProgress !== release) {
+      return;
+    }
+    releaseLiftInProgress = null;
+    giveBackRendering?.();
+    stopWaitingForTarget?.();
+    stopWaitingForAnchor?.();
+    boxAnimationInProgress?.cancel();
+    boxAnimationInProgress = null;
+    releaseScrollHold?.();
+    releaseScrollHold = null;
+    // Given up on, or replaced, while still waiting to be lifted: shown where
+    // it stands rather than left unpainted.
+    popupEl.removeAttribute(ARRIVING_ATTRIBUTE);
+    giveBackNameLeaving();
+    giveBackNameArriving?.();
+    root.removeAttribute(ROOT_ATTRIBUTE);
+    root.removeAttribute(KIND_ATTRIBUTE);
+    root.removeAttribute(FIT_ATTRIBUTE);
+    removeTransitionValue(DURATION_PROPERTY);
+    removeTransitionValue(BORDER_RADIUS_PROPERTY);
+    removeTransitionValue(BACKGROUND_COLOR_PROPERTY);
+    removeTransitionValue(BACKGROUND_IMAGE_PROPERTY);
+    removeTransitionValue(SCENE_CUT_PROPERTY);
+    callLiftOverCallbacks();
+  };
+  releaseLiftInProgress = release;
+
+  const startMovement = (change, resolveElementArriving) => {
+    let boxArriving = null;
+    let roomArriving = null;
+    let cornersArriving = null;
+    // The page is photographed whole, at the next frame (see rendering_hold.js):
+    // a render queued with the press that closes — what it wrote beside the
+    // close, a page it navigates to — would be drawn under the popup still
+    // open: the page changing before the movement rather than with it.
+    giveBackRendering = holdRendering();
+    const viewTransition = startViewTransition(async () => {
+      // Drawn first, so the change is applied to the page as asked, and the
+      // landing below waits for renders that are free to run.
+      giveBackRendering();
+      // The name is the arriving box's from here on: worn by both, it is worn
+      // by neither. Written rather than removed, so a name the element also
+      // has from a stylesheet cannot resurface for the length of the movement.
+      elementLeaving.style.setProperty(NAME_PROPERTY$1, "none");
+      change();
+      const elementArriving = await resolveElementArriving();
+      // Replaced while waiting for its landing: the movement replacing it
+      // holds the name now.
+      if (releaseLiftInProgress !== release) {
+        return;
+      }
+      if (elementArriving) {
+        giveBackNameArriving = wearLiftName(elementArriving);
+        cornersArriving = readCorners(elementArriving);
+        boxArriving = elementArriving.getBoundingClientRect();
+        roomArriving = measureVisibleRoom(elementArriving, roomBetweenBars);
+        const sceneCutArriving =
+          !opened && lift === "scene" ? readSceneCut(elementArriving) : null;
+        if (picturesFitTheBox(lift, boxLeaving, boxArriving)) {
+          root.setAttribute(FIT_ATTRIBUTE, "");
+        }
+        if (sceneCutArriving !== null) {
+          setTransitionValue(SCENE_CUT_PROPERTY, sceneCutArriving);
+        }
+      } else {
+        // Nothing to arrive at: the picture fades out, and the box's paint
+        // would stay behind it, whole, until the movement ends.
+        removeTransitionValue(BACKGROUND_COLOR_PROPERTY);
+        removeTransitionValue(BACKGROUND_IMAGE_PROPERTY);
+      }
+    });
+    viewTransition.ready.then(() => {
+      if (cornersArriving === null) {
+        return;
+      }
+      animateMovingBox({
+        cornersFrom: cornersLeaving,
+        cornersTo: cornersArriving,
+        roomFrom: roomLeaving,
+        roomTo: roomArriving,
+        boxFrom: boxLeaving,
+        boxTo: boxArriving,
+      });
+    }, ignore);
+    viewTransition.finished.then(release, release);
+  };
+
+  if (!opened) {
+    startMovement(applyChange, () => {
+      const anchorElement = resolveAnchor();
+      if (anchorElement?.isConnected) {
+        return anchorElement;
+      }
+      // Gone from the document while the popup was open (the row it stood in
+      // was removed): nothing to arrive at, and the browser plays the popup's
+      // picture out on its own.
+      if (!waitForAnchor) {
+        return null;
+      }
+      return new Promise((resolve) => {
+        stopWaitingForAnchor = whenAnchorAppears(resolveAnchor, (element) => {
+          stopWaitingForAnchor = null;
+          resolve(element);
+        });
+      });
+    });
+    return;
+  }
+
+  // Opened on the spot (see this file's top comment): the next frame shows
+  // the backdrop, and the movement has only the reveal to photograph.
+  popupEl.setAttribute(ARRIVING_ATTRIBUTE, "");
+  applyChange();
+  const reveal = () => {
+    popupEl.removeAttribute(ARRIVING_ATTRIBUTE);
+  };
+  const liftTarget = (target) => {
+    publishBoxPaint(readBoxPaint(target));
+    startMovement(reveal, () => target);
+  };
+  const targetNow = findLiftTarget(popupEl);
+  if (targetNow) {
+    liftTarget(targetNow);
+    return;
+  }
+  stopWaitingForTarget = whenLiftTargetAppears(popupEl, (target) => {
+    stopWaitingForTarget = null;
+    if (target) {
+      liftTarget(target);
+      return;
+    }
+    release();
+  });
+};
+
+/**
+ * The element a `liftAnchor` names, read at the close: a popup one walks
+ * through puts something else in front than what was pressed — a row of cards
+ * shown one at a time, the walk carrying on from the card the press opened on
+ * — and the box then has to come back to what is in front NOW, which only the
+ * caller knows. A function is asked with what the popup was open on, which
+ * the signal holding it no longer says once the close has started (see
+ * usePopupValue). Null when it names nothing: the close may be what renders
+ * it, and liftPopupFromAnchor asks again until it is there.
+ */
+const resolveNamedLiftAnchor = (liftAnchor, popupValue) => {
+  const named =
+    typeof liftAnchor === "function" ? liftAnchor(popupValue) : liftAnchor;
+  if (!named) {
+    return null;
+  }
+  if (typeof named === "string") {
+    return document.getElementById(named);
+  }
+  // A ref is unwrapped even when it holds nothing: the ref object itself has
+  // no box to come back to.
+  return "current" in named ? named.current : named;
+};
+
+// Read and published apart, so that a closing can read the paint with the
+// rest of what it reads and write it with the rest of what it writes.
+const readBoxPaint = (liftedElement) => {
+  const { backgroundColor, backgroundImage } = getComputedStyle(
+    findPaintedBox(liftedElement),
+  );
+  return { backgroundColor, backgroundImage };
+};
+
+const publishBoxPaint = ({ backgroundColor, backgroundImage }) => {
+  setTransitionValue(BACKGROUND_COLOR_PROPERTY, backgroundColor);
+  setTransitionValue(BACKGROUND_IMAGE_PROPERTY, backgroundImage);
+};
+
+// The corners of a box: the first round found going down through children
+// that are the same box, the outermost one being what clips the others; a
+// bare trigger around a card carries its corners on itself or on the card,
+// and either is found. Square when none does.
+const readCorners = (element) => {
+  let current = element;
+  while (current) {
+    const { borderRadius } = getComputedStyle(current);
+    if (borderRadius && !/^(?:0px\s*)+$/.test(borderRadius)) {
+      return borderRadius;
+    }
+    current = sameBoxChild(current);
+  }
+  return "0px";
+};
+
+// Where the band an anchor shows was cut from its scene, 0 the top and 1 the
+// bottom: what the drawing that is the anchor's box says in `object-position`
+// when it covers that box, found going down as readCorners goes. Its vertical
+// offset is a share of the room the cut leaves, plus a length: "70%",
+// "12px", "calc(100% - 12px)". The middle when no covered drawing says
+// otherwise, or when nothing is cut vertically and the cut does not matter.
+const SCENE_MIDDLE = 0.5;
+const COVERED_DRAWING_SELECTOR = "img, video";
+const readSceneCut = (anchor) => {
+  let drawing = anchor;
+  while (drawing && !drawing.matches(COVERED_DRAWING_SELECTOR)) {
+    drawing = sameBoxChild(drawing);
+  }
+  if (!drawing) {
+    return SCENE_MIDDLE;
+  }
+  const { objectFit, objectPosition } = getComputedStyle(drawing);
+  if (objectFit !== "cover") {
+    return SCENE_MIDDLE;
+  }
+  const offsetY = parseLengthPercentage(splitPosition(objectPosition)[1]);
+  if (!offsetY) {
+    return SCENE_MIDDLE;
+  }
+  if (offsetY.length === 0) {
+    return offsetY.percentage / 100;
+  }
+  const room = roomLeftByCover(drawing);
+  if (Number.isNaN(room) || room < 1) {
+    return SCENE_MIDDLE;
+  }
+  return offsetY.percentage / 100 + offsetY.length / room;
+};
+
+// How much taller the drawing is drawn than its box under object-fit: cover.
+// NaN until its pixels have arrived.
+const roomLeftByCover = (drawing) => {
+  const isVideo = drawing.localName === "video";
+  const naturalWidth = isVideo ? drawing.videoWidth : drawing.naturalWidth;
+  const naturalHeight = isVideo ? drawing.videoHeight : drawing.naturalHeight;
+  const { clientWidth, clientHeight } = drawing;
+  const scaleToWidth = clientWidth / naturalWidth;
+  const scaleToHeight = clientHeight / naturalHeight;
+  const scale = scaleToWidth > scaleToHeight ? scaleToWidth : scaleToHeight;
+  return naturalHeight * scale - clientHeight;
+};
+
+// "50% calc(100% - 12px)" → ["50%", "calc(100% - 12px)"]: split on the spaces
+// that are not inside parentheses.
+const splitPosition = (value) => {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const char of value) {
+    if (char === "(") {
+      depth++;
+    } else if (char === ")") {
+      depth--;
+    } else if (char === " " && depth === 0) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  parts.push(current);
+  return parts;
+};
+
+// A computed <length-percentage> — "70%", "12px", "calc(100% - 12px)" — as
+// its percentage and its length in px; null for anything else.
+const parseLengthPercentage = (value) => {
+  if (!value) {
+    return null;
+  }
+  const sum = value.startsWith("calc(") ? value.slice(5, -1) : value;
+  let percentage = 0;
+  let length = 0;
+  for (const term of sum.replace(/ - /g, " + -").split(" + ")) {
+    const match = /^(-?[\d.]+(?:e-?\d+)?)(%|px)$/.exec(term.trim());
+    if (!match) {
+      return null;
+    }
+    const number = parseFloat(match[1]);
+    if (match[2] === "%") {
+      percentage += number;
+    } else {
+      length += number;
+    }
+  }
+  return { percentage, length };
+};
+
+// The lifted node is often a wrapper painting nothing, around the card that
+// paints: what the moving box has to wear is the card's paint, found by going
+// down through children that are the same box, until one paints.
+const findPaintedBox = (element) => {
+  let current = element;
+  while (current) {
+    const { backgroundColor, backgroundImage } = getComputedStyle(current);
+    if (backgroundImage !== "none" || !isTransparent(backgroundColor)) {
+      return current;
+    }
+    const child = sameBoxChild(current);
+    if (!child) {
+      return element;
+    }
+    current = child;
+  }
+  return element;
+};
+
+const isTransparent = (color) =>
+  color === "transparent" || /^rgba\(\d+, \d+, \d+, 0\)$/.test(color);
+
+const sameBoxChild = (element) => {
+  const { width, height } = element.getBoundingClientRect();
+  for (const child of element.children) {
+    const childRect = child.getBoundingClientRect();
+    if (
+      Math.abs(childRect.width - width) < 1 &&
+      Math.abs(childRect.height - height) < 1
+    ) {
+      return child;
+    }
+  }
+  return null;
+};
+
+const findLiftTarget = (popupEl) => {
+  if (popupEl.matches(TARGET_SELECTOR)) {
+    return popupEl;
+  }
+  return popupEl.querySelector(TARGET_SELECTOR);
+};
+
+// The node leaving on a close. What was lifted is normally still there (a
+// popup throwing its content away does so once its exit has played, see
+// popup_content_mount.js); the popup stands in when it is not.
+const resolveLiftTarget = (popupEl) => {
+  return findLiftTarget(popupEl) || popupEl;
+};
+
+// Calls `callback` with the lift target once one is in the popup, or with
+// null once TARGET_WAIT_MS have passed without one. Returns how to stop
+// waiting.
+const whenLiftTargetAppears = (popupEl, callback) => {
+  const observer = new MutationObserver(() => {
+    const target = findLiftTarget(popupEl);
+    if (!target) {
+      return;
+    }
+    stop();
+    callback(target);
+  });
+  observer.observe(popupEl, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-lift"],
+  });
+  const timeout = setTimeout(() => {
+    stop();
+    callback(null);
+  }, TARGET_WAIT_MS);
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timeout);
+  };
+  return stop;
+};
+
+// Calls `callback` with the anchor once `resolveAnchor` finds it in the
+// document, or with null past LANDING_WAIT_MS — or when stopped, since the
+// transition's update is waiting on it. Returns how to stop.
+const whenAnchorAppears = (resolveAnchor, callback) => {
+  const observer = new MutationObserver(() => {
+    const anchorElement = resolveAnchor();
+    if (anchorElement?.isConnected) {
+      stop(anchorElement);
+    }
+  });
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["id"],
+  });
+  const timeout = setTimeout(() => {
+    stop(null);
+  }, LANDING_WAIT_MS);
+  let stopped = false;
+  const stop = (anchorElement = null) => {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    observer.disconnect();
+    clearTimeout(timeout);
+    callback(anchorElement);
+  };
+  return () => {
+    stop(null);
+  };
+};
+
+const ignore = () => {};
+
+// What the moving picture is told on top of the browser's own morph: its
+// corners, from those of the box it leaves to those of the box it arrives on,
+// and its clip, from where the box it leaves shows to where the box it arrives
+// on shows (measureVisibleRoom).
+const animateMovingBox = (ends) => {
+  boxAnimationInProgress?.cancel();
+  boxAnimationInProgress = animateViewTransitionClip({ name: NAME, ...ends });
+};
+
+// Whether both pictures fit the moving box from one end to the other. The
+// box's clip (dialog.jsx) is its edge for a picture larger than the box: what
+// a card gaining room uncovers, what a scene shows past the band cut from it.
+// Under "box" each picture keeps its own size, so both fit only when the two
+// boxes are the same size; under "scene" both are drawn as wide as the box,
+// so they fit when the two boxes have the same aspect ratio — each picture,
+// drawn at the other box's width, is then that box's height, and where the
+// band was cut moves neither.
+// A picture's ink past its own box (a halo, a shadow) is not content the clip
+// is there to cut, so when they fit, the clip is lifted.
+const picturesFitTheBox = (lift, boxFrom, boxTo) => {
+  if (lift === "scene") {
+    const heightFromAtWidthTo = (boxTo.width * boxFrom.height) / boxFrom.width;
+    const heightToAtWidthFrom = (boxFrom.width * boxTo.height) / boxTo.width;
+    return (
+      Math.abs(heightFromAtWidthTo - boxTo.height) < 1 &&
+      Math.abs(heightToAtWidthFrom - boxFrom.height) < 1
+    );
+  }
+  return (
+    Math.abs(boxFrom.width - boxTo.width) < 1 &&
+    Math.abs(boxFrom.height - boxTo.height) < 1
+  );
+};
+
+// Wears the movement's name, and gives back whatever the element had written
+// inline of its own once the movement is over.
+const wearLiftName = (element) => {
+  const nameBefore = element.style.getPropertyValue(NAME_PROPERTY$1);
+  element.style.setProperty(NAME_PROPERTY$1, NAME);
+  return () => {
+    if (nameBefore) {
+      element.style.setProperty(NAME_PROPERTY$1, nameBefore);
+      return;
+    }
+    element.style.removeProperty(NAME_PROPERTY$1);
+  };
+};
+
+// Asked again a microtask later rather than told at once: a movement is also
+// released by the one replacing it, which takes the page over in the same run
+// of code, and that one has to be waited out as well.
+const callLiftOverCallbacks = () => {
+  if (liftOverCallbackSet.size === 0) {
+    return;
+  }
+  const callbacks = [...liftOverCallbackSet];
+  liftOverCallbackSet.clear();
+  queueMicrotask(() => {
+    for (const callback of callbacks) {
+      afterPopupLift(callback);
+    }
+  });
+};
+
+/**
+ * A control placed inside a region that expands on click — a `<summary>`, an
+ * accordion header carrying `aria-expanded` — has its click read twice: once by
+ * the control it was aimed at, once by the region around it. The second reading
+ * is never wanted; a menu opened from a collapsed row should not also unfold the
+ * row.
+ *
+ * Cancelling the click is the only way to stop the region: a `<summary>` runs
+ * its default action after the propagation, so `stopPropagation` does not reach
+ * it. And it can only be done once the control has taken the click for itself —
+ * navi refuses an interaction on an already-cancelled event (see
+ * `onRequestInteraction`), so cancelling any earlier silences the control
+ * instead of the region.
+ *
+ * That moment — right after an interaction was allowed — only exists inside
+ * navi, which is why the cancellation lives here rather than in application code.
+ */
+
+const CLICK_TO_EXPAND_SELECTOR = "summary, [aria-expanded]";
+// A popup is written inside whatever opened it, but it is not part of it on
+// screen: a control inside a popup must not be read as a click on the region
+// the popup happens to be nested in.
+const POPUP_SELECTOR$2 = "[navi-control='popover'], [navi-control='dialog']";
+
+/**
+ * Cancels `event` when the control consumed a click that a surrounding
+ * click-to-expand region would otherwise read as "unfold me".
+ *
+ * Does nothing when cancelling the click would also cancel what the control
+ * itself does with it (a link navigating, a checkbox toggling): there, the two
+ * behaviours cannot be separated and the control's own comes first.
+ */
+const preventClickToExpand = (element, event) => {
+  if (!event || event.type !== "click") {
+    return;
+  }
+  if (event.defaultPrevented) {
+    return;
+  }
+  if (!clickDefaultActionIsInert(element, event)) {
+    return;
+  }
+  const parentElement = element.parentElement;
+  if (!parentElement) {
+    return;
+  }
+  // From the parent: a control that opens something carries its own
+  // `aria-expanded` and would find itself.
+  const clickToExpandRegion = findClickToExpandRegion(parentElement);
+  if (!clickToExpandRegion) {
+    return;
+  }
+  event.preventDefault();
+};
+
+const findClickToExpandRegion = (element) => {
+  let ancestor = element;
+  while (ancestor) {
+    // Tested first: a popup carries `aria-expanded` of its own, so it would
+    // otherwise pass for the region containing its own content.
+    if (ancestor.matches(POPUP_SELECTOR$2)) {
+      return null;
+    }
+    if (ancestor.matches(CLICK_TO_EXPAND_SELECTOR)) {
+      return ancestor;
+    }
+    ancestor = ancestor.parentElement;
+  }
+  return null;
+};
+
+const clickDefaultActionIsInert = (element, event) => {
+  if (!isInertOnClick(element)) {
+    return false;
+  }
+  // The activation belongs to what was clicked, which can be deeper than the
+  // control host (a button inside it) or above it (a label wrapping it).
+  const { target } = event;
+  if (target && target !== element && target.nodeType === 1) {
+    let ancestor = target;
+    while (ancestor) {
+      if (!isInertOnClick(ancestor)) {
+        return false;
+      }
+      ancestor = ancestor.parentElement;
+    }
+  }
+  return true;
+};
+
+const NON_INERT_INPUT_TYPE_SET = new Set([
+  "checkbox",
+  "radio",
+  "submit",
+  "reset",
+  "image",
+  "file",
+]);
+
+const isInertOnClick = (element) => {
+  const { tagName } = element;
+  if (tagName === "A" || tagName === "AREA") {
+    return !element.hasAttribute("href");
+  }
+  if (tagName === "LABEL") {
+    // A label forwards the click to its control, whose activation would be
+    // cancelled along with the click.
+    return false;
+  }
+  if (tagName === "INPUT") {
+    return !NON_INERT_INPUT_TYPE_SET.has(element.type);
+  }
+  if (tagName === "BUTTON") {
+    return element.type === "button";
+  }
+  if (tagName === "SELECT") {
+    // The click opens the option list; cancelling it leaves the select shut.
+    return false;
+  }
+  return true;
+};
+
+/*
+ * Everything dev-only in this module hangs off one `import.meta.dev` test at
+ * the binding level (`import.meta.dev ? naviDebug.x : noop`), not inside the
+ * function bodies. Rollup follows a binding to the function it names, but
+ * not an early `return noop` inside a body: the first shape lets it drop every
+ * `debugX("…")` call site of the production build, the second keeps them all.
+ */
+
+const debugNoop = () => {};
+const useDebugNoop = () => debugNoop;
+const NaviDebugNoop = ({
+  children
+}) => children;
+
+// The hooks below expose one concern's logger to components inside <NaviDebug>.
+// Each returns the logger function enabled for that concern, or a no-op when the
+// concern is off — so call sites can `const debug = useDebugX()` unconditionally.
+// The logger is called as `debug(message, …)` or, to group a side effect under
+// the native event that caused it, `debug(event, message, …)`.
+// In production every hook is the no-op returner and the bundler drops the
+// call sites whose arguments are pure. One whose message costs something to
+// build (a value stringified, an element's signature) builds it behind
+// `isDebugNoop` (below), or the production build still builds it.
+
+/** Logger for navi command dispatch (`--navi-*`), or a no-op when disabled. */
+const useDebugCommand = useDebugNoop;
+/** Logger for gated interactions (click/scroll/select/…), or a no-op. */
+const useDebugInteraction = useDebugNoop;
+/** Logger for focus moves and focus-visible decisions, or a no-op. */
+const useDebugFocus = useDebugNoop;
+/**
+ * Logger for virtual scroll / wheel motion (drag, momentum, glide) and for what
+ * a virtualized list does about it — the render window moving, and the rows the
+ * run asks for or decides not to ask for. Or a no-op.
+ */
+const useDebugScroll = useDebugNoop;
+/** Logger for popover/dialog open/close/positioning, or a no-op. */
+const useDebugPopup = useDebugNoop;
+/** Logger for the action lifecycle (request → run → end), or a no-op. */
+const useDebugAction = useDebugNoop;
+/** Logger for UI-state transitions, validation and synthetic events, or a no-op. */
+const useDebugUIState = useDebugNoop;
+
+/**
+ * Turns on navi's color-coded console logging for everything rendered inside it.
+ * Navi has many moving parts (interactions, focus, scroll, popups, commands,
+ * actions, ui-state); each concern logs to its own console group so you can
+ * watch what navi is doing and why. Components read a concern via its hook
+ * (`useDebugScroll`, `useDebugInteraction`, …).
+ *
+ * Every prop accepts one of:
+ * - `true` — log with the built-in color-coded logger (grouped by initiator event)
+ * - a function — log with your own callback instead
+ * - `false` / omitted — disabled (the concern's hook returns a no-op)
+ *
+ * `debugAll` is the default for every other prop, so `<NaviDebug debugAll>`
+ * turns everything on. Passing `debugInteraction` also enables `debugFocus`,
+ * `debugScroll` and `debugPopup` unless those are set explicitly, since they
+ * describe the same interaction.
+ *
+ * Dev-only: the production build of navi renders the children and logs nothing.
+ *
+ * @param {object} props
+ * @param {boolean|Function} [props.debugAll] - Default for every concern below.
+ * @param {boolean|Function} [props.debugCommand] - navi command dispatch (`--navi-*`).
+ * @param {boolean|Function} [props.debugInteraction] - Gated interactions; also implies focus/scroll/popup.
+ * @param {boolean|Function} [props.debugFocus] - Focus moves and focus-visible decisions.
+ * @param {boolean|Function} [props.debugScroll] - Virtual scroll / wheel motion,
+ *   the render window of a virtualized list, and every pass of its run — what it
+ *   asked for, or why it asked for nothing (see docs/list_refresh.md).
+ * @param {boolean|Function} [props.debugPopup] - Popover/dialog open/close/positioning.
+ * @param {boolean|Function} [props.debugAction] - Action lifecycle.
+ * @param {boolean|Function} [props.debugUIState] - UI-state transitions and validation.
+ * @param {import("preact").ComponentChildren} props.children
+ *
+ * @example
+ * // Log everything under this subtree
+ * <NaviDebug debugAll>
+ *   <Picker>…</Picker>
+ * </NaviDebug>
+ *
+ * @example
+ * // Only wheel/scroll motion, via a custom sink
+ * <NaviDebug debugScroll={(...args) => myLogger.log(...args)}>
+ *   <Wheel>…</Wheel>
+ * </NaviDebug>
+ */
+const NaviDebug = NaviDebugNoop;
+
+/**
  * Custom hook creating a stable callback that doesn't trigger re-renders.
  *
  * PROBLEM: Parent components often forget to use useCallback, causing library
@@ -23298,6 +24853,7 @@ const createOpenController = (
   { debugInteraction } = {},
 ) => {
   let closeHandlers = null; // { onRequestClose, onClose, onClosed } returned by openHandler
+  let openingInHand = null; // the opening not told yet (see open(), untilLanded)
   let openEffectCleanup = null; // function returned by openEffect, undoes its DOM side effects
   let focusedAtClose = null; // what held the focus when the close was decided, see performClose
   let pendingAsk = null; // the askPopup() this opening answers, see popup_ask.js
@@ -23582,6 +25138,7 @@ const createOpenController = (
         // the owner's own reaction (onClose may restore focus to an element
         // outside the popup, which the focus trap would otherwise fight while
         // still active).
+        openingInHand = null;
         openEffectCleanup?.(closeEvent);
         openEffectCleanup = null;
         const onClosed = closeHandlers?.onClosed;
@@ -23879,7 +25436,25 @@ const createOpenController = (
             openEffectReturnValue?.(closeEvent);
           };
           closeHandlers = openHandler(requestOpenEvent) || null;
-          controller.onOpenedChange?.(true, requestOpenEvent);
+          const tellOpened = () => {
+            controller.onOpenedChange?.(true, requestOpenEvent);
+          };
+          const { untilLanded } = requestOpenEvent.detail;
+          if (!untilLanded) {
+            tellOpened();
+            return;
+          }
+          // Pulled in by a hand that may take it back: nobody is told of an
+          // opening that did not happen, and the address is written once the
+          // hand is done rather than under it.
+          openingInHand = requestOpenEvent;
+          untilLanded(() => {
+            if (openingInHand !== requestOpenEvent) {
+              return;
+            }
+            openingInHand = null;
+            tellOpened();
+          });
         },
         { opened: true, event: requestOpenEvent },
       );
@@ -24759,7 +26334,7 @@ installImportMetaCssBuild(import.meta);
  * (see calloutTemplate in callout.js).
  */
 
-const css$1e = /* css */`.navi_callout_status_icon {
+const css$1d = /* css */`.navi_callout_status_icon {
   --x-callout-status-icon-color: var(--navi-callout-neutral-color);
   box-sizing: border-box;
   aspect-ratio: 1;
@@ -24830,7 +26405,7 @@ const CalloutStatusIcon = ({
   status = "info",
   shape = "square"
 }) => {
-  import.meta.css = [css$1e, "@jsenv/navi/src/control/rules/callout/callout_status_icon.jsx"];
+  import.meta.css = [css$1d, "@jsenv/navi/src/control/rules/callout/callout_status_icon.jsx"];
   return jsx("span", {
     className: "navi_callout_status_icon",
     "data-status": status === "none" ? undefined : status,
@@ -24877,7 +26452,7 @@ const SPENT_PRESS_EVENT_TYPES = [
 const LAYER_SELECTOR =
   '[popover], dialog:not([navi-popup-group]:not(:modal)), [navi-control="popover"], [navi-control="dialog"]';
 
-const css$1d = /* css */ `
+const css$1c = /* css */ `
   /* jsenv-css-opaque: same as dialog.jsx, cascade order. */
   @layer navi {
     .navi_callout {
@@ -25232,7 +26807,7 @@ const openCallout = (
     debug = () => {},
   } = {},
 ) => {
-  import.meta.css = [css$1d, "@jsenv/navi/src/control/rules/callout/callout.js"];
+  import.meta.css = [css$1c, "@jsenv/navi/src/control/rules/callout/callout.js"];
   if (debug === true) {
     debug = (e, ...args) => console.debug(`"${e.type}" -> `, ...args);
   }
@@ -29116,6 +30691,1670 @@ const startAtOnce = (start) => {
 };
 
 /**
+ * What a gesture changes in a closed picker is sent at once.
+ *
+ * A picker's `action` waits for its popup to close: what is done in there is
+ * one answer, given when the person is done. A change made while the popup is
+ * closed — the clear cross, a chip's cross, a paste, a cut, a value proposed
+ * from beside it (`--navi-update`), a file chosen — has no close coming, so
+ * nothing would ever send it: the value moves on screen and the record behind
+ * it stays. Each of those gestures hands its write to this; a failing action
+ * puts the value back (resetOnError), as it does after a close.
+ *
+ * Called by gestures only. A value set without one — a bound signal followed, a
+ * cancel or a failure rolled back — is the picker being told, not asked, which
+ * is why this is not a reaction to every value set on a closed picker.
+ *
+ * The action is requested the way the close requests it, not through
+ * `--navi-send`: a send also answers the surface around the control (a slide
+ * moves on, an open dialog closes — see resolveAfterSend in commands.js), and a
+ * cross pressed on a picker in a dialog is not the dialog being answered.
+ *
+ * A `command` beside the picker's `action` says what that action leads to, so
+ * it runs once the action succeeded, and not at all when it is refused, fails
+ * or is aborted — the rule a `<Button action command>` follows, and the one the
+ * close follows (see onClosed in picker_custom.jsx). The write is handed in
+ * rather than made before this is called because the command fires from the
+ * write (see the command trigger in ui_state_controller.js): it is held there,
+ * aimed at the gesture, and run once the action answered.
+ */
+
+
+const sendClosedPickerChange = (
+  element,
+  { event, name, requester, change },
+) => {
+  const controlHost = findControlHost(element) || element;
+  const controlRoot = findControlRoot(controlHost);
+  if (!controlRoot || controlRoot.getAttribute("navi-control") !== "picker") {
+    change();
+    return;
+  }
+  const controller = controlHost.__uiStateController__;
+  if (!controller.props.action) {
+    // Nothing to send, nothing for a command to wait for: it goes with the
+    // change, as a field's does.
+    change();
+    return;
+  }
+  if (controlRoot.getAttribute("aria-expanded") === "true") {
+    // Part of the answer the close will send: the command waits for the
+    // action that close starts.
+    changeHoldingCommand(controller, change);
+    return;
+  }
+  // A picker that picks nothing (`type="confirm"`, a menu of actions) holds no
+  // value its action would be sending: that action is the yes of its popup,
+  // and a paste landing on the trigger must not say it, nor what follows it.
+  if (controller.props.picksNothing) {
+    changeHoldingCommand(controller, change);
+    return;
+  }
+  // A source with an action of its own made the request already: `<Button
+  // action={remove} command="--navi-clear">` runs the removal, and the command
+  // that follows only brings the picker in line with it. Sending the picker's
+  // action on top would ask twice — and the removal having succeeded, what
+  // follows it may go with the change.
+  if (requester?.__uiStateController__?.props.action) {
+    change();
+    return;
+  }
+  const uiStateBefore = controller.uiState;
+  const runCommand = changeHoldingCommand(controller, change);
+  if (compareTwoJsValues(controller.uiState, uiStateBefore)) {
+    if (controller.actionInFlight) {
+      // On its way already (optimistic), with its command behind it.
+      return;
+    }
+    // Accepted already: nothing to send, nothing for the command to wait for.
+    // A value whose action failed is still an edit, and goes again.
+    if (!controller.holdsEdit()) {
+      runCommand?.();
+      return;
+    }
+  }
+  // `requester`: the source of a command may have claimed the press to send
+  // this very change (see isAimedAtSelfInteractionsBelow).
+  const completion = watchActionCompletion(controlHost, () =>
+    dispatchRequestAction(controlHost, { event, name, requester }),
+  );
+  if (runCommand) {
+    runWhenActionSucceeded(completion, runCommand);
+  }
+};
+
+// The command the write fires, handed over rather than run (see
+// commandDeferral in ui_state_controller.js); null when it fired none.
+const changeHoldingCommand = (controller, change) => {
+  let heldCommand = null;
+  controller.commandDeferral = (runCommand) => {
+    heldCommand = runCommand;
+  };
+  try {
+    change();
+  } finally {
+    controller.commandDeferral = null;
+  }
+  return heldCommand;
+};
+
+/**
+ * What a `--navi-update` or a `--navi-clear` changes in a control is sent, when
+ * that control has an `action`.
+ *
+ * A field sends it by itself: the command makes it dispatch an `input`, and
+ * that is what its action answers. One whose action waits for it to be left
+ * (`actionEvent="change"`) is told so when nobody is in it to leave it.
+ *
+ * Two kinds of control hear no such event:
+ * - a picker, whose action waits for a close (see picker_closed_change.js);
+ * - a control whose action is set off by what the person does in it, which the
+ *   command goes past: a group by a press on one of its parts, a wheel by its
+ *   settling. Those carry `sendsCommandedChange`, and are sent from here.
+ *
+ * Called by the commands only. Every other value put on such a control (a group
+ * placing its children, a signal followed, a reset) is the control being told,
+ * not asked.
+ *
+ * Returns null, or while the action it started is running, what to hand a
+ * callback to for it to run once that action succeeded.
+ */
+
+
+const sendCommandedChange = (
+  element,
+  { event, name, requester, change },
+) => {
+  const controlHost = findControlHost(element) || element;
+  const controller = controlHost.__uiStateController__;
+  if (controller && isUnattendedFieldSentOnceLeft(controller, controlHost)) {
+    const uiStateBefore = controller.uiState;
+    change();
+    if (!compareTwoJsValues(controller.uiState, uiStateBefore)) {
+      controlHost.dispatchEvent(
+        chainEvent(new Event("change", { bubbles: true }), event),
+      );
+    }
+    return null;
+  }
+  if (!controller?.sendsCommandedChange) {
+    sendClosedPickerChange(element, { event, name, requester, change });
+    return null;
+  }
+  const uiStateBefore = controller.uiState;
+  change();
+  if (
+    !someActionAnswers(controller) ||
+    compareTwoJsValues(controller.uiState, uiStateBefore)
+  ) {
+    return null;
+  }
+  const requesterController = requester?.__uiStateController__;
+  if (requesterController?.parentUIStateController === controller) {
+    // A button standing in the group is one of its parts: the end of its press
+    // runs the group's action already (auto_group_action in control_hooks.jsx).
+    return null;
+  }
+  // The group's command, left waiting for the action by the change just made.
+  const runCommand = controller.takeCommandAwaitingAction?.(event);
+  if (requesterController?.props.action) {
+    // `<Button action={remove} command="--navi-clear">`: the removal is the
+    // request, and it succeeded; the command only brings the control in line.
+    runCommand?.();
+    return null;
+  }
+  const completion = watchActionCompletion(controlHost, () =>
+    dispatchRequestAction(controlHost, { event, name, requester }),
+  );
+  let onSent = null;
+  runWhenActionSucceeded(completion, () => {
+    runCommand?.();
+    onSent?.();
+  });
+  if (!completion.isRunning) {
+    return null;
+  }
+  return (callback) => {
+    onSent = callback;
+  };
+};
+
+// With the focus in the field, leaving it sends what the command put there.
+const isUnattendedFieldSentOnceLeft = (controller, controlHost) => {
+  const { controlType, props } = controller;
+  return (
+    (controlType === "input" || controlType === "select") &&
+    Boolean(props.action) &&
+    props.actionEvent === "change" &&
+    controlHost !== document.activeElement
+  );
+};
+
+// Its own action, or the one of the group it is a part of, which the end of its
+// own run sets off: a wheel in a time, a time in a range.
+const someActionAnswers = (controller) => {
+  if (controller.props.action) {
+    return true;
+  }
+  const parentController = controller.parentUIStateController;
+  return Boolean(
+    parentController?.sendsCommandedChange &&
+    someActionAnswers(parentController),
+  );
+};
+
+/**
+ * What `--navi-update` and `--navi-update:toggle` write, and whether a source
+ * of either is "applied": the value it would write is already what its target
+ * holds, so pressing it would change nothing. Shared by the command (what to
+ * write) and by the source that wears the mark (button_update_applied.jsx), so
+ * the two never disagree on what "already there" means.
+ */
+
+
+// "toggle:smooth", "smooth", "toggle": the words after the command name, in
+// any order.
+const readUpdateCommandModifiers = (argument) => {
+  const words = argument ? argument.split(":") : [];
+  return {
+    toggle: words.includes("toggle"),
+    smooth: words.includes("smooth"),
+  };
+};
+
+const isUpdateApplied = (held, value, { toggle }) => {
+  if (!toggle) {
+    return compareTwoJsValues(held, value);
+  }
+  if (!Array.isArray(held)) {
+    return compareTwoJsValues(held, value);
+  }
+  const items = Array.isArray(value) ? value : [value];
+  if (items.length === 0) {
+    return false;
+  }
+  return items.every((item) => includesValue(held, item));
+};
+
+// A multiple target: the items join it when not all of them are held, and all
+// leave it when they are. A single one: the value, or nothing when it is
+// already the one held.
+const toggledValue = (held, value) => {
+  if (!isUpdateApplied(held, value, { toggle: true })) {
+    if (!Array.isArray(held)) {
+      return value;
+    }
+    const items = Array.isArray(value) ? value : [value];
+    const joined = [...held];
+    for (const item of items) {
+      if (!includesValue(joined, item)) {
+        joined.push(item);
+      }
+    }
+    return joined;
+  }
+  if (!Array.isArray(held)) {
+    return undefined;
+  }
+  const items = Array.isArray(value) ? value : [value];
+  return held.filter((heldItem) => !includesValue(items, heldItem));
+};
+
+const includesValue = (array, value) =>
+  array.some((item) => compareTwoJsValues(item, value));
+
+/**
+ * Runs a navi command from JS. It is the LAST RESORT for a navi control: its
+ * props say the same thing declaratively, read on the press, and go through
+ * this very function, so a press that opens, closes, sends, updates or travels
+ * needs none of this.
+ *
+ * ```jsx
+ * <Button command="--navi-open" commandFor="note-dialog" value={42}>
+ * ```
+ *
+ * `command` names it (`--navi-x:argument` when it needs an argument),
+ * `commandFor` / `navi-command-target` says to whom, the source's own `value`
+ * says what it is about (`command-value` when the source has a value meaning
+ * something else). Reach for `triggerNaviCommand` when what decides is not a
+ * press on a control carrying those props: a long press, the end of a drag, a
+ * double-click, a keyboard shortcut, a server answer, an observer — or a press
+ * on a plain element. There, `command`/`commandfor` are HTML's own invoker
+ * commands, whose `command` event no navi popup listens to (see
+ * docs/popup_open.md).
+ *
+ * @param {Element} element The element asking — the command's source, and the
+ *   anchor a popup opens on unless `anchor` says otherwise.
+ * @param {string} command
+ * @param {Event} event What caused this. Mandatory: it is what makes a command
+ *   traceable back to its origin — the debug panel groups everything a gesture
+ *   set off under it, and the gates below read it to know whether the default
+ *   was already prevented and which mouse button was pressed.
+ *
+ *   **Forward the event you were handed**, through every function between the
+ *   handler and this call. Building a `CustomEvent` when a real gesture exists
+ *   throws away what a popup reads: where to give the focus back, the button
+ *   pressed, a default already prevented.
+ *
+ *   A `CustomEvent` is for the originless case (a timer, an action settling, a
+ *   signal changing). It names what happened and chains to what preceded it:
+ *     const expiredEvent = new CustomEvent("session_expired");
+ *     chainEvent(expiredEvent, causeEvent); // when something did precede it
+ *     triggerNaviCommand(dialogEl, "--navi-open", expiredEvent);
+ * @param {object} [options]
+ * @param {boolean} [options.optional] No suitable target is not a warning.
+ * @param {any} [options.value] What the command is about, carried to whoever
+ *   answers — and, for `--navi-open`/`--navi-toggle`, what the popup is opened
+ *   ON: it reaches its `onOpen` before the popup builds anything. Left out, a
+ *   source's own value (`<Button value={id}>`) is read instead.
+ * @param {Element} [options.anchor] Where a popup this opens should be placed,
+ *   when that is not the element asking: a menu opened by a press belongs at the
+ *   point the press happened, and the row that was pressed is not that point.
+ * @param {(land: () => void) => void} [options.untilLanded] For `--navi-open`:
+ *   the popup opens in a hand that may still take it back. Whoever holds its open
+ *   state (its `signal`, its `navState`) is told once `land` is called.
+ * @param {Element} [options.control] The control the command is about, when the
+ *   caller knows it rather than the DOM around the source: a form's own
+ *   `command` is about the form, whichever field the send came from. Read by
+ *   the commands aimed at a control (`--navi-reset`, `--navi-clear`).
+ * @param {Element} [options.requester] Who asked, when that is not the source.
+ *   A group triggers its own command from itself — what the command aims at is
+ *   read around the group, not around the child — while the gesture was on one
+ *   of its children, and what a refusal is about is that child. Same role as
+ *   the submit button a form's send names: the action belongs to the control,
+ *   the answer is drawn on whoever asked for it.
+ */
+const triggerNaviCommand = (element, command, event, options) => {
+  const run = resolveNaviCommand(element, command, event, options);
+  return run ? run() : false;
+};
+
+/**
+ * The same command, in its two moments: WHAT it aims at, decided here and now,
+ * and what it then does, in the function returned. One caller needs them apart
+ * — a button whose command waits for its own action (see the command trigger in
+ * ui_state_controller.js) — and it needs it because resolution reads the DOM
+ * AROUND the source: the closest expandable, the parent control, the slide it
+ * stands in. An action that succeeds has usually re-rendered the tree it was
+ * asked from, which is what an action is for, so by then the source is
+ * detached: `closest` walks a subtree the popup is no longer in, and a command
+ * that had a perfectly good target at the press finds none and is dropped with
+ * a warning — the popup stays open over a request that went through.
+ *
+ * Freezing the target at the press is also what one means by it: the popup
+ * pressed in is the popup to close, even when the press is what emptied it.
+ * What the command DOES stays live — every handler reads the state it needs
+ * inside its implementation, never while resolving.
+ *
+ * Returns undefined when there is nothing to run (unknown command, no target).
+ * See triggerNaviCommand's jsdoc for the parameters.
+ */
+const resolveNaviCommand = (
+  element,
+  command,
+  event,
+  { optional, value, anchor, requester, control, untilLanded } = {},
+) => {
+  if (!event) {
+    throw new Error(
+      `"${command}" triggered without an event: it is mandatory, a command must say what caused it. Forward the gesture that led here, or a CustomEvent naming the cause when no gesture did — see triggerNaviCommand's jsdoc.`,
+    );
+  }
+  const commandHandler =
+    NAVI_COMMANDS[command] || NAVI_COMMANDS[commandName(command)];
+  if (!commandHandler) {
+    console.warn(`Unknown command "${command}"`);
+    return undefined;
+  }
+  // Check for explicit HTML target overrides early so a misconfigured commandfor
+  // attribute (id not found) aborts immediately rather than silently falling back
+  // to DOM resolution. Handlers receive this info via resolveExplicitTarget().
+  const explicitTarget = resolveExplicitTarget(element);
+  if (explicitTarget === null) {
+    // attribute was present but target not found — already warned inside resolveExplicitTarget
+    return undefined;
+  }
+  const execute = commandHandler(element, event, {
+    // Whatever followed the colon: "--navi-go-to-slide:edit" → "edit".
+    argument: command.includes(":") ? commandArgument(command) : undefined,
+    anchor,
+    // What the command is about, said by the caller rather than read off the
+    // source: the attribute form has a `value` to read (`<Button value={id}>`),
+    // a JS decision has none, and both must be able to say the same thing.
+    value,
+    requester,
+    control,
+    untilLanded,
+  });
+  if (!execute) {
+    if (optional) {
+      return undefined;
+    }
+    console.warn(
+      `"${command}" triggered on element but no suitable target found`,
+      element,
+    );
+    return undefined;
+  }
+  const { target, implementation, outlivesTarget } = execute;
+  return () => {
+    // Aimed at the press, run once an action succeeded (see
+    // runWhenActionSucceeded in rules/control_action.js): a target that left
+    // the document meanwhile has nobody to answer for it. A popup gone is
+    // closed, a field gone has nothing to clear, and the listeners Preact
+    // keeps on an unmounted element belong to a component that is gone.
+    if (!outlivesTarget && !target.isConnected) {
+      return false;
+    }
+    // The event is how the target takes part in what it was asked to do (a
+    // popup closing on --navi-close also has its own things to do); the command
+    // itself is the implementation, and it must not depend on someone
+    // listening: a command that outlives its target has nobody there.
+    const detail = {
+      command,
+      event,
+      source: element,
+      implementation,
+      value,
+      answered: false,
+    };
+    const dispatched = dispatchCustomEvent(target, "navi_command", detail);
+    if (!detail.answered) {
+      implementation();
+    }
+    return dispatched;
+  };
+};
+
+// Returns the target explicitly declared via HTML attributes (commandfor / navi-command-target),
+// or undefined when no such attribute is present.
+// Returns null when the attribute is present but the target element was not found (already warned).
+// Handlers must check for null explicitly — null || fallback() would silently ignore the error.
+const resolveExplicitTarget = (element) => {
+  const commandFor = element.getAttribute("commandfor");
+  if (commandFor) {
+    const target = document.getElementById(commandFor);
+    if (!target) {
+      console.warn(
+        `command triggered on element with commandfor="${commandFor}" but no element with that id found`,
+        element,
+      );
+      return null;
+    }
+    return target;
+  }
+  const naviCommandTarget = element.getAttribute("navi-command-target");
+  if (naviCommandTarget === "parent-control") {
+    const target = resolveFirstParentControl(element);
+    return target;
+  }
+  if (naviCommandTarget === "child-control") {
+    const target = resolveFirstChildControl(element);
+
+    return target;
+  }
+  return undefined;
+};
+// The control around the source that a command can be about: one holding a
+// value of its own. A popup is a control root too (it answers interactions,
+// carries a callout), but it has no host of its own, and a control root whose
+// first host belongs to a control nested in it is no better: taken for that
+// host, a field sending --navi-update from inside it would set itself to what
+// it already holds, which fires the command again, without end. Such a surface
+// is walked past, up to the picker or the form.
+const resolveFirstParentControl = (el) => {
+  let parentControl = getParentControl(el);
+  while (parentControl && !ownsControlHost(parentControl)) {
+    parentControl = getParentControl(parentControl);
+  }
+  return parentControl;
+};
+const ownsControlHost = (controlRoot) => {
+  const controlHost = findControlHost(controlRoot);
+  return (
+    Boolean(controlHost) &&
+    controlHost.closest("[navi-control]") === controlRoot
+  );
+};
+const resolveFirstChildControl = (el) => {
+  let startEl;
+  if (isControlRoot(el)) {
+    startEl = findControlHost(el) || el;
+  } else {
+    startEl = el;
+  }
+  return startEl.querySelector("[navi-control-host]");
+};
+// The element a popup command is about: the closest one keeping an open state.
+const resolveClosestExpandable = (el) => {
+  const expandable = el.closest("[aria-expanded]");
+  if (!expandable) {
+    return null;
+  }
+  return expandableRepeatedBy(expandable) || expandable;
+};
+// The expandable a close or a cancel is about. From a picker's host the walk
+// lands on the picker itself (see expandableRepeatedBy), which is right while
+// its popup is open: a pick closing it. Closed, the picker has nothing left to
+// close, and its command is what the trigger says on the surface it sits on —
+// a picker's command beside its action runs once its popup closed and that
+// action succeeded, or after a change made on its closed trigger. That surface
+// is the one meant, as for a send (resolvePopupAround).
+const resolveExpandableToClose = (source) => {
+  const expandable = resolveClosestExpandable(source);
+  if (
+    !expandable ||
+    expandable === source ||
+    findControlRoot(source) !== expandable ||
+    hostedPopupIsOpen(source, expandable)
+  ) {
+    return expandable;
+  }
+  const parent = expandable.parentElement;
+  return parent ? resolveClosestExpandable(parent) : null;
+};
+// Asked of the popup the host names (aria-controls) when it says, of the root
+// otherwise: a popup writes its own aria-expanded as it opens and closes, the
+// root repeats it at the next render — and what a close leads to starts before
+// that render (a picker's answer and its command, in onClosed: see
+// picker_custom.jsx).
+const hostedPopupIsOpen = (host, controlRoot) => {
+  const popupId = host.getAttribute("aria-controls");
+  const popup = popupId ? document.getElementById(popupId) : null;
+  const sayer = popup?.hasAttribute("aria-expanded") ? popup : controlRoot;
+  return sayer.getAttribute("aria-expanded") === "true";
+};
+// The popup a decision taken inside it answers (a clear, a send). A section
+// revealed in the page flow (<Expandable>, data-in-flow) is not one: it belongs
+// to whatever holds it, a page or a popup, so the walk goes through it.
+const POPUP_SELECTOR$1 = "[aria-expanded]:not([data-in-flow])";
+const resolveClosestPopup = (el) => {
+  const popup = el.closest(POPUP_SELECTOR$1);
+  if (!popup) {
+    return null;
+  }
+  return expandableRepeatedBy(popup) || popup;
+};
+// A control's host repeats the aria-expanded of its root, beside its role, for
+// assistive tech to read (a picker's <input>, a combobox or a button). The root
+// is the expandable: the host is a leaf the walk lands on only when it is the
+// source itself, and it carries the control's own `command`/`commandfor`, which
+// a command resolved again from it (a close after a clear) would follow.
+const expandableRepeatedBy = (el) => {
+  const controlRoot = findControlRoot(el);
+  if (
+    controlRoot &&
+    controlRoot !== el &&
+    controlRoot.hasAttribute("aria-expanded")
+  ) {
+    return controlRoot;
+  }
+  return null;
+};
+// The surface a send is decided on: the popup holding the CONTROL that sends,
+// never one that control is itself. A picker's own root carries aria-expanded
+// for its popup, and a confirm picker pressed as a whole (see
+// picker_confirm.jsx) sends from its input: what it answers is the surface
+// around the picker, not the picker. Same for a popup told to send upward
+// once it has closed (data-after-send="--navi-send"): the surface above it.
+const resolvePopupAround = (source) => {
+  const sender = findControlRoot(source) || source;
+  const parent = sender.parentElement;
+  return parent ? resolveClosestPopup(parent) : null;
+};
+// An element carrying navi-command-proxy-for="anchorId" stands in for that
+// other element as the command's source when the source is forwarded to
+// consumers (e.g. Popover reads a --navi-toggle/--navi-open request's source
+// as its anchor) — useful for a trigger button that should open a popover
+// anchored to some other, unrelated element rather than to itself.
+const resolveCommandProxySource = (element) => {
+  const proxyForId = element.getAttribute("navi-command-proxy-for");
+  if (!proxyForId) {
+    return element;
+  }
+  const proxyTarget = document.getElementById(proxyForId);
+  if (!proxyTarget) {
+    console.warn(
+      `navi-command-proxy-for="${proxyForId}" but no element with that id found`,
+      element,
+    );
+    return element;
+  }
+  return proxyTarget;
+};
+const resolveClosestControlWithAction = (el) => {
+  return findClosestControlWithAction(el);
+};
+// Both can enclose the send's source: a form inside a dialog is a control with
+// an action, inside a popup. The nearer one owns the send — a button inside
+// that form means "submit this form", not "confirm the dialog around it", and
+// the same button placed directly in the dialog means the opposite.
+const resolveClosestSendTarget = (popup, controlWithAction) => {
+  if (!popup || !controlWithAction) {
+    return popup || controlWithAction;
+  }
+  return popup.contains(controlWithAction) ? controlWithAction : popup;
+};
+
+const resolveCommandValue = (source, event) => {
+  if (
+    // event.detail can be a number for some native events
+    event.detail &&
+    typeof event.detail === "object" &&
+    Object.hasOwn(event.detail, "value")
+  ) {
+    return event.detail.value;
+  }
+  if (source.hasAttribute("command-value")) {
+    return readCommandValue(source);
+  }
+  if (source.type === "radio" || source.type === "checkbox") {
+    // Use readControlValue so that radio/checkbox sources return their `value`
+    // attribute (e.g. "Cherry") rather than the boolean checked state (true).
+    // getUIStateFromElement would return true for a checked radio, which is
+    // wrong when the command needs to propagate the selected item's identity.
+    return readControlValue(source);
+  }
+  // What the SOURCE says, not what the control around it holds. A button with
+  // no value of its own inherits one from the control it sits in — right for
+  // `--navi-send` ("send what is around me"), wrong for a travel: a "+" button
+  // inside a picker would say the travel is about the entry that picker has
+  // selected, and the screen it opens would prefill a new entry with it.
+  return getUIStateFromElement(source, { own: true });
+};
+// The value as it was given: a <Button command-value={12}> holds the number, an
+// object, whatever the prop said, where its attribute can only say a string. A
+// plain element carrying the attribute says that string.
+const readCommandValue = (source) => {
+  let responded = false;
+  let value;
+  dispatchCustomEvent(source, "navi_get_command_value", {
+    respondWith: (jsValue) => {
+      responded = true;
+      value = jsValue;
+    },
+  });
+  return responded ? value : source.getAttribute("command-value");
+};
+
+const onNaviCommand = (e, { debugCommand = () => {} } = {}) => {
+  const { command, event, source, implementation } = e.detail;
+  if (typeof command !== "string") {
+    console.warn(`navi_command event is missing detail.command`, e);
+    return false;
+  }
+  if (typeof implementation !== "function") {
+    console.warn(`navi_command event is missing detail.implementation`, e);
+    return false;
+  }
+  e.detail.answered = true;
+  const commandTarget = e.currentTarget;
+  debugCommand(
+    event,
+    `"${command}" triggered on`,
+    source,
+    `targeting`,
+    commandTarget,
+  );
+  return implementation();
+};
+
+// commandHandler(source, event, { argument, anchor, value, requester })
+//   → { target, implementation } | undefined
+// - Each handler calls resolveExplicitTarget(source) first, then falls back to
+//   its own DOM resolution logic (closest expandable, parent control, etc.).
+// - Returns undefined when no target can be found — this is a normal outcome for
+//   some commands (e.g. --navi-send when the source is outside any navi context).
+// - Returns { target, implementation } so dispatchNaviCommand can dispatch navi_command.
+// - `outlivesTarget: true` when the implementation acts on the app rather than
+//   on the target (leaving the page): it runs even once the target has left
+//   the document — "delete this, then go back", from a row the delete removed.
+// A command can carry an argument of its own, after a colon:
+// "--navi-go-to-slide:edit" is the go-to-slide command, told where to go. It is
+// part of the command because it says WHAT the command does — where a `value`
+// says what it is about, and a source needs to be able to say both.
+const commandName = (command) => command.split(":")[0];
+const commandArgument = (command) => command.slice(command.indexOf(":") + 1);
+
+const voidCommand = (source) => {
+  const target =
+    resolveExplicitTarget(source) || resolveFirstParentControl(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      // intentional no-op — useful to verify command dispatch in demos and tests
+      return true;
+    },
+  };
+};
+
+/**
+ * The element a `--navi-update` from `source` writes: the one its `commandfor`
+ * names, or the control around it. Also what the source reads to say it is
+ * applied (button_update_applied.jsx), so the mark lights on the very control a
+ * press would write — a Spin's id, for one, is on the box around its control.
+ * Silent: a `commandfor` naming nothing yet is a target still to mount, and the
+ * press says so on its own (see triggerNaviCommand).
+ */
+const resolveUpdateTarget = (source) => {
+  const commandFor = source.getAttribute("commandfor");
+  if (commandFor) {
+    return document.getElementById(commandFor);
+  }
+  return resolveExplicitTarget(source) || resolveFirstParentControl(source);
+};
+// "--navi-update:smooth" asks the control to be SEEN moving to the value — a
+// wheel scrolls to it rather than swapping its digits, a spin plays the travel
+// its chevron would play — so a shortcut under a control shows which value it
+// changed, and by how much. What that movement is, and whether the value
+// travels with it, belongs to the control: see control_value.md.
+// "--navi-update:toggle" takes the value back out when it is already there:
+// on a multiple target its items join when not all are held and all leave
+// when they are (see update_command_value.js). The two combine
+// ("--navi-update:toggle:smooth").
+const updateCommand = (source, event, { argument }) => {
+  const { toggle, smooth } = readUpdateCommandModifiers(argument);
+  const target = resolveUpdateTarget(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      dispatchRequestInteraction(target, {
+        event,
+        name: "--navi-update",
+        // The source may have claimed the press to send this very command — see
+        // the requester in onRequestInteraction.
+        requester: source,
+        prevented: () => event.preventDefault(),
+        allowed: () => {
+          const commandValue = resolveCommandValue(source, event);
+          const valueToSet = toggle
+            ? toggledValue(getUIStateFromElement(target), commandValue)
+            : commandValue;
+          sendCommandedChange(target, {
+            event,
+            name: "--navi-update",
+            requester: source,
+            change: () => {
+              dispatchRequestSetUIState(target, valueToSet, {
+                event,
+                behavior: smooth ? "smooth" : undefined,
+                commanded: true,
+              });
+            },
+          });
+        },
+      });
+    },
+  };
+};
+const clearCommand = (source, event, { control }) => {
+  const target =
+    control ||
+    resolveExplicitTarget(source) ||
+    resolveFirstParentControl(source);
+  if (!target) {
+    return undefined;
+  }
+  const fromInput = source.closest(`[navi-control="input"]`);
+
+  const performClear = (clearEvent) => {
+    let whenSent = null;
+    dispatchRequestInteraction(target, {
+      event: clearEvent,
+      name: "--navi-clear",
+      // The source may have claimed the press to send this very command — see
+      // the requester in onRequestInteraction.
+      requester: source,
+      prevented: () => clearEvent.preventDefault(),
+      allowed: () => {
+        whenSent = sendCommandedChange(target, {
+          event: clearEvent,
+          name: "--navi-clear",
+          requester: source,
+          change: () => {
+            dispatchRequestClearUIState(target, clearEvent);
+          },
+        });
+      },
+    });
+
+    if (fromInput) {
+      // clearing input search should not close a popover/dialog
+      return;
+    }
+    // Only what is open: the clear cross of a picker sits on the closed
+    // trigger, with nothing to close. A clear pressed INSIDE an open popup is
+    // the one this is for: it answers the popup, so the popup goes away. An
+    // open section of the page is answered by nothing pressed in it.
+    const popup = resolveClosestPopup(source);
+    if (popup?.getAttribute("aria-expanded") !== "true") {
+      return;
+    }
+    // Asked of the popup itself, not resolved again from the source: a
+    // `commandfor` on the source belongs to the clear (the cross of a confirm
+    // picker names the input it empties), and a close resolved from it would
+    // aim at that input's picker — busy with the send it was just handed —
+    // rather than at the popup the cross is in.
+    const closePopup = () => {
+      triggerNaviCommand(popup, "--navi-close", clearEvent, {
+        optional: true,
+      });
+    };
+    if (whenSent) {
+      // The clear is being sent: closed now, the popup would refuse, held by
+      // the control running it.
+      whenSent(closePopup);
+      return;
+    }
+    closePopup();
+  };
+
+  return {
+    target,
+    implementation: () => performClear(event),
+  };
+};
+const resetCommand = (source, event, { control }) => {
+  const target =
+    control ||
+    resolveExplicitTarget(source) ||
+    resolveFirstParentControl(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      dispatchRequestInteraction(target, {
+        event,
+        name: "--navi-reset",
+        // The source may have claimed the press to send this very command — see
+        // the requester in onRequestInteraction.
+        requester: source,
+        prevented: () => event.preventDefault(),
+        allowed: () => dispatchRequestResetUIState(target, event),
+      });
+    },
+  };
+};
+/**
+ * What a successful send does once the value is committed. The control says it
+ * (`command` on a Form, kept in the DOM as data-after-send), and when it says
+ * nothing the surface above it decides:
+ * - a slide: it is told the step is done (`--navi-done`) and decides for itself
+ *   what that means — what a finished step does to the walk is the slide's
+ *   business, not the form's;
+ * - an open popup: it closes. The popup was there for the duration of one
+ *   decision, and the send just made it. A picker already does this when the
+ *   send targets the popup itself (executeNaviDefine); a form inside one is the
+ *   same act, a level down. A popup opened from another popup answers for
+ *   itself only — say `data-after-send="--navi-send"` on the sending control
+ *   to make the decision travel up to the surface holding it;
+ * - the document: nothing. A form on a page stays where it is, open
+ *   <Expandable> sections around it included (see resolveClosestPopup).
+ */
+// What follows a send that went through — and it is asked of the button that
+// sent before the form it sent, because a form with two submit buttons has two
+// answers: "save" stays, "delete" goes back to the list. Same shape as the
+// browser's own formaction/formmethod, and the same shape the action already
+// has (it is told which button requested it).
+// What follows a send, and where it is aimed from: the element that asked for
+// it — the submit button's own `formCommand`, else the form's `command`, else
+// the surface's answer, found from the form. Whichever it is, it is about the
+// form that sent (see the `control` handed to the command below): a
+// `--navi-reset` is "empty itself", wherever the Enter was typed.
+const resolveAfterSend = (target, requester, surface) => {
+  const askedForByRequester = requester?.getAttribute?.("data-after-send");
+  if (askedForByRequester) {
+    return { command: askedForByRequester, from: requester };
+  }
+  const askedFor = target.getAttribute?.("data-after-send");
+  if (askedFor) {
+    return { command: askedFor, from: target };
+  }
+  if (!surface) {
+    return undefined;
+  }
+  if (surface.hasAttribute("data-slide")) {
+    return { command: "--navi-done", from: target };
+  }
+  if (surface.getAttribute("aria-expanded") === "true") {
+    return { command: "--navi-close", from: target };
+  }
+  return undefined;
+};
+// The surface a send answers when the control says nothing. Found from above
+// the target: a popup that IS the send target is handled on its own (see the
+// aria-expanded branch in sendCommand), and must not answer twice.
+const resolveSendSurface = (target) =>
+  target.parentElement?.closest(`[data-slide], ${POPUP_SELECTOR$1}`);
+// What follows a send is caused by the send, not by the gesture: the send
+// answered the gesture and may have prevented it (an Enter must not also click
+// the submit button, nor activate the trigger of the popup it closed), and a
+// follow-up judged on that event is refused as a gesture someone cancelled.
+// Chained, so the gesture stays readable behind it.
+const createSentEvent = (event) => {
+  const sentEvent = new CustomEvent("sent", { detail: {} });
+  chainEvent(sentEvent, event);
+  return sentEvent;
+};
+
+const sendCommand = (source, event, { requester }) => {
+  const target =
+    resolveExplicitTarget(source) ||
+    resolveClosestSendTarget(
+      resolvePopupAround(source),
+      resolveClosestControlWithAction(source),
+    );
+  if (!target) {
+    return undefined;
+  }
+  // What follows a send that went through, decided by where the control lives
+  // rather than by what it is: the surface holding it is what the user is
+  // looking at, and a decision just taken there is a reason to leave it. The
+  // NEAREST surface answers, and only that one — a form inside a slide inside a
+  // dialog goes back a slide, it does not also close the dialog.
+  // send inside popup — the control itself when it sends from its host,
+  // whose aria-expanded is its root's (see expandableRepeatedBy)
+  if (
+    target.getAttribute("aria-expanded") === "true" &&
+    !expandableRepeatedBy(target)
+  ) {
+    return {
+      target,
+      implementation: () => {
+        const result = executeNaviDefine(source, event, target);
+        // Only what was explicitly asked for: the surface above a popup is not
+        // answered by a decision taken inside it (see resolveAfterSend), so a
+        // popup opened from another popup closes alone unless the send says
+        // otherwise. Triggered from the target — the popup that just closed no
+        // longer holds the source.
+        const afterSend =
+          source.getAttribute("data-after-send") ||
+          target.getAttribute("data-after-send");
+        if (afterSend) {
+          triggerNaviCommand(target, afterSend, createSentEvent(event), {
+            optional: true,
+          });
+        }
+        return result;
+      },
+    };
+  }
+
+  // send inside a control with action
+  const submitSelector = `button[type="submit"], input[type="submit"], input[type="image"], [command="--navi-send"]`;
+  return {
+    target,
+    implementation: () => {
+      // Who asked, taken from whoever triggered the command when it said so —
+      // a group sends from itself and names the child the gesture was on (see
+      // triggerNaviCommand's `requester`). Named means named: the stand-in
+      // below is for a source nobody spoke for.
+      let sendRequester = requester;
+      if (!sendRequester) {
+        sendRequester = source;
+        if (!source.matches(submitSelector)) {
+          // When present, use the first submit button as the requester, not the input.
+          // This aligns with browser behavior where Enter in a text input triggers
+          // the first submit button of the form, not the input itself.
+          const firstButtonSubmitting = target.querySelector(submitSelector);
+          if (firstButtonSubmitting) {
+            sendRequester = firstButtonSubmitting;
+          }
+        }
+      }
+      // Nothing is committed when a constraint fails, so nothing is decided
+      // and the popup must stay open — with the form still in front of the
+      // user, showing what it is waiting for.
+      let invalid = false;
+      // What follows the send is aimed at the press, like a button's command
+      // waiting for its action (see resolveNaviCommand): the send may take the
+      // form out of the document (a form keyed on what it edits, a row that
+      // moves once saved), and resolved from there it finds no popup to close.
+      // Which command it is gets read again once the send went through: an
+      // action that learned where to go from the response writes it on the
+      // form while it runs (data-after-send). That one can only be aimed when
+      // it is read.
+      const surface = resolveSendSurface(target);
+      const sentEvent = createSentEvent(event);
+      const afterSendAtPress = resolveAfterSend(target, sendRequester, surface);
+      const runAimedAtPress = afterSendAtPress
+        ? resolveNaviCommand(
+            afterSendAtPress.from,
+            afterSendAtPress.command,
+            sentEvent,
+            { control: target },
+          )
+        : undefined;
+      const runAfterSend = () => {
+        const afterSend = resolveAfterSend(target, sendRequester, surface);
+        if (!afterSend) {
+          return;
+        }
+        if (afterSend.command === afterSendAtPress?.command) {
+          runAimedAtPress?.();
+          return;
+        }
+        triggerNaviCommand(afterSend.from, afterSend.command, sentEvent, {
+          control: target,
+        });
+      };
+      const completion = watchActionCompletion(target, () =>
+        dispatchRequestAction(target, {
+          onInvalid: () => {
+            invalid = true;
+          },
+          event,
+          name: "--navi-send",
+          always: () => {
+            const initiator =
+              event.detail && typeof event.detail === "object"
+                ? event.detail.eventChain[0]
+                : event;
+            const { form } = target;
+            if (form) {
+              // prevent form submission when clicking buttons or pressing enter on inputs
+              initiator.preventDefault();
+            } else if (
+              initiator.type === "keydown" &&
+              initiator.key === "Enter"
+            ) {
+              // prevent triggering click on such button, they are already performing submit
+              // (this ensures enter inside a picker won't trigger picker button click)
+              initiator.preventDefault();
+            }
+          },
+          requester: sendRequester,
+        }),
+      );
+      const sent = completion.result;
+      if (sent === false || invalid) {
+        return sent;
+      }
+      if (completion.isRunning) {
+        // An optimistic control takes its send as done on its own word: what
+        // follows it runs at once and the run goes on detached — still
+        // watched, still able to fail, its error callout then drawn on what
+        // surrounds the closed surface it was typed in (see openCallout's
+        // anchor resolution in callout.js).
+        const sendController = (findControlHost(target) || target)
+          .__uiStateController__;
+        if (sendController?.optimistic) {
+          runAfterSend();
+          return sent;
+        }
+      }
+      // A send still committing has not finished: leaving now would take the
+      // form off the screen mid-submission (a popup closing over its own
+      // running action, a slide moving on before it is answered). One that
+      // already settled — a synchronous action — has said how it went. Either
+      // way what follows the send waits for it to be real, and a failure keeps
+      // the form, its values and its error in front of the user.
+      runWhenActionSucceeded(completion, runAfterSend);
+      return sent;
+    },
+  };
+};
+
+// "What I was here for is done" — said to the surface the control lives in, not
+// to the screen that should come next. What a finished step does to the walk is
+// the slide's own business (mark it answered, move on), the same way closing
+// would be the dialog's.
+const doneCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || source.closest("[data-slide]");
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () =>
+      dispatchCustomEvent(target, "navi_done", {
+        event,
+        source: resolveCommandProxySource(source),
+      }),
+  };
+};
+
+// Which slide is shown is the slide container's own business: a button says
+// which way to go, not "show the slide with that id" — which is what lets them
+// be rearranged without touching what drives them.
+//
+// A direction, not a step: slides are laid out on a map (see
+// slide_container.jsx), and on a map "next" only means something when there is
+// a single axis to walk. One vocabulary for both cases beats a second one that
+// works half the time.
+const slideCommand = (dx, dy) => (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || source.closest("[data-slide-container]");
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () =>
+      dispatchCustomEvent(target, "navi_slide_move", {
+        event,
+        dx,
+        dy,
+        // What the source was worth, carried along: a button that says which
+        // entry it is about (value={{ name }}) sends that with the travel, and
+        // the slide arriving keeps it — see Slide's own `useSlideValue`. Read
+        // the same way every other command reads a value, so a source says it
+        // in one way whatever the command.
+        value: resolveCommandValue(source, event),
+      }),
+  };
+};
+
+// A step along a line, and the two ends of it. Said without an axis on purpose:
+// a list is a line of items whichever way it is laid out, and a container of
+// slides on a single row (or a single column) is one too — so the same four
+// commands drive both, and the thing being driven reads them in its own terms.
+// A map with two axes cannot answer "next" with a straight face: the four
+// directions (--navi-left and friends) are what it is driven by.
+//
+// Two kinds of target, whichever is nearer: a list walks its items, a slide
+// container walks its slides.
+const resolveWalkableTarget = (source) =>
+  resolveExplicitTarget(source) ||
+  source.closest("[navi-selectable], [data-slide-container]");
+
+const walkCommand = (goal) => (source, event) => {
+  const target = resolveWalkableTarget(source);
+  if (!target) {
+    return undefined;
+  }
+  const isList = target.hasAttribute("navi-selectable");
+  return {
+    target,
+    implementation: () => {
+      if (isList) {
+        return dispatchCustomEvent(target, "navi_request_nav", {
+          event,
+          goal,
+        });
+      }
+      if (goal === "first" || goal === "last") {
+        return dispatchCustomEvent(target, "navi_slide_end", {
+          event,
+          last: goal === "last",
+          value: resolveCommandValue(source, event),
+        });
+      }
+      // A line of slides: onwards is to the right, or downwards when that is
+      // where they are — which the container decides, not this.
+      return dispatchCustomEvent(target, "navi_slide_step", {
+        event,
+        goal,
+        value: resolveCommandValue(source, event),
+      });
+    },
+  };
+};
+
+// "Take the thing one is on": choosing the item a list is pointing at, without
+// naming it — the keyboard's own Enter, said as a command so a button can offer
+// it too.
+const activateCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || source.closest("[navi-selectable]");
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () =>
+      dispatchCustomEvent(target, "navi_request_activate", { event }),
+  };
+};
+
+// By name, when a direction cannot say it: a screen reached from several
+// places, or from one that is not next to it on the map. The name is part of
+// the command — `command="--navi-go-to-slide:edit"` — which leaves `value` for
+// what every other command uses it for: what this is about. A source needs to
+// be able to say both, and it says them in the two places that already mean
+// those two things.
+const goToSlideCommand = (source, event, { argument } = {}) => {
+  const target =
+    resolveExplicitTarget(source) || source.closest("[data-slide-container]");
+  if (!target) {
+    return undefined;
+  }
+  if (!argument) {
+    console.warn(
+      `--navi-go-to-slide needs the area to go to: --navi-go-to-slide:my_area`,
+      source,
+    );
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () =>
+      dispatchCustomEvent(target, "navi_slide_go_to", {
+        event,
+        area: argument,
+        value: resolveCommandValue(source, event),
+      }),
+  };
+};
+
+// Back where one came from — the slide that sent the user here, whichever way
+// that was. What "back" means is a fact about the travel, not about the map: a
+// screen reached from two places goes back to the one it was reached from, and
+// no direction can say that.
+const backCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || source.closest("[data-slide-container]");
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () =>
+      dispatchCustomEvent(target, "navi_slide_back", { event }),
+  };
+};
+
+// Where a press takes the user. The destination is the command's argument
+// because it says WHAT the command does — "--navi-nav-to:/games/42" — which is how
+// it can also be what follows a form submission: the form has answered its
+// question, and the answer to "what now" is a page.
+//
+// A destination fixed at the call site, so it is for a page known before the
+// send — which is what a form needs, since it must also know where to go when
+// the press had nothing to send. A destination the response decides (a
+// creation, whose id comes back with it) is the action's own business: it
+// navigates itself.
+const navToCommand = (source, event, { argument }) => {
+  if (!argument) {
+    console.warn(
+      `[navi] "--navi-nav-to" needs a destination: --navi-nav-to:/the/url (relative to the current page, or absolute).`,
+    );
+    return undefined;
+  }
+  const target = resolveExplicitTarget(source) || source;
+  return {
+    target,
+    outlivesTarget: true,
+    // Which way there is worn by the source, as a link wears it (see
+    // link_replace.js, link_return.js, link_open.js,
+    // route_transition_request.js):
+    // `<Button command="--navi-nav-to:/done" replace>`.
+    implementation: () =>
+      navTo(argument, {
+        replace: linkAsksForReplace(source),
+        asReturn: linkAsksForReturn(source),
+        open: linkAsksToOpen(source),
+        routeTransition: readRouteTransitionRequest(source),
+        element: source,
+      }),
+  };
+};
+
+// Back to the screen the reader came from, with somewhere to land when there
+// is none of ours behind — a url opened cold (see navBack). The fallback is
+// the argument for the reason --navi-nav-to's destination is: it says WHAT the
+// command does when there is nothing to go back to.
+const navBackCommand = (source, event, { argument }) => {
+  const target = resolveExplicitTarget(source) || source;
+  return {
+    target,
+    outlivesTarget: true,
+    implementation: () => navBack({ fallback: argument }),
+  };
+};
+
+// A close: back when the entry behind is the place the argument names,
+// landing on it, in place of the current entry otherwise (see navBackTo). Its
+// argument is where the close leads in both cases.
+const navBackToCommand = (source, event, { argument }) => {
+  if (!argument) {
+    console.warn(
+      `[navi] "--navi-nav-back-to" needs the address a close leads to: --navi-nav-back-to:/the/url (relative to the current page, or absolute).`,
+    );
+    return undefined;
+  }
+  const target = resolveExplicitTarget(source) || source;
+  return {
+    target,
+    outlivesTarget: true,
+    implementation: () => navBackTo(argument),
+  };
+};
+
+const toggleCommand = (source, event, { anchor, value } = {}) => {
+  const target =
+    resolveExplicitTarget(source) || resolveClosestExpandable(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      const isExpanded = target.getAttribute("aria-expanded") === "true";
+      const customEventName = isExpanded
+        ? "navi_request_close"
+        : "navi_request_open";
+      return dispatchCustomEvent(target, customEventName, {
+        event,
+        source: resolveCommandProxySource(source),
+        anchor,
+        // Same as --navi-open below: the half of the toggle that opens says
+        // what it opens ON, and the half that closes carries it too so the
+        // popup never has to ask which half it just heard.
+        value: value === undefined ? resolveCommandValue(source, event) : value,
+      });
+    },
+  };
+};
+// A popup that edits opens ON something, and the press is the only place that
+// knows which one. It says it with `value` — "what this is about", as
+// everywhere else — rather than with an argument, which says what the command
+// DOES: "open" is already a complete instruction, unlike --navi-go-to-slide.
+//   <Button value={radar.id} command="--navi-open" commandfor="radar-dialog">
+// The popup is told before it opens — see Dialog/Popover's `onOpen`.
+const openCommand = (source, event, { anchor, value, untilLanded } = {}) => {
+  const target =
+    resolveExplicitTarget(source) || resolveClosestExpandable(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      // The popup reads `anchor` first and falls back to the source (see
+      // onnavi_request_open in popover.jsx): without an `anchor`, the element
+      // asking is the element opened against.
+      return dispatchCustomEvent(target, "navi_request_open", {
+        event,
+        source: resolveCommandProxySource(source),
+        anchor,
+        value: value === undefined ? resolveCommandValue(source, event) : value,
+        untilLanded,
+      });
+    },
+  };
+};
+/**
+ * Tells the popup a source opens that a press on it has started, ahead of the
+ * release that runs the command: what the opening will read can be asked for
+ * now (see open_controller.js). A press rather than a hover, because what
+ * that reads is keyed by the popup — one sheet per card — and a pointer
+ * crossing a list of cards has chosen none of them; on a touch screen the
+ * press is the first thing the finger says anyway.
+ *
+ * It carries the value the command will: a popup shared by every card learns
+ * from the press which one it opens on.
+ *
+ * `scrolls: false`: the press cannot turn out to be a scroll (a handle that is
+ * swiped), so what it warms does not wait to find out. `now`: the press has
+ * become the opening, and what opens it reads the popup before it asks.
+ *
+ * The target is found the way --navi-open finds it, but silently: nothing
+ * runs here, and a source with no target says so at the release.
+ */
+const announceOpeningPress = (
+  source,
+  command,
+  pointerdownEvent,
+  { scrolls = true, now = false } = {},
+) => {
+  if (command !== "--navi-open" && command !== "--navi-toggle") {
+    return;
+  }
+  const target = findOpenTarget(source);
+  if (!target) {
+    return;
+  }
+  dispatchCustomEvent(target, "navi_open_press", {
+    event: pointerdownEvent,
+    value: resolveCommandValue(source, pointerdownEvent),
+    scrolls,
+    now,
+  });
+};
+/**
+ * What a `--navi-open` from `source` opens, found the way the command finds it
+ * but silently. Ask again after an opening: a popup opened for the first time
+ * has just replaced the element standing in for it (see popup_stand_in.js).
+ */
+const findOpenTarget = (source) => {
+  const commandFor = source.getAttribute("commandfor");
+  return commandFor
+    ? document.getElementById(commandFor)
+    : resolveExplicitTarget(source) || resolveClosestExpandable(source);
+};
+// "--navi-close:all" closes every expandable above the source, nearest first —
+// a link leaving from a badge shown over a sheet leaves both. A surface that
+// refuses (a form asking about its changes) keeps what is above it open too:
+// one cannot be out of the sheet while still in the badge.
+const closeCommand = (source, event, { argument }) => {
+  const target =
+    resolveExplicitTarget(source) || resolveExpandableToClose(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      const detail = { event, source: resolveCommandProxySource(source) };
+      if (argument === "all") {
+        return requestCloseUpward(target, detail);
+      }
+      return dispatchCustomEvent(target, "navi_request_close", detail);
+    },
+  };
+};
+const requestCloseUpward = (target, detail) => {
+  let expandable = target;
+  while (expandable) {
+    const closing = dispatchCustomEvent(
+      expandable,
+      "navi_request_close",
+      detail,
+    );
+    if (!closing) {
+      return false;
+    }
+    const parent = expandable.parentElement;
+    expandable = parent ? resolveClosestExpandable(parent) : null;
+  }
+  return true;
+};
+const cancelCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || resolveExpandableToClose(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      return dispatchCustomEvent(target, "navi_request_close", {
+        event,
+        source: resolveCommandProxySource(source),
+        isCancel: true,
+      });
+    },
+  };
+};
+// "Yes, do it" — said inside the popup of a confirm picker (see
+// picker/picker_confirm.jsx), by its own yes button or by whatever a caller put
+// there instead. Its counterpart is --navi-cancel; the difference between the
+// two is this event, since both then close the popup, and a popup that closes
+// without having said this is the answer "no".
+const confirmCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || resolveClosestExpandable(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      const commandSource = resolveCommandProxySource(source);
+      dispatchCustomEvent(target, "navi_request_confirm", {
+        event,
+        source: commandSource,
+      });
+      // Carried by the close too: a Dialog or a Popover answers the yes in
+      // its onClose (detail.isConfirm), the twin of isCancel.
+      return dispatchCustomEvent(target, "navi_request_close", {
+        event,
+        source: commandSource,
+        isConfirm: true,
+      });
+    },
+  };
+};
+const defineCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || resolveClosestExpandable(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => executeNaviDefine(source, event, target),
+  };
+};
+// A send whose target is the popup itself: what is around the source IS the
+// popup's answer, and a picker runs its action with that answer as it closes
+// (see onRequestClose in picker_custom.jsx) — dispatching the action here too
+// would run it twice. `isSend` tells this close from a dismissal (the cross,
+// a press outside, Escape): the person pressed a choice, which a picker may
+// act on even when the choice is the one it already held.
+const executeNaviDefine = (source, event, target) => {
+  return dispatchCustomEvent(target, "navi_request_close", {
+    event,
+    source: resolveCommandProxySource(source),
+    isSend: true,
+  });
+};
+
+// The place a list is sent to, said the way its `scrolled` says it — the list
+// reads it (see List). "--navi-scroll:smooth" asks for the glide.
+const scrollCommand = (source, event, { argument, value }) => {
+  const target =
+    resolveExplicitTarget(source) ||
+    // The list sending it about itself, as List's JSDoc writes a scroll asked
+    // by code: triggerNaviCommand(listEl, "--navi-scroll", event, { value }).
+    (source.matches(".navi_list_container") ? source : null) ||
+    resolveFirstParentControl(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      return dispatchCustomEvent(target, "navi_request_scroll", {
+        event,
+        to: value === undefined ? resolveCommandValue(source, event) : value,
+        smooth: argument === "smooth",
+      });
+    },
+  };
+};
+// The press a hand is still making, given to something that can be carried: a
+// hold opened a popup, and what the popup holds is to follow that same finger
+// without it lifting and pressing again. `event` is what the press set off (the
+// popup's open event), and the press is read from its chain. Run once the popup
+// has settled, which the caller cannot see: the carry measures its element and
+// puts a copy in the top layer, neither of which holds while a transition is
+// still moving the box (see afterPopupLift). What the carry then is — its
+// outcomes, its refusal — is the element's (see interaction_drag.js).
+const grabCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || source.closest("[data-drag-source]");
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      afterPopupLift(() => {
+        // Taken away with the popup before it settled.
+        if (!target.isConnected) {
+          return;
+        }
+        dispatchCustomEvent(target, "navi_request_grab", { event });
+      });
+      return true;
+    },
+  };
+};
+const checkCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || resolveFirstParentControl(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      return dispatchCustomEvent(target, "navi_request_check", {
+        event,
+      });
+    },
+  };
+};
+const uncheckCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || resolveFirstParentControl(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      return dispatchCustomEvent(target, "navi_request_uncheck", {
+        event,
+      });
+    },
+  };
+};
+const selectCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || resolveFirstParentControl(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      return dispatchCustomEvent(target, "navi_request_select", {
+        event,
+        id: resolveCommandValue(source, event),
+        requester: source,
+      });
+    },
+  };
+};
+const unselectCommand = (source, event) => {
+  const target =
+    resolveExplicitTarget(source) || resolveFirstParentControl(source);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    target,
+    implementation: () => {
+      return dispatchCustomEvent(target, "navi_request_unselect", {
+        event,
+        id: resolveCommandValue(source, event),
+        requester: source,
+      });
+    },
+  };
+};
+
+// A literal rather than a registry filled by calls: handlers trigger commands
+// themselves, so a registry they read keeps every registering call — and every
+// handler — in the bundle of an app that never runs a command.
+const NAVI_COMMANDS = {
+  "--navi-void": voidCommand,
+  "--navi-update": updateCommand,
+  "--navi-clear": clearCommand,
+  "--navi-reset": resetCommand,
+  "--navi-send": sendCommand,
+  "--navi-done": doneCommand,
+  "--navi-right": slideCommand(1, 0),
+  "--navi-left": slideCommand(-1, 0),
+  "--navi-down": slideCommand(0, 1),
+  "--navi-up": slideCommand(0, -1),
+  "--navi-previous": walkCommand("previous"),
+  "--navi-next": walkCommand("next"),
+  "--navi-first": walkCommand("first"),
+  "--navi-last": walkCommand("last"),
+  "--navi-activate": activateCommand,
+  "--navi-go-to-slide": goToSlideCommand,
+  "--navi-back": backCommand,
+  "--navi-nav-to": navToCommand,
+  "--navi-nav-back": navBackCommand,
+  "--navi-nav-back-to": navBackToCommand,
+  "--navi-toggle": toggleCommand,
+  "--navi-open": openCommand,
+  "--navi-close": closeCommand,
+  "--navi-cancel": cancelCommand,
+  "--navi-confirm": confirmCommand,
+  "--navi-define": defineCommand,
+  "--navi-scroll": scrollCommand,
+  "--navi-grab": grabCommand,
+  "--navi-check": checkCommand,
+  "--navi-uncheck": uncheckCommand,
+  "--navi-select": selectCommand,
+  "--navi-unselect": unselectCommand,
+};
+
+/**
  * How an interaction that does not go through is said, where the hand made it.
  *
  * Before: the control around the element would refuse a write (disabled,
@@ -29195,7 +32434,7 @@ const sayHeldByNetworkPolicy = (element) => {
 
 /**
  * `interactions`: which interactions an element answers, and with what. The prop,
- * its four values and `{ answer, verb, optimistic }`: docs/interactions.md.
+ * its values and `{ answer, verb, optimistic }`: docs/interactions.md.
  *
  * This module holds the registry and no detector of its own: navi registers its
  * own through `defineInteractionDetector`, the way an application does (see
@@ -29248,6 +32487,7 @@ const detectors = [];
  *   - `types`: the claimed names declared on this element;
  *   - `readConfig(attribute, defaultValue)`: a number read off the element or the
  *     nearest ancestor carrying the attribute;
+ *   - `commandOf(type)`: the navi command the interaction answers with, if any;
  *   - `isRefused(type)`, `isDeclared(type)`, `isHeldByNetworkPolicy(type)`,
  *     `isOptimistic(type, detail)`: read from the latest render, so ask them when
  *     they matter, never at setup. `isDeclared` answers for any name, claimed or
@@ -29273,6 +32513,12 @@ const REFUSE$1 = "refuse";
 const isDeclarationObject = (value) =>
   value !== null && typeof value === "object";
 const answerOf = (value) => (isDeclarationObject(value) ? value.answer : value);
+const commandOf = (value) => {
+  const answer = answerOf(value);
+  return typeof answer === "string" && answer.startsWith("--navi-")
+    ? answer
+    : null;
+};
 // Asked when it matters, never remembered: the policy comes and goes while the
 // listeners stay where they are.
 const isHeldByNetworkPolicy = (value) =>
@@ -29461,11 +32707,16 @@ const useInteractionsEffect = (ref, interactionsRef) => {
         });
         return allowed ? settled(Promise.resolve()) : null;
       }
+      const command = commandOf(declared);
       let ran = false;
       let returnValue;
       const run = () => {
         ran = true;
-        returnValue = effect(interactionEvent);
+        returnValue = command
+          ? triggerNaviCommand(element, command, interactionEvent, {
+              untilLanded: interactionEvent.detail?.untilLanded,
+            })
+          : effect(interactionEvent);
       };
       // A control taken out of the document has no gate left to ask, and what
       // still arrives for it runs on the caller's word: a held finger is
@@ -29537,6 +32788,7 @@ const useInteractionsEffect = (ref, interactionsRef) => {
         types,
         readConfig: (attribute, defaultValue) =>
           readNumberFromDom(element, attribute, defaultValue),
+        commandOf: (type) => commandOf(interactionsNow()[type]),
         isRefused: (type) => answerOf(interactionsNow()[type]) === REFUSE$1,
         isDeclared: (type) => Boolean(answerOf(interactionsNow()[type])),
         isHeldByNetworkPolicy: (type) =>
@@ -29739,6 +32991,407 @@ defineInteractionDetector({
   },
 });
 
+/**
+ * Pushing a popup docked to an edge (a side panel, a bottom sheet, a toast)
+ * back the way it came in closes it: it follows the finger while it travels,
+ * and letting go either finishes the departure or brings it back to rest —
+ * whichever the travel was already heading to. A popup may be given other ways
+ * out than that one: a toast is also thrown sideways.
+ *
+ * Reading the pointer is not done here: when a press becomes a gesture, which
+ * axis it leans on, how fast it was going when it was let go, who else has a
+ * claim on it (a field, a scroller with room left, a box inside the panel that
+ * travels the same way) is one gesture system for the whole codebase
+ * (@jsenv/dom's startDragToTravel). A panel closing is a travel of exactly one
+ * box, out by one of the edges it may leave by and nowhere else — which is all
+ * this file has to say.
+ *
+ * The release travel is driven here (Web Animations) rather than handed to the
+ * exit transition the `animation` prop may install: its pace is what is left to
+ * cover, which a CSS transition written for a full-size travel cannot know, and
+ * two movements on the same property would contradict each other. So CSS
+ * transitions are suppressed on the panel for the whole gesture, release
+ * included, and restored once the panel has either left or come back.
+ *
+ * The same travel the other way round pulls a popup IN, from a handle on the
+ * page (a swipe answered by --navi-open, see interaction_press.js): open from
+ * the first pixel, held out by what is left to pull (holdPopupPulledIn).
+ */
+
+
+// What a full-size release travel takes; a shorter one takes proportionally
+// less, so the panel keeps the same speed whenever the finger let go.
+const TRAVEL_DURATION = 220;
+
+// Which way a popup leaving by each side travels — read by the panel itself to
+// say so in the DOM, which is how a box travelling INSIDE it (a row of slides,
+// a route travel) knows that axis is already walked.
+const SWIPE_AXIS_BY_SIDE = {
+  left: "x",
+  right: "x",
+  top: "y",
+  bottom: "y",
+};
+// Which way the finger pushes to send the panel out by each side, in screen
+// coordinates: positive is right/down, the same sign the gesture reports.
+const CLOSE_DIRECTION_BY_SIDE = { left: -1, right: 1, top: -1, bottom: 1 };
+
+/**
+ * The axes a popup leaving by `sides` travels on, as the gesture and the DOM
+ * say them: "x", "y" or "xy".
+ */
+const swipeAxesOf = (sides) => {
+  const hasX = sides.some((side) => SWIPE_AXIS_BY_SIDE[side] === "x");
+  const hasY = sides.some((side) => SWIPE_AXIS_BY_SIDE[side] === "y");
+  if (hasX && hasY) {
+    return "xy";
+  }
+  return hasX ? "x" : "y";
+};
+
+/**
+ * Builds the `pointerdown` handler of a popup that leaves by any of `sides`:
+ * usually the one edge it is docked to, the way it came in; a toast is also
+ * thrown sideways, and leaves the way it was thrown.
+ *
+ * `grip` says where the gesture may start, as a selector the pressed element is
+ * matched against with `closest`. A popup that names one is held THERE and
+ * nowhere else: everything else it holds is content the finger came to operate,
+ * and a press on it is that content's — including gestures of its own, which
+ * this file has no way of knowing about. A popup that names no grip is pushed
+ * from its whole surface, which only suits one made of nothing else (a side
+ * panel showing a page, a toast).
+ *
+ * `effect` says what the push means once the popup is out: `"close"` is a
+ * close that keeps, as its cross's; `"cancel"` is a cancel, as Escape's — for
+ * a sheet only its own button keeps.
+ *
+ * The handler takes the element that travels as its second argument: the popup
+ * itself by default, or a part of it resting on the edge — the sheet at the
+ * bottom of a dialog filling the screen (see dialog.jsx). A part leaves through
+ * the popup's own box, which clips it, and stays out of sight once the popup
+ * closes: what the popup's closing plays (the picture a lift takes of it, a
+ * fade) must not show it coming back. It is put back as the popup opens again.
+ */
+const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
+  const command = effect === "cancel" ? "--navi-cancel" : "--navi-close";
+  const axes = swipeAxesOf(sides);
+  // The side a push along `axis` towards `sign` leaves by, if it leaves at all.
+  const sideTowards = (axis, sign) =>
+    sides.find(
+      (side) =>
+        SWIPE_AXIS_BY_SIDE[side] === axis &&
+        CLOSE_DIRECTION_BY_SIDE[side] === sign,
+    );
+
+  return (pointerDownEvent, panelEl = pointerDownEvent.currentTarget) => {
+    const popupEl = pointerDownEvent.currentTarget;
+    if (popupEl.getAttribute("aria-expanded") !== "true") {
+      return;
+    }
+    // A popup opens inside its opener's own subtree, so a press in a popup
+    // nested in this one bubbles through here too: it is that popup's to push,
+    // or nobody's.
+    if (
+      pointerDownEvent.target.closest(
+        `[navi-control="dialog"], [navi-control="popover"]`,
+      ) !== popupEl
+    ) {
+      return;
+    }
+    const isPart = panelEl !== popupEl;
+    if (grip) {
+      // Read from the press outwards rather than by looking the grip up in the
+      // panel: a popup may hold several (a header and whatever else was marked
+      // as one), and where they sit in it is the application's business.
+      const gripEl = pointerDownEvent.target.closest(grip);
+      if (!gripEl || !panelEl.contains(gripEl)) {
+        return;
+      }
+    }
+
+    // What holds the panel, once the finger has picked its axis (onStart).
+    let hold;
+    // How far the panel travels to be out, for each way it can go on that axis.
+    const distanceOutBySign = new Map();
+
+    const close = (event, out, span) => {
+      triggerNaviCommand(popupEl, command, event);
+      if (popupEl.getAttribute("aria-expanded") === "true") {
+        // Refused: the panel is staying, so it goes back where it was.
+        hold.travelTo(out, 0, span, hold.restore);
+        return;
+      }
+      if (isPart) {
+        restoreWhenOpened(popupEl, hold.restore);
+        return;
+      }
+      hold.restore();
+    };
+
+    startDragToTravel(pointerDownEvent, {
+      element: panelEl,
+      axes,
+      onStart: ({ axis: gestureAxis, sign, target }) => {
+        const side = sideTowards(gestureAxis, sign);
+        if (!side) {
+          // Pushing the panel further in is not a travel: there is nowhere that
+          // way, and reading it as one would make the panel lean at every
+          // gesture that starts by going the wrong way.
+          return false;
+        }
+        const size = distanceOut(panelEl, popupEl, side);
+        if (!size) {
+          return false;
+        }
+        // Something else with a better claim on the gesture: a scroller between
+        // the finger and the panel, with room left that way.
+        if (scrollRoomTowards(target, panelEl, gestureAxis, sign)) {
+          return false;
+        }
+        hold = holdPanel(panelEl, { sides, axis: gestureAxis, isPart });
+        distanceOutBySign.set(sign, size);
+        const otherSide = sideTowards(gestureAxis, -sign);
+        if (otherSide) {
+          distanceOutBySign.set(
+            -sign,
+            distanceOut(panelEl, popupEl, otherSide),
+          );
+        }
+        // Only the ways out lead anywhere: pulling towards a side the panel
+        // does not leave by leans against a wall and comes back.
+        return {
+          size,
+          travelBack: Boolean(sideTowards(gestureAxis, 1)),
+          travelOn: Boolean(sideTowards(gestureAxis, -1)),
+        };
+      },
+      onPull: ({ pulled }) => {
+        hold.paint(pulled);
+      },
+      onEnd: ({ pulled, size, sign, travels, event }) => {
+        if (travels) {
+          const span = distanceOutBySign.get(sign);
+          hold.travelTo(pulled, span * sign, span, () =>
+            close(event, span * sign, span),
+          );
+          return;
+        }
+        hold.travelTo(pulled, 0, size, hold.restore);
+      },
+    });
+  };
+};
+
+// The hand each panel is in, the last that took it.
+const holdingByPanel = new WeakMap();
+/**
+ * A panel held by a hand: painted at a distance from where it rests, and sent
+ * on its way once let go of. Its own transitions are off until `restore`.
+ *
+ * How far it stands from rest is a style — written on the panel while the
+ * finger drives it, handed to the release travel as its two keyframes. The
+ * gesture reports a distance in screen coordinates, which is exactly what a
+ * translate takes; it goes through `transform` because the `translate` property
+ * carries where the panel *stands* (applyNewPosition in visible_rect.js, which
+ * owns it), so the pull composes under the placement instead of replacing it.
+ */
+const holdPanel = (panelEl, { sides, axis, isPart }) => {
+  const styleAt = (distance) =>
+    isPart
+      ? { transform: translateOf(axis, distance) }
+      : {
+          transform: translateOf(axis, distance),
+          clipPath: clipOf(sides, axis, distance),
+        };
+  const paint = (distance) => {
+    Object.assign(panelEl.style, styleAt(distance));
+  };
+  panelEl.style.transitionProperty = "none";
+  const holding = {};
+  holdingByPanel.set(panelEl, holding);
+  return {
+    paint,
+    restore: () => {
+      // Taken again while it was still on its way: the panel is in that hand.
+      if (holdingByPanel.get(panelEl) !== holding) {
+        return;
+      }
+      holdingByPanel.delete(panelEl);
+      panelEl.style.transform = "";
+      panelEl.style.clipPath = "";
+      panelEl.style.transitionProperty = "";
+    },
+    // The resting value is written first and the animation only covers the way
+    // to it: both end on the same number, so nothing is seen changing when the
+    // animation hands the panel back to its own style. `span` is the full travel
+    // on that side, which the duration is a fraction of.
+    travelTo: (from, to, span, onArrival) => {
+      const covered = from > to ? from - to : to - from;
+      paint(to);
+      const animation = panelEl.animate([styleAt(from), styleAt(to)], {
+        duration: (covered / span) * TRAVEL_DURATION,
+        easing: "ease-out",
+      });
+      animation.finished.then(onArrival, () => {});
+    },
+  };
+};
+
+/**
+ * The edge a popup pulled by a swipe comes in through: a hand going down brings
+ * in what rests at the top.
+ */
+const sideBroughtInBy = (axis, sign) =>
+  Object.keys(SWIPE_AXIS_BY_SIDE).find(
+    (side) =>
+      SWIPE_AXIS_BY_SIDE[side] === axis &&
+      CLOSE_DIRECTION_BY_SIDE[side] === -sign,
+  );
+
+/**
+ * The closed popup a --navi-open from `source` opens, when the hand going that
+ * way can pull it in: one that leaves through that edge (`data-swipe-to-close`)
+ * comes back in by it. Null otherwise. The popup must be built for the DOM to
+ * say so (see popup_stand_in.js).
+ */
+const findPopupPulledInBy = (source, axis, sign) => {
+  const popupEl = findOpenTarget(source);
+  const side = sideBroughtInBy(axis, sign);
+  if (
+    !popupEl ||
+    popupEl.getAttribute("aria-expanded") === "true" ||
+    !popupEl.matches(`[data-swipe-to-close~="${side}"]`)
+  ) {
+    return null;
+  }
+  return popupEl;
+};
+
+/**
+ * Takes hold of a popup that has just been opened to be pulled in, all of it
+ * still out. Called in the event that opened it, before anything is painted:
+ * the entrance its `animation` started is given up, the hand is the entrance.
+ *
+ * @param {Element} popupEl
+ * @param {{ axis: "x"|"y", sign: number, onLanded: () => void }} options
+ *   `onLanded`: let go of, it went all the way in and is there to stay.
+ * @returns {{ size: number, paint: (pulled: number) => void, letGo: (detail: {pulled: number, travels: boolean, event: Event}) => void }}
+ *   `size` is what there is to pull for it to be in.
+ */
+const holdPopupPulledIn = (popupEl, { axis, sign, onLanded }) => {
+  const side = sideBroughtInBy(axis, sign);
+  const hold = holdPanel(popupEl, { sides: [side], axis, isPart: false });
+  // At rest while it is measured: an entrance may start it smaller.
+  hold.paint(0);
+  const size = distanceOut(popupEl, popupEl, side);
+  const out = -size * sign;
+  // Against the hand it resists like any travel with nothing that way, but
+  // there is nothing to see past the edge.
+  const distanceAt = (pulled) => (pulled * sign > 0 ? out + pulled : out);
+  const isOpen = () => popupEl.getAttribute("aria-expanded") === "true";
+  hold.paint(out);
+  return {
+    size,
+    paint: (pulled) => {
+      hold.paint(distanceAt(pulled));
+    },
+    letGo: ({ pulled, travels, event }) => {
+      // Closed under the hand (Escape, a back): gone already.
+      if (!isOpen()) {
+        hold.restore();
+        return;
+      }
+      if (travels) {
+        hold.travelTo(distanceAt(pulled), 0, size, () => {
+          hold.restore();
+          onLanded();
+        });
+        return;
+      }
+      hold.travelTo(distanceAt(pulled), out, size, () => {
+        if (isOpen()) {
+          triggerNaviCommand(popupEl, "--navi-cancel", event);
+        }
+        if (isOpen()) {
+          // Refused: it stays, so it comes in.
+          hold.travelTo(out, 0, size, () => {
+            hold.restore();
+            onLanded();
+          });
+          return;
+        }
+        hold.restore();
+      });
+    },
+  };
+};
+
+// What takes the popup out of sight: its own size, plus the gap a margin keeps
+// between it and the edge it is pushed through — the room applyNewPosition
+// publishes on that side. Travelling its size alone, a popup kept off its edge
+// (a toast 12px above a bar) would stop with that much of itself still showing.
+// A part of the popup is out of sight once past the popup's own edge, which
+// clips it.
+const distanceOut = (element, popupEl, side) => {
+  const rect = element.getBoundingClientRect();
+  if (element !== popupEl) {
+    const popupRect = popupEl.getBoundingClientRect();
+    if (side === "bottom") {
+      return popupRect.bottom - rect.top;
+    }
+    if (side === "top") {
+      return rect.bottom - popupRect.top;
+    }
+    if (side === "right") {
+      return popupRect.right - rect.left;
+    }
+    return rect.right - popupRect.left;
+  }
+  const size = SWIPE_AXIS_BY_SIDE[side] === "x" ? rect.width : rect.height;
+  const room = parseFloat(
+    element.style.getPropertyValue(`--container-position-room-${side}`),
+  );
+  return Number.isNaN(room) ? size : size + room;
+};
+const restoreWhenOpened = (popupEl, restore) => {
+  const observer = new MutationObserver(() => {
+    if (popupEl.getAttribute("aria-expanded") !== "true") {
+      return;
+    }
+    observer.disconnect();
+    restore();
+  });
+  observer.observe(popupEl, { attributeFilter: ["aria-expanded"] });
+};
+const translateOf = (axis, distance) =>
+  axis === "x"
+    ? `translate(${distance}px, 0px)`
+    : `translate(0px, ${distance}px)`;
+// The same cut the entry/exit animation makes (popup_css.js), at a distance the
+// finger decides instead of a transition: each edge the popup may leave by on
+// the axis it travels, as popup_css.js placed it (--x-popup-cut-*-at-area — on
+// the area's edge where a band of glass lies past it, 100vmax out where the
+// window's own edge does the cutting), moved by what has been pulled towards
+// it, so the cut holds that line while the box travels under it, whichever way.
+// Every other side is left far outside the box — the pull never takes the popup
+// past them, and cutting there would only shave what it legitimately paints
+// outside its own box. Reading the policy from popup_css.js rather than the
+// rooms keeps the release travel (a Web Animation on transform AND clip-path,
+// two clocks) from animating a cut the entrance would not.
+const UNCUT = "-100vmax";
+const INSET_ORDER = ["top", "right", "bottom", "left"];
+const clipOf = (sides, axis, distance) => {
+  const insets = INSET_ORDER.map((side) => {
+    if (!sides.includes(side) || SWIPE_AXIS_BY_SIDE[side] !== axis) {
+      return UNCUT;
+    }
+    const towards = distance * CLOSE_DIRECTION_BY_SIDE[side];
+    return `calc(var(--x-popup-cut-${side}-at-area, ${UNCUT}) + ${towards}px)`;
+  });
+  return `inset(${insets.join(" ")})`;
+};
+
 installImportMetaCssBuild(import.meta);
 
 // The axis each swipe names, which is the whole reason they are named rather than
@@ -29937,7 +33590,11 @@ defineInteractionDetector({
   // Every one of them is "what this press turns out to be": until it turns out,
   // the press is theirs.
   disputesPress: true,
-  setup: (element, trigger, { types, readConfig, isHeldByNetworkPolicy }) => {
+  setup: (
+    element,
+    trigger,
+    { types, readConfig, commandOf, isHeldByNetworkPolicy },
+  ) => {
     let axes = "";
     for (const type of types) {
       const axis = AXIS_BY_SWIPE_TYPE[type];
@@ -30131,11 +33788,23 @@ defineInteractionDetector({
       }
 
       if (axes) {
+        const opening = types.find(
+          (type) =>
+            type in AXIS_BY_SWIPE_TYPE && commandOf(type) === "--navi-open",
+        );
+        if (opening) {
+          // A finger going up or down is the swipe's (see the touch-action
+          // above); going sideways only, it may still be scrolling the page.
+          announceOpeningPress(element, "--navi-open", pointerDownEvent, {
+            scrolls: !axes.includes("y"),
+          });
+        }
         startSwipe(pointerDownEvent, {
           element,
           axes,
           types,
           trigger,
+          commandOf,
           isHeldByNetworkPolicy,
           threshold: readConfig(
             SWIPE_THRESHOLD_ATTRIBUTE,
@@ -30317,6 +33986,7 @@ const startSwipe = (
     axes,
     types,
     trigger,
+    commandOf,
     isHeldByNetworkPolicy,
     threshold,
     onSwipeStart,
@@ -30329,6 +33999,50 @@ const startSwipe = (
   // pixel, never a row that goes out and is told afterwards it could not.
   const refusalBySide = new Map();
   let refusalSaid = false;
+  // The popup this stroke pulls in, once it does.
+  let pulledIn = null;
+  const pullIn = ({ axis, sign, event, elementSize }) => {
+    const { positive, negative } = SWIPE_TYPE_BY_AXIS[axis];
+    const type = sign > 0 ? positive : negative;
+    if (commandOf(type) !== "--navi-open") {
+      return null;
+    }
+    // Built now if the press went too fast for it to be: only the popup proper
+    // says which edge it comes from.
+    announceOpeningPress(element, "--navi-open", pointerDownEvent, {
+      now: true,
+    });
+    if (!findPopupPulledInBy(element, axis, sign)) {
+      return null;
+    }
+    let land = () => {};
+    onSwipeStart();
+    trigger(type, event, {
+      axis,
+      sign,
+      pulled: 0,
+      untilLanded: (landed) => {
+        land = landed;
+      },
+    });
+    const popupEl = findOpenTarget(element);
+    if (popupEl?.getAttribute("aria-expanded") !== "true") {
+      return false;
+    }
+    pulledIn = holdPopupPulledIn(popupEl, {
+      axis,
+      sign,
+      onLanded: () => land(),
+    });
+    return {
+      size: pulledIn.size,
+      travelBack: sign > 0,
+      travelOn: sign < 0,
+      // Asked of the element that is swiped, as for any swipe: a popup filling
+      // the screen does not ask for a stroke half the screen long.
+      commitRatio: (threshold * elementSize) / pulledIn.size,
+    };
+  };
   const paint = ({ pulled, progress, type }) => {
     element.style.setProperty("--swipe-pulled", `${pulled}px`);
     element.style.setProperty("--swipe-progress", progress);
@@ -30370,7 +34084,7 @@ const startSwipe = (
     element,
     axes,
     commitRatio: threshold,
-    onStart: ({ axis, sign, target }) => {
+    onStart: ({ axis, sign, target, event }) => {
       const { positive, negative } = SWIPE_TYPE_BY_AXIS[axis];
       const hasPositive = types.includes(positive);
       const hasNegative = types.includes(negative);
@@ -30387,6 +34101,10 @@ const startSwipe = (
       const size = axis === "x" ? width : height;
       if (!size) {
         return false;
+      }
+      const pull = pullIn({ axis, sign, event, elementSize: size });
+      if (pull !== null) {
+        return pull;
       }
       onSwipeStart();
       const strokeBefore = strokeByElement.get(element);
@@ -30422,6 +34140,10 @@ const startSwipe = (
       };
     },
     onPull: ({ axis, pulled, progress }) => {
+      if (pulledIn) {
+        pulledIn.paint(pulled);
+        return;
+      }
       const type = swipeTypeOf(axis, pulled);
       paint({ pulled, progress, type });
       // Said once, the first time the hand leans on it: a refusal is an
@@ -30433,6 +34155,10 @@ const startSwipe = (
       }
     },
     onEnd: ({ axis, pulled, size, sign, travels, event }) => {
+      if (pulledIn) {
+        pulledIn.letGo({ pulled, travels, event });
+        return;
+      }
       const type = swipeTypeOf(axis, pulled);
       const restingPlace = { pulled: 0, progress: 0, type };
       if (!travels) {
@@ -30569,816 +34295,6 @@ const readTranslate = (element, axis) => {
   }
   const [x, y = "0px"] = translate.split(" ");
   return parseFloat(axis === "x" ? x : y);
-};
-
-/**
- * Where an element shows in the page, for a picture of it drawn by a view
- * transition: pictures are drawn above everything and outside the boxes
- * clipping the element in the page, so what hides part of it there has to be
- * given back to its picture (see popup_lift.js, kept_in_view.js).
- *
- * A room is in viewport coordinates, and bounded by the viewport on a side
- * nothing else bounds: the clip slides from one end's room to the other's (see
- * view_transition_clip.js), and a side open to infinity at one end would only
- * reach the other end's edge on the last frame.
- */
-
-// The fixed bars (fixed_bar.jsx), painted over the page: a box in the page
-// shows between them only, unless it is in a bar.
-const FIXED_BAR_SELECTOR$1 = ".navi_fixed_bar";
-// What is shown in the top layer: above the page and its bars, and clipped by
-// nothing around it.
-const TOP_LAYER_SELECTOR$1 = ":modal, :popover-open";
-
-const measureViewport = () => {
-  return {
-    top: 0,
-    right: window.innerWidth,
-    bottom: window.innerHeight,
-    left: 0,
-  };
-};
-
-// The room the fixed bars leave in the viewport.
-const measureRoomBetweenBars = () => {
-  const room = measureViewport();
-  for (const bar of document.querySelectorAll(FIXED_BAR_SELECTOR$1)) {
-    const rect = bar.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
-      // Not displayed (a bar the app keeps for narrow screens): its rectangle
-      // stands at the viewport's origin, and would leave no room at all.
-      continue;
-    }
-    const area = bar.getAttribute("data-area");
-    if (area === "top" && rect.bottom > room.top) {
-      room.top = rect.bottom;
-    } else if (area === "bottom" && rect.top < room.bottom) {
-      room.bottom = rect.top;
-    } else if (area === "left" && rect.right > room.left) {
-      room.left = rect.right;
-    } else if (area === "right" && rect.left < room.right) {
-      room.right = rect.left;
-    }
-  }
-  return room;
-};
-
-// Where `element` shows. Its picture is drawn on its own, above everything and
-// outside the boxes clipping it in the page, so what hides part of it there is
-// given back to the picture: the overflow of each ancestor it is placed in (a
-// scroller, a local dialog's frame, the popup holding it), and for a box under
-// the bars the bars painted over it. Nothing around the top layer clips what
-// is in it, and the bars are under it; a box in a bar is painted with it, not
-// under it. A box scrolled out of its scroller's view gets a room it is not
-// in: hidden at that end, it is hidden in its picture too, and comes out from
-// behind that edge on the way.
-const measureVisibleRoom = (element, roomBetweenBars) => {
-  const topLayerElement = element.closest(TOP_LAYER_SELECTOR$1);
-  const underTheBars = !topLayerElement && !element.closest(FIXED_BAR_SELECTOR$1);
-  const room = underTheBars ? { ...roomBetweenBars } : measureViewport();
-  let position = getComputedStyle(element).position;
-  let child = element;
-  while (child !== topLayerElement) {
-    const ancestor = child.parentElement;
-    // Their overflow is the viewport's, or clips at the document's whole size:
-    // nothing that hides a box.
-    if (
-      !ancestor ||
-      ancestor === document.body ||
-      ancestor === document.documentElement
-    ) {
-      break;
-    }
-    child = ancestor;
-    const style = getComputedStyle(ancestor);
-    // No box of its own: it neither clips nor places anything.
-    if (style.display === "contents") {
-      continue;
-    }
-    if (!placesBox(style, position)) {
-      continue;
-    }
-    position = style.position;
-    cutRoomToOverflow(room, ancestor, style);
-  }
-  return room;
-};
-
-// Whether a box positioned `position` is placed in the element of `style`, or
-// in a box inside it, so that this element's overflow clips it: an absolute
-// box escapes the static ancestors up to the positioned one it is placed
-// against, a fixed box every ancestor up to one framing fixed boxes.
-const placesBox = (style, position) => {
-  if (position === "absolute") {
-    return style.position !== "static" || framesFixedBoxes(style);
-  }
-  if (position === "fixed") {
-    return framesFixedBoxes(style);
-  }
-  return true;
-};
-
-// What makes an element the frame of the fixed boxes inside it, the viewport
-// being their frame otherwise: a transform, a filter, a containment.
-const FIXED_FRAME_PROPERTIES = [
-  "transform",
-  "translate",
-  "rotate",
-  "scale",
-  "perspective",
-  "filter",
-];
-const framesFixedBoxes = (style) => {
-  for (const property of FIXED_FRAME_PROPERTIES) {
-    if (style[property] !== "none") {
-      return true;
-    }
-  }
-  return (
-    /paint|layout|strict|content/.test(style.contain) ||
-    /transform|perspective|filter/.test(style.willChange)
-  );
-};
-
-// Cuts `room` to the padding box of `element` on each axis its overflow clips:
-// what it holds shows there, its border and scrollbars stay outside. An inline
-// box clips nothing, overflow not applying to it.
-const cutRoomToOverflow = (room, element, style) => {
-  const { overflowX, overflowY } = style;
-  if (style.display === "inline") {
-    return;
-  }
-  if (overflowX === "visible" && overflowY === "visible") {
-    return;
-  }
-  const rect = element.getBoundingClientRect();
-  const left = rect.left + element.clientLeft;
-  const top = rect.top + element.clientTop;
-  if (overflowY !== "visible") {
-    const bottom = top + element.clientHeight;
-    if (top > room.top) {
-      room.top = top;
-    }
-    if (bottom < room.bottom) {
-      room.bottom = bottom;
-    }
-  }
-  if (overflowX !== "visible") {
-    const right = left + element.clientWidth;
-    if (left > room.left) {
-      room.left = left;
-    }
-    if (right < room.right) {
-      room.right = right;
-    }
-  }
-};
-
-/**
- * What navi stands over a kept element (kept_in_view.js) — a bar, a toast, a
- * modal — kept over its pictures for the length of a view transition.
- *
- * The browser draws the pictures of named elements over the one picture it
- * takes of the rest of the page, and what stands over the element at rest is in
- * that one. Named as well, it has a picture of its own, ranked as it is painted
- * at rest. So it is marked for the length of the transition, and the css that
- * names the items names what is marked (list.jsx):
- *
- * - A fixed bar paints outside its box, over the page: its shadow, a button
- *   standing up out of it. Its shadow alone is photographed; the bar whole when
- *   something stands out of it, which its shadow would be drawn over. Not in
- *   every case: a picture of the bar hides what the application stands over the
- *   bar (a banner, the dev server's ribbon).
- * - A popup in the top layer: a popover and the wall it paints, a toast, a
- *   callout, a dialog without a wall. One open in both states is shown by the
- *   picture of the state being left, held still, and not live: the browser gives
- *   up on the whole transition when an element it draws live is gone before the
- *   end, and a toast goes by itself.
- * - A modal cannot be named with its wall, which is a pseudo-element. The other
- *   way round: what the page holds under it is not named, and stays in the
- *   picture the modal is painted over.
- *
- * Left out:
- * - A popup with layer="local", in the page and maybe clipped there: its picture
- *   would not be.
- * - A popup opened while the pictures move: the browser reads the names once.
- */
-
-
-// Holds the name of the element's picture, which the css gives it.
-const APART_ATTRIBUTE = "data-navi-photographed-apart";
-// Worn by a popup whose picture stands for it: the css leaves it unpainted.
-const HELD_ATTRIBUTE = "data-navi-picture-held";
-// Read by the stylesheet naming the kept element, which then does not.
-const UNDER_MODAL_ATTRIBUTE = "data-navi-under-modal";
-
-// Worn by the root while the pages move, or a popup lifts. A route transition
-// photographs bars and popups itself (nav/transition_furniture.js), and the
-// picture of a popup lifting ranks where its anchor stood in the page: under
-// whatever has a picture of its own.
-const LEFT_ALONE_SELECTOR =
-  "[data-navi-route-transition], [data-navi-popup-lift]";
-// navi's own, and not all of what is shown as a popover: the copy a drag
-// carries is in one too, and has a name already.
-const POPUP_SELECTOR$2 =
-  ".navi_popover, .navi_popover_backdrop, .navi_dialog, .navi_callout";
-
-let nameCount$1 = 0;
-const createName = () => {
-  nameCount$1++;
-  return `navi-photographed-apart-${nameCount$1}`;
-};
-
-// One transition at a time: starting one skips the one before, whose end comes
-// after the marks of the new one are written, and must leave them.
-let photographInProgress = null;
-
-/**
- * @param {Map<Element, string>} nameByElementMap The kept elements.
- * @returns {{settleAfter: (updated: any) => Promise<any>, hold: () => void, release: () => void}|null}
- *   null when nothing in the page is kept, or drawn apart: the css names
- *   the kept elements only where groups can be nested.
- */
-const photographPageApart = (nameByElementMap) => {
-  photographInProgress?.release();
-  if (
-    nameByElementMap.size === 0 ||
-    !CSS.supports("view-transition-group", "contain")
-  ) {
-    return null;
-  }
-  const kept = Array.from(nameByElementMap.keys());
-  const marked = new Map();
-  const mark = (element, attribute, value = "") => {
-    element.setAttribute(attribute, value);
-    marked.set(element, attribute);
-  };
-  const unmark = (element) => {
-    element.removeAttribute(marked.get(element));
-    marked.delete(element);
-  };
-  const photographApart = (element) => {
-    const name = createName();
-    mark(element, APART_ATTRIBUTE, name);
-    return name;
-  };
-
-  if (document.querySelector(":modal")) {
-    for (const element of kept) {
-      if (!element.closest(TOP_LAYER_SELECTOR$1)) {
-        mark(element, UNDER_MODAL_ATTRIBUTE);
-      }
-    }
-  }
-  const leftAlone = document.documentElement.matches(LEFT_ALONE_SELECTOR);
-  // The ones named, and so drawn over the page.
-  const named = kept.filter((element) => !marked.has(element));
-  const popupsLeaving = new Map();
-  if (!leftAlone && named.length > 0) {
-    // Everything is read before the first write: a read after it would have the
-    // browser settle the page again.
-    const barParts = findBarsOver(named).map((bar) =>
-      holdsItsContent(bar) ? bar.querySelector(BAR_SHADOW_SELECTOR) : bar,
-    );
-    const popups = findPopupsOver(named, isShownInTopLayer);
-    const rects = popups.map((popup) => popup.getBoundingClientRect());
-    for (const barPart of barParts) {
-      photographApart(barPart);
-    }
-    popups.forEach((popup, index) => {
-      popupsLeaving.set(popup, {
-        name: photographApart(popup),
-        rect: rects[index],
-      });
-    });
-  }
-  const namesHeld = [];
-  const holds = [];
-
-  const photograph = {
-    // The popups of the state arriving. One the update closed is let go of, and
-    // its picture fades out; it can be shown still, for its exit. One the update
-    // opened comes in live. One open in both is held, unless the picture is not
-    // the whole of it: it has moved, or a kept element in it is drawn live.
-    settleAfter: async (updated) => {
-      const result = await updated;
-      if (leftAlone) {
-        return result;
-      }
-      // A popup opens in an effect of the render the update asked for, and no
-      // promise says when that is done: past the microtasks, it is.
-      await new Promise((resolve) => {
-        setTimeout(resolve);
-      });
-      if (photographInProgress !== photograph) {
-        return result;
-      }
-      const popupsArriving = findPopupsOver(
-        named.filter((element) => element.isConnected),
-        isOpenInTopLayer,
-      );
-      const rects = popupsArriving.map((popup) =>
-        popup.getBoundingClientRect(),
-      );
-      for (const [popup, { name, rect }] of popupsLeaving) {
-        const index = popupsArriving.indexOf(popup);
-        if (index === -1) {
-          unmark(popup);
-        } else if (
-          isSameRect(rects[index], rect) &&
-          !named.some((element) => popup.contains(element))
-        ) {
-          unmark(popup);
-          mark(popup, HELD_ATTRIBUTE);
-          namesHeld.push(name);
-        }
-      }
-      for (const popup of popupsArriving) {
-        if (!popupsLeaving.has(popup)) {
-          photographApart(popup);
-        }
-      }
-      return result;
-    },
-    // Once the pictures are up: the browser fades out one that only the state
-    // being left has.
-    hold: () => {
-      for (const name of namesHeld) {
-        holds.push(
-          document.documentElement.animate(
-            { opacity: [1, 1] },
-            {
-              duration: 0,
-              fill: "both",
-              pseudoElement: `::view-transition-old(${name})`,
-            },
-          ),
-        );
-      }
-    },
-    release: () => {
-      for (const hold of holds) {
-        hold.cancel();
-      }
-      if (photographInProgress !== photograph) {
-        return;
-      }
-      photographInProgress = null;
-      for (const element of [...marked.keys()]) {
-        unmark(element);
-      }
-    },
-  };
-  photographInProgress = photograph;
-  return photograph;
-};
-
-/**
- * For a route transition, which names bars and popups itself: it reads a name on
- * one as the application's, and leaves it alone.
- */
-const givePageBack = () => {
-  photographInProgress?.release();
-};
-
-const findBarsOver = (named) => {
-  const someUnderBars = named.some(
-    (element) =>
-      !element.closest(TOP_LAYER_SELECTOR$1) &&
-      !element.closest(FIXED_BAR_SELECTOR$1),
-  );
-  if (!someUnderBars) {
-    return [];
-  }
-  return Array.from(document.querySelectorAll(FIXED_BAR_SELECTOR$1));
-};
-
-const BAR_SHADOW_SELECTOR = ":scope > .navi_fixed_bar_shadow";
-// Whether nothing the bar holds stands out of it over the page.
-const holdsItsContent = (bar) => {
-  const area = bar.getAttribute("data-area");
-  const barRect = bar.getBoundingClientRect();
-  for (const descendant of bar.querySelectorAll("*")) {
-    const rect = descendant.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
-      continue;
-    }
-    let overflow;
-    if (area === "top") {
-      overflow = rect.bottom - barRect.bottom;
-    } else if (area === "bottom") {
-      overflow = barRect.top - rect.top;
-    } else if (area === "left") {
-      overflow = rect.right - barRect.right;
-    } else {
-      overflow = barRect.left - rect.left;
-    }
-    // Under a pixel is a rounding of the layout. In the top layer, it is a
-    // popup the bar opened, painted apart from it already.
-    if (overflow >= 1 && !descendant.closest(TOP_LAYER_SELECTOR$1)) {
-      return false;
-    }
-  }
-  return true;
-};
-
-const findPopupsOver = (named, isShown) => {
-  const modals = Array.from(document.querySelectorAll(":modal"));
-  const popups = [];
-  for (const popup of document.querySelectorAll(POPUP_SELECTOR$2)) {
-    // Over every modal open, or under one of them: which of two is on top is
-    // read nowhere, and inside is the one place that is always over.
-    if (!modals.every((modal) => modal !== popup && modal.contains(popup))) {
-      continue;
-    }
-    if (isShown(popup) && !paintsNothing(popup)) {
-      popups.push(popup);
-    }
-  }
-  // One of them covered is enough for all to be photographed: left in the page's
-  // picture, one would be under the others whichever is on top.
-  const someCovered = popups.some((popup) =>
-    named.some((element) => !popup.contains(element)),
-  );
-  if (!someCovered) {
-    return [];
-  }
-  return popups.filter((popup) => isWholeInPicture(popup, named));
-};
-
-const isOpenInTopLayer = (popup) => popup.matches(":popover-open");
-// Its exit too: closed, and shown until it is over.
-const isShownInTopLayer = (popup) =>
-  isOpenInTopLayer(popup) || getComputedStyle(popup).overlay === "auto";
-
-const isSameRect = (a, b) =>
-  a.top === b.top &&
-  a.left === b.left &&
-  a.width === b.width &&
-  a.height === b.height;
-
-// A wall that only takes the presses: a picture the size of the screen, for
-// nothing.
-const paintsNothing = (popup) => {
-  if (!popup.matches(".navi_popover_backdrop")) {
-    return false;
-  }
-  const { backgroundColor, backgroundImage, backdropFilter } =
-    getComputedStyle(popup);
-  return (
-    backgroundColor === "rgba(0, 0, 0, 0)" &&
-    backgroundImage === "none" &&
-    backdropFilter === "none"
-  );
-};
-
-// A popup written inside a kept element (the menu of an item) has its picture in
-// that element's, and is cut with it. One standing out of it stays in the page's
-// picture, where what stands out is seen.
-const isWholeInPicture = (popup, named) => {
-  const holder = named.find((element) => element.contains(popup));
-  if (!holder) {
-    return true;
-  }
-  const room = measureVisibleRoom(holder, measureRoomBetweenBars());
-  const holderRect = holder.getBoundingClientRect();
-  const rect = popup.getBoundingClientRect();
-  return (
-    rect.top >= Math.max(room.top, holderRect.top) &&
-    rect.right <= Math.min(room.right, holderRect.right) &&
-    rect.bottom <= Math.min(room.bottom, holderRect.bottom) &&
-    rect.left >= Math.max(room.left, holderRect.left)
-  );
-};
-
-/**
- * Keeps the moving image of a view transition inside what one sees of a room,
- * from one end of the movement to the other.
- *
- * A named element is drawn in the transition's own layer, above the whole
- * page: it crosses a sticky head it passed under, and leaves the scroller it
- * was in. Nothing of the page reaches it, since the page is only a picture
- * under it. So its image is clipped, all the way along, from the room seen
- * where its box leaves to the room seen where it arrives. The clip moves with
- * the browser's own morph: same duration, same easing, read off the group's
- * animation.
- *
- * Called once the transition's `ready` resolved: before that there is no group
- * to read.
- *
- * @param {object} options
- * @param {string} options.name The `view-transition-name` of the moving element.
- * @param {{top: number, right: number, bottom: number, left: number}} options.roomFrom
- *   What can be seen of the room where the box leaves from, in the viewport.
- * @param {{top: number, right: number, bottom: number, left: number}} options.roomTo
- *   The same, where it arrives.
- * @param {{top: number, right: number, bottom: number, left: number}} options.boxFrom
- *   The moving box where it leaves from, in the viewport.
- * @param {{top: number, right: number, bottom: number, left: number}} options.boxTo
- *   The moving box where it arrives.
- * @param {string} [options.cornersFrom] A `border-radius` for the clip at the
- *   start: the corners of the box it leaves.
- * @param {string} [options.cornersTo] The corners of the box it arrives on.
- *   Given with `cornersFrom`, or the clip keeps square corners.
- * @returns {Animation|null} null when the group has no animation: the
- *   transition was skipped, or nothing wears that name.
- */
-const animateViewTransitionClip = ({
-  name,
-  roomFrom,
-  roomTo,
-  boxFrom,
-  boxTo,
-  cornersFrom,
-  cornersTo,
-}) => {
-  const groupAnimation = findGroupAnimation(name);
-  if (!groupAnimation) {
-    return null;
-  }
-  // Two keyframes are enough. The clip is written in the moving box's own
-  // coordinates, and the box goes from one rectangle to the other along the
-  // browser's easing: each inset is an affine function of that progress, so
-  // keyframes on the group's clock follow the box exactly, the room sliding
-  // from one end's to the other's. A negative inset, the box clear of that
-  // edge, clips nothing.
-  const { duration, easing } = readGroupPace(groupAnimation);
-  const from = { clipPath: insetToRoom(roomFrom, boxFrom), easing };
-  const to = { clipPath: insetToRoom(roomTo, boxTo) };
-  if (cornersFrom !== undefined && cornersTo !== undefined) {
-    from.borderRadius = cornersFrom;
-    to.borderRadius = cornersTo;
-  }
-  return document.documentElement.animate([from, to], {
-    duration,
-    fill: "both",
-    pseudoElement: `::view-transition-image-pair(${name})`,
-  });
-};
-
-/**
- * The same clip on a whole group, what is nested in it included, for an element
- * that holds the moving ones rather than moving itself (see kept_in_view.js).
- *
- * An element only one of the two states has stands still: the browser animates
- * no group for it, and the one end it has is its clip for the whole movement.
- *
- * @param {object} options
- * @param {string} options.name
- * @param {{box: DOMRect, room: object}|undefined} options.from Where the element
- *   stands in the state being left, and what shows of it there.
- * @param {{box: DOMRect, room: object}|undefined} options.to The same, in the
- *   state arriving.
- * @returns {Animation} To be cancelled with the transition: it would go on
- *   applying its last value to the next picture wearing this name.
- */
-const animateViewTransitionGroupClip = ({ name, from, to }) => {
-  const start = from || to;
-  const end = to || from;
-  const groupAnimation = findGroupAnimation(name);
-  const { duration, easing } = groupAnimation
-    ? readGroupPace(groupAnimation)
-    : { duration: 0, easing: "linear" };
-  return document.documentElement.animate(
-    [
-      { clipPath: insetToRoom(start.room, start.box), easing },
-      { clipPath: insetToRoom(end.room, end.box) },
-    ],
-    {
-      duration,
-      fill: "both",
-      pseudoElement: `::view-transition-group(${name})`,
-    },
-  );
-};
-
-const findGroupAnimation = (name) =>
-  document
-    .getAnimations()
-    .find(
-      (animation) =>
-        animation.effect?.pseudoElement === `::view-transition-group(${name})`,
-    );
-// The easing is the one on the group's keyframes: a CSS animation carries it
-// there, and the animation's own timing reads linear.
-const readGroupPace = (groupAnimation) => {
-  const { duration } = groupAnimation.effect.getTiming();
-  const [firstKeyframe] = groupAnimation.effect.getKeyframes();
-  return { duration, easing: firstKeyframe?.easing || "ease" };
-};
-
-const insetToRoom = (room, box) =>
-  `inset(${room.top - box.top}px ${box.right - room.right}px ${box.bottom - room.bottom}px ${room.left - box.left}px)`;
-
-/**
- * Elements whose picture stays inside what the page shows of them, in whatever
- * view transition is started (start_view_transition_polyfill.js).
- *
- * A named element is drawn above the whole page, outside the boxes clipping it
- * there and over the bars painted over it. Nested groups give what moves the
- * edge of the box holding it (see "What moves inside a box stays inside the
- * box" in the animations skill), but that box is a picture too: a list standing
- * taller than the scroller around it, half under a fixed bar, is drawn whole.
- * So its group is cut to the room the page leaves it, measured in each of the
- * two states.
- *
- * Measured rather than nested one level further up, in the box that clips it: a
- * name lifts that box out of the page for the movement, over whatever the page
- * paints over it, and the box is not navi's to name. A bar clips nothing, and
- * no nesting brings a picture back under it.
- *
- * A room is a rectangle, and what stands over the element does not always stop
- * at one: a bar's shadow, a toast (see photographed_apart.js).
- */
-
-
-const nameByElementMap = new Map();
-
-/**
- * @param {Element} element
- * @param {string} name The `view-transition-name` its stylesheet gives it.
- * @returns {() => void}
- */
-const keepPictureInView = (element, name) => {
-  nameByElementMap.set(element, name);
-  return () => {
-    nameByElementMap.delete(element);
-  };
-};
-
-// What a transition does with them. Created right before it starts, which is
-// when the names are settled; then `update` is its callback: the state being
-// left is read once its pictures are taken, the change made, and the names
-// settled for the state arriving. `clip` once the pictures of both states are
-// up, `release` when the transition is over.
-const createPictureKeeper = () => {
-  const apart = photographPageApart(nameByElementMap);
-  let placesLeft = null;
-  let clips = [];
-  return {
-    update: (updateCallback) => {
-      placesLeft = readPlaces();
-      if (!apart) {
-        return updateCallback();
-      }
-      return apart.settleAfter(updateCallback());
-    },
-    clip: () => {
-      apart?.hold();
-      const placesArrived = readPlaces();
-      const names = new Set([...placesLeft.keys(), ...placesArrived.keys()]);
-      for (const name of names) {
-        clips.push(
-          animateViewTransitionGroupClip({
-            name,
-            from: placesLeft.get(name),
-            to: placesArrived.get(name),
-          }),
-        );
-      }
-    },
-    release: () => {
-      apart?.release();
-      for (const clip of clips) {
-        clip.cancel();
-      }
-      clips = [];
-    },
-  };
-};
-
-const readPlaces = () => {
-  const placeByNameMap = new Map();
-  let roomBetweenBars = null;
-  for (const [element, name] of nameByElementMap) {
-    // The stylesheet decides whether the element is named (the browser, the
-    // movement being played), and what is not displayed is not photographed.
-    if (
-      getComputedStyle(element).viewTransitionName !== name ||
-      !element.checkVisibility()
-    ) {
-      continue;
-    }
-    if (!roomBetweenBars) {
-      roomBetweenBars = measureRoomBetweenBars();
-    }
-    placeByNameMap.set(name, {
-      box: element.getBoundingClientRect(),
-      room: measureVisibleRoom(element, roomBetweenBars),
-    });
-  }
-  return placeByNameMap;
-};
-
-/**
- * View transitions, made safe to call.
- *
- * Calling this installs `document.startViewTransition` when the browser has
- * none — so code that runs after it can take the API for granted — and returns
- * the function to actually call, which does three things the raw API leaves to
- * every caller:
- *
- * - It runs the update no matter what. A transition is about the animation,
- *   never about the change.
- * - It swallows the rejection a SKIPPED transition produces. Starting a
- *   transition while another is running skips that other one, and so does the
- *   document going hidden or its viewport changing size mid-movement; a skipped
- *   transition rejects `ready` with a DOMException that has no stack. Nothing
- *   is waiting on it, so the rejection surfaces as an unhandled error (a full
- *   error overlay in dev, an `unhandledrejection` in an app's error reporting)
- *   for something that is not an error at all — two updates close together is
- *   normal in a list that is being edited, and a phone locks its screen.
- * - It keeps the pictures of a `<List itemTransition>` inside what the page shows
- *   of the list (see kept_in_view.js), and under what navi stands over it (see
- *   photographed_apart.js).
- *
- * navi calls it wherever it plays a view transition — a route transition, a
- * popup lifted out of its anchor, a list's items, a dragged item put back
- * (route_transition.jsx, popup_lift.js, list.jsx, interaction_drag.js) —
- * which is why an application using navi finds the API already there.
- *
- *   const startViewTransition = ensureDocumentStartViewTransition();
- *   startViewTransition(() => setItems(next));
- */
-const ensureDocumentStartViewTransition = () => {
-  if (!document.startViewTransition) {
-    // The update runs at once, as the API runs it when nothing can be
-    // animated, and its outcome is the transition's: a throw or a rejection
-    // rejects the three promises, and `finished` waits for an update that
-    // returns a promise (an async callback).
-    const startViewTransitionPolyfill = (updateCallback) => {
-      const updateCallbackDone = new Promise((resolve) => {
-        resolve(updateCallback());
-      }).then(() => {});
-      return {
-        updateCallbackDone,
-        ready: updateCallbackDone,
-        finished: updateCallbackDone,
-        skipTransition: () => {},
-      };
-    };
-    // Said out loud, because the difference matters to whoever needs the
-    // transition itself rather than the change: there is no picture of the
-    // state being left here, so nothing can be animated between the two — and
-    // once this is installed, asking the document is no longer a way to know.
-    startViewTransitionPolyfill.isPolyfill = true;
-    document.startViewTransition = startViewTransitionPolyfill;
-  }
-  return startViewTransition$1;
-};
-
-// A transition a hand is holding still (see navToHeld in route_transition.jsx)
-// is let go of before any other one starts, and this is the one place that
-// knows a new one is about to. The hold is written in CSS against whatever
-// transition is running, so left on, it takes hold of the transition replacing
-// the held one: born paused and held by nobody, that one never finishes, and
-// its pictures stand over a page nothing can touch.
-let releaseHeldViewTransition = null;
-const holdViewTransition = (release) => {
-  releaseHeldViewTransition = release;
-  return () => {
-    if (releaseHeldViewTransition === release) {
-      releaseHeldViewTransition = null;
-    }
-  };
-};
-
-// The last transition started here, for code that runs a callback of the
-// application's and has to know whether that callback started one — an
-// optimistic drag answer draws inside one and returns its write instead (see
-// interaction_drag.js).
-let lastViewTransition = null;
-const peekLastViewTransition = () => lastViewTransition;
-
-// "Skipped" is an outcome, not a failure — and it is told by its outcome, not
-// by its wording, which each engine writes its own way. The update callback is
-// the application's: when it throws, that error rejects `updateCallbackDone`,
-// and keeps travelling from there, once. `ready` and `finished` reject with it
-// too, and say nothing more. `ready` rejecting while the callback went through
-// is a skip, whatever the reason the browser gives — another transition
-// starting, `skipTransition()`, the document hidden mid-movement, the viewport
-// resized under it — except a callback taking too long: the browser gave up on
-// the page frozen for seconds, which development says.
-const startViewTransition$1 = (updateCallback) => {
-  if (releaseHeldViewTransition) {
-    const release = releaseHeldViewTransition;
-    releaseHeldViewTransition = null;
-    release();
-  }
-  const pictureKeeper = createPictureKeeper();
-  const viewTransition = document.startViewTransition(() =>
-    pictureKeeper.update(updateCallback),
-  );
-  viewTransition.ready.then(pictureKeeper.clip, () => {});
-  viewTransition.finished.then(pictureKeeper.release, pictureKeeper.release);
-  viewTransition.updateCallbackDone.catch((e) => {
-    throw e;
-  });
-  viewTransition.ready.catch((e) => {
-  });
-  viewTransition.finished.catch(() => {});
-  lastViewTransition = viewTransition;
-  return viewTransition;
 };
 
 /**
@@ -41758,7 +44674,7 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   preventInitialTransition?: boolean,
  *   separator?: import("preact").ComponentChildren | ((index: number) => import("preact").ComponentChildren),
  *   selfInteractions?: string,
- *   interactions?: { [type: string]: "request_action" | "request_ui_action" | "refuse" | ((event: Event) => void) | false | null | undefined },
+ *   interactions?: { [type: string]: "request_action" | "request_ui_action" | "refuse" | `--navi-${string}` | ((event: Event) => void) | false | null | undefined },
  *   alignX?: string,
  *   alignY?: string,
  *   spacing?: string | number,
@@ -45129,7 +48045,7 @@ const keepLeavingPages = () => {
   };
 };
 const LEAVING_ATTRIBUTE = "data-navi-route-leaving";
-const css$1c = /* css */`[data-navi-route-leaving] {
+const css$1b = /* css */`[data-navi-route-leaving] {
   display: none !important;
 }
 `;
@@ -45630,7 +48546,7 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       page
     };
   }
-  import.meta.css = [css$1c, "@jsenv/navi/src/nav/route.jsx"];
+  import.meta.css = [css$1b, "@jsenv/navi/src/nav/route.jsx"];
   // The markers come before the page arriving, so that their refs run before
   // any of its own (see hideLeavingPage).
   const children = [];
@@ -46150,52 +49066,6 @@ const releaseTransitionDestination = (owner) => {
 };
 
 /**
- * The values a movement hands to its pictures, written where only the pictures
- * read them: on ::view-transition, the root of the pseudo-element tree, rather
- * than on the document's root.
- *
- * A custom property written on :root is inherited by every element of the
- * document, and writing one restyles all of them. A movement writes its
- * numbers as its pages are held, again whenever a scroll moves the window, and
- * takes them off as it ends — each time a whole-document restyle of a page that
- * can be thousands of elements long. On ::view-transition they reach every
- * picture by plain inheritance, and no element at all.
- *
- * An inline style cannot target a pseudo-element, so they are declarations of
- * one rule, in a sheet of their own. Written only: what a pseudo-element that
- * is not on screen computes is not reliably readable, so nothing reads them
- * back from there.
- */
-
-let valuesStyle = null;
-const getValuesStyle = () => {
-  if (valuesStyle) {
-    return valuesStyle;
-  }
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(":root::view-transition {}");
-  const [rule] = sheet.cssRules;
-  if (rule) {
-    document.adoptedStyleSheets.push(sheet);
-    valuesStyle = rule.style;
-  } else {
-    // A browser without view transitions drops the rule: the movement runs its
-    // steps all the same (see start_view_transition_polyfill.js), with no
-    // pictures to hand anything to.
-    valuesStyle = document.createElement("div").style;
-  }
-  return valuesStyle;
-};
-
-const setTransitionValue = (name, value) => {
-  getValuesStyle().setProperty(name, value);
-};
-
-const removeTransitionValue = (name) => {
-  getValuesStyle().removeProperty(name);
-};
-
-/**
  * The element a movement opens from: the door pressed to start the navigation,
  * handed to a movement of the application's own as a rectangle in the
  * coordinates of the picture it animates — a page growing out of the button
@@ -46389,7 +49259,7 @@ const FURNITURE_SELECTOR = `.navi_fixed_bar, .navi_popover:is(${TOP_LAYER_SELECT
 // class is written by layout/popup_css.js, and a second rule on the same
 // property would replace it.
 const SIDE_CLASSED_SELECTOR = `.navi_fixed_bar, [${FURNITURE_MARKER_ATTRIBUTE}]`;
-const POPUP_SELECTOR$1 = ".navi_popover, .navi_dialog, .navi_popup_group";
+const POPUP_SELECTOR = ".navi_popover, .navi_dialog, .navi_popup_group";
 // What a furniture's own named parts are nested in, where the browser can: a
 // part of a bar (the current tab's indicator of a Nav in it, see nav.jsx) is
 // then drawn over its bar's pictures and travels with them, rather than ranked
@@ -46399,7 +49269,7 @@ const GROUP_PROPERTY = "view-transition-group";
 // owns it). Written out rather than imported: importing the module that owns
 // it back into this one would close a cycle.
 const TRANSITION_ATTRIBUTE$1 = "data-navi-route-transition";
-const NAME_PROPERTY$1 = "view-transition-name";
+const NAME_PROPERTY = "view-transition-name";
 // Inherited by what is nested in a furniture only the state arriving has: the
 // name of that furniture (see nestedInArrivingRules). Taken back one level
 // deeper in route_transition.jsx, with the other offsets.
@@ -46588,7 +49458,7 @@ const holdTransitionFurniture = (owner, areaElement) => {
     sideByElement.set(element, "shared");
     if (
       element.matches(SIDE_CLASSED_SELECTOR) &&
-      !element.matches(POPUP_SELECTOR$1)
+      !element.matches(POPUP_SELECTOR)
     ) {
       element.setAttribute(FURNITURE_ATTRIBUTE, "shared");
     }
@@ -46665,13 +49535,13 @@ const nameFurnitureAround = (areaElement, side) => {
       name = `${FURNITURE_NAME_PREFIX}${nameCount}`;
       nameByElement.set(element, name);
     }
-    element.style.setProperty(NAME_PROPERTY$1, name);
+    element.style.setProperty(NAME_PROPERTY, name);
     if (CSS.supports(GROUP_PROPERTY, "contain")) {
       element.style.setProperty(GROUP_PROPERTY, "contain");
     }
     if (
       element.matches(SIDE_CLASSED_SELECTOR) &&
-      !element.matches(POPUP_SELECTOR$1)
+      !element.matches(POPUP_SELECTOR)
     ) {
       element.setAttribute(FURNITURE_ATTRIBUTE, side);
     }
@@ -46782,7 +49652,7 @@ const releaseTransitionFurniture = (owner) => {
   furnitureHeld = false;
   document.documentElement.removeAttribute(BAR_INSIDE_ATTRIBUTE);
   for (const element of namedElements) {
-    element.style.removeProperty(NAME_PROPERTY$1);
+    element.style.removeProperty(NAME_PROPERTY);
     element.style.removeProperty(GROUP_PROPERTY);
     element.removeAttribute(FURNITURE_ATTRIBUTE);
   }
@@ -48160,7 +51030,7 @@ const LEAD_NAMES = [AREA_NAME, "root"];
 // the root pictures must NOT move (they carry the whole viewport, blank bands
 // included).
 
-const css$1b = /* css */`@property --navi-route-transition-leave {
+const css$1a = /* css */`@property --navi-route-transition-leave {
   syntax: "*";
   inherits: false
 }
@@ -50323,7 +53193,7 @@ const describePage = ({
 // is the application's element as often as <RouteTransitionArea>, and is
 // only found as a movement starts.
 const installRouteTransitionCss = () => {
-  import.meta.css = [css$1b, "@jsenv/navi/src/nav/route_transition.jsx"];
+  import.meta.css = [css$1a, "@jsenv/navi/src/nav/route_transition.jsx"];
   installTransitionWindowCss();
   installTransitionFurnitureCss();
 };
@@ -50869,11 +53739,11 @@ const TAKEN_FROM_SNAP_ATTRIBUTE = "navi-taken-from-snap";
 // overflow it finds would write the take back as it ends, for good. The
 // attribute doubled to win over that hold, which hides the overflow: a snap
 // carries on through `overflow: hidden`.
-const css$1a = /* css */ `[navi-taken-from-snap][navi-taken-from-snap] {
+const css$19 = /* css */ `[navi-taken-from-snap][navi-taken-from-snap] {
   overflow: clip !important;
 }
 `;
-import.meta.css = [css$1a, "@jsenv/navi/src/utils/snap_left_running.js"];
+import.meta.css = [css$19, "@jsenv/navi/src/utils/snap_left_running.js"];
 
 const takenSet = new WeakSet();
 const endingMap = new Map();
@@ -51015,7 +53885,7 @@ const afterFrames = (count, callback) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$19 = /* css */`@property --navi-route-row-pin {
+const css$18 = /* css */`@property --navi-route-row-pin {
   syntax: "*";
   inherits: false
 }
@@ -51219,7 +54089,7 @@ const RouteTravel = ({
   children,
   ...rest
 }) => {
-  import.meta.css = [css$19, "@jsenv/navi/src/nav/route_travel.jsx"];
+  import.meta.css = [css$18, "@jsenv/navi/src/nav/route_travel.jsx"];
   const rowRef = useRef();
   const liveRef = useRef();
   const picturesRef = useRef();
@@ -53377,2345 +56247,6 @@ const isPlainData = (value, ancestorSet) => {
   return true;
 };
 
-installImportMetaCssBuild(import.meta);
-
-// The name the two boxes take turns wearing. A single literal one is enough,
-// and unique by construction: a document has one view transition, so it has at
-// most one popup lifting, and the movement being replaced gives the name back
-// before the next one takes it (see releaseLiftInProgress).
-const NAME = "navi-popup-lift";
-const NAME_PROPERTY = "view-transition-name";
-// Worn by the root for the length of the movement, saying which way it goes
-// ("opening" | "closing") — what the CSS keys the page's own opt-out and the
-// clip near the anchor's end on, and the movement's only trace in the document.
-const ROOT_ATTRIBUTE = "data-navi-popup-lift";
-// What the two boxes are to each other (Dialog's `lift`: "box" | "scene"),
-// worn by the root too — it decides how each picture sits in the moving box.
-const KIND_ATTRIBUTE = "data-navi-popup-lift-kind";
-// Worn by the root when the two pictures fit the moving box the whole way
-// (see picturesFitTheBox): the box's edge then has nothing to cut but the
-// pictures' own ink — a halo, a shadow — and the CSS lets it through.
-const FIT_ATTRIBUTE = "data-navi-popup-lift-fit";
-// The one node that IS the anchor once in front: the popup itself, or a node
-// inside it.
-const TARGET_SELECTOR = "[data-lift]";
-// Worn by the popup from its opening to the reveal, keeping it unpainted
-// (dialog.jsx): the popup is brought in by the movement, not by the open.
-const ARRIVING_ATTRIBUTE = "data-navi-popup-lift-arriving";
-// How long an opening waits for something to lift. What arrives with an
-// opening — code fetched for the address, a row fetched for the popup — is a
-// matter of a few hundred milliseconds; past this the popup is shown where it
-// stands, without a movement, so a target that never comes cannot keep it
-// unpainted.
-const TARGET_WAIT_MS = 1000;
-// How long a closing waits for the box it comes back to, when that box is
-// brought by the close (see this file's top comment). The page is frozen on
-// the picture of the open popup meanwhile, so the wait is short: what it
-// covers is a render, not a fetch. Past it the popup's picture plays out on
-// its own.
-const LANDING_WAIT_MS = 300;
-// What the pictures are told — the popup's pace, the lifted card's paint, the
-// corners — is written on ::view-transition (transition_values.js), the root of
-// the pseudo-element tree they inherit from. Never on the document's root: a
-// custom property there is inherited by every element, and writing or removing
-// it restyles the whole document — at the press, again when the app reads
-// style before the first picture, and once more as the movement ends.
-//
-// The popup's own animation duration, for the pictures; the wall reads it off
-// the popup itself (dialog.jsx).
-const DURATION_PROPERTY = "--navi-popup-lift-duration";
-// The paint of the lifted node: the box wears the card's own background, so
-// where it has grown past the picture it carries it is the card that has
-// grown, not a picture fading into a bigger one. Read off the lifted node
-// rather than the anchor: the anchor is often a bare trigger around the card,
-// painting nothing of its own, while the lifted node IS the card — and a card
-// does not change colour on the way.
-const BACKGROUND_COLOR_PROPERTY = "--navi-popup-lift-background-color";
-const BACKGROUND_IMAGE_PROPERTY = "--navi-popup-lift-background-image";
-// The corners of the box the movement starts from — and, unlike the paint, not
-// kept for the length of the movement: a corner is written per box, on
-// purpose, the same card at two sizes not wanting the same round (a 6px corner
-// stops showing on a big card). The moving box leaves with the corners of the
-// box it leaves and arrives with those of the box it arrives on, the two
-// authored values interpolated on the group's own clock (see
-// animateMovingBox).
-const BORDER_RADIUS_PROPERTY = "--navi-popup-lift-border-radius";
-// Under lift="scene", where the band the anchor shows was cut from the scene:
-// 0 its top, 1 its bottom (see readSceneCut). Read off the anchor whichever
-// way the movement goes, the band being the anchor's.
-const SCENE_CUT_PROPERTY = "--navi-popup-lift-scene-cut";
-
-const css$18 = /* css */ `:root[data-navi-popup-lift] {
-  &::view-transition-group(navi-popup-lift), &::view-transition-old(navi-popup-lift), &::view-transition-new(navi-popup-lift), &::view-transition-group(root), &::view-transition-old(root), &::view-transition-new(root) {
-    animation-duration: var(--navi-popup-lift-duration, .25s);
-  }
-
-  &::view-transition-image-pair(navi-popup-lift) {
-    background-image: var(--navi-popup-lift-background-image, none);
-    background-color: var(--navi-popup-lift-background-color, transparent);
-    border-radius: var(--navi-popup-lift-border-radius, 0);
-    overflow: clip;
-  }
-
-  &::view-transition-old(navi-popup-lift), &::view-transition-new(navi-popup-lift) {
-    block-size: auto;
-    inline-size: auto;
-  }
-
-  &[data-navi-popup-lift-fit]::view-transition-image-pair(navi-popup-lift) {
-    overflow: visible;
-  }
-
-  &::view-transition-old(navi-popup-lift) {
-    mix-blend-mode: normal;
-    animation-name: navi-popup-lift-leave;
-  }
-
-  &::view-transition-new(navi-popup-lift) {
-    mix-blend-mode: normal;
-    animation-name: navi-popup-lift-arrive;
-  }
-
-  &[data-navi-popup-lift-kind="scene"] {
-    &::view-transition-old(navi-popup-lift), &::view-transition-new(navi-popup-lift) {
-      inline-size: 100%;
-      translate: 0 calc(var(--navi-popup-lift-scene-cut, .5) * -100%);
-      inset-block-start: calc(var(--navi-popup-lift-scene-cut, .5) * 100%);
-    }
-  }
-}
-
-@keyframes navi-popup-lift-leave {
-  0%, 55% {
-    opacity: 1;
-  }
-
-  85%, 100% {
-    opacity: 0;
-  }
-}
-
-@keyframes navi-popup-lift-arrive {
-  0%, 45% {
-    opacity: 0;
-  }
-
-  85%, 100% {
-    opacity: 1;
-  }
-}
-`;
-
-// Shared by Dialog and Popover, which both lift (a popover on its close only).
-const installPopupLiftCss = () => {
-  import.meta.css = [css$18, "@jsenv/navi/src/layout/popup_lift.js"];
-};
-
-let releaseLiftInProgress = null;
-// What the moving box is told frame by frame on top of the browser's own morph
-// (animateMovingBox: its corners, its clip to where each box shows),
-// cancelled with the movement so a finished one cannot go on applying its
-// last values to the next movement's picture.
-let boxAnimationInProgress = null;
-// The page held still from the first read about it to the end of the
-// movement. Its picture is frozen anyway, and the browser keeps following the
-// live anchor: a scroll would carry the arriving box along under a page that
-// does not move, and past its clip, computed where the boxes stood — and read
-// once, before the opening waits for its target (see liftPopupFromAnchor).
-let releaseScrollHold = null;
-// Who is waiting for the page to hold still (see afterPopupLift).
-const liftOverCallbackSet = new Set();
-
-/**
- * Runs `callback` once no popup is lifting: at once when none is, otherwise
- * when the movement is over. For what has to measure a box, or put something
- * in the top layer, inside a popup being lifted: its box is still being moved
- * by the transition, and whatever the top layer gains meanwhile is painted
- * only inside the root's frozen picture — see `--navi-grab` in commands.js.
- *
- * Also through the time an opening waits for its `data-lift` target, with the
- * popup open and unpainted: the movement has not begun, and nothing in the
- * popup is where it will be.
- */
-const afterPopupLift = (callback) => {
-  if (!releaseLiftInProgress) {
-    callback();
-    return;
-  }
-  liftOverCallbackSet.add(callback);
-};
-
-/**
- * Runs `applyChange` — the DOM change that opens or closes `popupEl` — inside
- * a view transition morphing the anchor's box into the lifted node's, or back.
- *
- * `opened` says which way: the box being left is the anchor when the popup is
- * opening and the lifted node when it is closing. `resolveAnchor` is read on
- * the spot for an opening, and once the change is made for a closing;
- * `waitForAnchor` has a closing wait for it when it is not there yet. `lift`
- * is Dialog's own prop of that name.
- */
-const liftPopupFromAnchor = (
-  popupEl,
-  resolveAnchor,
-  applyChange,
-  { opened, lift, waitForAnchor },
-) => {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    // Whoever asked to see less motion is answered first: the popup opens or
-    // closes where it stands. Not a cross-fade in its place: that is still a
-    // view transition, and the page is frozen under its pictures as long as it
-    // plays (see the css above) — for a fade nobody asked for.
-    applyChange();
-    return;
-  }
-  const startViewTransition = ensureDocumentStartViewTransition();
-  // A movement still wearing the name would make the name two elements wide,
-  // and a name belonging to two elements aborts the transition for the whole
-  // document.
-  releaseLiftInProgress?.();
-
-  const elementLeaving = opened ? resolveAnchor() : resolveLiftTarget(popupEl);
-  // Everything read about the leaving side, before the first write: a read
-  // brings the style up to date, and one placed after the writes below would
-  // pay for them on the spot, in the press. Nothing on the leaving side moves
-  // before the movement, the page being held from here on.
-  releaseScrollHold = trapScrollInside(popupEl, { backdrop: true });
-  const duration = getComputedStyle(popupEl)
-    .getPropertyValue("--popup-animation-duration")
-    .trim();
-  const cornersLeaving = readCorners(elementLeaving);
-  const roomBetweenBars = measureRoomBetweenBars();
-  const boxLeaving = elementLeaving.getBoundingClientRect();
-  const roomLeaving = measureVisibleRoom(elementLeaving, roomBetweenBars);
-  const paintLeaving = opened ? null : readBoxPaint(elementLeaving);
-  const sceneCutLeaving =
-    opened && lift === "scene" ? readSceneCut(elementLeaving) : null;
-  const giveBackNameLeaving = wearLiftName(elementLeaving);
-  const root = document.documentElement;
-  root.setAttribute(ROOT_ATTRIBUTE, opened ? "opening" : "closing");
-  root.setAttribute(KIND_ATTRIBUTE, lift);
-  if (duration) {
-    // Empty would substitute into `animation-duration:` as nothing at all,
-    // which computes to 0s — a movement nobody sees rather than one at the
-    // browser's own pace.
-    setTransitionValue(DURATION_PROPERTY, duration);
-  }
-  setTransitionValue(BORDER_RADIUS_PROPERTY, cornersLeaving);
-  if (paintLeaving) {
-    publishBoxPaint(paintLeaving);
-  }
-  if (sceneCutLeaving !== null) {
-    setTransitionValue(SCENE_CUT_PROPERTY, sceneCutLeaving);
-  }
-
-  let giveBackNameArriving = null;
-  let stopWaitingForTarget = null;
-  let stopWaitingForAnchor = null;
-  let giveBackRendering = null;
-  const release = () => {
-    if (releaseLiftInProgress !== release) {
-      return;
-    }
-    releaseLiftInProgress = null;
-    giveBackRendering?.();
-    stopWaitingForTarget?.();
-    stopWaitingForAnchor?.();
-    boxAnimationInProgress?.cancel();
-    boxAnimationInProgress = null;
-    releaseScrollHold?.();
-    releaseScrollHold = null;
-    // Given up on, or replaced, while still waiting to be lifted: shown where
-    // it stands rather than left unpainted.
-    popupEl.removeAttribute(ARRIVING_ATTRIBUTE);
-    giveBackNameLeaving();
-    giveBackNameArriving?.();
-    root.removeAttribute(ROOT_ATTRIBUTE);
-    root.removeAttribute(KIND_ATTRIBUTE);
-    root.removeAttribute(FIT_ATTRIBUTE);
-    removeTransitionValue(DURATION_PROPERTY);
-    removeTransitionValue(BORDER_RADIUS_PROPERTY);
-    removeTransitionValue(BACKGROUND_COLOR_PROPERTY);
-    removeTransitionValue(BACKGROUND_IMAGE_PROPERTY);
-    removeTransitionValue(SCENE_CUT_PROPERTY);
-    callLiftOverCallbacks();
-  };
-  releaseLiftInProgress = release;
-
-  const startMovement = (change, resolveElementArriving) => {
-    let boxArriving = null;
-    let roomArriving = null;
-    let cornersArriving = null;
-    // The page is photographed whole, at the next frame (see rendering_hold.js):
-    // a render queued with the press that closes — what it wrote beside the
-    // close, a page it navigates to — would be drawn under the popup still
-    // open: the page changing before the movement rather than with it.
-    giveBackRendering = holdRendering();
-    const viewTransition = startViewTransition(async () => {
-      // Drawn first, so the change is applied to the page as asked, and the
-      // landing below waits for renders that are free to run.
-      giveBackRendering();
-      // The name is the arriving box's from here on: worn by both, it is worn
-      // by neither. Written rather than removed, so a name the element also
-      // has from a stylesheet cannot resurface for the length of the movement.
-      elementLeaving.style.setProperty(NAME_PROPERTY, "none");
-      change();
-      const elementArriving = await resolveElementArriving();
-      // Replaced while waiting for its landing: the movement replacing it
-      // holds the name now.
-      if (releaseLiftInProgress !== release) {
-        return;
-      }
-      if (elementArriving) {
-        giveBackNameArriving = wearLiftName(elementArriving);
-        cornersArriving = readCorners(elementArriving);
-        boxArriving = elementArriving.getBoundingClientRect();
-        roomArriving = measureVisibleRoom(elementArriving, roomBetweenBars);
-        const sceneCutArriving =
-          !opened && lift === "scene" ? readSceneCut(elementArriving) : null;
-        if (picturesFitTheBox(lift, boxLeaving, boxArriving)) {
-          root.setAttribute(FIT_ATTRIBUTE, "");
-        }
-        if (sceneCutArriving !== null) {
-          setTransitionValue(SCENE_CUT_PROPERTY, sceneCutArriving);
-        }
-      } else {
-        // Nothing to arrive at: the picture fades out, and the box's paint
-        // would stay behind it, whole, until the movement ends.
-        removeTransitionValue(BACKGROUND_COLOR_PROPERTY);
-        removeTransitionValue(BACKGROUND_IMAGE_PROPERTY);
-      }
-    });
-    viewTransition.ready.then(() => {
-      if (cornersArriving === null) {
-        return;
-      }
-      animateMovingBox({
-        cornersFrom: cornersLeaving,
-        cornersTo: cornersArriving,
-        roomFrom: roomLeaving,
-        roomTo: roomArriving,
-        boxFrom: boxLeaving,
-        boxTo: boxArriving,
-      });
-    }, ignore);
-    viewTransition.finished.then(release, release);
-  };
-
-  if (!opened) {
-    startMovement(applyChange, () => {
-      const anchorElement = resolveAnchor();
-      if (anchorElement?.isConnected) {
-        return anchorElement;
-      }
-      // Gone from the document while the popup was open (the row it stood in
-      // was removed): nothing to arrive at, and the browser plays the popup's
-      // picture out on its own.
-      if (!waitForAnchor) {
-        return null;
-      }
-      return new Promise((resolve) => {
-        stopWaitingForAnchor = whenAnchorAppears(resolveAnchor, (element) => {
-          stopWaitingForAnchor = null;
-          resolve(element);
-        });
-      });
-    });
-    return;
-  }
-
-  // Opened on the spot (see this file's top comment): the next frame shows
-  // the backdrop, and the movement has only the reveal to photograph.
-  popupEl.setAttribute(ARRIVING_ATTRIBUTE, "");
-  applyChange();
-  const reveal = () => {
-    popupEl.removeAttribute(ARRIVING_ATTRIBUTE);
-  };
-  const liftTarget = (target) => {
-    publishBoxPaint(readBoxPaint(target));
-    startMovement(reveal, () => target);
-  };
-  const targetNow = findLiftTarget(popupEl);
-  if (targetNow) {
-    liftTarget(targetNow);
-    return;
-  }
-  stopWaitingForTarget = whenLiftTargetAppears(popupEl, (target) => {
-    stopWaitingForTarget = null;
-    if (target) {
-      liftTarget(target);
-      return;
-    }
-    release();
-  });
-};
-
-/**
- * The element a `liftAnchor` names, read at the close: a popup one walks
- * through puts something else in front than what was pressed — a row of cards
- * shown one at a time, the walk carrying on from the card the press opened on
- * — and the box then has to come back to what is in front NOW, which only the
- * caller knows. A function is asked with what the popup was open on, which
- * the signal holding it no longer says once the close has started (see
- * usePopupValue). Null when it names nothing: the close may be what renders
- * it, and liftPopupFromAnchor asks again until it is there.
- */
-const resolveNamedLiftAnchor = (liftAnchor, popupValue) => {
-  const named =
-    typeof liftAnchor === "function" ? liftAnchor(popupValue) : liftAnchor;
-  if (!named) {
-    return null;
-  }
-  if (typeof named === "string") {
-    return document.getElementById(named);
-  }
-  // A ref is unwrapped even when it holds nothing: the ref object itself has
-  // no box to come back to.
-  return "current" in named ? named.current : named;
-};
-
-// Read and published apart, so that a closing can read the paint with the
-// rest of what it reads and write it with the rest of what it writes.
-const readBoxPaint = (liftedElement) => {
-  const { backgroundColor, backgroundImage } = getComputedStyle(
-    findPaintedBox(liftedElement),
-  );
-  return { backgroundColor, backgroundImage };
-};
-
-const publishBoxPaint = ({ backgroundColor, backgroundImage }) => {
-  setTransitionValue(BACKGROUND_COLOR_PROPERTY, backgroundColor);
-  setTransitionValue(BACKGROUND_IMAGE_PROPERTY, backgroundImage);
-};
-
-// The corners of a box: the first round found going down through children
-// that are the same box, the outermost one being what clips the others; a
-// bare trigger around a card carries its corners on itself or on the card,
-// and either is found. Square when none does.
-const readCorners = (element) => {
-  let current = element;
-  while (current) {
-    const { borderRadius } = getComputedStyle(current);
-    if (borderRadius && !/^(?:0px\s*)+$/.test(borderRadius)) {
-      return borderRadius;
-    }
-    current = sameBoxChild(current);
-  }
-  return "0px";
-};
-
-// Where the band an anchor shows was cut from its scene, 0 the top and 1 the
-// bottom: what the drawing that is the anchor's box says in `object-position`
-// when it covers that box, found going down as readCorners goes. Its vertical
-// offset is a share of the room the cut leaves, plus a length: "70%",
-// "12px", "calc(100% - 12px)". The middle when no covered drawing says
-// otherwise, or when nothing is cut vertically and the cut does not matter.
-const SCENE_MIDDLE = 0.5;
-const COVERED_DRAWING_SELECTOR = "img, video";
-const readSceneCut = (anchor) => {
-  let drawing = anchor;
-  while (drawing && !drawing.matches(COVERED_DRAWING_SELECTOR)) {
-    drawing = sameBoxChild(drawing);
-  }
-  if (!drawing) {
-    return SCENE_MIDDLE;
-  }
-  const { objectFit, objectPosition } = getComputedStyle(drawing);
-  if (objectFit !== "cover") {
-    return SCENE_MIDDLE;
-  }
-  const offsetY = parseLengthPercentage(splitPosition(objectPosition)[1]);
-  if (!offsetY) {
-    return SCENE_MIDDLE;
-  }
-  if (offsetY.length === 0) {
-    return offsetY.percentage / 100;
-  }
-  const room = roomLeftByCover(drawing);
-  if (Number.isNaN(room) || room < 1) {
-    return SCENE_MIDDLE;
-  }
-  return offsetY.percentage / 100 + offsetY.length / room;
-};
-
-// How much taller the drawing is drawn than its box under object-fit: cover.
-// NaN until its pixels have arrived.
-const roomLeftByCover = (drawing) => {
-  const isVideo = drawing.localName === "video";
-  const naturalWidth = isVideo ? drawing.videoWidth : drawing.naturalWidth;
-  const naturalHeight = isVideo ? drawing.videoHeight : drawing.naturalHeight;
-  const { clientWidth, clientHeight } = drawing;
-  const scaleToWidth = clientWidth / naturalWidth;
-  const scaleToHeight = clientHeight / naturalHeight;
-  const scale = scaleToWidth > scaleToHeight ? scaleToWidth : scaleToHeight;
-  return naturalHeight * scale - clientHeight;
-};
-
-// "50% calc(100% - 12px)" → ["50%", "calc(100% - 12px)"]: split on the spaces
-// that are not inside parentheses.
-const splitPosition = (value) => {
-  const parts = [];
-  let depth = 0;
-  let current = "";
-  for (const char of value) {
-    if (char === "(") {
-      depth++;
-    } else if (char === ")") {
-      depth--;
-    } else if (char === " " && depth === 0) {
-      parts.push(current);
-      current = "";
-      continue;
-    }
-    current += char;
-  }
-  parts.push(current);
-  return parts;
-};
-
-// A computed <length-percentage> — "70%", "12px", "calc(100% - 12px)" — as
-// its percentage and its length in px; null for anything else.
-const parseLengthPercentage = (value) => {
-  if (!value) {
-    return null;
-  }
-  const sum = value.startsWith("calc(") ? value.slice(5, -1) : value;
-  let percentage = 0;
-  let length = 0;
-  for (const term of sum.replace(/ - /g, " + -").split(" + ")) {
-    const match = /^(-?[\d.]+(?:e-?\d+)?)(%|px)$/.exec(term.trim());
-    if (!match) {
-      return null;
-    }
-    const number = parseFloat(match[1]);
-    if (match[2] === "%") {
-      percentage += number;
-    } else {
-      length += number;
-    }
-  }
-  return { percentage, length };
-};
-
-// The lifted node is often a wrapper painting nothing, around the card that
-// paints: what the moving box has to wear is the card's paint, found by going
-// down through children that are the same box, until one paints.
-const findPaintedBox = (element) => {
-  let current = element;
-  while (current) {
-    const { backgroundColor, backgroundImage } = getComputedStyle(current);
-    if (backgroundImage !== "none" || !isTransparent(backgroundColor)) {
-      return current;
-    }
-    const child = sameBoxChild(current);
-    if (!child) {
-      return element;
-    }
-    current = child;
-  }
-  return element;
-};
-
-const isTransparent = (color) =>
-  color === "transparent" || /^rgba\(\d+, \d+, \d+, 0\)$/.test(color);
-
-const sameBoxChild = (element) => {
-  const { width, height } = element.getBoundingClientRect();
-  for (const child of element.children) {
-    const childRect = child.getBoundingClientRect();
-    if (
-      Math.abs(childRect.width - width) < 1 &&
-      Math.abs(childRect.height - height) < 1
-    ) {
-      return child;
-    }
-  }
-  return null;
-};
-
-const findLiftTarget = (popupEl) => {
-  if (popupEl.matches(TARGET_SELECTOR)) {
-    return popupEl;
-  }
-  return popupEl.querySelector(TARGET_SELECTOR);
-};
-
-// The node leaving on a close. What was lifted is normally still there (a
-// popup throwing its content away does so once its exit has played, see
-// popup_content_mount.js); the popup stands in when it is not.
-const resolveLiftTarget = (popupEl) => {
-  return findLiftTarget(popupEl) || popupEl;
-};
-
-// Calls `callback` with the lift target once one is in the popup, or with
-// null once TARGET_WAIT_MS have passed without one. Returns how to stop
-// waiting.
-const whenLiftTargetAppears = (popupEl, callback) => {
-  const observer = new MutationObserver(() => {
-    const target = findLiftTarget(popupEl);
-    if (!target) {
-      return;
-    }
-    stop();
-    callback(target);
-  });
-  observer.observe(popupEl, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["data-lift"],
-  });
-  const timeout = setTimeout(() => {
-    stop();
-    callback(null);
-  }, TARGET_WAIT_MS);
-  const stop = () => {
-    observer.disconnect();
-    clearTimeout(timeout);
-  };
-  return stop;
-};
-
-// Calls `callback` with the anchor once `resolveAnchor` finds it in the
-// document, or with null past LANDING_WAIT_MS — or when stopped, since the
-// transition's update is waiting on it. Returns how to stop.
-const whenAnchorAppears = (resolveAnchor, callback) => {
-  const observer = new MutationObserver(() => {
-    const anchorElement = resolveAnchor();
-    if (anchorElement?.isConnected) {
-      stop(anchorElement);
-    }
-  });
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["id"],
-  });
-  const timeout = setTimeout(() => {
-    stop(null);
-  }, LANDING_WAIT_MS);
-  let stopped = false;
-  const stop = (anchorElement = null) => {
-    if (stopped) {
-      return;
-    }
-    stopped = true;
-    observer.disconnect();
-    clearTimeout(timeout);
-    callback(anchorElement);
-  };
-  return () => {
-    stop(null);
-  };
-};
-
-const ignore = () => {};
-
-// What the moving picture is told on top of the browser's own morph: its
-// corners, from those of the box it leaves to those of the box it arrives on,
-// and its clip, from where the box it leaves shows to where the box it arrives
-// on shows (measureVisibleRoom).
-const animateMovingBox = (ends) => {
-  boxAnimationInProgress?.cancel();
-  boxAnimationInProgress = animateViewTransitionClip({ name: NAME, ...ends });
-};
-
-// Whether both pictures fit the moving box from one end to the other. The
-// box's clip (dialog.jsx) is its edge for a picture larger than the box: what
-// a card gaining room uncovers, what a scene shows past the band cut from it.
-// Under "box" each picture keeps its own size, so both fit only when the two
-// boxes are the same size; under "scene" both are drawn as wide as the box,
-// so they fit when the two boxes have the same aspect ratio — each picture,
-// drawn at the other box's width, is then that box's height, and where the
-// band was cut moves neither.
-// A picture's ink past its own box (a halo, a shadow) is not content the clip
-// is there to cut, so when they fit, the clip is lifted.
-const picturesFitTheBox = (lift, boxFrom, boxTo) => {
-  if (lift === "scene") {
-    const heightFromAtWidthTo = (boxTo.width * boxFrom.height) / boxFrom.width;
-    const heightToAtWidthFrom = (boxFrom.width * boxTo.height) / boxTo.width;
-    return (
-      Math.abs(heightFromAtWidthTo - boxTo.height) < 1 &&
-      Math.abs(heightToAtWidthFrom - boxFrom.height) < 1
-    );
-  }
-  return (
-    Math.abs(boxFrom.width - boxTo.width) < 1 &&
-    Math.abs(boxFrom.height - boxTo.height) < 1
-  );
-};
-
-// Wears the movement's name, and gives back whatever the element had written
-// inline of its own once the movement is over.
-const wearLiftName = (element) => {
-  const nameBefore = element.style.getPropertyValue(NAME_PROPERTY);
-  element.style.setProperty(NAME_PROPERTY, NAME);
-  return () => {
-    if (nameBefore) {
-      element.style.setProperty(NAME_PROPERTY, nameBefore);
-      return;
-    }
-    element.style.removeProperty(NAME_PROPERTY);
-  };
-};
-
-// Asked again a microtask later rather than told at once: a movement is also
-// released by the one replacing it, which takes the page over in the same run
-// of code, and that one has to be waited out as well.
-const callLiftOverCallbacks = () => {
-  if (liftOverCallbackSet.size === 0) {
-    return;
-  }
-  const callbacks = [...liftOverCallbackSet];
-  liftOverCallbackSet.clear();
-  queueMicrotask(() => {
-    for (const callback of callbacks) {
-      afterPopupLift(callback);
-    }
-  });
-};
-
-/**
- * What a gesture changes in a closed picker is sent at once.
- *
- * A picker's `action` waits for its popup to close: what is done in there is
- * one answer, given when the person is done. A change made while the popup is
- * closed — the clear cross, a chip's cross, a paste, a cut, a value proposed
- * from beside it (`--navi-update`), a file chosen — has no close coming, so
- * nothing would ever send it: the value moves on screen and the record behind
- * it stays. Each of those gestures hands its write to this; a failing action
- * puts the value back (resetOnError), as it does after a close.
- *
- * Called by gestures only. A value set without one — a bound signal followed, a
- * cancel or a failure rolled back — is the picker being told, not asked, which
- * is why this is not a reaction to every value set on a closed picker.
- *
- * The action is requested the way the close requests it, not through
- * `--navi-send`: a send also answers the surface around the control (a slide
- * moves on, an open dialog closes — see resolveAfterSend in commands.js), and a
- * cross pressed on a picker in a dialog is not the dialog being answered.
- *
- * A `command` beside the picker's `action` says what that action leads to, so
- * it runs once the action succeeded, and not at all when it is refused, fails
- * or is aborted — the rule a `<Button action command>` follows, and the one the
- * close follows (see onClosed in picker_custom.jsx). The write is handed in
- * rather than made before this is called because the command fires from the
- * write (see the command trigger in ui_state_controller.js): it is held there,
- * aimed at the gesture, and run once the action answered.
- */
-
-
-const sendClosedPickerChange = (
-  element,
-  { event, name, requester, change },
-) => {
-  const controlHost = findControlHost(element) || element;
-  const controlRoot = findControlRoot(controlHost);
-  if (!controlRoot || controlRoot.getAttribute("navi-control") !== "picker") {
-    change();
-    return;
-  }
-  const controller = controlHost.__uiStateController__;
-  if (!controller.props.action) {
-    // Nothing to send, nothing for a command to wait for: it goes with the
-    // change, as a field's does.
-    change();
-    return;
-  }
-  if (controlRoot.getAttribute("aria-expanded") === "true") {
-    // Part of the answer the close will send: the command waits for the
-    // action that close starts.
-    changeHoldingCommand(controller, change);
-    return;
-  }
-  // A picker that picks nothing (`type="confirm"`, a menu of actions) holds no
-  // value its action would be sending: that action is the yes of its popup,
-  // and a paste landing on the trigger must not say it, nor what follows it.
-  if (controller.props.picksNothing) {
-    changeHoldingCommand(controller, change);
-    return;
-  }
-  // A source with an action of its own made the request already: `<Button
-  // action={remove} command="--navi-clear">` runs the removal, and the command
-  // that follows only brings the picker in line with it. Sending the picker's
-  // action on top would ask twice — and the removal having succeeded, what
-  // follows it may go with the change.
-  if (requester?.__uiStateController__?.props.action) {
-    change();
-    return;
-  }
-  const uiStateBefore = controller.uiState;
-  const runCommand = changeHoldingCommand(controller, change);
-  if (compareTwoJsValues(controller.uiState, uiStateBefore)) {
-    if (controller.actionInFlight) {
-      // On its way already (optimistic), with its command behind it.
-      return;
-    }
-    // Accepted already: nothing to send, nothing for the command to wait for.
-    // A value whose action failed is still an edit, and goes again.
-    if (!controller.holdsEdit()) {
-      runCommand?.();
-      return;
-    }
-  }
-  // `requester`: the source of a command may have claimed the press to send
-  // this very change (see isAimedAtSelfInteractionsBelow).
-  const completion = watchActionCompletion(controlHost, () =>
-    dispatchRequestAction(controlHost, { event, name, requester }),
-  );
-  if (runCommand) {
-    runWhenActionSucceeded(completion, runCommand);
-  }
-};
-
-// The command the write fires, handed over rather than run (see
-// commandDeferral in ui_state_controller.js); null when it fired none.
-const changeHoldingCommand = (controller, change) => {
-  let heldCommand = null;
-  controller.commandDeferral = (runCommand) => {
-    heldCommand = runCommand;
-  };
-  try {
-    change();
-  } finally {
-    controller.commandDeferral = null;
-  }
-  return heldCommand;
-};
-
-/**
- * What a `--navi-update` or a `--navi-clear` changes in a control is sent, when
- * that control has an `action`.
- *
- * A field sends it by itself: the command makes it dispatch an `input`, and
- * that is what its action answers. One whose action waits for it to be left
- * (`actionEvent="change"`) is told so when nobody is in it to leave it.
- *
- * Two kinds of control hear no such event:
- * - a picker, whose action waits for a close (see picker_closed_change.js);
- * - a control whose action is set off by what the person does in it, which the
- *   command goes past: a group by a press on one of its parts, a wheel by its
- *   settling. Those carry `sendsCommandedChange`, and are sent from here.
- *
- * Called by the commands only. Every other value put on such a control (a group
- * placing its children, a signal followed, a reset) is the control being told,
- * not asked.
- *
- * Returns null, or while the action it started is running, what to hand a
- * callback to for it to run once that action succeeded.
- */
-
-
-const sendCommandedChange = (
-  element,
-  { event, name, requester, change },
-) => {
-  const controlHost = findControlHost(element) || element;
-  const controller = controlHost.__uiStateController__;
-  if (controller && isUnattendedFieldSentOnceLeft(controller, controlHost)) {
-    const uiStateBefore = controller.uiState;
-    change();
-    if (!compareTwoJsValues(controller.uiState, uiStateBefore)) {
-      controlHost.dispatchEvent(
-        chainEvent(new Event("change", { bubbles: true }), event),
-      );
-    }
-    return null;
-  }
-  if (!controller?.sendsCommandedChange) {
-    sendClosedPickerChange(element, { event, name, requester, change });
-    return null;
-  }
-  const uiStateBefore = controller.uiState;
-  change();
-  if (
-    !someActionAnswers(controller) ||
-    compareTwoJsValues(controller.uiState, uiStateBefore)
-  ) {
-    return null;
-  }
-  const requesterController = requester?.__uiStateController__;
-  if (requesterController?.parentUIStateController === controller) {
-    // A button standing in the group is one of its parts: the end of its press
-    // runs the group's action already (auto_group_action in control_hooks.jsx).
-    return null;
-  }
-  // The group's command, left waiting for the action by the change just made.
-  const runCommand = controller.takeCommandAwaitingAction?.(event);
-  if (requesterController?.props.action) {
-    // `<Button action={remove} command="--navi-clear">`: the removal is the
-    // request, and it succeeded; the command only brings the control in line.
-    runCommand?.();
-    return null;
-  }
-  const completion = watchActionCompletion(controlHost, () =>
-    dispatchRequestAction(controlHost, { event, name, requester }),
-  );
-  let onSent = null;
-  runWhenActionSucceeded(completion, () => {
-    runCommand?.();
-    onSent?.();
-  });
-  if (!completion.isRunning) {
-    return null;
-  }
-  return (callback) => {
-    onSent = callback;
-  };
-};
-
-// With the focus in the field, leaving it sends what the command put there.
-const isUnattendedFieldSentOnceLeft = (controller, controlHost) => {
-  const { controlType, props } = controller;
-  return (
-    (controlType === "input" || controlType === "select") &&
-    Boolean(props.action) &&
-    props.actionEvent === "change" &&
-    controlHost !== document.activeElement
-  );
-};
-
-// Its own action, or the one of the group it is a part of, which the end of its
-// own run sets off: a wheel in a time, a time in a range.
-const someActionAnswers = (controller) => {
-  if (controller.props.action) {
-    return true;
-  }
-  const parentController = controller.parentUIStateController;
-  return Boolean(
-    parentController?.sendsCommandedChange &&
-    someActionAnswers(parentController),
-  );
-};
-
-/**
- * What `--navi-update` and `--navi-update:toggle` write, and whether a source
- * of either is "applied": the value it would write is already what its target
- * holds, so pressing it would change nothing. Shared by the command (what to
- * write) and by the source that wears the mark (button_update_applied.jsx), so
- * the two never disagree on what "already there" means.
- */
-
-
-// "toggle:smooth", "smooth", "toggle": the words after the command name, in
-// any order.
-const readUpdateCommandModifiers = (argument) => {
-  const words = argument ? argument.split(":") : [];
-  return {
-    toggle: words.includes("toggle"),
-    smooth: words.includes("smooth"),
-  };
-};
-
-const isUpdateApplied = (held, value, { toggle }) => {
-  if (!toggle) {
-    return compareTwoJsValues(held, value);
-  }
-  if (!Array.isArray(held)) {
-    return compareTwoJsValues(held, value);
-  }
-  const items = Array.isArray(value) ? value : [value];
-  if (items.length === 0) {
-    return false;
-  }
-  return items.every((item) => includesValue(held, item));
-};
-
-// A multiple target: the items join it when not all of them are held, and all
-// leave it when they are. A single one: the value, or nothing when it is
-// already the one held.
-const toggledValue = (held, value) => {
-  if (!isUpdateApplied(held, value, { toggle: true })) {
-    if (!Array.isArray(held)) {
-      return value;
-    }
-    const items = Array.isArray(value) ? value : [value];
-    const joined = [...held];
-    for (const item of items) {
-      if (!includesValue(joined, item)) {
-        joined.push(item);
-      }
-    }
-    return joined;
-  }
-  if (!Array.isArray(held)) {
-    return undefined;
-  }
-  const items = Array.isArray(value) ? value : [value];
-  return held.filter((heldItem) => !includesValue(items, heldItem));
-};
-
-const includesValue = (array, value) =>
-  array.some((item) => compareTwoJsValues(item, value));
-
-/**
- * Runs a navi command from JS. It is the LAST RESORT for a navi control: its
- * props say the same thing declaratively, read on the press, and go through
- * this very function, so a press that opens, closes, sends, updates or travels
- * needs none of this.
- *
- * ```jsx
- * <Button command="--navi-open" commandFor="note-dialog" value={42}>
- * ```
- *
- * `command` names it (`--navi-x:argument` when it needs an argument),
- * `commandFor` / `navi-command-target` says to whom, the source's own `value`
- * says what it is about (`command-value` when the source has a value meaning
- * something else). Reach for `triggerNaviCommand` when what decides is not a
- * press on a control carrying those props: a long press, the end of a drag, a
- * double-click, a keyboard shortcut, a server answer, an observer — or a press
- * on a plain element. There, `command`/`commandfor` are HTML's own invoker
- * commands, whose `command` event no navi popup listens to (see
- * docs/popup_open.md).
- *
- * @param {Element} element The element asking — the command's source, and the
- *   anchor a popup opens on unless `anchor` says otherwise.
- * @param {string} command
- * @param {Event} event What caused this. Mandatory: it is what makes a command
- *   traceable back to its origin — the debug panel groups everything a gesture
- *   set off under it, and the gates below read it to know whether the default
- *   was already prevented and which mouse button was pressed.
- *
- *   **Forward the event you were handed**, through every function between the
- *   handler and this call. Building a `CustomEvent` when a real gesture exists
- *   throws away what a popup reads: where to give the focus back, the button
- *   pressed, a default already prevented.
- *
- *   A `CustomEvent` is for the originless case (a timer, an action settling, a
- *   signal changing). It names what happened and chains to what preceded it:
- *     const expiredEvent = new CustomEvent("session_expired");
- *     chainEvent(expiredEvent, causeEvent); // when something did precede it
- *     triggerNaviCommand(dialogEl, "--navi-open", expiredEvent);
- * @param {object} [options]
- * @param {boolean} [options.optional] No suitable target is not a warning.
- * @param {any} [options.value] What the command is about, carried to whoever
- *   answers — and, for `--navi-open`/`--navi-toggle`, what the popup is opened
- *   ON: it reaches its `onOpen` before the popup builds anything. Left out, a
- *   source's own value (`<Button value={id}>`) is read instead.
- * @param {Element} [options.anchor] Where a popup this opens should be placed,
- *   when that is not the element asking: a menu opened by a press belongs at the
- *   point the press happened, and the row that was pressed is not that point.
- * @param {Element} [options.control] The control the command is about, when the
- *   caller knows it rather than the DOM around the source: a form's own
- *   `command` is about the form, whichever field the send came from. Read by
- *   the commands aimed at a control (`--navi-reset`, `--navi-clear`).
- * @param {Element} [options.requester] Who asked, when that is not the source.
- *   A group triggers its own command from itself — what the command aims at is
- *   read around the group, not around the child — while the gesture was on one
- *   of its children, and what a refusal is about is that child. Same role as
- *   the submit button a form's send names: the action belongs to the control,
- *   the answer is drawn on whoever asked for it.
- */
-const triggerNaviCommand = (element, command, event, options) => {
-  const run = resolveNaviCommand(element, command, event, options);
-  return run ? run() : false;
-};
-
-/**
- * The same command, in its two moments: WHAT it aims at, decided here and now,
- * and what it then does, in the function returned. One caller needs them apart
- * — a button whose command waits for its own action (see the command trigger in
- * ui_state_controller.js) — and it needs it because resolution reads the DOM
- * AROUND the source: the closest expandable, the parent control, the slide it
- * stands in. An action that succeeds has usually re-rendered the tree it was
- * asked from, which is what an action is for, so by then the source is
- * detached: `closest` walks a subtree the popup is no longer in, and a command
- * that had a perfectly good target at the press finds none and is dropped with
- * a warning — the popup stays open over a request that went through.
- *
- * Freezing the target at the press is also what one means by it: the popup
- * pressed in is the popup to close, even when the press is what emptied it.
- * What the command DOES stays live — every handler reads the state it needs
- * inside its implementation, never while resolving.
- *
- * Returns undefined when there is nothing to run (unknown command, no target).
- * See triggerNaviCommand's jsdoc for the parameters.
- */
-const resolveNaviCommand = (
-  element,
-  command,
-  event,
-  { optional, value, anchor, requester, control } = {},
-) => {
-  if (!event) {
-    throw new Error(
-      `"${command}" triggered without an event: it is mandatory, a command must say what caused it. Forward the gesture that led here, or a CustomEvent naming the cause when no gesture did — see triggerNaviCommand's jsdoc.`,
-    );
-  }
-  const commandHandler =
-    NAVI_COMMANDS[command] || NAVI_COMMANDS[commandName(command)];
-  if (!commandHandler) {
-    console.warn(`Unknown command "${command}"`);
-    return undefined;
-  }
-  // Check for explicit HTML target overrides early so a misconfigured commandfor
-  // attribute (id not found) aborts immediately rather than silently falling back
-  // to DOM resolution. Handlers receive this info via resolveExplicitTarget().
-  const explicitTarget = resolveExplicitTarget(element);
-  if (explicitTarget === null) {
-    // attribute was present but target not found — already warned inside resolveExplicitTarget
-    return undefined;
-  }
-  const execute = commandHandler(element, event, {
-    // Whatever followed the colon: "--navi-go-to-slide:edit" → "edit".
-    argument: command.includes(":") ? commandArgument(command) : undefined,
-    anchor,
-    // What the command is about, said by the caller rather than read off the
-    // source: the attribute form has a `value` to read (`<Button value={id}>`),
-    // a JS decision has none, and both must be able to say the same thing.
-    value,
-    requester,
-    control,
-  });
-  if (!execute) {
-    if (optional) {
-      return undefined;
-    }
-    console.warn(
-      `"${command}" triggered on element but no suitable target found`,
-      element,
-    );
-    return undefined;
-  }
-  const { target, implementation, outlivesTarget } = execute;
-  return () => {
-    // Aimed at the press, run once an action succeeded (see
-    // runWhenActionSucceeded in rules/control_action.js): a target that left
-    // the document meanwhile has nobody to answer for it. A popup gone is
-    // closed, a field gone has nothing to clear, and the listeners Preact
-    // keeps on an unmounted element belong to a component that is gone.
-    if (!outlivesTarget && !target.isConnected) {
-      return false;
-    }
-    // The event is how the target takes part in what it was asked to do (a
-    // popup closing on --navi-close also has its own things to do); the command
-    // itself is the implementation, and it must not depend on someone
-    // listening: a command that outlives its target has nobody there.
-    const detail = {
-      command,
-      event,
-      source: element,
-      implementation,
-      value,
-      answered: false,
-    };
-    const dispatched = dispatchCustomEvent(target, "navi_command", detail);
-    if (!detail.answered) {
-      implementation();
-    }
-    return dispatched;
-  };
-};
-
-// Returns the target explicitly declared via HTML attributes (commandfor / navi-command-target),
-// or undefined when no such attribute is present.
-// Returns null when the attribute is present but the target element was not found (already warned).
-// Handlers must check for null explicitly — null || fallback() would silently ignore the error.
-const resolveExplicitTarget = (element) => {
-  const commandFor = element.getAttribute("commandfor");
-  if (commandFor) {
-    const target = document.getElementById(commandFor);
-    if (!target) {
-      console.warn(
-        `command triggered on element with commandfor="${commandFor}" but no element with that id found`,
-        element,
-      );
-      return null;
-    }
-    return target;
-  }
-  const naviCommandTarget = element.getAttribute("navi-command-target");
-  if (naviCommandTarget === "parent-control") {
-    const target = resolveFirstParentControl(element);
-    return target;
-  }
-  if (naviCommandTarget === "child-control") {
-    const target = resolveFirstChildControl(element);
-
-    return target;
-  }
-  return undefined;
-};
-// The control around the source that a command can be about: one holding a
-// value of its own. A popup is a control root too (it answers interactions,
-// carries a callout), but it has no host of its own, and a control root whose
-// first host belongs to a control nested in it is no better: taken for that
-// host, a field sending --navi-update from inside it would set itself to what
-// it already holds, which fires the command again, without end. Such a surface
-// is walked past, up to the picker or the form.
-const resolveFirstParentControl = (el) => {
-  let parentControl = getParentControl(el);
-  while (parentControl && !ownsControlHost(parentControl)) {
-    parentControl = getParentControl(parentControl);
-  }
-  return parentControl;
-};
-const ownsControlHost = (controlRoot) => {
-  const controlHost = findControlHost(controlRoot);
-  return (
-    Boolean(controlHost) &&
-    controlHost.closest("[navi-control]") === controlRoot
-  );
-};
-const resolveFirstChildControl = (el) => {
-  let startEl;
-  if (isControlRoot(el)) {
-    startEl = findControlHost(el) || el;
-  } else {
-    startEl = el;
-  }
-  return startEl.querySelector("[navi-control-host]");
-};
-// The element a popup command is about: the closest one keeping an open state.
-const resolveClosestExpandable = (el) => {
-  const expandable = el.closest("[aria-expanded]");
-  if (!expandable) {
-    return null;
-  }
-  return expandableRepeatedBy(expandable) || expandable;
-};
-// The expandable a close or a cancel is about. From a picker's host the walk
-// lands on the picker itself (see expandableRepeatedBy), which is right while
-// its popup is open: a pick closing it. Closed, the picker has nothing left to
-// close, and its command is what the trigger says on the surface it sits on —
-// a picker's command beside its action runs once its popup closed and that
-// action succeeded, or after a change made on its closed trigger. That surface
-// is the one meant, as for a send (resolvePopupAround).
-const resolveExpandableToClose = (source) => {
-  const expandable = resolveClosestExpandable(source);
-  if (
-    !expandable ||
-    expandable === source ||
-    findControlRoot(source) !== expandable ||
-    hostedPopupIsOpen(source, expandable)
-  ) {
-    return expandable;
-  }
-  const parent = expandable.parentElement;
-  return parent ? resolveClosestExpandable(parent) : null;
-};
-// Asked of the popup the host names (aria-controls) when it says, of the root
-// otherwise: a popup writes its own aria-expanded as it opens and closes, the
-// root repeats it at the next render — and what a close leads to starts before
-// that render (a picker's answer and its command, in onClosed: see
-// picker_custom.jsx).
-const hostedPopupIsOpen = (host, controlRoot) => {
-  const popupId = host.getAttribute("aria-controls");
-  const popup = popupId ? document.getElementById(popupId) : null;
-  const sayer = popup?.hasAttribute("aria-expanded") ? popup : controlRoot;
-  return sayer.getAttribute("aria-expanded") === "true";
-};
-// The popup a decision taken inside it answers (a clear, a send). A section
-// revealed in the page flow (<Expandable>, data-in-flow) is not one: it belongs
-// to whatever holds it, a page or a popup, so the walk goes through it.
-const POPUP_SELECTOR = "[aria-expanded]:not([data-in-flow])";
-const resolveClosestPopup = (el) => {
-  const popup = el.closest(POPUP_SELECTOR);
-  if (!popup) {
-    return null;
-  }
-  return expandableRepeatedBy(popup) || popup;
-};
-// A control's host repeats the aria-expanded of its root, beside its role, for
-// assistive tech to read (a picker's <input>, a combobox or a button). The root
-// is the expandable: the host is a leaf the walk lands on only when it is the
-// source itself, and it carries the control's own `command`/`commandfor`, which
-// a command resolved again from it (a close after a clear) would follow.
-const expandableRepeatedBy = (el) => {
-  const controlRoot = findControlRoot(el);
-  if (
-    controlRoot &&
-    controlRoot !== el &&
-    controlRoot.hasAttribute("aria-expanded")
-  ) {
-    return controlRoot;
-  }
-  return null;
-};
-// The surface a send is decided on: the popup holding the CONTROL that sends,
-// never one that control is itself. A picker's own root carries aria-expanded
-// for its popup, and a confirm picker pressed as a whole (see
-// picker_confirm.jsx) sends from its input: what it answers is the surface
-// around the picker, not the picker. Same for a popup told to send upward
-// once it has closed (data-after-send="--navi-send"): the surface above it.
-const resolvePopupAround = (source) => {
-  const sender = findControlRoot(source) || source;
-  const parent = sender.parentElement;
-  return parent ? resolveClosestPopup(parent) : null;
-};
-// An element carrying navi-command-proxy-for="anchorId" stands in for that
-// other element as the command's source when the source is forwarded to
-// consumers (e.g. Popover reads a --navi-toggle/--navi-open request's source
-// as its anchor) — useful for a trigger button that should open a popover
-// anchored to some other, unrelated element rather than to itself.
-const resolveCommandProxySource = (element) => {
-  const proxyForId = element.getAttribute("navi-command-proxy-for");
-  if (!proxyForId) {
-    return element;
-  }
-  const proxyTarget = document.getElementById(proxyForId);
-  if (!proxyTarget) {
-    console.warn(
-      `navi-command-proxy-for="${proxyForId}" but no element with that id found`,
-      element,
-    );
-    return element;
-  }
-  return proxyTarget;
-};
-const resolveClosestControlWithAction = (el) => {
-  return findClosestControlWithAction(el);
-};
-// Both can enclose the send's source: a form inside a dialog is a control with
-// an action, inside a popup. The nearer one owns the send — a button inside
-// that form means "submit this form", not "confirm the dialog around it", and
-// the same button placed directly in the dialog means the opposite.
-const resolveClosestSendTarget = (popup, controlWithAction) => {
-  if (!popup || !controlWithAction) {
-    return popup || controlWithAction;
-  }
-  return popup.contains(controlWithAction) ? controlWithAction : popup;
-};
-
-const resolveCommandValue = (source, event) => {
-  if (
-    // event.detail can be a number for some native events
-    event.detail &&
-    typeof event.detail === "object" &&
-    Object.hasOwn(event.detail, "value")
-  ) {
-    return event.detail.value;
-  }
-  if (source.hasAttribute("command-value")) {
-    return readCommandValue(source);
-  }
-  if (source.type === "radio" || source.type === "checkbox") {
-    // Use readControlValue so that radio/checkbox sources return their `value`
-    // attribute (e.g. "Cherry") rather than the boolean checked state (true).
-    // getUIStateFromElement would return true for a checked radio, which is
-    // wrong when the command needs to propagate the selected item's identity.
-    return readControlValue(source);
-  }
-  // What the SOURCE says, not what the control around it holds. A button with
-  // no value of its own inherits one from the control it sits in — right for
-  // `--navi-send` ("send what is around me"), wrong for a travel: a "+" button
-  // inside a picker would say the travel is about the entry that picker has
-  // selected, and the screen it opens would prefill a new entry with it.
-  return getUIStateFromElement(source, { own: true });
-};
-// The value as it was given: a <Button command-value={12}> holds the number, an
-// object, whatever the prop said, where its attribute can only say a string. A
-// plain element carrying the attribute says that string.
-const readCommandValue = (source) => {
-  let responded = false;
-  let value;
-  dispatchCustomEvent(source, "navi_get_command_value", {
-    respondWith: (jsValue) => {
-      responded = true;
-      value = jsValue;
-    },
-  });
-  return responded ? value : source.getAttribute("command-value");
-};
-
-const onNaviCommand = (e, { debugCommand = () => {} } = {}) => {
-  const { command, event, source, implementation } = e.detail;
-  if (typeof command !== "string") {
-    console.warn(`navi_command event is missing detail.command`, e);
-    return false;
-  }
-  if (typeof implementation !== "function") {
-    console.warn(`navi_command event is missing detail.implementation`, e);
-    return false;
-  }
-  e.detail.answered = true;
-  const commandTarget = e.currentTarget;
-  debugCommand(
-    event,
-    `"${command}" triggered on`,
-    source,
-    `targeting`,
-    commandTarget,
-  );
-  return implementation();
-};
-
-// commandHandler(source, event, { argument, anchor, value, requester })
-//   → { target, implementation } | undefined
-// - Each handler calls resolveExplicitTarget(source) first, then falls back to
-//   its own DOM resolution logic (closest expandable, parent control, etc.).
-// - Returns undefined when no target can be found — this is a normal outcome for
-//   some commands (e.g. --navi-send when the source is outside any navi context).
-// - Returns { target, implementation } so dispatchNaviCommand can dispatch navi_command.
-// - `outlivesTarget: true` when the implementation acts on the app rather than
-//   on the target (leaving the page): it runs even once the target has left
-//   the document — "delete this, then go back", from a row the delete removed.
-// A command can carry an argument of its own, after a colon:
-// "--navi-go-to-slide:edit" is the go-to-slide command, told where to go. It is
-// part of the command because it says WHAT the command does — where a `value`
-// says what it is about, and a source needs to be able to say both.
-const commandName = (command) => command.split(":")[0];
-const commandArgument = (command) => command.slice(command.indexOf(":") + 1);
-
-const voidCommand = (source) => {
-  const target =
-    resolveExplicitTarget(source) || resolveFirstParentControl(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      // intentional no-op — useful to verify command dispatch in demos and tests
-      return true;
-    },
-  };
-};
-
-/**
- * The element a `--navi-update` from `source` writes: the one its `commandfor`
- * names, or the control around it. Also what the source reads to say it is
- * applied (button_update_applied.jsx), so the mark lights on the very control a
- * press would write — a Spin's id, for one, is on the box around its control.
- * Silent: a `commandfor` naming nothing yet is a target still to mount, and the
- * press says so on its own (see triggerNaviCommand).
- */
-const resolveUpdateTarget = (source) => {
-  const commandFor = source.getAttribute("commandfor");
-  if (commandFor) {
-    return document.getElementById(commandFor);
-  }
-  return resolveExplicitTarget(source) || resolveFirstParentControl(source);
-};
-// "--navi-update:smooth" asks the control to be SEEN moving to the value — a
-// wheel scrolls to it rather than swapping its digits, a spin plays the travel
-// its chevron would play — so a shortcut under a control shows which value it
-// changed, and by how much. What that movement is, and whether the value
-// travels with it, belongs to the control: see control_value.md.
-// "--navi-update:toggle" takes the value back out when it is already there:
-// on a multiple target its items join when not all are held and all leave
-// when they are (see update_command_value.js). The two combine
-// ("--navi-update:toggle:smooth").
-const updateCommand = (source, event, { argument }) => {
-  const { toggle, smooth } = readUpdateCommandModifiers(argument);
-  const target = resolveUpdateTarget(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      dispatchRequestInteraction(target, {
-        event,
-        name: "--navi-update",
-        // The source may have claimed the press to send this very command — see
-        // the requester in onRequestInteraction.
-        requester: source,
-        prevented: () => event.preventDefault(),
-        allowed: () => {
-          const commandValue = resolveCommandValue(source, event);
-          const valueToSet = toggle
-            ? toggledValue(getUIStateFromElement(target), commandValue)
-            : commandValue;
-          sendCommandedChange(target, {
-            event,
-            name: "--navi-update",
-            requester: source,
-            change: () => {
-              dispatchRequestSetUIState(target, valueToSet, {
-                event,
-                behavior: smooth ? "smooth" : undefined,
-                commanded: true,
-              });
-            },
-          });
-        },
-      });
-    },
-  };
-};
-const clearCommand = (source, event, { control }) => {
-  const target =
-    control ||
-    resolveExplicitTarget(source) ||
-    resolveFirstParentControl(source);
-  if (!target) {
-    return undefined;
-  }
-  const fromInput = source.closest(`[navi-control="input"]`);
-
-  const performClear = (clearEvent) => {
-    let whenSent = null;
-    dispatchRequestInteraction(target, {
-      event: clearEvent,
-      name: "--navi-clear",
-      // The source may have claimed the press to send this very command — see
-      // the requester in onRequestInteraction.
-      requester: source,
-      prevented: () => clearEvent.preventDefault(),
-      allowed: () => {
-        whenSent = sendCommandedChange(target, {
-          event: clearEvent,
-          name: "--navi-clear",
-          requester: source,
-          change: () => {
-            dispatchRequestClearUIState(target, clearEvent);
-          },
-        });
-      },
-    });
-
-    if (fromInput) {
-      // clearing input search should not close a popover/dialog
-      return;
-    }
-    // Only what is open: the clear cross of a picker sits on the closed
-    // trigger, with nothing to close. A clear pressed INSIDE an open popup is
-    // the one this is for: it answers the popup, so the popup goes away. An
-    // open section of the page is answered by nothing pressed in it.
-    const popup = resolveClosestPopup(source);
-    if (popup?.getAttribute("aria-expanded") !== "true") {
-      return;
-    }
-    // Asked of the popup itself, not resolved again from the source: a
-    // `commandfor` on the source belongs to the clear (the cross of a confirm
-    // picker names the input it empties), and a close resolved from it would
-    // aim at that input's picker — busy with the send it was just handed —
-    // rather than at the popup the cross is in.
-    const closePopup = () => {
-      triggerNaviCommand(popup, "--navi-close", clearEvent, {
-        optional: true,
-      });
-    };
-    if (whenSent) {
-      // The clear is being sent: closed now, the popup would refuse, held by
-      // the control running it.
-      whenSent(closePopup);
-      return;
-    }
-    closePopup();
-  };
-
-  return {
-    target,
-    implementation: () => performClear(event),
-  };
-};
-const resetCommand = (source, event, { control }) => {
-  const target =
-    control ||
-    resolveExplicitTarget(source) ||
-    resolveFirstParentControl(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      dispatchRequestInteraction(target, {
-        event,
-        name: "--navi-reset",
-        // The source may have claimed the press to send this very command — see
-        // the requester in onRequestInteraction.
-        requester: source,
-        prevented: () => event.preventDefault(),
-        allowed: () => dispatchRequestResetUIState(target, event),
-      });
-    },
-  };
-};
-/**
- * What a successful send does once the value is committed. The control says it
- * (`command` on a Form, kept in the DOM as data-after-send), and when it says
- * nothing the surface above it decides:
- * - a slide: it is told the step is done (`--navi-done`) and decides for itself
- *   what that means — what a finished step does to the walk is the slide's
- *   business, not the form's;
- * - an open popup: it closes. The popup was there for the duration of one
- *   decision, and the send just made it. A picker already does this when the
- *   send targets the popup itself (executeNaviDefine); a form inside one is the
- *   same act, a level down. A popup opened from another popup answers for
- *   itself only — say `data-after-send="--navi-send"` on the sending control
- *   to make the decision travel up to the surface holding it;
- * - the document: nothing. A form on a page stays where it is, open
- *   <Expandable> sections around it included (see resolveClosestPopup).
- */
-// What follows a send that went through — and it is asked of the button that
-// sent before the form it sent, because a form with two submit buttons has two
-// answers: "save" stays, "delete" goes back to the list. Same shape as the
-// browser's own formaction/formmethod, and the same shape the action already
-// has (it is told which button requested it).
-// What follows a send, and where it is aimed from: the element that asked for
-// it — the submit button's own `formCommand`, else the form's `command`, else
-// the surface's answer, found from the form. Whichever it is, it is about the
-// form that sent (see the `control` handed to the command below): a
-// `--navi-reset` is "empty itself", wherever the Enter was typed.
-const resolveAfterSend = (target, requester, surface) => {
-  const askedForByRequester = requester?.getAttribute?.("data-after-send");
-  if (askedForByRequester) {
-    return { command: askedForByRequester, from: requester };
-  }
-  const askedFor = target.getAttribute?.("data-after-send");
-  if (askedFor) {
-    return { command: askedFor, from: target };
-  }
-  if (!surface) {
-    return undefined;
-  }
-  if (surface.hasAttribute("data-slide")) {
-    return { command: "--navi-done", from: target };
-  }
-  if (surface.getAttribute("aria-expanded") === "true") {
-    return { command: "--navi-close", from: target };
-  }
-  return undefined;
-};
-// The surface a send answers when the control says nothing. Found from above
-// the target: a popup that IS the send target is handled on its own (see the
-// aria-expanded branch in sendCommand), and must not answer twice.
-const resolveSendSurface = (target) =>
-  target.parentElement?.closest(`[data-slide], ${POPUP_SELECTOR}`);
-// What follows a send is caused by the send, not by the gesture: the send
-// answered the gesture and may have prevented it (an Enter must not also click
-// the submit button, nor activate the trigger of the popup it closed), and a
-// follow-up judged on that event is refused as a gesture someone cancelled.
-// Chained, so the gesture stays readable behind it.
-const createSentEvent = (event) => {
-  const sentEvent = new CustomEvent("sent", { detail: {} });
-  chainEvent(sentEvent, event);
-  return sentEvent;
-};
-
-const sendCommand = (source, event, { requester }) => {
-  const target =
-    resolveExplicitTarget(source) ||
-    resolveClosestSendTarget(
-      resolvePopupAround(source),
-      resolveClosestControlWithAction(source),
-    );
-  if (!target) {
-    return undefined;
-  }
-  // What follows a send that went through, decided by where the control lives
-  // rather than by what it is: the surface holding it is what the user is
-  // looking at, and a decision just taken there is a reason to leave it. The
-  // NEAREST surface answers, and only that one — a form inside a slide inside a
-  // dialog goes back a slide, it does not also close the dialog.
-  // send inside popup — the control itself when it sends from its host,
-  // whose aria-expanded is its root's (see expandableRepeatedBy)
-  if (
-    target.getAttribute("aria-expanded") === "true" &&
-    !expandableRepeatedBy(target)
-  ) {
-    return {
-      target,
-      implementation: () => {
-        const result = executeNaviDefine(source, event, target);
-        // Only what was explicitly asked for: the surface above a popup is not
-        // answered by a decision taken inside it (see resolveAfterSend), so a
-        // popup opened from another popup closes alone unless the send says
-        // otherwise. Triggered from the target — the popup that just closed no
-        // longer holds the source.
-        const afterSend =
-          source.getAttribute("data-after-send") ||
-          target.getAttribute("data-after-send");
-        if (afterSend) {
-          triggerNaviCommand(target, afterSend, createSentEvent(event), {
-            optional: true,
-          });
-        }
-        return result;
-      },
-    };
-  }
-
-  // send inside a control with action
-  const submitSelector = `button[type="submit"], input[type="submit"], input[type="image"], [command="--navi-send"]`;
-  return {
-    target,
-    implementation: () => {
-      // Who asked, taken from whoever triggered the command when it said so —
-      // a group sends from itself and names the child the gesture was on (see
-      // triggerNaviCommand's `requester`). Named means named: the stand-in
-      // below is for a source nobody spoke for.
-      let sendRequester = requester;
-      if (!sendRequester) {
-        sendRequester = source;
-        if (!source.matches(submitSelector)) {
-          // When present, use the first submit button as the requester, not the input.
-          // This aligns with browser behavior where Enter in a text input triggers
-          // the first submit button of the form, not the input itself.
-          const firstButtonSubmitting = target.querySelector(submitSelector);
-          if (firstButtonSubmitting) {
-            sendRequester = firstButtonSubmitting;
-          }
-        }
-      }
-      // Nothing is committed when a constraint fails, so nothing is decided
-      // and the popup must stay open — with the form still in front of the
-      // user, showing what it is waiting for.
-      let invalid = false;
-      // What follows the send is aimed at the press, like a button's command
-      // waiting for its action (see resolveNaviCommand): the send may take the
-      // form out of the document (a form keyed on what it edits, a row that
-      // moves once saved), and resolved from there it finds no popup to close.
-      // Which command it is gets read again once the send went through: an
-      // action that learned where to go from the response writes it on the
-      // form while it runs (data-after-send). That one can only be aimed when
-      // it is read.
-      const surface = resolveSendSurface(target);
-      const sentEvent = createSentEvent(event);
-      const afterSendAtPress = resolveAfterSend(target, sendRequester, surface);
-      const runAimedAtPress = afterSendAtPress
-        ? resolveNaviCommand(
-            afterSendAtPress.from,
-            afterSendAtPress.command,
-            sentEvent,
-            { control: target },
-          )
-        : undefined;
-      const runAfterSend = () => {
-        const afterSend = resolveAfterSend(target, sendRequester, surface);
-        if (!afterSend) {
-          return;
-        }
-        if (afterSend.command === afterSendAtPress?.command) {
-          runAimedAtPress?.();
-          return;
-        }
-        triggerNaviCommand(afterSend.from, afterSend.command, sentEvent, {
-          control: target,
-        });
-      };
-      const completion = watchActionCompletion(target, () =>
-        dispatchRequestAction(target, {
-          onInvalid: () => {
-            invalid = true;
-          },
-          event,
-          name: "--navi-send",
-          always: () => {
-            const initiator =
-              event.detail && typeof event.detail === "object"
-                ? event.detail.eventChain[0]
-                : event;
-            const { form } = target;
-            if (form) {
-              // prevent form submission when clicking buttons or pressing enter on inputs
-              initiator.preventDefault();
-            } else if (
-              initiator.type === "keydown" &&
-              initiator.key === "Enter"
-            ) {
-              // prevent triggering click on such button, they are already performing submit
-              // (this ensures enter inside a picker won't trigger picker button click)
-              initiator.preventDefault();
-            }
-          },
-          requester: sendRequester,
-        }),
-      );
-      const sent = completion.result;
-      if (sent === false || invalid) {
-        return sent;
-      }
-      if (completion.isRunning) {
-        // An optimistic control takes its send as done on its own word: what
-        // follows it runs at once and the run goes on detached — still
-        // watched, still able to fail, its error callout then drawn on what
-        // surrounds the closed surface it was typed in (see openCallout's
-        // anchor resolution in callout.js).
-        const sendController = (findControlHost(target) || target)
-          .__uiStateController__;
-        if (sendController?.optimistic) {
-          runAfterSend();
-          return sent;
-        }
-      }
-      // A send still committing has not finished: leaving now would take the
-      // form off the screen mid-submission (a popup closing over its own
-      // running action, a slide moving on before it is answered). One that
-      // already settled — a synchronous action — has said how it went. Either
-      // way what follows the send waits for it to be real, and a failure keeps
-      // the form, its values and its error in front of the user.
-      runWhenActionSucceeded(completion, runAfterSend);
-      return sent;
-    },
-  };
-};
-
-// "What I was here for is done" — said to the surface the control lives in, not
-// to the screen that should come next. What a finished step does to the walk is
-// the slide's own business (mark it answered, move on), the same way closing
-// would be the dialog's.
-const doneCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || source.closest("[data-slide]");
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () =>
-      dispatchCustomEvent(target, "navi_done", {
-        event,
-        source: resolveCommandProxySource(source),
-      }),
-  };
-};
-
-// Which slide is shown is the slide container's own business: a button says
-// which way to go, not "show the slide with that id" — which is what lets them
-// be rearranged without touching what drives them.
-//
-// A direction, not a step: slides are laid out on a map (see
-// slide_container.jsx), and on a map "next" only means something when there is
-// a single axis to walk. One vocabulary for both cases beats a second one that
-// works half the time.
-const slideCommand = (dx, dy) => (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || source.closest("[data-slide-container]");
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () =>
-      dispatchCustomEvent(target, "navi_slide_move", {
-        event,
-        dx,
-        dy,
-        // What the source was worth, carried along: a button that says which
-        // entry it is about (value={{ name }}) sends that with the travel, and
-        // the slide arriving keeps it — see Slide's own `useSlideValue`. Read
-        // the same way every other command reads a value, so a source says it
-        // in one way whatever the command.
-        value: resolveCommandValue(source, event),
-      }),
-  };
-};
-
-// A step along a line, and the two ends of it. Said without an axis on purpose:
-// a list is a line of items whichever way it is laid out, and a container of
-// slides on a single row (or a single column) is one too — so the same four
-// commands drive both, and the thing being driven reads them in its own terms.
-// A map with two axes cannot answer "next" with a straight face: the four
-// directions (--navi-left and friends) are what it is driven by.
-//
-// Two kinds of target, whichever is nearer: a list walks its items, a slide
-// container walks its slides.
-const resolveWalkableTarget = (source) =>
-  resolveExplicitTarget(source) ||
-  source.closest("[navi-selectable], [data-slide-container]");
-
-const walkCommand = (goal) => (source, event) => {
-  const target = resolveWalkableTarget(source);
-  if (!target) {
-    return undefined;
-  }
-  const isList = target.hasAttribute("navi-selectable");
-  return {
-    target,
-    implementation: () => {
-      if (isList) {
-        return dispatchCustomEvent(target, "navi_request_nav", {
-          event,
-          goal,
-        });
-      }
-      if (goal === "first" || goal === "last") {
-        return dispatchCustomEvent(target, "navi_slide_end", {
-          event,
-          last: goal === "last",
-          value: resolveCommandValue(source, event),
-        });
-      }
-      // A line of slides: onwards is to the right, or downwards when that is
-      // where they are — which the container decides, not this.
-      return dispatchCustomEvent(target, "navi_slide_step", {
-        event,
-        goal,
-        value: resolveCommandValue(source, event),
-      });
-    },
-  };
-};
-
-// "Take the thing one is on": choosing the item a list is pointing at, without
-// naming it — the keyboard's own Enter, said as a command so a button can offer
-// it too.
-const activateCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || source.closest("[navi-selectable]");
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () =>
-      dispatchCustomEvent(target, "navi_request_activate", { event }),
-  };
-};
-
-// By name, when a direction cannot say it: a screen reached from several
-// places, or from one that is not next to it on the map. The name is part of
-// the command — `command="--navi-go-to-slide:edit"` — which leaves `value` for
-// what every other command uses it for: what this is about. A source needs to
-// be able to say both, and it says them in the two places that already mean
-// those two things.
-const goToSlideCommand = (source, event, { argument } = {}) => {
-  const target =
-    resolveExplicitTarget(source) || source.closest("[data-slide-container]");
-  if (!target) {
-    return undefined;
-  }
-  if (!argument) {
-    console.warn(
-      `--navi-go-to-slide needs the area to go to: --navi-go-to-slide:my_area`,
-      source,
-    );
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () =>
-      dispatchCustomEvent(target, "navi_slide_go_to", {
-        event,
-        area: argument,
-        value: resolveCommandValue(source, event),
-      }),
-  };
-};
-
-// Back where one came from — the slide that sent the user here, whichever way
-// that was. What "back" means is a fact about the travel, not about the map: a
-// screen reached from two places goes back to the one it was reached from, and
-// no direction can say that.
-const backCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || source.closest("[data-slide-container]");
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () =>
-      dispatchCustomEvent(target, "navi_slide_back", { event }),
-  };
-};
-
-// Where a press takes the user. The destination is the command's argument
-// because it says WHAT the command does — "--navi-nav-to:/games/42" — which is how
-// it can also be what follows a form submission: the form has answered its
-// question, and the answer to "what now" is a page.
-//
-// A destination fixed at the call site, so it is for a page known before the
-// send — which is what a form needs, since it must also know where to go when
-// the press had nothing to send. A destination the response decides (a
-// creation, whose id comes back with it) is the action's own business: it
-// navigates itself.
-const navToCommand = (source, event, { argument }) => {
-  if (!argument) {
-    console.warn(
-      `[navi] "--navi-nav-to" needs a destination: --navi-nav-to:/the/url (relative to the current page, or absolute).`,
-    );
-    return undefined;
-  }
-  const target = resolveExplicitTarget(source) || source;
-  return {
-    target,
-    outlivesTarget: true,
-    // Which way there is worn by the source, as a link wears it (see
-    // link_replace.js, link_return.js, link_open.js,
-    // route_transition_request.js):
-    // `<Button command="--navi-nav-to:/done" replace>`.
-    implementation: () =>
-      navTo(argument, {
-        replace: linkAsksForReplace(source),
-        asReturn: linkAsksForReturn(source),
-        open: linkAsksToOpen(source),
-        routeTransition: readRouteTransitionRequest(source),
-        element: source,
-      }),
-  };
-};
-
-// Back to the screen the reader came from, with somewhere to land when there
-// is none of ours behind — a url opened cold (see navBack). The fallback is
-// the argument for the reason --navi-nav-to's destination is: it says WHAT the
-// command does when there is nothing to go back to.
-const navBackCommand = (source, event, { argument }) => {
-  const target = resolveExplicitTarget(source) || source;
-  return {
-    target,
-    outlivesTarget: true,
-    implementation: () => navBack({ fallback: argument }),
-  };
-};
-
-// A close: back when the entry behind is the place the argument names,
-// landing on it, in place of the current entry otherwise (see navBackTo). Its
-// argument is where the close leads in both cases.
-const navBackToCommand = (source, event, { argument }) => {
-  if (!argument) {
-    console.warn(
-      `[navi] "--navi-nav-back-to" needs the address a close leads to: --navi-nav-back-to:/the/url (relative to the current page, or absolute).`,
-    );
-    return undefined;
-  }
-  const target = resolveExplicitTarget(source) || source;
-  return {
-    target,
-    outlivesTarget: true,
-    implementation: () => navBackTo(argument),
-  };
-};
-
-const toggleCommand = (source, event, { anchor, value } = {}) => {
-  const target =
-    resolveExplicitTarget(source) || resolveClosestExpandable(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      const isExpanded = target.getAttribute("aria-expanded") === "true";
-      const customEventName = isExpanded
-        ? "navi_request_close"
-        : "navi_request_open";
-      return dispatchCustomEvent(target, customEventName, {
-        event,
-        source: resolveCommandProxySource(source),
-        anchor,
-        // Same as --navi-open below: the half of the toggle that opens says
-        // what it opens ON, and the half that closes carries it too so the
-        // popup never has to ask which half it just heard.
-        value: value === undefined ? resolveCommandValue(source, event) : value,
-      });
-    },
-  };
-};
-// A popup that edits opens ON something, and the press is the only place that
-// knows which one. It says it with `value` — "what this is about", as
-// everywhere else — rather than with an argument, which says what the command
-// DOES: "open" is already a complete instruction, unlike --navi-go-to-slide.
-//   <Button value={radar.id} command="--navi-open" commandfor="radar-dialog">
-// The popup is told before it opens — see Dialog/Popover's `onOpen`.
-const openCommand = (source, event, { anchor, value } = {}) => {
-  const target =
-    resolveExplicitTarget(source) || resolveClosestExpandable(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      // The popup reads `anchor` first and falls back to the source (see
-      // onnavi_request_open in popover.jsx): without an `anchor`, the element
-      // asking is the element opened against.
-      return dispatchCustomEvent(target, "navi_request_open", {
-        event,
-        source: resolveCommandProxySource(source),
-        anchor,
-        value: value === undefined ? resolveCommandValue(source, event) : value,
-      });
-    },
-  };
-};
-/**
- * Tells the popup a source opens that a press on it has started, ahead of the
- * release that runs the command: what the opening will read can be asked for
- * now (see open_controller.js). A press rather than a hover, because what
- * that reads is keyed by the popup — one sheet per card — and a pointer
- * crossing a list of cards has chosen none of them; on a touch screen the
- * press is the first thing the finger says anyway.
- *
- * It carries the value the command will: a popup shared by every card learns
- * from the press which one it opens on.
- *
- * The target is found the way --navi-open finds it, but silently: nothing
- * runs here, and a source with no target says so at the release.
- */
-const announceOpeningPress = (source, command, pointerdownEvent) => {
-  if (command !== "--navi-open" && command !== "--navi-toggle") {
-    return;
-  }
-  const commandFor = source.getAttribute("commandfor");
-  const target = commandFor
-    ? document.getElementById(commandFor)
-    : resolveExplicitTarget(source) || resolveClosestExpandable(source);
-  if (!target) {
-    return;
-  }
-  dispatchCustomEvent(target, "navi_open_press", {
-    event: pointerdownEvent,
-    value: resolveCommandValue(source, pointerdownEvent),
-  });
-};
-// "--navi-close:all" closes every expandable above the source, nearest first —
-// a link leaving from a badge shown over a sheet leaves both. A surface that
-// refuses (a form asking about its changes) keeps what is above it open too:
-// one cannot be out of the sheet while still in the badge.
-const closeCommand = (source, event, { argument }) => {
-  const target =
-    resolveExplicitTarget(source) || resolveExpandableToClose(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      const detail = { event, source: resolveCommandProxySource(source) };
-      if (argument === "all") {
-        return requestCloseUpward(target, detail);
-      }
-      return dispatchCustomEvent(target, "navi_request_close", detail);
-    },
-  };
-};
-const requestCloseUpward = (target, detail) => {
-  let expandable = target;
-  while (expandable) {
-    const closing = dispatchCustomEvent(
-      expandable,
-      "navi_request_close",
-      detail,
-    );
-    if (!closing) {
-      return false;
-    }
-    const parent = expandable.parentElement;
-    expandable = parent ? resolveClosestExpandable(parent) : null;
-  }
-  return true;
-};
-const cancelCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || resolveExpandableToClose(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      return dispatchCustomEvent(target, "navi_request_close", {
-        event,
-        source: resolveCommandProxySource(source),
-        isCancel: true,
-      });
-    },
-  };
-};
-// "Yes, do it" — said inside the popup of a confirm picker (see
-// picker/picker_confirm.jsx), by its own yes button or by whatever a caller put
-// there instead. Its counterpart is --navi-cancel; the difference between the
-// two is this event, since both then close the popup, and a popup that closes
-// without having said this is the answer "no".
-const confirmCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || resolveClosestExpandable(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      const commandSource = resolveCommandProxySource(source);
-      dispatchCustomEvent(target, "navi_request_confirm", {
-        event,
-        source: commandSource,
-      });
-      // Carried by the close too: a Dialog or a Popover answers the yes in
-      // its onClose (detail.isConfirm), the twin of isCancel.
-      return dispatchCustomEvent(target, "navi_request_close", {
-        event,
-        source: commandSource,
-        isConfirm: true,
-      });
-    },
-  };
-};
-const defineCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || resolveClosestExpandable(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => executeNaviDefine(source, event, target),
-  };
-};
-// A send whose target is the popup itself: what is around the source IS the
-// popup's answer, and a picker runs its action with that answer as it closes
-// (see onRequestClose in picker_custom.jsx) — dispatching the action here too
-// would run it twice. `isSend` tells this close from a dismissal (the cross,
-// a press outside, Escape): the person pressed a choice, which a picker may
-// act on even when the choice is the one it already held.
-const executeNaviDefine = (source, event, target) => {
-  return dispatchCustomEvent(target, "navi_request_close", {
-    event,
-    source: resolveCommandProxySource(source),
-    isSend: true,
-  });
-};
-
-// The place a list is sent to, said the way its `scrolled` says it — the list
-// reads it (see List). "--navi-scroll:smooth" asks for the glide.
-const scrollCommand = (source, event, { argument, value }) => {
-  const target =
-    resolveExplicitTarget(source) ||
-    // The list sending it about itself, as List's JSDoc writes a scroll asked
-    // by code: triggerNaviCommand(listEl, "--navi-scroll", event, { value }).
-    (source.matches(".navi_list_container") ? source : null) ||
-    resolveFirstParentControl(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      return dispatchCustomEvent(target, "navi_request_scroll", {
-        event,
-        to: value === undefined ? resolveCommandValue(source, event) : value,
-        smooth: argument === "smooth",
-      });
-    },
-  };
-};
-// The press a hand is still making, given to something that can be carried: a
-// hold opened a popup, and what the popup holds is to follow that same finger
-// without it lifting and pressing again. `event` is what the press set off (the
-// popup's open event), and the press is read from its chain. Run once the popup
-// has settled, which the caller cannot see: the carry measures its element and
-// puts a copy in the top layer, neither of which holds while a transition is
-// still moving the box (see afterPopupLift). What the carry then is — its
-// outcomes, its refusal — is the element's (see interaction_drag.js).
-const grabCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || source.closest("[data-drag-source]");
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      afterPopupLift(() => {
-        // Taken away with the popup before it settled.
-        if (!target.isConnected) {
-          return;
-        }
-        dispatchCustomEvent(target, "navi_request_grab", { event });
-      });
-      return true;
-    },
-  };
-};
-const checkCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || resolveFirstParentControl(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      return dispatchCustomEvent(target, "navi_request_check", {
-        event,
-      });
-    },
-  };
-};
-const uncheckCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || resolveFirstParentControl(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      return dispatchCustomEvent(target, "navi_request_uncheck", {
-        event,
-      });
-    },
-  };
-};
-const selectCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || resolveFirstParentControl(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      return dispatchCustomEvent(target, "navi_request_select", {
-        event,
-        id: resolveCommandValue(source, event),
-        requester: source,
-      });
-    },
-  };
-};
-const unselectCommand = (source, event) => {
-  const target =
-    resolveExplicitTarget(source) || resolveFirstParentControl(source);
-  if (!target) {
-    return undefined;
-  }
-  return {
-    target,
-    implementation: () => {
-      return dispatchCustomEvent(target, "navi_request_unselect", {
-        event,
-        id: resolveCommandValue(source, event),
-        requester: source,
-      });
-    },
-  };
-};
-
-// A literal rather than a registry filled by calls: handlers trigger commands
-// themselves, so a registry they read keeps every registering call — and every
-// handler — in the bundle of an app that never runs a command.
-const NAVI_COMMANDS = {
-  "--navi-void": voidCommand,
-  "--navi-update": updateCommand,
-  "--navi-clear": clearCommand,
-  "--navi-reset": resetCommand,
-  "--navi-send": sendCommand,
-  "--navi-done": doneCommand,
-  "--navi-right": slideCommand(1, 0),
-  "--navi-left": slideCommand(-1, 0),
-  "--navi-down": slideCommand(0, 1),
-  "--navi-up": slideCommand(0, -1),
-  "--navi-previous": walkCommand("previous"),
-  "--navi-next": walkCommand("next"),
-  "--navi-first": walkCommand("first"),
-  "--navi-last": walkCommand("last"),
-  "--navi-activate": activateCommand,
-  "--navi-go-to-slide": goToSlideCommand,
-  "--navi-back": backCommand,
-  "--navi-nav-to": navToCommand,
-  "--navi-nav-back": navBackCommand,
-  "--navi-nav-back-to": navBackToCommand,
-  "--navi-toggle": toggleCommand,
-  "--navi-open": openCommand,
-  "--navi-close": closeCommand,
-  "--navi-cancel": cancelCommand,
-  "--navi-confirm": confirmCommand,
-  "--navi-define": defineCommand,
-  "--navi-scroll": scrollCommand,
-  "--navi-grab": grabCommand,
-  "--navi-check": checkCommand,
-  "--navi-uncheck": uncheckCommand,
-  "--navi-select": selectCommand,
-  "--navi-unselect": unselectCommand,
-};
-
 /**
  * Small, renderer-agnostic helpers shared by Popover and Dialog's own custom
  * (non-top-layer) renderers — operate on a plain DOM element, no knowledge
@@ -56478,7 +57009,9 @@ const armOutsidePressClose = (
  * opened by a hold is pressed all day by taps meant for what it holds.
  *
  * The press builds the content when it starts, a touch once it has been held
- * as above: the announcement carries the pointerdown that made it. A press
+ * as above: the announcement carries the pointerdown that made it. A touch on
+ * a handle the popup is pulled open by is no scroll (`scrolls: false`) and
+ * builds like a mouse's: the finger is already on its way. A press
  * released before its build leaves the building to the open its click asks
  * for. A press ending without an open keeps what it built, as a hover does:
  * the next press finds it there. Under "while-opened" it throws the content
@@ -56801,9 +57334,9 @@ const requestFrameAfterNext = (callback) => {
 // builds, when one comes. Called from the press's own pointerdown, through its
 // navi_open_press: the capture listeners below only hear what follows.
 const requestBuildOnPress = (openPressEvent, { onBuild, onGiveUp }) => {
-  const pointerdownEvent = openPressEvent.detail.event;
+  const { event: pointerdownEvent, scrolls } = openPressEvent.detail;
   const cancelFrame =
-    pointerdownEvent.pointerType === "touch"
+    pointerdownEvent.pointerType === "touch" && scrolls !== false
       ? requestFrameAfterDuration(TOUCH_WARM_HOLD_MS, () => {
           stopListening();
           onBuild();
@@ -87313,6 +87846,10 @@ const usePopupStandIn = (props) => {
       if (signal) {
         preloadOpening(signal, value, e);
       }
+      if (e.detail.now) {
+        build("warm");
+        return;
+      }
       if (pressWarmRef.current) {
         return;
       }
@@ -88171,295 +88708,6 @@ const holdCeiling = ({ popupEl, ceiling }) => {
 // An overlaying keyboard leaves the viewport alone and arrives on its own.
 const readRoom = () =>
   visualViewportHeightSignal.peek() - getVirtualKeyboardOverlayHeight();
-
-/**
- * Pushing a popup docked to an edge (a side panel, a bottom sheet, a toast)
- * back the way it came in closes it: it follows the finger while it travels,
- * and letting go either finishes the departure or brings it back to rest —
- * whichever the travel was already heading to. A popup may be given other ways
- * out than that one: a toast is also thrown sideways.
- *
- * Reading the pointer is not done here: when a press becomes a gesture, which
- * axis it leans on, how fast it was going when it was let go, who else has a
- * claim on it (a field, a scroller with room left, a box inside the panel that
- * travels the same way) is one gesture system for the whole codebase
- * (@jsenv/dom's startDragToTravel). A panel closing is a travel of exactly one
- * box, out by one of the edges it may leave by and nowhere else — which is all
- * this file has to say.
- *
- * The release travel is driven here (Web Animations) rather than handed to the
- * exit transition the `animation` prop may install: its pace is what is left to
- * cover, which a CSS transition written for a full-size travel cannot know, and
- * two movements on the same property would contradict each other. So CSS
- * transitions are suppressed on the panel for the whole gesture, release
- * included, and restored once the panel has either left or come back.
- */
-
-
-// What a full-size release travel takes; a shorter one takes proportionally
-// less, so the panel keeps the same speed whenever the finger let go.
-const TRAVEL_DURATION = 220;
-
-// Which way a popup leaving by each side travels — read by the panel itself to
-// say so in the DOM, which is how a box travelling INSIDE it (a row of slides,
-// a route travel) knows that axis is already walked.
-const SWIPE_AXIS_BY_SIDE = {
-  left: "x",
-  right: "x",
-  top: "y",
-  bottom: "y",
-};
-// Which way the finger pushes to send the panel out by each side, in screen
-// coordinates: positive is right/down, the same sign the gesture reports.
-const CLOSE_DIRECTION_BY_SIDE = { left: -1, right: 1, top: -1, bottom: 1 };
-
-/**
- * The axes a popup leaving by `sides` travels on, as the gesture and the DOM
- * say them: "x", "y" or "xy".
- */
-const swipeAxesOf = (sides) => {
-  const hasX = sides.some((side) => SWIPE_AXIS_BY_SIDE[side] === "x");
-  const hasY = sides.some((side) => SWIPE_AXIS_BY_SIDE[side] === "y");
-  if (hasX && hasY) {
-    return "xy";
-  }
-  return hasX ? "x" : "y";
-};
-
-/**
- * Builds the `pointerdown` handler of a popup that leaves by any of `sides`:
- * usually the one edge it is docked to, the way it came in; a toast is also
- * thrown sideways, and leaves the way it was thrown.
- *
- * `grip` says where the gesture may start, as a selector the pressed element is
- * matched against with `closest`. A popup that names one is held THERE and
- * nowhere else: everything else it holds is content the finger came to operate,
- * and a press on it is that content's — including gestures of its own, which
- * this file has no way of knowing about. A popup that names no grip is pushed
- * from its whole surface, which only suits one made of nothing else (a side
- * panel showing a page, a toast).
- *
- * `effect` says what the push means once the popup is out: `"close"` is a
- * close that keeps, as its cross's; `"cancel"` is a cancel, as Escape's — for
- * a sheet only its own button keeps.
- *
- * The handler takes the element that travels as its second argument: the popup
- * itself by default, or a part of it resting on the edge — the sheet at the
- * bottom of a dialog filling the screen (see dialog.jsx). A part leaves through
- * the popup's own box, which clips it, and stays out of sight once the popup
- * closes: what the popup's closing plays (the picture a lift takes of it, a
- * fade) must not show it coming back. It is put back as the popup opens again.
- */
-const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
-  const command = effect === "cancel" ? "--navi-cancel" : "--navi-close";
-  const axes = swipeAxesOf(sides);
-  // The side a push along `axis` towards `sign` leaves by, if it leaves at all.
-  const sideTowards = (axis, sign) =>
-    sides.find(
-      (side) =>
-        SWIPE_AXIS_BY_SIDE[side] === axis &&
-        CLOSE_DIRECTION_BY_SIDE[side] === sign,
-    );
-
-  return (pointerDownEvent, panelEl = pointerDownEvent.currentTarget) => {
-    const popupEl = pointerDownEvent.currentTarget;
-    if (popupEl.getAttribute("aria-expanded") !== "true") {
-      return;
-    }
-    // A popup opens inside its opener's own subtree, so a press in a popup
-    // nested in this one bubbles through here too: it is that popup's to push,
-    // or nobody's.
-    if (
-      pointerDownEvent.target.closest(
-        `[navi-control="dialog"], [navi-control="popover"]`,
-      ) !== popupEl
-    ) {
-      return;
-    }
-    const isPart = panelEl !== popupEl;
-    if (grip) {
-      // Read from the press outwards rather than by looking the grip up in the
-      // panel: a popup may hold several (a header and whatever else was marked
-      // as one), and where they sit in it is the application's business.
-      const gripEl = pointerDownEvent.target.closest(grip);
-      if (!gripEl || !panelEl.contains(gripEl)) {
-        return;
-      }
-    }
-
-    // Decided when the finger picks its axis (onStart), once for the gesture.
-    let axis;
-    // How far the panel travels to be out, for each way it can go on that axis.
-    const distanceOutBySign = new Map();
-
-    // How far the panel has been pulled, as the style showing it — written on
-    // the panel while the finger drives it, handed to the release travel as
-    // its two keyframes. The gesture reports a distance in screen coordinates,
-    // which is exactly what a translate takes; it goes through `transform`
-    // because the `translate` property carries where the panel *stands*
-    // (applyNewPosition in visible_rect.js, which owns it), so the pull
-    // composes under the placement instead of replacing it.
-    const styleAt = (distance) =>
-      isPart
-        ? { transform: translateOf(axis, distance) }
-        : {
-            transform: translateOf(axis, distance),
-            clipPath: clipOf(sides, axis, distance),
-          };
-    const paint = (distance) => {
-      Object.assign(panelEl.style, styleAt(distance));
-    };
-    const restore = () => {
-      panelEl.style.transform = "";
-      panelEl.style.clipPath = "";
-      panelEl.style.transitionProperty = "";
-    };
-    // The resting value is written first and the animation only covers the way
-    // to it: both end on the same number, so nothing is seen changing when the
-    // animation hands the panel back to its own style. `span` is the full travel
-    // on that side, which the duration is a fraction of.
-    const travelTo = (from, to, span, onArrival) => {
-      const covered = from > to ? from - to : to - from;
-      paint(to);
-      const animation = panelEl.animate([styleAt(from), styleAt(to)], {
-        duration: (covered / span) * TRAVEL_DURATION,
-        easing: "ease-out",
-      });
-      animation.finished.then(onArrival, () => {});
-    };
-    const close = (event, out, span) => {
-      triggerNaviCommand(popupEl, command, event);
-      if (popupEl.getAttribute("aria-expanded") === "true") {
-        // Refused: the panel is staying, so it goes back where it was.
-        travelTo(out, 0, span, restore);
-        return;
-      }
-      if (isPart) {
-        restoreWhenOpened(popupEl, restore);
-        return;
-      }
-      restore();
-    };
-
-    startDragToTravel(pointerDownEvent, {
-      element: panelEl,
-      axes,
-      onStart: ({ axis: gestureAxis, sign, target }) => {
-        const side = sideTowards(gestureAxis, sign);
-        if (!side) {
-          // Pushing the panel further in is not a travel: there is nowhere that
-          // way, and reading it as one would make the panel lean at every
-          // gesture that starts by going the wrong way.
-          return false;
-        }
-        const size = distanceOut(panelEl, popupEl, side);
-        if (!size) {
-          return false;
-        }
-        // Something else with a better claim on the gesture: a scroller between
-        // the finger and the panel, with room left that way.
-        if (scrollRoomTowards(target, panelEl, gestureAxis, sign)) {
-          return false;
-        }
-        axis = gestureAxis;
-        distanceOutBySign.set(sign, size);
-        const otherSide = sideTowards(gestureAxis, -sign);
-        if (otherSide) {
-          distanceOutBySign.set(
-            -sign,
-            distanceOut(panelEl, popupEl, otherSide),
-          );
-        }
-        panelEl.style.transitionProperty = "none";
-        // Only the ways out lead anywhere: pulling towards a side the panel
-        // does not leave by leans against a wall and comes back.
-        return {
-          size,
-          travelBack: Boolean(sideTowards(gestureAxis, 1)),
-          travelOn: Boolean(sideTowards(gestureAxis, -1)),
-        };
-      },
-      onPull: ({ pulled }) => {
-        paint(pulled);
-      },
-      onEnd: ({ pulled, size, sign, travels, event }) => {
-        if (travels) {
-          const span = distanceOutBySign.get(sign);
-          travelTo(pulled, span * sign, span, () =>
-            close(event, span * sign, span),
-          );
-          return;
-        }
-        travelTo(pulled, 0, size, restore);
-      },
-    });
-  };
-};
-
-// What takes the popup out of sight: its own size, plus the gap a margin keeps
-// between it and the edge it is pushed through — the room applyNewPosition
-// publishes on that side. Travelling its size alone, a popup kept off its edge
-// (a toast 12px above a bar) would stop with that much of itself still showing.
-// A part of the popup is out of sight once past the popup's own edge, which
-// clips it.
-const distanceOut = (element, popupEl, side) => {
-  const rect = element.getBoundingClientRect();
-  if (element !== popupEl) {
-    const popupRect = popupEl.getBoundingClientRect();
-    if (side === "bottom") {
-      return popupRect.bottom - rect.top;
-    }
-    if (side === "top") {
-      return rect.bottom - popupRect.top;
-    }
-    if (side === "right") {
-      return popupRect.right - rect.left;
-    }
-    return rect.right - popupRect.left;
-  }
-  const size = SWIPE_AXIS_BY_SIDE[side] === "x" ? rect.width : rect.height;
-  const room = parseFloat(
-    element.style.getPropertyValue(`--container-position-room-${side}`),
-  );
-  return Number.isNaN(room) ? size : size + room;
-};
-const restoreWhenOpened = (popupEl, restore) => {
-  const observer = new MutationObserver(() => {
-    if (popupEl.getAttribute("aria-expanded") !== "true") {
-      return;
-    }
-    observer.disconnect();
-    restore();
-  });
-  observer.observe(popupEl, { attributeFilter: ["aria-expanded"] });
-};
-const translateOf = (axis, distance) =>
-  axis === "x"
-    ? `translate(${distance}px, 0px)`
-    : `translate(0px, ${distance}px)`;
-// The same cut the entry/exit animation makes (popup_css.js), at a distance the
-// finger decides instead of a transition: each edge the popup may leave by on
-// the axis it travels, as popup_css.js placed it (--x-popup-cut-*-at-area — on
-// the area's edge where a band of glass lies past it, 100vmax out where the
-// window's own edge does the cutting), moved by what has been pulled towards
-// it, so the cut holds that line while the box travels under it, whichever way.
-// Every other side is left far outside the box — the pull never takes the popup
-// past them, and cutting there would only shave what it legitimately paints
-// outside its own box. Reading the policy from popup_css.js rather than the
-// rooms keeps the release travel (a Web Animation on transform AND clip-path,
-// two clocks) from animating a cut the entrance would not.
-const UNCUT = "-100vmax";
-const INSET_ORDER = ["top", "right", "bottom", "left"];
-const clipOf = (sides, axis, distance) => {
-  const insets = INSET_ORDER.map((side) => {
-    if (!sides.includes(side) || SWIPE_AXIS_BY_SIDE[side] !== axis) {
-      return UNCUT;
-    }
-    const towards = distance * CLOSE_DIRECTION_BY_SIDE[side];
-    return `calc(var(--x-popup-cut-${side}-at-area, ${UNCUT}) + ${towards}px)`;
-  });
-  return `inset(${insets.join(" ")})`;
-};
 
 /**
  * The cross that closes the popup it sits in — reached as `<Popup.Close />`,
@@ -89839,7 +90087,8 @@ const UncontrolledDialog = props => {
         // What the command was about — a `<Button value={id}>` that opened
         // this popup ON that id. Handed to `onOpen` before anything is
         // built (see open_controller.js).
-        value: e.detail?.value
+        value: e.detail?.value,
+        untilLanded: e.detail?.untilLanded
       });
     }
     // The press announcing that request (see announceOpeningPress in
@@ -91792,7 +92041,8 @@ const UncontrolledPopover = props => {
         // What the command was about — a `<Button value={id}>` that opened
         // this popup ON that id. Handed to `onOpen` before anything is
         // built (see open_controller.js).
-        value: e.detail?.value
+        value: e.detail?.value,
+        untilLanded: e.detail?.untilLanded
       });
     }
     // The press announcing that request (see announceOpeningPress in
@@ -125558,7 +125808,8 @@ const css = /* css */`.navi_side_panel {
  *   `backdrop={false}`. A card whose press must not close the panel says
  *   `data-navi-popup-inside={id}` (see docs/popup_backdrop.md).
  * @param {boolean} [props.closeByDrag=true] - Pushing the panel back towards its
- *   edge closes it.
+ *   edge closes it, and a swipe answered by `--navi-open` pulls it in (see
+ *   docs/popup_open.md, "Pulled in by hand").
  * @param {"close"|"cancel"} [props.dragEffect="close"] - What that push means:
  *   `"close"` keeps, `"cancel"` reverts, as Escape does.
  * @param {"dialog"|"popover"} [props.mode] - Forces the renderer, picked from the
@@ -125641,7 +125892,7 @@ const SidePanel = ({
     minHeight: toCssLength(minHeight),
     className: withPropsClassName("navi_side_panel", className),
     "navi-side": side,
-    "data-swipe-to-close": closeByDrag ? "" : undefined
+    "data-swipe-to-close": closeByDrag ? side : undefined
     // The axis the panel travels on when it is pushed back, said to the
     // shared gesture layer: it keeps the panel's scrolling from spilling onto
     // the page, and it is what a box travelling inside the panel reads to

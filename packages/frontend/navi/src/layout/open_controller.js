@@ -151,6 +151,7 @@ export const createOpenController = (
   { debugInteraction } = {},
 ) => {
   let closeHandlers = null; // { onRequestClose, onClose, onClosed } returned by openHandler
+  let openingInHand = null; // the opening not told yet (see open(), untilLanded)
   let openEffectCleanup = null; // function returned by openEffect, undoes its DOM side effects
   let focusedAtClose = null; // what held the focus when the close was decided, see performClose
   let pendingAsk = null; // the askPopup() this opening answers, see popup_ask.js
@@ -435,6 +436,7 @@ export const createOpenController = (
         // the owner's own reaction (onClose may restore focus to an element
         // outside the popup, which the focus trap would otherwise fight while
         // still active).
+        openingInHand = null;
         openEffectCleanup?.(closeEvent);
         openEffectCleanup = null;
         const onClosed = closeHandlers?.onClosed;
@@ -732,7 +734,25 @@ export const createOpenController = (
             openEffectReturnValue?.(closeEvent);
           };
           closeHandlers = openHandler(requestOpenEvent) || null;
-          controller.onOpenedChange?.(true, requestOpenEvent);
+          const tellOpened = () => {
+            controller.onOpenedChange?.(true, requestOpenEvent);
+          };
+          const { untilLanded } = requestOpenEvent.detail;
+          if (!untilLanded) {
+            tellOpened();
+            return;
+          }
+          // Pulled in by a hand that may take it back: nobody is told of an
+          // opening that did not happen, and the address is written once the
+          // hand is done rather than under it.
+          openingInHand = requestOpenEvent;
+          untilLanded(() => {
+            if (openingInHand !== requestOpenEvent) {
+              return;
+            }
+            openingInHand = null;
+            tellOpened();
+          });
         },
         { opened: true, event: requestOpenEvent },
       );

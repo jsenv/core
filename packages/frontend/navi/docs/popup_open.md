@@ -14,6 +14,7 @@ what closing it means.
 - [Escape cancels, the other gestures keep](#escape-cancels-the-other-gestures-keep)
 - [The close cross](#the-close-cross)
 - [Pushed out by hand](#pushed-out-by-hand)
+- [Pulled in by hand](#pulled-in-by-hand)
 - [Its name](#its-name)
 - [When the app holds the open state](#when-the-app-holds-the-open-state)
 - [A popup that loads data](#a-popup-that-loads-data)
@@ -614,6 +615,32 @@ Nothing in a sheet tells a mouse it can be pushed. `<Dialog.Grip />` does
   announces it. Keep a cross or a closing button.
 
 A `BottomSheet` is not a popup, and its head draws its own bar.
+
+## Pulled in by hand
+
+A popup that is pushed out through an edge is pulled in from it, by a swipe on
+whatever stands there. The swipe opens it, and it follows the finger all the way:
+
+```jsx
+<Box
+  className="top_bar"
+  commandFor="settings"
+  interactions={{ swipe_down: "--navi-open" }}
+/>
+<SidePanel id="settings" side="top" expandY animation>…</SidePanel>
+```
+
+- The swipe has to go the way the popup comes in: `swipe_down` for one resting at the
+  top, `swipe_right` for one on the left. Any other way, or for a popup that is not
+  pushed out (`closeByDrag={false}`, a centered dialog), it is an ordinary swipe: the
+  element moves, and the popup opens once let go.
+- What is asked at the release is `data-swipe-threshold` of the **element**, not of the
+  popup: a short stroke on a bar opens a panel filling the screen.
+- `onOpen` runs as the swipe forms. The `signal` (and so the address) or the `navState`
+  is written once the popup is in to stay; taken back, nothing was written.
+- The popup is built as the finger lands, so that it is there when the finger moves.
+- The other interactions of the element are still told apart: a `longpress`, a
+  `swipe_up`.
 
 ## Its name
 

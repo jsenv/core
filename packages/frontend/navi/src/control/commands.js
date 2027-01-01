@@ -83,6 +83,9 @@ import {
  * @param {Element} [options.anchor] Where a popup this opens should be placed,
  *   when that is not the element asking: a menu opened by a press belongs at the
  *   point the press happened, and the row that was pressed is not that point.
+ * @param {(land: () => void) => void} [options.untilLanded] For `--navi-open`:
+ *   the popup opens in a hand that may still take it back. Whoever holds its open
+ *   state (its `signal`, its `navState`) is told once `land` is called.
  * @param {Element} [options.control] The control the command is about, when the
  *   caller knows it rather than the DOM around the source: a form's own
  *   `command` is about the form, whichever field the send came from. Read by
@@ -123,7 +126,7 @@ export const resolveNaviCommand = (
   element,
   command,
   event,
-  { optional, value, anchor, requester, control } = {},
+  { optional, value, anchor, requester, control, untilLanded } = {},
 ) => {
   if (!event) {
     throw new Error(
@@ -154,6 +157,7 @@ export const resolveNaviCommand = (
     value,
     requester,
     control,
+    untilLanded,
   });
   if (!execute) {
     if (optional) {
@@ -1109,7 +1113,7 @@ const toggleCommand = (source, event, { anchor, value } = {}) => {
 // DOES: "open" is already a complete instruction, unlike --navi-go-to-slide.
 //   <Button value={radar.id} command="--navi-open" commandfor="radar-dialog">
 // The popup is told before it opens — see Dialog/Popover's `onOpen`.
-const openCommand = (source, event, { anchor, value } = {}) => {
+const openCommand = (source, event, { anchor, value, untilLanded } = {}) => {
   const target =
     resolveExplicitTarget(source) || resolveClosestExpandable(source);
   if (!target) {
@@ -1126,6 +1130,7 @@ const openCommand = (source, event, { anchor, value } = {}) => {
         source: resolveCommandProxySource(source),
         anchor,
         value: value === undefined ? resolveCommandValue(source, event) : value,
+        untilLanded,
       });
     },
   };
@@ -1141,24 +1146,43 @@ const openCommand = (source, event, { anchor, value } = {}) => {
  * It carries the value the command will: a popup shared by every card learns
  * from the press which one it opens on.
  *
+ * `scrolls: false`: the press cannot turn out to be a scroll (a handle that is
+ * swiped), so what it warms does not wait to find out. `now`: the press has
+ * become the opening, and what opens it reads the popup before it asks.
+ *
  * The target is found the way --navi-open finds it, but silently: nothing
  * runs here, and a source with no target says so at the release.
  */
-export const announceOpeningPress = (source, command, pointerdownEvent) => {
+export const announceOpeningPress = (
+  source,
+  command,
+  pointerdownEvent,
+  { scrolls = true, now = false } = {},
+) => {
   if (command !== "--navi-open" && command !== "--navi-toggle") {
     return;
   }
-  const commandFor = source.getAttribute("commandfor");
-  const target = commandFor
-    ? document.getElementById(commandFor)
-    : resolveExplicitTarget(source) || resolveClosestExpandable(source);
+  const target = findOpenTarget(source);
   if (!target) {
     return;
   }
   dispatchCustomEvent(target, "navi_open_press", {
     event: pointerdownEvent,
     value: resolveCommandValue(source, pointerdownEvent),
+    scrolls,
+    now,
   });
+};
+/**
+ * What a `--navi-open` from `source` opens, found the way the command finds it
+ * but silently. Ask again after an opening: a popup opened for the first time
+ * has just replaced the element standing in for it (see popup_stand_in.js).
+ */
+export const findOpenTarget = (source) => {
+  const commandFor = source.getAttribute("commandfor");
+  return commandFor
+    ? document.getElementById(commandFor)
+    : resolveExplicitTarget(source) || resolveClosestExpandable(source);
 };
 // "--navi-close:all" closes every expandable above the source, nearest first —
 // a link leaving from a badge shown over a sheet leaves both. A surface that

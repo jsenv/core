@@ -22,6 +22,9 @@
  *   the right click, which is the user asking for the browser's menu.
  * - A press in a popup bubbles through the box the popup was opened from, and is
  *   not that box's (see isPressOnLayerOver).
+ * - A swipe answered by `--navi-open` pulls the popup in when it comes from that
+ *   edge: the popup follows the finger, not the element, and the interaction is
+ *   told as the swipe forms, the popup having to be there to be held.
  * - A double click is counted from the pointer: at the finger there is neither a
  *   `dblclick` nor a second `click`. The window is opened by the first press and is
  *   shorter than the hold, so a press slow enough to be a hold cannot start one.
@@ -41,6 +44,11 @@ import {
   waitForTap,
 } from "@jsenv/dom";
 
+import {
+  findPopupPulledInBy,
+  holdPopupPulledIn,
+} from "../../layout/swipe_to_close.js";
+import { announceOpeningPress, findOpenTarget } from "../commands.js";
 import { defineInteractionDetector } from "./interaction_registry.js";
 import {
   findControlRefusingWrites,
@@ -252,7 +260,11 @@ defineInteractionDetector({
   // Every one of them is "what this press turns out to be": until it turns out,
   // the press is theirs.
   disputesPress: true,
-  setup: (element, trigger, { types, readConfig, isHeldByNetworkPolicy }) => {
+  setup: (
+    element,
+    trigger,
+    { types, readConfig, commandOf, isHeldByNetworkPolicy },
+  ) => {
     let axes = "";
     for (const type of types) {
       const axis = AXIS_BY_SWIPE_TYPE[type];
@@ -454,11 +466,23 @@ defineInteractionDetector({
       }
 
       if (axes) {
+        const opening = types.find(
+          (type) =>
+            type in AXIS_BY_SWIPE_TYPE && commandOf(type) === "--navi-open",
+        );
+        if (opening) {
+          // A finger going up or down is the swipe's (see the touch-action
+          // above); going sideways only, it may still be scrolling the page.
+          announceOpeningPress(element, "--navi-open", pointerDownEvent, {
+            scrolls: !axes.includes("y"),
+          });
+        }
         startSwipe(pointerDownEvent, {
           element,
           axes,
           types,
           trigger,
+          commandOf,
           isHeldByNetworkPolicy,
           threshold: readConfig(
             SWIPE_THRESHOLD_ATTRIBUTE,
@@ -657,6 +681,7 @@ const startSwipe = (
     axes,
     types,
     trigger,
+    commandOf,
     isHeldByNetworkPolicy,
     threshold,
     onSwipeStart,
@@ -669,6 +694,50 @@ const startSwipe = (
   // pixel, never a row that goes out and is told afterwards it could not.
   const refusalBySide = new Map();
   let refusalSaid = false;
+  // The popup this stroke pulls in, once it does.
+  let pulledIn = null;
+  const pullIn = ({ axis, sign, event, elementSize }) => {
+    const { positive, negative } = SWIPE_TYPE_BY_AXIS[axis];
+    const type = sign > 0 ? positive : negative;
+    if (commandOf(type) !== "--navi-open") {
+      return null;
+    }
+    // Built now if the press went too fast for it to be: only the popup proper
+    // says which edge it comes from.
+    announceOpeningPress(element, "--navi-open", pointerDownEvent, {
+      now: true,
+    });
+    if (!findPopupPulledInBy(element, axis, sign)) {
+      return null;
+    }
+    let land = () => {};
+    onSwipeStart();
+    trigger(type, event, {
+      axis,
+      sign,
+      pulled: 0,
+      untilLanded: (landed) => {
+        land = landed;
+      },
+    });
+    const popupEl = findOpenTarget(element);
+    if (popupEl?.getAttribute("aria-expanded") !== "true") {
+      return false;
+    }
+    pulledIn = holdPopupPulledIn(popupEl, {
+      axis,
+      sign,
+      onLanded: () => land(),
+    });
+    return {
+      size: pulledIn.size,
+      travelBack: sign > 0,
+      travelOn: sign < 0,
+      // Asked of the element that is swiped, as for any swipe: a popup filling
+      // the screen does not ask for a stroke half the screen long.
+      commitRatio: (threshold * elementSize) / pulledIn.size,
+    };
+  };
   const paint = ({ pulled, progress, type }) => {
     element.style.setProperty("--swipe-pulled", `${pulled}px`);
     element.style.setProperty("--swipe-progress", progress);
@@ -710,7 +779,7 @@ const startSwipe = (
     element,
     axes,
     commitRatio: threshold,
-    onStart: ({ axis, sign, target }) => {
+    onStart: ({ axis, sign, target, event }) => {
       const { positive, negative } = SWIPE_TYPE_BY_AXIS[axis];
       const hasPositive = types.includes(positive);
       const hasNegative = types.includes(negative);
@@ -727,6 +796,10 @@ const startSwipe = (
       const size = axis === "x" ? width : height;
       if (!size) {
         return false;
+      }
+      const pull = pullIn({ axis, sign, event, elementSize: size });
+      if (pull !== null) {
+        return pull;
       }
       onSwipeStart();
       const strokeBefore = strokeByElement.get(element);
@@ -762,6 +835,10 @@ const startSwipe = (
       };
     },
     onPull: ({ axis, pulled, progress }) => {
+      if (pulledIn) {
+        pulledIn.paint(pulled);
+        return;
+      }
       const type = swipeTypeOf(axis, pulled);
       paint({ pulled, progress, type });
       // Said once, the first time the hand leans on it: a refusal is an
@@ -773,6 +850,10 @@ const startSwipe = (
       }
     },
     onEnd: ({ axis, pulled, size, sign, travels, event }) => {
+      if (pulledIn) {
+        pulledIn.letGo({ pulled, travels, event });
+        return;
+      }
       const type = swipeTypeOf(axis, pulled);
       const restingPlace = { pulled: 0, progress: 0, type };
       if (!travels) {

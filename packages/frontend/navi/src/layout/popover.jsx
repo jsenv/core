@@ -835,6 +835,7 @@ const UncontrolledPopover = (props) => {
           // this popup ON that id. Handed to `onOpen` before anything is
           // built (see open_controller.js).
           value: e.detail?.value,
+          untilLanded: e.detail?.untilLanded,
         });
       }}
       // The press announcing that request (see announceOpeningPress in

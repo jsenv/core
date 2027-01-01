@@ -563,14 +563,15 @@ const restAfter = ({
  *   fraction and never a distance, so the same gesture asks for the same thing
  *   on a phone and on a wide screen. A hand still moving is read by where it is
  *   about to land, against that same fraction (see travelsAfter).
- * @param {(detail: {axis: string, sign: number, target: Element, event: PointerEvent}) => false|{size: number, travelBack?: boolean|number, travelOn?: boolean|number}} options.onStart
+ * @param {(detail: {axis: string, sign: number, target: Element, event: PointerEvent}) => false|{size: number, travelBack?: boolean|number, travelOn?: boolean|number, commitRatio?: number}} options.onStart
  *   - the finger has picked its axis. Answer `false` to give the gesture up, or
  *   with the geometry it walks: `size` (one box along that axis) and whether
  *   there is anywhere to go each way, `travelBack` towards the start of the axis,
  *   `travelOn` towards its end. A direction with nothing there is not refused, it
  *   resists. A box that may come to rest anywhere along its course (a sheet let
  *   go at any height) answers each way with how far it can go, in px, rather
- *   than one box, and reads `rest` at the end.
+ *   than one box, and reads `rest` at the end. `commitRatio` replaces the
+ *   option's, for a box only known once the gesture has formed.
  * @param {(detail: {axis: string, pulled: number, size: number, progress: number, event: PointerEvent}) => void} options.onPull
  *   - the finger has moved. `pulled` is in px from the resting place, `progress`
  *   the same as a fraction of the box, signed the same way.
@@ -761,6 +762,7 @@ export const startDragToTravel = (
       travel = {
         axis,
         size: started.size,
+        commitRatio: started.commitRatio ?? commitRatio,
         // How far it may go each way, 0 where there is nothing: one box, or
         // the course the caller measured.
         courseBack: courseOf(started.travelBack, started.size),
@@ -877,7 +879,7 @@ export const startDragToTravel = (
           liftVelocity,
           towardsSomething,
           cancelled,
-          commitRatio,
+          commitRatio: travel.commitRatio,
         }),
         rest: restAfter({
           pulled,

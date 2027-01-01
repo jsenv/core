@@ -219,7 +219,8 @@ const css = /* css */ `
  *   `backdrop={false}`. A card whose press must not close the panel says
  *   `data-navi-popup-inside={id}` (see docs/popup_backdrop.md).
  * @param {boolean} [props.closeByDrag=true] - Pushing the panel back towards its
- *   edge closes it.
+ *   edge closes it, and a swipe answered by `--navi-open` pulls it in (see
+ *   docs/popup_open.md, "Pulled in by hand").
  * @param {"close"|"cancel"} [props.dragEffect="close"] - What that push means:
  *   `"close"` keeps, `"cancel"` reverts, as Escape does.
  * @param {"dialog"|"popover"} [props.mode] - Forces the renderer, picked from the
@@ -300,7 +301,7 @@ export const SidePanel = ({
       minHeight={toCssLength(minHeight)}
       className={withPropsClassName("navi_side_panel", className)}
       navi-side={side}
-      data-swipe-to-close={closeByDrag ? "" : undefined}
+      data-swipe-to-close={closeByDrag ? side : undefined}
       // The axis the panel travels on when it is pushed back, said to the
       // shared gesture layer: it keeps the panel's scrolling from spilling onto
       // the page, and it is what a box travelling inside the panel reads to

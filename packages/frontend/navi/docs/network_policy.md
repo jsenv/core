@@ -66,11 +66,11 @@ while reads are answered from the store:
 one. A plain function, or a plain `createAction`, does not: the control is not
 held, and the write fails after the press. Say what it does to the server:
 
-| The write is                    | Declare                                                                                                                 |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| a function on a control or form | `actionVerb="PATCH"`, beside `action`                                                                                   |
-| a `createAction`                | `createAction(callback, { meta: { verb: "POST" } })`                                                                    |
-| a gesture's answer              | `interactions={{ reorder: { answer: saveOrder, verb: "PUT" } }}` ([interactions.md](./interactions.md#the-four-values)) |
+| The write is                    | Declare                                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| a function on a control or form | `actionVerb="PATCH"`, beside `action`                                                                              |
+| a `createAction`                | `createAction(callback, { meta: { verb: "POST" } })`                                                               |
+| a gesture's answer              | `interactions={{ reorder: { answer: saveOrder, verb: "PUT" } }}` ([interactions.md](./interactions.md#the-values)) |
 
 `meta.verb` on a `createAction` holds the controls bound to it and the reruns of
 a completed `"GET"`; its callback is still called when something runs it, since

@@ -97,7 +97,9 @@
  * opened by a hold is pressed all day by taps meant for what it holds.
  *
  * The press builds the content when it starts, a touch once it has been held
- * as above: the announcement carries the pointerdown that made it. A press
+ * as above: the announcement carries the pointerdown that made it. A touch on
+ * a handle the popup is pulled open by is no scroll (`scrolls: false`) and
+ * builds like a mouse's: the finger is already on its way. A press
  * released before its build leaves the building to the open its click asks
  * for. A press ending without an open keeps what it built, as a hover does:
  * the next press finds it there. Under "while-opened" it throws the content
@@ -425,9 +427,9 @@ const requestFrameAfterNext = (callback) => {
 // builds, when one comes. Called from the press's own pointerdown, through its
 // navi_open_press: the capture listeners below only hear what follows.
 export const requestBuildOnPress = (openPressEvent, { onBuild, onGiveUp }) => {
-  const pointerdownEvent = openPressEvent.detail.event;
+  const { event: pointerdownEvent, scrolls } = openPressEvent.detail;
   const cancelFrame =
-    pointerdownEvent.pointerType === "touch"
+    pointerdownEvent.pointerType === "touch" && scrolls !== false
       ? requestFrameAfterDuration(TOUCH_WARM_HOLD_MS, () => {
           stopListening();
           onBuild();

@@ -19,11 +19,15 @@
  * two movements on the same property would contradict each other. So CSS
  * transitions are suppressed on the panel for the whole gesture, release
  * included, and restored once the panel has either left or come back.
+ *
+ * The same travel the other way round pulls a popup IN, from a handle on the
+ * page (a swipe answered by --navi-open, see interaction_press.js): open from
+ * the first pixel, held out by what is left to pull (holdPopupPulledIn).
  */
 
 import { scrollRoomTowards, startDragToTravel } from "@jsenv/dom";
 
-import { triggerNaviCommand } from "../control/commands.js";
+import { findOpenTarget, triggerNaviCommand } from "../control/commands.js";
 
 // What a full-size release travel takes; a shorter one takes proportionally
 // less, so the panel keeps the same speed whenever the finger let go.
@@ -116,58 +120,23 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
       }
     }
 
-    // Decided when the finger picks its axis (onStart), once for the gesture.
-    let axis;
+    // What holds the panel, once the finger has picked its axis (onStart).
+    let hold;
     // How far the panel travels to be out, for each way it can go on that axis.
     const distanceOutBySign = new Map();
 
-    // How far the panel has been pulled, as the style showing it — written on
-    // the panel while the finger drives it, handed to the release travel as
-    // its two keyframes. The gesture reports a distance in screen coordinates,
-    // which is exactly what a translate takes; it goes through `transform`
-    // because the `translate` property carries where the panel *stands*
-    // (applyNewPosition in visible_rect.js, which owns it), so the pull
-    // composes under the placement instead of replacing it.
-    const styleAt = (distance) =>
-      isPart
-        ? { transform: translateOf(axis, distance) }
-        : {
-            transform: translateOf(axis, distance),
-            clipPath: clipOf(sides, axis, distance),
-          };
-    const paint = (distance) => {
-      Object.assign(panelEl.style, styleAt(distance));
-    };
-    const restore = () => {
-      panelEl.style.transform = "";
-      panelEl.style.clipPath = "";
-      panelEl.style.transitionProperty = "";
-    };
-    // The resting value is written first and the animation only covers the way
-    // to it: both end on the same number, so nothing is seen changing when the
-    // animation hands the panel back to its own style. `span` is the full travel
-    // on that side, which the duration is a fraction of.
-    const travelTo = (from, to, span, onArrival) => {
-      const covered = from > to ? from - to : to - from;
-      paint(to);
-      const animation = panelEl.animate([styleAt(from), styleAt(to)], {
-        duration: (covered / span) * TRAVEL_DURATION,
-        easing: "ease-out",
-      });
-      animation.finished.then(onArrival, () => {});
-    };
     const close = (event, out, span) => {
       triggerNaviCommand(popupEl, command, event);
       if (popupEl.getAttribute("aria-expanded") === "true") {
         // Refused: the panel is staying, so it goes back where it was.
-        travelTo(out, 0, span, restore);
+        hold.travelTo(out, 0, span, hold.restore);
         return;
       }
       if (isPart) {
-        restoreWhenOpened(popupEl, restore);
+        restoreWhenOpened(popupEl, hold.restore);
         return;
       }
-      restore();
+      hold.restore();
     };
 
     startDragToTravel(pointerDownEvent, {
@@ -190,7 +159,7 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
         if (scrollRoomTowards(target, panelEl, gestureAxis, sign)) {
           return false;
         }
-        axis = gestureAxis;
+        hold = holdPanel(panelEl, { sides, axis: gestureAxis, isPart });
         distanceOutBySign.set(sign, size);
         const otherSide = sideTowards(gestureAxis, -sign);
         if (otherSide) {
@@ -199,7 +168,6 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
             distanceOut(panelEl, popupEl, otherSide),
           );
         }
-        panelEl.style.transitionProperty = "none";
         // Only the ways out lead anywhere: pulling towards a side the panel
         // does not leave by leans against a wall and comes back.
         return {
@@ -209,19 +177,163 @@ export const createSwipeToClose = (sides, { grip, effect = "close" } = {}) => {
         };
       },
       onPull: ({ pulled }) => {
-        paint(pulled);
+        hold.paint(pulled);
       },
       onEnd: ({ pulled, size, sign, travels, event }) => {
         if (travels) {
           const span = distanceOutBySign.get(sign);
-          travelTo(pulled, span * sign, span, () =>
+          hold.travelTo(pulled, span * sign, span, () =>
             close(event, span * sign, span),
           );
           return;
         }
-        travelTo(pulled, 0, size, restore);
+        hold.travelTo(pulled, 0, size, hold.restore);
       },
     });
+  };
+};
+
+// The hand each panel is in, the last that took it.
+const holdingByPanel = new WeakMap();
+/**
+ * A panel held by a hand: painted at a distance from where it rests, and sent
+ * on its way once let go of. Its own transitions are off until `restore`.
+ *
+ * How far it stands from rest is a style — written on the panel while the
+ * finger drives it, handed to the release travel as its two keyframes. The
+ * gesture reports a distance in screen coordinates, which is exactly what a
+ * translate takes; it goes through `transform` because the `translate` property
+ * carries where the panel *stands* (applyNewPosition in visible_rect.js, which
+ * owns it), so the pull composes under the placement instead of replacing it.
+ */
+const holdPanel = (panelEl, { sides, axis, isPart }) => {
+  const styleAt = (distance) =>
+    isPart
+      ? { transform: translateOf(axis, distance) }
+      : {
+          transform: translateOf(axis, distance),
+          clipPath: clipOf(sides, axis, distance),
+        };
+  const paint = (distance) => {
+    Object.assign(panelEl.style, styleAt(distance));
+  };
+  panelEl.style.transitionProperty = "none";
+  const holding = {};
+  holdingByPanel.set(panelEl, holding);
+  return {
+    paint,
+    restore: () => {
+      // Taken again while it was still on its way: the panel is in that hand.
+      if (holdingByPanel.get(panelEl) !== holding) {
+        return;
+      }
+      holdingByPanel.delete(panelEl);
+      panelEl.style.transform = "";
+      panelEl.style.clipPath = "";
+      panelEl.style.transitionProperty = "";
+    },
+    // The resting value is written first and the animation only covers the way
+    // to it: both end on the same number, so nothing is seen changing when the
+    // animation hands the panel back to its own style. `span` is the full travel
+    // on that side, which the duration is a fraction of.
+    travelTo: (from, to, span, onArrival) => {
+      const covered = from > to ? from - to : to - from;
+      paint(to);
+      const animation = panelEl.animate([styleAt(from), styleAt(to)], {
+        duration: (covered / span) * TRAVEL_DURATION,
+        easing: "ease-out",
+      });
+      animation.finished.then(onArrival, () => {});
+    },
+  };
+};
+
+/**
+ * The edge a popup pulled by a swipe comes in through: a hand going down brings
+ * in what rests at the top.
+ */
+const sideBroughtInBy = (axis, sign) =>
+  Object.keys(SWIPE_AXIS_BY_SIDE).find(
+    (side) =>
+      SWIPE_AXIS_BY_SIDE[side] === axis &&
+      CLOSE_DIRECTION_BY_SIDE[side] === -sign,
+  );
+
+/**
+ * The closed popup a --navi-open from `source` opens, when the hand going that
+ * way can pull it in: one that leaves through that edge (`data-swipe-to-close`)
+ * comes back in by it. Null otherwise. The popup must be built for the DOM to
+ * say so (see popup_stand_in.js).
+ */
+export const findPopupPulledInBy = (source, axis, sign) => {
+  const popupEl = findOpenTarget(source);
+  const side = sideBroughtInBy(axis, sign);
+  if (
+    !popupEl ||
+    popupEl.getAttribute("aria-expanded") === "true" ||
+    !popupEl.matches(`[data-swipe-to-close~="${side}"]`)
+  ) {
+    return null;
+  }
+  return popupEl;
+};
+
+/**
+ * Takes hold of a popup that has just been opened to be pulled in, all of it
+ * still out. Called in the event that opened it, before anything is painted:
+ * the entrance its `animation` started is given up, the hand is the entrance.
+ *
+ * @param {Element} popupEl
+ * @param {{ axis: "x"|"y", sign: number, onLanded: () => void }} options
+ *   `onLanded`: let go of, it went all the way in and is there to stay.
+ * @returns {{ size: number, paint: (pulled: number) => void, letGo: (detail: {pulled: number, travels: boolean, event: Event}) => void }}
+ *   `size` is what there is to pull for it to be in.
+ */
+export const holdPopupPulledIn = (popupEl, { axis, sign, onLanded }) => {
+  const side = sideBroughtInBy(axis, sign);
+  const hold = holdPanel(popupEl, { sides: [side], axis, isPart: false });
+  // At rest while it is measured: an entrance may start it smaller.
+  hold.paint(0);
+  const size = distanceOut(popupEl, popupEl, side);
+  const out = -size * sign;
+  // Against the hand it resists like any travel with nothing that way, but
+  // there is nothing to see past the edge.
+  const distanceAt = (pulled) => (pulled * sign > 0 ? out + pulled : out);
+  const isOpen = () => popupEl.getAttribute("aria-expanded") === "true";
+  hold.paint(out);
+  return {
+    size,
+    paint: (pulled) => {
+      hold.paint(distanceAt(pulled));
+    },
+    letGo: ({ pulled, travels, event }) => {
+      // Closed under the hand (Escape, a back): gone already.
+      if (!isOpen()) {
+        hold.restore();
+        return;
+      }
+      if (travels) {
+        hold.travelTo(distanceAt(pulled), 0, size, () => {
+          hold.restore();
+          onLanded();
+        });
+        return;
+      }
+      hold.travelTo(distanceAt(pulled), out, size, () => {
+        if (isOpen()) {
+          triggerNaviCommand(popupEl, "--navi-cancel", event);
+        }
+        if (isOpen()) {
+          // Refused: it stays, so it comes in.
+          hold.travelTo(out, 0, size, () => {
+            hold.restore();
+            onLanded();
+          });
+          return;
+        }
+        hold.restore();
+      });
+    },
   };
 };
 

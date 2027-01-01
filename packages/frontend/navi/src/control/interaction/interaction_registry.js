@@ -1,6 +1,6 @@
 /**
  * `interactions`: which interactions an element answers, and with what. The prop,
- * its four values and `{ answer, verb, optimistic }`: docs/interactions.md.
+ * its values and `{ answer, verb, optimistic }`: docs/interactions.md.
  *
  * This module holds the registry and no detector of its own: navi registers its
  * own through `defineInteractionDetector`, the way an application does (see
@@ -22,6 +22,7 @@ import { useLayoutEffect } from "preact/hooks";
 import { reportErrorIfNobodyDisplaysIt } from "../../action/action_error_report.js";
 import { isWriteVerb, peekNetworkPolicy } from "../../action/network_policy.js";
 import { warnUnknownOptions } from "../../utils/warn_unknown_options.js";
+import { triggerNaviCommand } from "../commands.js";
 import { findNearestControlHost } from "../control_dom.js";
 import {
   dispatchRequestAction,
@@ -70,6 +71,7 @@ const detectors = [];
  *   - `types`: the claimed names declared on this element;
  *   - `readConfig(attribute, defaultValue)`: a number read off the element or the
  *     nearest ancestor carrying the attribute;
+ *   - `commandOf(type)`: the navi command the interaction answers with, if any;
  *   - `isRefused(type)`, `isDeclared(type)`, `isHeldByNetworkPolicy(type)`,
  *     `isOptimistic(type, detail)`: read from the latest render, so ask them when
  *     they matter, never at setup. `isDeclared` answers for any name, claimed or
@@ -99,6 +101,12 @@ const DECLARATION_KEY_SET = new Set(["answer", "verb", "optimistic"]);
 const isDeclarationObject = (value) =>
   value !== null && typeof value === "object";
 const answerOf = (value) => (isDeclarationObject(value) ? value.answer : value);
+const commandOf = (value) => {
+  const answer = answerOf(value);
+  return typeof answer === "string" && answer.startsWith("--navi-")
+    ? answer
+    : null;
+};
 // Asked when it matters, never remembered: the policy comes and goes while the
 // listeners stay where they are.
 const isHeldByNetworkPolicy = (value) =>
@@ -326,11 +334,16 @@ export const useInteractionsEffect = (ref, interactionsRef) => {
         });
         return allowed ? settled(Promise.resolve()) : null;
       }
+      const command = commandOf(declared);
       let ran = false;
       let returnValue;
       const run = () => {
         ran = true;
-        returnValue = effect(interactionEvent);
+        returnValue = command
+          ? triggerNaviCommand(element, command, interactionEvent, {
+              untilLanded: interactionEvent.detail?.untilLanded,
+            })
+          : effect(interactionEvent);
       };
       // A control taken out of the document has no gate left to ask, and what
       // still arrives for it runs on the caller's word: a held finger is
@@ -402,6 +415,7 @@ export const useInteractionsEffect = (ref, interactionsRef) => {
         types,
         readConfig: (attribute, defaultValue) =>
           readNumberFromDom(element, attribute, defaultValue),
+        commandOf: (type) => commandOf(interactionsNow()[type]),
         isRefused: (type) => answerOf(interactionsNow()[type]) === REFUSE,
         isDeclared: (type) => Boolean(answerOf(interactionsNow()[type])),
         isHeldByNetworkPolicy: (type) =>
