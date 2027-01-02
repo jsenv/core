@@ -440,7 +440,7 @@ export const createTimelineTransition = ({
 
   let lastUpdateTime = -1;
   const timeChangeCallback = () => {
-    const timelineCurrentTime = getTimelineCurrentTime();
+    const timelineCurrentTime = getTimelineCurrentTime(isVisual);
 
     detect_freeze: {
       const SUSPICIOUS_FRAME_DURATION_MS = 4000;
@@ -460,7 +460,12 @@ export const createTimelineTransition = ({
       }
     }
 
-    const msElapsedSinceStart = timelineCurrentTime - transition.baseTime;
+    // A frame is dated from when it began, which can be before the transition
+    // it is the first frame of was started.
+    const msElapsedSinceStart =
+      timelineCurrentTime < transition.baseTime
+        ? 0
+        : timelineCurrentTime - transition.baseTime;
     const msRemaining = transition.duration - msElapsedSinceStart;
 
     if (
@@ -519,7 +524,8 @@ export const createTimelineTransition = ({
       setup: (transition) => {
         // Handle timeline management
         lastUpdateTime = -1;
-        transition.baseTime = transition.startTime = getTimelineCurrentTime();
+        transition.baseTime = transition.startTime =
+          getTimelineCurrentTime(isVisual);
         // Calculate remaining frames based on remaining progress
         const remainingProgress = 1 - transition.progress;
         const remainingDuration = transition.duration * remainingProgress;
@@ -545,10 +551,10 @@ export const createTimelineTransition = ({
         };
       },
       pause: (transition) => {
-        const pauseTime = getTimelineCurrentTime();
+        const pauseTime = getTimelineCurrentTime(isVisual);
         onTimelineNotNeeded();
         return () => {
-          const pausedDuration = getTimelineCurrentTime() - pauseTime;
+          const pausedDuration = getTimelineCurrentTime(isVisual) - pauseTime;
           transition.baseTime += pausedDuration;
           // Only adjust lastUpdateTime if it was set (not -1)
           if (lastUpdateTime !== -1) {
@@ -558,7 +564,7 @@ export const createTimelineTransition = ({
         };
       },
       updateTarget: (transition) => {
-        transition.baseTime = getTimelineCurrentTime();
+        transition.baseTime = getTimelineCurrentTime(isVisual);
         // Don't reset lastUpdateTime - we want visual continuity for smooth target updates
         // Recalculate remaining frames from current progress
         const remainingProgress = 1 - transition.progress;

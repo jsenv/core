@@ -14,58 +14,6 @@
  */
 
 const css = /* css */ `
-  /* Registered: a keyframe interpolates a property only when its type is known.
-     Not inherited: a scroller inside this one has its own edges. */
-  @property --navi-edge-fade-size {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-  /* How much of the fade an edge shows, 0 to 1. Not its length: Firefox jumps
-     from one end to the other when a keyframe reads a var(). */
-  @property --x-edge-fade-top {
-    syntax: "<number>";
-    inherits: false;
-    initial-value: 0;
-  }
-  @property --x-edge-fade-right {
-    syntax: "<number>";
-    inherits: false;
-    initial-value: 0;
-  }
-  @property --x-edge-fade-bottom {
-    syntax: "<number>";
-    inherits: false;
-    initial-value: 0;
-  }
-  @property --x-edge-fade-left {
-    syntax: "<number>";
-    inherits: false;
-    initial-value: 0;
-  }
-  /* What stays put at an edge (the sticky header of a list): the fade starts
-     past it. */
-  @property --x-edge-fade-inset-top {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-  @property --x-edge-fade-inset-right {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-  @property --x-edge-fade-inset-bottom {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-  @property --x-edge-fade-inset-left {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-
   @keyframes navi_edge_fade_top {
     to {
       --x-edge-fade-top: 1;

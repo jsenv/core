@@ -78,13 +78,6 @@ import {
 } from "./use_slide_container.js";
 
 const css = /* css */ `
-  /* Typed so that the edge can be transitioned: a mask's gradient does not
-     interpolate, a length does. */
-  @property --x-step-list-fill-end {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
   .navi_step_list {
     /* The knobs: one accent for everything filled — the dots and the line
        share it, because the fill has ONE meaning (answered) and a meaning

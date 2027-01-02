@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/navi",
-  "version": "0.33.22",
+  "version": "0.33.23",
   "type": "module",
   "description": "A Preact framework for building web applications",
   "repository": {
@@ -34,7 +34,7 @@
     "preact": "^11.0.0-rc.2"
   },
   "dependencies": {
-    "@jsenv/dom": "0.18.25",
+    "@jsenv/dom": "0.18.26",
     "@jsenv/humanize": "1.8.14",
     "@jsenv/validity": "0.4.8"
   },
@@ -56,6 +56,7 @@
   "sideEffects": [
     "./src/text/lang_signal.js",
     "./src/navi_instance.js",
+    "./src/navi_css_properties.js",
     "./src/navi_css_vars.js",
     "./src/navi_z_indexes.js",
     "./src/nav/url_target/url_target.js",

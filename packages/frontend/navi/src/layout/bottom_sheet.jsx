@@ -99,26 +99,6 @@ import {
 import { useOpenControllerByProps } from "./open_controller.js";
 
 const css = /* css */ `
-  /* Not inherited: each is written on the box that reads it, the sheet or a
-     body. Inherited, a sheet opening, collapsing or let go would restyle every
-     element it holds. */
-  @property --x-bottom-sheet-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-bottom-sheet-max-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-bottom-sheet-collapsed-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-bottom-sheet-body-grab-height {
-    syntax: "*";
-    inherits: false;
-  }
-
   .navi_bottom_sheet {
     --bottom-sheet-border-radius: 16px;
     --bottom-sheet-box-shadow: 0 -2px 12px rgb(0 0 0 / 14%);

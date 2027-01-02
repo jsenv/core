@@ -127,33 +127,6 @@ import {
 } from "../utils/snap_left_running.js";
 
 const css = /* css */ `
-  /* Written on what reads them (pinPanes, holdRowAt), not on the row: inherited,
-     they would restyle every element of the pages as a movement begins. */
-  @property --navi-route-row-pin {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --navi-route-row-landing {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --navi-route-row-stand {
-    syntax: "*";
-    inherits: false;
-  }
-  /* The column a page stands in, written by two hands on two properties: the row
-     at rest says where a page belongs (writeRowAtRest), a travel where it stands
-     while it plays (travelRowTo). The movement over, the travel's goes, and the
-     row is set out again around the page it rests on. */
-  @property --navi-route-row-column {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --navi-route-row-travel-column {
-    syntax: "*";
-    inherits: false;
-  }
-
   /* A column: the height given to the box reaches the row. */
   .navi_route_travel {
     position: relative;

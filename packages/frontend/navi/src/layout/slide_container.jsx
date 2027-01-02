@@ -153,20 +153,6 @@ import {
 } from "../utils/snap_left_running.js";
 
 const css = /* css */ `
-  /* Where the picture stands relative to the slide that is current, in boxes
-     (see paintTravelProgress). Declared, so that it is a NUMBER the browser can
-     interpolate: the trait an indicator draws has to travel with the slides,
-     and an undeclared custom property only ever jumps from one value to the
-     next. Inherited, so what a follower draws inside itself can read it, and 0
-     by default — at rest there is nothing to lean towards. On the box itself it
-     reaches its own pseudo-elements and its track, and stops at the slides (see
-     [data-slide] below): what draws the travel is outside the slides. */
-  @property --slide-travel-progress {
-    syntax: "<number>";
-    inherits: true;
-    initial-value: 0;
-  }
-
   /* Every slide in the same grid cell: the box then measures itself on the
      LARGEST of them, in both directions, without anything being measured by
      hand — which is also why nothing here resizes as the slides change. Each
@@ -306,7 +292,7 @@ const css = /* css */ `
            which Chrome lets past a slide before it looks for one to stop on: the row
            ends at the neighbours of the slide on screen for that (data-off-row). */
         scroll-snap-stop: always;
-        /* The travel's progress stops at the slides (see the property above):
+        /* The travel's progress stops at the slides (see navi_css_properties.js):
            inherited into one, it would restyle every element of the slide at each
            frame a travel moves, whether anything reads it or not. */
         --slide-travel-progress: 0;

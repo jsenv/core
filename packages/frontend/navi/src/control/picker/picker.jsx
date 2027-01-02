@@ -69,16 +69,6 @@ import { FileSvg } from "../../graphic/icons/file_svg.jsx";
 import { PencilSvg } from "../../graphic/icons/pencil_svg.jsx";
 
 const css = /* css */ `
-  /* The font size of what holds a picker, as a length: registered, the 1em
-     below computes to the pixels of the element it is declared on — the
-     picker's container — and reaches the popup as that, past the size the
-     picker sets for its own trigger (see .navi_picker_content). */
-  @property --navi-picker-container-font-size {
-    syntax: "<length>";
-    inherits: true;
-    initial-value: 16px;
-  }
-
   @layer navi {
     :where(:has(> .navi_picker)) {
       --navi-picker-container-font-size: 1em;

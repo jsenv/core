@@ -19748,79 +19748,86 @@ const cubicBezier = (t, initial, p1, p2, final) => {
   );
 };
 
-const getTimelineCurrentTime = () => {
-  return document.timeline.currentTime;
+/**
+ * What ticks the running transitions: one loop for the visual ones, one for the
+ * others, each running only while something is registered on it.
+ *
+ * A loop left running for nothing is not free: a main frame asked for at every
+ * frame restyles whatever CSS animation plays in the page, including those the
+ * compositor would have played alone.
+ */
+
+const createTimeline = ({ requestTick, cancelTick, readTickTime }) => {
+  const callbackSet = new Set();
+  let tickRequest = null;
+  // Requesting a tick is not enough for the tick time to be right: it has to
+  // have come.
+  let isTicking = false;
+
+  const tick = () => {
+    tickRequest = null;
+    isTicking = true;
+    for (const callback of callbackSet) {
+      callback();
+    }
+    // A callback registered during the tick may have requested the next one.
+    if (callbackSet.size && tickRequest === null) {
+      tickRequest = requestTick(tick);
+    }
+  };
+
+  return {
+    add: (callback) => {
+      callbackSet.add(callback);
+      if (tickRequest === null) {
+        tickRequest = requestTick(tick);
+      }
+    },
+    remove: (callback) => {
+      callbackSet.delete(callback);
+      if (callbackSet.size) {
+        return;
+      }
+      isTicking = false;
+      if (tickRequest !== null) {
+        cancelTick(tickRequest);
+        tickRequest = null;
+      }
+    },
+    // At rest the time of the last tick is arbitrarily old.
+    getCurrentTime: () => {
+      return isTicking ? readTickTime() : performance.now();
+    },
+  };
 };
 
-const visualCallbackSet = new Set();
-const backgroundCallbackSet = new Set();
+// The time of the frame, so that everything drawn in one frame agrees on it.
+// Firefox stops this clock on a page that draws nothing.
+const visualTimeline = createTimeline({
+  requestTick: (tick) => requestAnimationFrame(tick),
+  cancelTick: (request) => cancelAnimationFrame(request),
+  readTickTime: () => document.timeline.currentTime,
+});
+// We need setTimeout to animate things like volume because requestAnimationFrame would be killed when tab is not visible
+// while we might want to fadeout volume when leaving the page for instance
+const backgroundTimeline = createTimeline({
+  requestTick: (tick) => setTimeout(tick, 16), // roughly 60fps
+  cancelTick: (request) => clearTimeout(request),
+  readTickTime: () => performance.now(),
+});
+const timelineFor = (isVisual) => {
+  return isVisual ? visualTimeline : backgroundTimeline;
+};
+
+const getTimelineCurrentTime = (isVisual) => {
+  return timelineFor(isVisual).getCurrentTime();
+};
 const addOnTimeline = (callback, isVisual) => {
-  if (isVisual) {
-    visualCallbackSet.add(callback);
-  } else {
-    backgroundCallbackSet.add(callback);
-  }
+  timelineFor(isVisual).add(callback);
 };
 const removeFromTimeline = (callback, isVisual) => {
-  if (isVisual) {
-    visualCallbackSet.delete(callback);
-  } else {
-    backgroundCallbackSet.delete(callback);
-  }
+  timelineFor(isVisual).remove(callback);
 };
-
-// We need setTimeout to animate things like volume because requestAnimationFrame would be killed when tab is not visible
-// while we might want to fadeout volumn when leaving the page for instance
-const createBackgroundUpdateLoop = () => {
-  let timeout;
-  const update = () => {
-    for (const backgroundCallback of backgroundCallbackSet) {
-      backgroundCallback();
-    }
-    timeout = setTimeout(update, 16); // roughly 60fps
-  };
-  return {
-    start: () => {
-      timeout = setTimeout(update, 16);
-    },
-    stop: () => {
-      clearTimeout(timeout);
-    },
-  };
-};
-// For visual things we use animation frame which is more performant and made for this
-const createAnimationFrameLoop = () => {
-  let animationFrame = null;
-  const update = () => {
-    for (const visualCallback of visualCallbackSet) {
-      visualCallback();
-    }
-    animationFrame = requestAnimationFrame(update);
-  };
-  return {
-    start: () => {
-      animationFrame = requestAnimationFrame(update);
-    },
-    stop: () => {
-      cancelAnimationFrame(animationFrame);
-    },
-  };
-};
-const backgroundUpdateLoop = createBackgroundUpdateLoop();
-const animationUpdateLoop = createAnimationFrameLoop();
-
-let timelineIsRunning = false;
-const startTimeline = () => {
-  if (timelineIsRunning) {
-    return;
-  }
-  timelineIsRunning = true;
-  backgroundUpdateLoop.start();
-  animationUpdateLoop.start();
-};
-if (typeof document === "object") {
-  startTimeline();
-}
 
 // Default lifecycle methods that do nothing
 const LIFECYCLE_DEFAULT = {
@@ -20255,7 +20262,7 @@ const createTimelineTransition = ({
 
   let lastUpdateTime = -1;
   const timeChangeCallback = () => {
-    const timelineCurrentTime = getTimelineCurrentTime();
+    const timelineCurrentTime = getTimelineCurrentTime(isVisual);
 
     {
       const SUSPICIOUS_FRAME_DURATION_MS = 4000;
@@ -20275,7 +20282,12 @@ const createTimelineTransition = ({
       }
     }
 
-    const msElapsedSinceStart = timelineCurrentTime - transition.baseTime;
+    // A frame is dated from when it began, which can be before the transition
+    // it is the first frame of was started.
+    const msElapsedSinceStart =
+      timelineCurrentTime < transition.baseTime
+        ? 0
+        : timelineCurrentTime - transition.baseTime;
     const msRemaining = transition.duration - msElapsedSinceStart;
 
     if (
@@ -20332,7 +20344,8 @@ const createTimelineTransition = ({
       setup: (transition) => {
         // Handle timeline management
         lastUpdateTime = -1;
-        transition.baseTime = transition.startTime = getTimelineCurrentTime();
+        transition.baseTime = transition.startTime =
+          getTimelineCurrentTime(isVisual);
         // Calculate remaining frames based on remaining progress
         const remainingProgress = 1 - transition.progress;
         const remainingDuration = transition.duration * remainingProgress;
@@ -20358,10 +20371,10 @@ const createTimelineTransition = ({
         };
       },
       pause: (transition) => {
-        const pauseTime = getTimelineCurrentTime();
+        const pauseTime = getTimelineCurrentTime(isVisual);
         onTimelineNotNeeded();
         return () => {
-          const pausedDuration = getTimelineCurrentTime() - pauseTime;
+          const pausedDuration = getTimelineCurrentTime(isVisual) - pauseTime;
           transition.baseTime += pausedDuration;
           // Only adjust lastUpdateTime if it was set (not -1)
           if (lastUpdateTime !== -1) {
@@ -20371,7 +20384,7 @@ const createTimelineTransition = ({
         };
       },
       updateTarget: (transition) => {
-        transition.baseTime = getTimelineCurrentTime();
+        transition.baseTime = getTimelineCurrentTime(isVisual);
         // Don't reset lastUpdateTime - we want visual continuity for smooth target updates
         // Recalculate remaining frames from current progress
         const remainingProgress = 1 - transition.progress;

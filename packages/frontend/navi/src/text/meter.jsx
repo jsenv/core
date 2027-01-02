@@ -6,14 +6,6 @@ import { useAccentColorAttributes } from "../utils/use_accent_color_attributes.j
 import { Quantity } from "./quantity.jsx";
 
 const css = /* css */ `
-  /* Typed so that [data-transition] can move the fill's edge: a mask's
-     gradient does not interpolate, a length does. */
-  @property --x-meter-fill-end {
-    syntax: "<length-percentage>";
-    inherits: false;
-    initial-value: 0px;
-  }
-
   @layer navi {
     .navi_meter {
       --loader-color: var(--navi-loader-color);

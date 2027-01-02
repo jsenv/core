@@ -99,6 +99,7 @@ const DOUBLE_CLICK_SLOP_DEFAULT = 30;
 // movement is over, so a duration living only in the stylesheet would be a timing
 // JS has to know and cannot read reliably.
 const SETTLE_DURATION_MS = 200;
+const SETTLE_DURATION = `${SETTLE_DURATION_MS}ms`;
 
 // Read off the element or off any ancestor carrying it, so a whole list is tuned
 // in one place and a stylesheet can read the same value.
@@ -127,7 +128,8 @@ const LONGPRESS = "longpress";
 // finger (see LONGPRESS_FOLLOWS_VALUE).
 const LONGPRESS_MOVE = "longpress_move";
 const LONGPRESS_END = "longpress_end";
-// The value data-longpress wears when the hold follows the finger.
+// The value data-longpress wears when the hold follows the finger. Written out
+// in the CSS below.
 const LONGPRESS_FOLLOWS_VALUE = "follow";
 const DOUBLE_CLICK = "double_click";
 const SINGLE_CLICK = "single_click";
@@ -169,7 +171,7 @@ import.meta.css = /* css */ `
      wait is only heard where touch-action says something else than auto. At zero
      specificity, so a swipe declared beside it keeps its axis, and an
      application with nothing to scroll there can say none. */
-  :where([data-longpress="${LONGPRESS_FOLLOWS_VALUE}"]) {
+  :where([data-longpress="follow"]) {
     touch-action: manipulation;
   }
 
@@ -241,7 +243,9 @@ import.meta.css = /* css */ `
   /* No transition while the finger holds it — the element is where the hand put
      it — and one when the hand lets go. */
   [data-swipe-settling] {
-    transition: translate ${SETTLE_DURATION_MS}ms ease-out;
+    transition-property: translate;
+    transition-duration: ${SETTLE_DURATION};
+    transition-timing-function: ease-out;
   }
 `;
 

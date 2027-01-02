@@ -241,27 +241,6 @@ const LEAD_NAMES = [AREA_NAME, "root"];
 // included).
 
 const css = /* css */ `
-  /* The values a type publishes (see the types below): the only ones this
-     sheet declares on the root rather than on ::view-transition, because JS
-     reads them there (the covered page, the keyframes the furniture travels
-     by — see transition_furniture.js), and an application's own type publishes
-     them there too. Not inherited, though: a value every element inherits,
-     changed on the root, restyles the whole document — and these change as
-     the movement starts, in the frame the browser photographs the page being
-     left. The pictures that play the keyframes take them explicitly; the
-     covered page is read by JS alone. */
-  @property --navi-route-transition-leave {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --navi-route-transition-enter {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --navi-route-transition-covered {
-    syntax: "*";
-    inherits: false;
-  }
   :root::view-transition,
   :root::view-transition-group(*),
   :root::view-transition-image-pair(*),

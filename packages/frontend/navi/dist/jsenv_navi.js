@@ -58,6 +58,407 @@ Each one builds its own contexts, stores and registries, so what one holds is in
 installImportMetaCssBuild(import.meta);
 
 /**
+ * Every custom property navi registers (`@property`) for the components whose
+ * sheet is adopted when they first render.
+ *
+ * Registering a property makes the browser restyle the whole document, whoever
+ * reads the property. Written in the sheet of the component, that is paid in
+ * the middle of the page's life, each time a component shows for the first
+ * time: a popup opening, a page being navigated to. Here, it is adopted with
+ * the tokens, before anything is rendered.
+ *
+ * So a property a component registers goes here, its rules staying with the
+ * component. The exception is a module that assigns its css as it is imported
+ * (layout/safe_area.js, control/interaction/interaction_press.js).
+ *
+ * `syntax: "*"` keeps a property untyped: var() substitutes it as it does an
+ * unregistered one, fallback included. Those are registered only to stop being
+ * inherited.
+ */
+
+const css$1l = /* css */ `@property --container-position-room-top {
+  syntax: "*";
+  inherits: false
+}
+
+@property --container-position-room-right {
+  syntax: "*";
+  inherits: false
+}
+
+@property --container-position-room-bottom {
+  syntax: "*";
+  inherits: false
+}
+
+@property --container-position-room-left {
+  syntax: "*";
+  inherits: false
+}
+
+@property --container-position-remaining-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --container-position-remaining-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-cut-top-at-area {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-cut-right-at-area {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-cut-bottom-at-area {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-cut-left-at-area {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-cut-top {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-cut-right {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-cut-bottom {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-cut-left {
+  syntax: "*";
+  inherits: false
+}
+
+@property --anchor-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --anchor-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --anchor-inner-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --anchor-inner-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --dialog-stack-order {
+  syntax: "*";
+  inherits: false
+}
+
+@property --dialog-min-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --dialog-max-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --dialog-min-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --dialog-max-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-dialog-container-spacing {
+  syntax: "*";
+  inherits: false
+}
+
+@property --dialog-maxmax-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --dialog-maxmax-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-dialog-max-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-dialog-max-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --popover-stack-order {
+  syntax: "*";
+  inherits: false
+}
+
+@property --popover-min-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --popover-max-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --popover-min-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --popover-max-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --popover-maxmax-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popover-max-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popover-max-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-group-top {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-group-left {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-group-width {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-group-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-group-padding {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-popup-group-clip {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-bottom-sheet-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-bottom-sheet-max-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-bottom-sheet-collapsed-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --x-bottom-sheet-body-grab-height {
+  syntax: "*";
+  inherits: false
+}
+
+@property --slide-travel-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --x-step-list-fill-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-meter-fill-end {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --navi-route-transition-leave {
+  syntax: "*";
+  inherits: false
+}
+
+@property --navi-route-transition-enter {
+  syntax: "*";
+  inherits: false
+}
+
+@property --navi-route-transition-covered {
+  syntax: "*";
+  inherits: false
+}
+
+@property --navi-transition-cover-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --navi-transition-cover-right {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --navi-transition-cover-bottom {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --navi-transition-cover-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --navi-route-row-pin {
+  syntax: "*";
+  inherits: false
+}
+
+@property --navi-route-row-landing {
+  syntax: "*";
+  inherits: false
+}
+
+@property --navi-route-row-stand {
+  syntax: "*";
+  inherits: false
+}
+
+@property --navi-route-row-column {
+  syntax: "*";
+  inherits: false
+}
+
+@property --navi-route-row-travel-column {
+  syntax: "*";
+  inherits: false
+}
+
+@property --list-group-label-height {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --navi-picker-container-font-size {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 16px;
+}
+
+@property --navi-edge-fade-size {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-edge-fade-top {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-edge-fade-right {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-edge-fade-bottom {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-edge-fade-left {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-edge-fade-inset-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-edge-fade-inset-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-edge-fade-inset-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --x-edge-fade-inset-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+`;
+import.meta.css = [css$1l, "@jsenv/navi/src/navi_css_properties.js"];
+
+installImportMetaCssBuild(import.meta);
+
+/**
  * Every z-index navi can be seen competing on, in one place, ordered.
  *
  * The point is the overview: reading this file must be enough to know what
@@ -80,7 +481,7 @@ installImportMetaCssBuild(import.meta);
  * any of these, and a number is the last resort, not the first tool.
  */
 
-const css$1i = /* css */ `@layer navi {
+const css$1k = /* css */ `@layer navi {
   :root {
     --navi-z-index-control-hovered: 1;
     --navi-z-index-control-focused: 2;
@@ -93,7 +494,7 @@ const css$1i = /* css */ `@layer navi {
   }
 }
 `;
-import.meta.css = [css$1i, "@jsenv/navi/src/navi_z_indexes.js"];
+import.meta.css = [css$1k, "@jsenv/navi/src/navi_z_indexes.js"];
 
 /**
  * How many `<Box mount="after-paint">` still wait for the paint to build what
@@ -1387,7 +1788,7 @@ const TAIL_STEP_GAP = 34;
 // Important, so the overflow the scroller is given, inline too, gives way.
 // The padding taking the room is a custom property inline, which nothing else
 // writes.
-const css$1h = /* css */ `[navi-wheel-tail-held] {
+const css$1j = /* css */ `[navi-wheel-tail-held] {
   overflow: hidden !important;
 }
 
@@ -1399,7 +1800,7 @@ const css$1h = /* css */ `[navi-wheel-tail-held] {
   padding-inline-end: var(--navi-wheel-tail-room) !important;
 }
 `;
-import.meta.css = [css$1h, "@jsenv/navi/src/utils/wheel_tail.js"];
+import.meta.css = [css$1j, "@jsenv/navi/src/utils/wheel_tail.js"];
 const HELD_ATTRIBUTE$1 = "navi-wheel-tail-held";
 const ROOM_PROPERTY = "--navi-wheel-tail-room";
 
@@ -18293,7 +18694,7 @@ installImportMetaCssBuild(import.meta);
 const URL_TARGET_ATTRIBUTE = "data-url-target";
 const URL_TARGET_BLOCK_ATTRIBUTE = "data-url-target-block";
 
-const css$1g = /* css */ `@layer navi {
+const css$1i = /* css */ `@layer navi {
   [data-url-target] {
     animation: navi_url_target var(--navi-url-target-duration, 2s)
         ease-out;
@@ -18311,7 +18712,7 @@ const css$1g = /* css */ `@layer navi {
   }
 }
 `;
-import.meta.css = [css$1g, "@jsenv/navi/src/nav/url_target/url_target.js"];
+import.meta.css = [css$1i, "@jsenv/navi/src/nav/url_target/url_target.js"];
 
 let urlTargetOptions = {
   block: "start",
@@ -19062,7 +19463,7 @@ const useActionStatus = (action) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$1f = /* css */`.action_error {
+const css$1h = /* css */`.action_error {
   background: #fdd;
   border: 1px solid red;
   margin-top: 0;
@@ -19103,7 +19504,7 @@ const ActionRenderer = ({
   children,
   disabled
 }) => {
-  import.meta.css = [css$1f, "@jsenv/navi/src/action/action_renderer.jsx"];
+  import.meta.css = [css$1h, "@jsenv/navi/src/action/action_renderer.jsx"];
   if (action === undefined) {
     throw new Error("ActionRenderer requires an action to render, but none was provided.");
   }
@@ -23800,7 +24201,7 @@ const BORDER_RADIUS_PROPERTY = "--navi-popup-lift-border-radius";
 // way the movement goes, the band being the anchor's.
 const SCENE_CUT_PROPERTY = "--navi-popup-lift-scene-cut";
 
-const css$1e = /* css */ `:root[data-navi-popup-lift] {
+const css$1g = /* css */ `:root[data-navi-popup-lift] {
   &::view-transition-group(navi-popup-lift), &::view-transition-old(navi-popup-lift), &::view-transition-new(navi-popup-lift), &::view-transition-group(root), &::view-transition-old(root), &::view-transition-new(root) {
     animation-duration: var(--navi-popup-lift-duration, .25s);
   }
@@ -23863,7 +24264,7 @@ const css$1e = /* css */ `:root[data-navi-popup-lift] {
 
 // Shared by Dialog and Popover, which both lift (a popover on its close only).
 const installPopupLiftCss = () => {
-  import.meta.css = [css$1e, "@jsenv/navi/src/layout/popup_lift.js"];
+  import.meta.css = [css$1g, "@jsenv/navi/src/layout/popup_lift.js"];
 };
 
 let releaseLiftInProgress = null;
@@ -26351,7 +26752,7 @@ installImportMetaCssBuild(import.meta);
  * (see calloutTemplate in callout.js).
  */
 
-const css$1d = /* css */`.navi_callout_status_icon {
+const css$1f = /* css */`.navi_callout_status_icon {
   --x-callout-status-icon-color: var(--navi-callout-neutral-color);
   box-sizing: border-box;
   aspect-ratio: 1;
@@ -26422,7 +26823,7 @@ const CalloutStatusIcon = ({
   status = "info",
   shape = "square"
 }) => {
-  import.meta.css = [css$1d, "@jsenv/navi/src/control/rules/callout/callout_status_icon.jsx"];
+  import.meta.css = [css$1f, "@jsenv/navi/src/control/rules/callout/callout_status_icon.jsx"];
   return jsx("span", {
     className: "navi_callout_status_icon",
     "data-status": status === "none" ? undefined : status,
@@ -26469,7 +26870,7 @@ const SPENT_PRESS_EVENT_TYPES = [
 const LAYER_SELECTOR =
   '[popover], dialog:not([navi-popup-group]:not(:modal)), [navi-control="popover"], [navi-control="dialog"]';
 
-const css$1c = /* css */ `
+const css$1e = /* css */ `
   /* jsenv-css-opaque: same as dialog.jsx, cascade order. */
   @layer navi {
     .navi_callout {
@@ -26824,7 +27225,7 @@ const openCallout = (
     debug = () => {},
   } = {},
 ) => {
-  import.meta.css = [css$1c, "@jsenv/navi/src/control/rules/callout/callout.js"];
+  import.meta.css = [css$1e, "@jsenv/navi/src/control/rules/callout/callout.js"];
   if (debug === true) {
     debug = (e, ...args) => console.debug(`"${e.type}" -> `, ...args);
   }
@@ -33452,6 +33853,7 @@ const DOUBLE_CLICK_SLOP_DEFAULT = 30;
 // movement is over, so a duration living only in the stylesheet would be a timing
 // JS has to know and cannot read reliably.
 const SETTLE_DURATION_MS = 200;
+const SETTLE_DURATION = `${SETTLE_DURATION_MS}ms`;
 
 // Read off the element or off any ancestor carrying it, so a whole list is tuned
 // in one place and a stylesheet can read the same value.
@@ -33474,122 +33876,65 @@ const LONGPRESS = "longpress";
 // finger (see LONGPRESS_FOLLOWS_VALUE).
 const LONGPRESS_MOVE = "longpress_move";
 const LONGPRESS_END = "longpress_end";
-// The value data-longpress wears when the hold follows the finger.
+// The value data-longpress wears when the hold follows the finger. Written out
+// in the CSS below.
 const LONGPRESS_FOLLOWS_VALUE = "follow";
 const DOUBLE_CLICK = "double_click";
 const SINGLE_CLICK = "single_click";
 
-import.meta.css = /* css */ [`
-  /* Declared, so the browser sees a NUMBER it can interpolate and calculate with:
-     what a swipe reveals behind the element is drawn from this, and an undeclared
-     custom property only ever jumps from one value to the next. Both inherited,
-     because what is drawn from them is drawn by a CHILD of the swiped element:
-     the trail behind a row is inside the row, and a value that stopped at the
-     element itself would reach 0 exactly where it is read. */
-  @property --swipe-progress {
-    syntax: "<number>";
-    inherits: true;
-    initial-value: 0;
-  }
-  @property --swipe-pulled {
-    syntax: "<length>";
-    inherits: true;
-    initial-value: 0px;
-  }
+import.meta.css = /* css */ [`@property --swipe-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
 
-  /* What a touch may do on an element that takes a swipe: the axis the swipe walks
-     is taken, the other is left to the page — so a row is swiped sideways and the
-     list still scrolls under the same finger. */
-  [data-swipe="x"] {
-    touch-action: pan-y;
-  }
-  [data-swipe="y"] {
-    touch-action: pan-x;
-  }
-  [data-swipe="xy"] {
-    touch-action: none;
-  }
-  /* A hold that follows the finger owns its movement once it fired, and only
-     then: a finger that does not wait is scrolling, whatever scrolls around the
-     element. What keeps the page still after the hold is the touchmove refused
-     from there (see keepTouchFromScrolling), and a refusal that comes after a
-     wait is only heard where touch-action says something else than auto. At zero
-     specificity, so a swipe declared beside it keeps its axis, and an
-     application with nothing to scroll there can say none. */
-  :where([data-longpress="${LONGPRESS_FOLLOWS_VALUE}"]) {
-    touch-action: manipulation;
-  }
+@property --swipe-pulled {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
 
-  /* Two taps in the same place are the browser's own zoom gesture, and a browser
-     holding one back holds the click back with it. Taking that gesture is also
-     what removes the delay a click is kept for while the browser waits to see a
-     second tap. At zero specificity, so anything else saying what a touch may do
-     here wins: the swipe above, a pan-zoom surface in its own stylesheet. */
-  :where([data-double-click]) {
-    touch-action: manipulation;
-  }
+[data-swipe="x"] {
+  touch-action: pan-y;
+}
 
-  /* iOS shows its callout (Copy / Look Up) and selects the word under the finger on
-     a press held still, and does not always route that through an event that can be
-     refused. Same reason as the drag sources in @jsenv/dom: it has to be true
-     before the finger lands. */
-  [data-longpress] {
-    -webkit-touch-callout: none;
-  }
+[data-swipe="y"] {
+  touch-action: pan-x;
+}
 
-  /* And nothing under any of these gestures is text to select. Each answers the
-     press itself — what a finger held still means, what a finger leaving sideways
-     means, what a hand doing it twice means — while the browser answers that same
-     press with a selection of its own: the word under the thumb, blue, with
-     handles, still there once the press is over, and under a mouse the word a
-     double click lands on. The callout above is the iOS half of it; this is what
-     the other engines make of the same press, said to a mouse too, which cannot
-     finish a selection begun where the press is a gesture.
-     Prefixed too: Safari only took the property unprefixed at 17. */
-  [data-longpress],
-  [data-swipe],
-  [data-double-click] {
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  /* Except what never answered that press: something saying its press is its own
-     business, a layer OVER the element, and a field, whose caret is placed by
-     dragging through its text — a door that only looks like one has no text of its
-     own to place a caret in. The same list, read for the same reason, as the drag
-     sources in @jsenv/dom (see DRAG_IGNORED_SELECTOR in drag_to.js). A layer a
-     hold opens under the finger is not selected by that same press: the hold
-     refuses the selection until the finger lifts (see waitForPressHeld).
-     Given as text and not as auto: auto computes to none under a parent that is
-     none, so it would give back nothing. */
-  :is([data-longpress], [data-swipe], [data-double-click])
-    :is(
-      [data-drag-ignore],
-      [popover],
-      dialog:not([navi-popup-group]:not(:modal))
-    ),
-  :is([data-longpress], [data-swipe], [data-double-click])
-    :is(input:not([data-press-only]), textarea),
-  :is([data-longpress], [data-swipe], [data-double-click])
-    :is([contenteditable=""], [contenteditable="true"]) {
-    user-select: text;
-    -webkit-user-select: text;
-  }
+[data-swipe="xy"] {
+  touch-action: none;
+}
 
-  /* The element follows the finger. The translate property rather than a transform,
-     so whatever transform the element (or its theme) already has is left alone. */
-  [data-swiping="left"],
-  [data-swiping="right"] {
-    translate: var(--swipe-pulled) 0;
-  }
-  [data-swiping="up"],
-  [data-swiping="down"] {
-    translate: 0 var(--swipe-pulled);
-  }
-  /* No transition while the finger holds it — the element is where the hand put
-     it — and one when the hand lets go. */
-  [data-swipe-settling] {
-    transition: translate ${SETTLE_DURATION_MS}ms ease-out;
-  }
+:where([data-longpress="follow"]), :where([data-double-click]) {
+  touch-action: manipulation;
+}
+
+[data-longpress] {
+  -webkit-touch-callout: none;
+}
+
+[data-longpress], [data-swipe], [data-double-click] {
+  user-select: none;
+}
+
+:is([data-longpress], [data-swipe], [data-double-click]) :is([data-drag-ignore], [popover], dialog:not([navi-popup-group]:not(:modal))), :is([data-longpress], [data-swipe], [data-double-click]) :is(input:not([data-press-only]), textarea), :is([data-longpress], [data-swipe], [data-double-click]) :is([contenteditable=""], [contenteditable="true"]) {
+  user-select: text;
+}
+
+[data-swiping="left"], [data-swiping="right"] {
+  translate: var(--swipe-pulled) 0;
+}
+
+[data-swiping="up"], [data-swiping="down"] {
+  translate: 0 var(--swipe-pulled);
+}
+
+[data-swipe-settling] {
+  transition-property: translate;
+  transition-duration: ${SETTLE_DURATION};
+  transition-timing-function: ease-out;
+}
 `, "@jsenv/navi/src/control/interaction/interaction_press.js"];
 
 defineInteractionDetector({
@@ -43042,6 +43387,11 @@ const LAYOUT_PROPS = {
   grid: () => {},
   gridTemplateColumns: PASS_THROUGH,
   gridTemplateRows: PASS_THROUGH,
+  gridAutoFlow: PASS_THROUGH,
+  gridAutoColumns: PASS_THROUGH,
+  gridAutoRows: PASS_THROUGH,
+  containerType: PASS_THROUGH,
+  containerName: PASS_THROUGH,
   display: PASS_THROUGH, // in case people write "display: none" (even if hidden prop is recommended)
   row: () => {},
   column: () => {},
@@ -43066,6 +43416,7 @@ const OUTER_PROPS = {
 
   // not really related to flow but should be on the container element if any
   pointerEvents: PASS_THROUGH,
+  touchAction: PASS_THROUGH,
   viewTransitionName: PASS_THROUGH,
   viewTransitionClass: PASS_THROUGH,
 };
@@ -43325,6 +43676,8 @@ const POSITION_PROPS = {
   // the whole page, fixed bars included.
   isolation: PASS_THROUGH,
   order: PASS_THROUGH,
+  gridColumn: PASS_THROUGH,
+  gridRow: PASS_THROUGH,
   left: (value) => {
     return { left: value === true ? 0 : value };
   },
@@ -43424,6 +43777,8 @@ const TYPO_PROPS = {
   font: applyOnCSSProp("fontFamily"),
   fontFamily: PASS_THROUGH,
   fontWeight: PASS_THROUGH,
+  fontStretch: PASS_THROUGH,
+  fontVariantNumeric: PASS_THROUGH,
   size: applyOnCSSProp("fontSize"),
   fontSize: PASS_THROUGH,
   bold: applyToCssPropWhenTruthy("fontWeight", "bold", "normal"),
@@ -43445,6 +43800,8 @@ const TYPO_PROPS = {
   uppercase: applyToCssPropWhenTruthy("textTransform", "uppercase", "none"),
   lowercase: applyToCssPropWhenTruthy("textTransform", "lowercase", "none"),
   letterSpacing: PASS_THROUGH,
+  textWrap: PASS_THROUGH,
+  overflowWrap: PASS_THROUGH,
   // How many lines before truncation, for anything that is not a `Text`.
   // On a `Text`, `maxLines` is the prop to use and it does more than this
   // mapping (block display, min-width, white-space per tag) — see
@@ -43536,7 +43893,11 @@ const VISUAL_PROPS = {
   overflowX: PASS_THROUGH,
   overflowY: PASS_THROUGH,
   overflowClipMargin: PASS_THROUGH,
+  overscrollBehavior: PASS_THROUGH,
+  overscrollBehaviorX: PASS_THROUGH,
+  overscrollBehaviorY: PASS_THROUGH,
   objectFit: PASS_THROUGH,
+  objectPosition: PASS_THROUGH,
   accentColor: PASS_THROUGH,
   scrollbarWidth: PASS_THROUGH,
   scrollbarGutter: PASS_THROUGH,
@@ -44092,6 +44453,136 @@ const TAG_NAME_TO_DEFAULT_DISPLAY = /*#__PURE__*/ (() => {
 const getDefaultDisplay = (tagName) => {
   const normalizedTagName = tagName.toLowerCase();
   return TAG_NAME_TO_DEFAULT_DISPLAY.get(normalizedTagName) || "inline";
+};
+
+installImportMetaCssBuild(import.meta);
+
+/**
+ * The fade at the edge of a scroller that has more past it (`edgeFade` on a
+ * Box and on a List).
+ *
+ * Driven by a scroll timeline on the scroller itself: each edge fades in over
+ * the first pixels hidden past it, so an edge with nothing behind is sharp, and
+ * a box that does not overflow has no timeline and no fade. A browser without
+ * scroll timelines draws every edge sharp: a fade standing there for good would
+ * say there is more where there is not.
+ *
+ * One mask per axis, both on every scroller, and only the axis that scrolls is
+ * animated: a cross axis that merely clips has a scroll range too as soon as a
+ * pixel sticks out of it, and its timeline would fade that edge.
+ */
+
+const css$1d = /* css */ `@keyframes navi_edge_fade_top {
+  to {
+    --x-edge-fade-top: 1;
+  }
+}
+
+@keyframes navi_edge_fade_right {
+  to {
+    --x-edge-fade-right: 1;
+  }
+}
+
+@keyframes navi_edge_fade_bottom {
+  to {
+    --x-edge-fade-bottom: 1;
+  }
+}
+
+@keyframes navi_edge_fade_left {
+  to {
+    --x-edge-fade-left: 1;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  [data-edge-fade] {
+    --x-edge-fade-start-range: 0px var(--navi-edge-fade-size);
+    --x-edge-fade-end-range: calc(100% - var(--navi-edge-fade-size)) 100%;
+    outline-offset: calc(-1 * var(--navi-focus-outline-width));
+    mask-composite: intersect;
+    mask-image: linear-gradient(to bottom,
+          #000 var(--x-edge-fade-inset-top),
+          transparent var(--x-edge-fade-inset-top),
+          #000
+            calc(var(--x-edge-fade-inset-top) + var(--x-edge-fade-top) *
+                var(--navi-edge-fade-size)),
+          #000
+            calc(100% - var(--x-edge-fade-inset-bottom) - var(--x-edge-fade-bottom) *
+                var(--navi-edge-fade-size)),
+          transparent calc(100% - var(--x-edge-fade-inset-bottom)),
+          #000 calc(100% - var(--x-edge-fade-inset-bottom))),
+        linear-gradient(to right,
+          #000 var(--x-edge-fade-inset-left),
+          transparent var(--x-edge-fade-inset-left),
+          #000
+            calc(var(--x-edge-fade-inset-left) + var(--x-edge-fade-left) *
+                var(--navi-edge-fade-size)),
+          #000
+            calc(100% - var(--x-edge-fade-inset-right) - var(--x-edge-fade-right) *
+                var(--navi-edge-fade-size)),
+          transparent calc(100% - var(--x-edge-fade-inset-right)),
+          #000 calc(100% - var(--x-edge-fade-inset-right)));
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+
+  [data-edge-fade="x"] {
+    animation-name: navi_edge_fade_left, navi_edge_fade_right;
+    animation-direction: normal, reverse;
+    animation-timeline: scroll(self x), scroll(self x);
+    animation-range: var(--x-edge-fade-start-range), var(--x-edge-fade-end-range);
+
+    &:dir(rtl) {
+      animation-name: navi_edge_fade_right, navi_edge_fade_left;
+    }
+  }
+
+  [data-edge-fade="y"] {
+    animation-name: navi_edge_fade_top, navi_edge_fade_bottom;
+    animation-direction: normal, reverse;
+    animation-timeline: scroll(self y), scroll(self y);
+    animation-range: var(--x-edge-fade-start-range), var(--x-edge-fade-end-range);
+  }
+
+  [data-edge-fade="xy"] {
+    animation-name: navi_edge_fade_top, navi_edge_fade_bottom, navi_edge_fade_left, navi_edge_fade_right;
+    animation-direction: normal, reverse, normal, reverse;
+    animation-timeline: scroll(self y), scroll(self y), scroll(self x), scroll(self x);
+    animation-range: var(--x-edge-fade-start-range), var(--x-edge-fade-end-range),
+        var(--x-edge-fade-start-range), var(--x-edge-fade-end-range);
+
+    &:dir(rtl) {
+      animation-name: navi_edge_fade_top, navi_edge_fade_bottom, navi_edge_fade_right, navi_edge_fade_left;
+    }
+  }
+}
+`;
+
+const EDGE_FADE_SIZE_DEFAULT = "1.5rem";
+
+/**
+ * @param {boolean|number|string} edgeFade `true` for the default size.
+ * @param {"x"|"y"|"xy"} axes The axes that scroll.
+ * @returns {{attribute: string, size: string}|null} What goes in
+ *   `data-edge-fade`, and the length to write in `--navi-edge-fade-size`.
+ */
+const resolveEdgeFade = (edgeFade, axes) => {
+  if (!edgeFade || !axes) {
+    return null;
+  }
+  import.meta.css = [css$1d, "@jsenv/navi/src/box/edge_fade.js"];
+  return {
+    attribute: axes,
+    size:
+      edgeFade === true
+        ? EDGE_FADE_SIZE_DEFAULT
+        : typeof edgeFade === "number"
+          ? `${edgeFade}px`
+          : edgeFade,
+  };
 };
 
 /**
@@ -44743,6 +45234,10 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  *   and cuts what sticks out along the other. Given an `id`, the box comes back
  *   where it was left, in pixels, when its page is come back to or reloaded; the
  *   `id` then names one scroller of the app.
+ * @param {boolean|number|string} [edgeFade] For a scrolling box: each edge with
+ *   more past it fades, and is sharp once the end is reached. A number (px) or
+ *   a length sets how far (1.5rem). With a `body`, goes on the `body`. Not for a
+ *   reversed column. See docs/scroll.md.
  * @param {boolean} [scrollResetOnNavigation=false] For a scrolling box with an
  *   `id`: opens at its start on every return, keeping nothing.
  * @param {boolean} [header] A part that stays put at the top of the scrolling
@@ -44908,7 +45403,7 @@ const computeBox = (props, parentBoxFlow) => {
     baseClassName,
     className,
     // style management
-    style,
+    style: styleProp,
     styleCSSVars = STYLE_CSS_VARS_DEFAULT,
     basePseudoState,
     pseudoState,
@@ -44949,12 +45444,14 @@ const computeBox = (props, parentBoxFlow) => {
     // answer (see self_interactions.js).
     selfInteractions,
     scrollResetOnNavigation,
+    edgeFade,
     ...rest
   } = props;
   if (selfInteractions) {
     rest[SELF_INTERACTIONS_ATTRIBUTE] = selfInteractionsAttributeValue(selfInteractions);
   }
   let as = asProp;
+  let style = styleProp;
 
   // A box that scrolls is what gives header/footer/body their meaning, and
   // saying overflow="auto" is already saying it — no second prop for the same
@@ -45014,6 +45511,19 @@ const computeBox = (props, parentBoxFlow) => {
     }
     if (flush) {
       rest["data-body-flush"] = "";
+    }
+  }
+  if (edgeFade) {
+    const axes = rest["data-scrollable"] || (body ? "y" : "");
+    const fade = resolveEdgeFade(edgeFade, axes);
+    if (fade) {
+      rest["data-edge-fade"] = fade.attribute;
+      style = {
+        "--navi-edge-fade-size": fade.size,
+        // What is scrolled into view stops before the fade, not under it.
+        "scrollPadding": `max(var(--navi-scroll-padding, var(--navi-s)), ${fade.size})`,
+        ...(typeof style === "string" ? normalizeStyles(style, "css") : style)
+      };
     }
   }
   // A box that paints something of its own, or that insets what it holds, is
@@ -48062,7 +48572,7 @@ const keepLeavingPages = () => {
   };
 };
 const LEAVING_ATTRIBUTE = "data-navi-route-leaving";
-const css$1b = /* css */`[data-navi-route-leaving] {
+const css$1c = /* css */`[data-navi-route-leaving] {
   display: none !important;
 }
 `;
@@ -48563,7 +49073,7 @@ const useContentKeepingLeavingPages = (branch, readShownBranch, parentPage) => {
       page
     };
   }
-  import.meta.css = [css$1b, "@jsenv/navi/src/nav/route.jsx"];
+  import.meta.css = [css$1c, "@jsenv/navi/src/nav/route.jsx"];
   // The markers come before the page arriving, so that their refs run before
   // any of its own (see hideLeavingPage).
   const children = [];
@@ -50364,31 +50874,7 @@ const isOutOfReach = (element) => {
 
 installImportMetaCssBuild(import.meta);
 
-const TRANSITION_WINDOW_CSS = /* css */ `@property --navi-transition-cover-top {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0;
-}
-
-@property --navi-transition-cover-right {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0;
-}
-
-@property --navi-transition-cover-bottom {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0;
-}
-
-@property --navi-transition-cover-left {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0;
-}
-
-@layer navi {
+const TRANSITION_WINDOW_CSS = /* css */ `@layer navi {
   :root {
     --navi-transition-cover-top: 0px;
     --navi-transition-cover-right: 0px;
@@ -51047,22 +51533,7 @@ const LEAD_NAMES = [AREA_NAME, "root"];
 // the root pictures must NOT move (they carry the whole viewport, blank bands
 // included).
 
-const css$1a = /* css */`@property --navi-route-transition-leave {
-  syntax: "*";
-  inherits: false
-}
-
-@property --navi-route-transition-enter {
-  syntax: "*";
-  inherits: false
-}
-
-@property --navi-route-transition-covered {
-  syntax: "*";
-  inherits: false
-}
-
-:root::view-transition, :root::view-transition-group(*), :root::view-transition-image-pair(*), :root::view-transition-old(*), :root::view-transition-new(*) {
+const css$1b = /* css */`:root::view-transition, :root::view-transition-group(*), :root::view-transition-image-pair(*), :root::view-transition-old(*), :root::view-transition-new(*) {
   --navi-route-transition-leave: inherit;
   --navi-route-transition-enter: inherit;
 }
@@ -53210,7 +53681,7 @@ const describePage = ({
 // is the application's element as often as <RouteTransitionArea>, and is
 // only found as a movement starts.
 const installRouteTransitionCss = () => {
-  import.meta.css = [css$1a, "@jsenv/navi/src/nav/route_transition.jsx"];
+  import.meta.css = [css$1b, "@jsenv/navi/src/nav/route_transition.jsx"];
   installTransitionWindowCss();
   installTransitionFurnitureCss();
 };
@@ -53756,11 +54227,11 @@ const TAKEN_FROM_SNAP_ATTRIBUTE = "navi-taken-from-snap";
 // overflow it finds would write the take back as it ends, for good. The
 // attribute doubled to win over that hold, which hides the overflow: a snap
 // carries on through `overflow: hidden`.
-const css$19 = /* css */ `[navi-taken-from-snap][navi-taken-from-snap] {
+const css$1a = /* css */ `[navi-taken-from-snap][navi-taken-from-snap] {
   overflow: clip !important;
 }
 `;
-import.meta.css = [css$19, "@jsenv/navi/src/utils/snap_left_running.js"];
+import.meta.css = [css$1a, "@jsenv/navi/src/utils/snap_left_running.js"];
 
 const takenSet = new WeakSet();
 const endingMap = new Map();
@@ -53902,32 +54373,7 @@ const afterFrames = (count, callback) => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$18 = /* css */`@property --navi-route-row-pin {
-  syntax: "*";
-  inherits: false
-}
-
-@property --navi-route-row-landing {
-  syntax: "*";
-  inherits: false
-}
-
-@property --navi-route-row-stand {
-  syntax: "*";
-  inherits: false
-}
-
-@property --navi-route-row-column {
-  syntax: "*";
-  inherits: false
-}
-
-@property --navi-route-row-travel-column {
-  syntax: "*";
-  inherits: false
-}
-
-.navi_route_travel {
+const css$19 = /* css */`.navi_route_travel {
   flex-direction: column;
   display: flex;
   position: relative;
@@ -54106,7 +54552,7 @@ const RouteTravel = ({
   children,
   ...rest
 }) => {
-  import.meta.css = [css$18, "@jsenv/navi/src/nav/route_travel.jsx"];
+  import.meta.css = [css$19, "@jsenv/navi/src/nav/route_travel.jsx"];
   const rowRef = useRef();
   const liveRef = useRef();
   const picturesRef = useRef();
@@ -66544,22 +66990,44 @@ const isComposite = value => {
 const isPrimitive = value => !isComposite(value);
 
 installImportMetaCssBuild(import.meta);
-/**
- * The mark at the top-right corner of a control or an icon saying "something
- * waits for you here": `badge` on Icon, Button, Link and ControlSwap.Side all
- * draw it, so the corner, the size, the ring and what a screen reader hears are
- * decided once.
- *
- * The host is whatever box the mark is placed against — an icon's own box, a
- * button's frame, a link — and must be positioned; each host says so in its own
- * css. The mark sits across the corner rather than inside it, so it reads as on
- * top of the thing rather than part of its drawing.
- *
- * The ring is drawn in the paper's colour: it is what separates the mark from
- * what it overlaps (a bell's outline, a button's border), not a colour of its
- * own.
- */
+const css$18 = /* css */`.navi_visually_hidden {
+  white-space: nowrap;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  position: absolute;
+  overflow: hidden;
+}
+`;
 
+/**
+ * Words a screen reader reads and the page does not show: what a drawing says
+ * to the eye alone (the roof over a court, a crossed-out price).
+ *
+ * For the name of a control, `aria-label` on the control; for what a `badge`
+ * means, `badgeLabel`.
+ *
+ * @type {import("preact").FunctionComponent<{
+ *   as?: string,
+ *   children?: import("preact").ComponentChildren,
+ *   [key: string]: any,
+ * }>}
+ */
+const VisuallyHidden = ({
+  as = "span",
+  children,
+  ...rest
+}) => {
+  import.meta.css = [css$18, "@jsenv/navi/src/text/visually_hidden.jsx"];
+  return jsx(Box, {
+    as: as,
+    ...rest,
+    baseClassName: "navi_visually_hidden",
+    children: children
+  });
+};
+
+installImportMetaCssBuild(import.meta);
 const css$17 = /* css */`.navi_badge_mark {
   z-index: 1;
   box-shadow: 0 0 0 var(--navi-badge-mark-ring-width, max(1px, .1em))
@@ -66581,15 +67049,6 @@ const css$17 = /* css */`.navi_badge_mark {
   &[data-dot][data-on="icon"] {
     width: var(--navi-badge-mark-size, 40%);
   }
-}
-
-.navi_badge_mark_label {
-  white-space: nowrap;
-  clip-path: inset(50%);
-  width: 1px;
-  height: 1px;
-  position: absolute;
-  overflow: hidden;
 }
 `;
 
@@ -66620,10 +67079,8 @@ const BadgeMark = ({
 const BadgeMarkLabel = ({
   children
 }) => {
-  import.meta.css = [css$17, "@jsenv/navi/src/graphic/badge_mark.jsx"];
   // The leading space: it is read right after the host's own text.
-  return jsxs("span", {
-    className: "navi_badge_mark_label",
+  return jsxs(VisuallyHidden, {
     children: [" ", children]
   });
 };
@@ -67714,6 +68171,68 @@ time.navi_text {
     overflow: clip;
   }
 
+  & .navi_text_forms {
+    display: block;
+
+    &:before, &:after {
+      visibility: hidden;
+      height: 0;
+      display: block;
+      overflow: clip;
+    }
+
+    &:before {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      content: attr(data-form-long);
+    }
+
+    &:after {
+      white-space: nowrap;
+      content: attr(data-form-short);
+    }
+  }
+
+  & .navi_text_forms_row {
+    contain: inline-size;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    height: 1lh;
+    display: flex;
+
+    &[data-form-short]:before {
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      content: attr(data-form-short);
+      content: attr(data-form-short) / "";
+      flex: 0 0 100%;
+      align-self: flex-end;
+      min-width: 0;
+      margin-bottom: 1lh;
+      overflow: clip;
+    }
+  }
+
+  & .navi_text_form_long {
+    white-space: nowrap;
+    flex: 1 0 auto;
+    align-self: baseline;
+    margin-inline-start: -100%;
+    padding-bottom: 3lh;
+
+    &[data-form]:before {
+      content: attr(data-form);
+      content: attr(data-form) / "";
+    }
+  }
+
+  & .navi_text_forms_row > .navi_text_forms_row {
+    flex: 0 0 100%;
+    align-self: flex-end;
+    min-width: 0;
+    margin-bottom: 1lh;
+  }
+
   &[data-skeleton] {
     visibility: hidden;
     max-width: 100%;
@@ -67744,18 +68263,28 @@ time.navi_text {
     & .navi_text_skeleton {
       --x-skeleton-color: var(--skeleton-color, color-mix(in srgb, currentColor 22%, transparent));
       --x-skeleton-shimmer-color: var(--skeleton-shimmer-color, color-mix(in srgb, currentColor 20%, var(--x-skeleton-color)));
-      background: linear-gradient(90deg,
-          var(--x-skeleton-color) 25%,
-          var(--x-skeleton-shimmer-color) 50%,
-          var(--x-skeleton-color) 75%);
       border-radius: inherit;
-      background-size: 200% 100%;
       position: absolute;
       inset: 0;
+      overflow: clip;
+
+      &:before {
+        background: linear-gradient(90deg,
+            var(--x-skeleton-color) 25%,
+            var(--x-skeleton-shimmer-color) 50%,
+            var(--x-skeleton-color) 75%);
+        content: "";
+        background-size: 40% 100%;
+        width: 500%;
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+      }
     }
 
     &[data-loading] {
-      & .navi_text_skeleton {
+      & .navi_text_skeleton:before {
         animation: 1.5s infinite navi_text_skeleton_shimmer;
       }
     }
@@ -67764,11 +68293,11 @@ time.navi_text {
 
 @keyframes navi_text_skeleton_shimmer {
   0% {
-    background-position: 200% 0;
+    translate: -80%;
   }
 
   100% {
-    background-position: -200% 0;
+    translate: 0;
   }
 }
 
@@ -68078,6 +68607,7 @@ const shouldInjectSpacingBetween = (left, right) => {
  *   bold?: boolean,
  *   noWrap?: boolean,
  *   maxLines?: number,
+ *   shortForm?: string | string[],
  *   onTruncatedChange?: (truncated: boolean) => void,
  *   spacing?: string | number | import("preact").ComponentChildren,
  *   loading?: boolean,
@@ -68107,11 +68637,22 @@ const shouldInjectSpacingBetween = (left, right) => {
  *   content: `maxLines` sets `min-width: 0` here, but each `Box` between this
  *   one and the element that carries the width must set it too.
  *
+ * @param {string|string[]} [shortForm]
+ *   With `maxLines={1}`, the words that stand for the text when it does not fit
+ *   whole ("avec Mathias M." for "avec Mathias Moreau"), and that the ellipsis
+ *   cuts when they do not fit either. A list goes from the longest to the
+ *   shortest, and the first that fits is drawn. CSS alone decides. The text must be
+ *   strings. The document holds the text only: it is what a screen reader, a
+ *   copy and a test read. In a flex row the element takes the width of the
+ *   text and gives it back first; `minWidth="min-content"` has it stop at the
+ *   width of the short form, its neighbours giving way after that.
+ *
  * @param {(truncated: boolean) => void} [onTruncatedChange]
  *   Told whether `maxLines` cuts the text: once measured, then each time the
  *   answer changes — the text changing, the box resizing (a rotation, a wider
  *   column), a font arriving late. For a cut text that opens the whole of it
- *   on a press, and only when something is actually cut. While it is cut the
+ *   on a press, and only when something is actually cut. A `shortForm` shown in
+ *   its place counts as cut. While it is cut the
  *   element also wears `data-truncated`, for a rule to read. Nothing is
  *   measured or observed unless this is given; without `maxLines` nothing is
  *   ever cut.
@@ -68199,6 +68740,12 @@ const Text = props => {
       };
     }
   }
+  if (props.shortForm && props.maxLines !== 1 && props.maxLines !== "1") {
+    props = {
+      ...props,
+      shortForm: undefined
+    };
+  }
   if (props.onTruncatedChange) {
     return jsx(TextReportingTruncation, {
       ...props
@@ -68284,6 +68831,12 @@ const TextShrinkWrap = props => {
 // scroll extent holds the padding, so a text cut inside its end padding would
 // read as fitting.
 const isTextTruncated = (element, maxLines) => {
+  const longForm = element.querySelector(":scope > .navi_text_forms > .navi_text_forms_row > .navi_text_form_long");
+  if (longForm) {
+    // Wrapped out of sight: the short form stands in its place.
+    const row = longForm.parentElement;
+    return longForm.getBoundingClientRect().top >= row.getBoundingClientRect().bottom;
+  }
   if (maxLines === 1 || maxLines === "1") {
     const content = getContentEdges(element);
     // The ellipsis is painted over a line laid out at its full width. The
@@ -68515,9 +69068,17 @@ const TextOverflow = ({
   noWrap,
   spacing,
   capitalize,
+  shortForm,
   children,
   ...rest
 }) => {
+  if (shortForm) {
+    const forms = renderTextForms(children, shortForm, capitalize);
+    if (forms) {
+      children = forms;
+      capitalize = false;
+    }
+  }
   return jsx(Text, {
     block: true,
     as: "div"
@@ -68535,6 +69096,55 @@ const TextOverflow = ({
     spacing: spacing,
     capitalize: capitalize,
     children: children
+  });
+};
+const renderTextForms = (children, shortForm, capitalize) => {
+  const parts = toChildArray(children);
+  let long = "";
+  for (const part of parts) {
+    if (typeof part !== "string" && typeof part !== "number") {
+      return null;
+    }
+    long += part;
+  }
+  if (!long) {
+    return null;
+  }
+  const forms = [];
+  for (let form of [long, ...[shortForm].flat()]) {
+    if (!form) {
+      continue;
+    }
+    if (capitalize) {
+      form = capitalizeFirstLetter(form);
+    }
+    if (form !== forms.at(-1)) {
+      forms.push(form);
+    }
+  }
+  if (forms.length === 1) {
+    return null;
+  }
+  const shortest = forms.at(-1);
+  const renderRow = index => {
+    const nextIsShortest = index === forms.length - 2;
+    return jsxs("span", {
+      className: "navi_text_forms_row",
+      "data-form-short": nextIsShortest ? shortest : undefined,
+      children: [nextIsShortest ? null : renderRow(index + 1), index === 0 ? jsx("span", {
+        className: "navi_text_form_long",
+        children: forms[0]
+      }) : jsx("span", {
+        className: "navi_text_form_long",
+        "data-form": forms[index]
+      })]
+    });
+  };
+  return jsx("span", {
+    className: "navi_text_forms",
+    "data-form-long": forms[0],
+    "data-form-short": shortest,
+    children: renderRow(0)
   });
 };
 const saysWhiteSpace = ({
@@ -77668,6 +78278,9 @@ const InputSlot = ({
   });
 };
 
+// Whether the radios around here are the segments of one control.
+const RadioGroupSegmentedContext = createContext(false);
+
 installImportMetaCssBuild(import.meta);
 const css$Q = /* css */`@layer navi {
   .navi_radio {
@@ -77740,6 +78353,13 @@ const css$Q = /* css */`@layer navi {
     --height: auto;
     --outline-offset: 2px;
     --outline-width: 2px;
+  }
+
+  .navi_radio[data-variant="segment"] {
+    --margin: 0;
+    --outline-offset: 0px;
+    --width: auto;
+    --height: auto;
   }
 
   .navi_radio[data-variant="button"] {
@@ -77868,6 +78488,11 @@ const css$Q = /* css */`@layer navi {
     }
   }
 
+  &[data-variant="segment"] {
+    font-size: inherit;
+    font-family: inherit;
+  }
+
   &[data-variant="radio"] {
     border-radius: 50%;
     justify-content: center;
@@ -77979,7 +78604,7 @@ const InputRadioHeadless = props => {
     ...radioHostProps
   });
 };
-const VARIANT_SET = new Set(["icon", "button", "radio"]);
+const VARIANT_SET = new Set(["icon", "button", "radio", "segment"]);
 const InputRadioFieldInterface = props => {
   import.meta.css = [css$Q, "@jsenv/navi/src/control/input/input_radio.jsx"];
   const [radioRootProps, radioHostProps] = useCheckableProps(props);
@@ -77987,25 +78612,37 @@ const InputRadioFieldInterface = props => {
     icon,
     variant
   } = props;
-  let variantResolved = variant || (icon ? "icon" : "radio");
+  const segmented = useContext(RadioGroupSegmentedContext);
+  let variantResolved = variant || (segmented ? "segment" : icon ? "icon" : "radio");
   if (variant && !VARIANT_SET.has(variant)) {
     console.warn(`InputRadio: unsupported variant "${variant}". Falling back to "radio".`);
     variantResolved = "radio";
   }
   const {
     basePseudoState,
-    checked
+    checked,
+    children
   } = radioHostProps;
+  const isSegment = variantResolved === "segment";
+  const wordsId = useGeneratedId();
   const loading = basePseudoState[":-navi-loading"];
   const boxRef = useRef();
   // The icon is the app's drawing: the radio paints nothing with the accent.
-  const accentPainted = variantResolved !== "icon";
+  const accentPainted = variantResolved !== "icon" && !isSegment;
   useAccentColorAttributes(boxRef, props.accentColor, {
     elementSelector: ".navi_radio_accent_probe",
     enabled: accentPainted
   });
   let visualVNode;
-  if (variantResolved === "icon" || icon) {
+  if (isSegment) {
+    visualVNode = jsxs(Fragment, {
+      children: [icon, jsx("span", {
+        className: "navi_radio_words",
+        id: wordsId,
+        children: children
+      })]
+    });
+  } else if (variantResolved === "icon" || icon) {
     visualVNode = Array.isArray(icon) ? icon[checked ? 1 : 0] : icon;
   } else {
     // variantResolved === "radio"
@@ -78022,6 +78659,7 @@ const InputRadioFieldInterface = props => {
     icon: undefined,
     variant: undefined,
     "data-variant": variantResolved,
+    "navi-segment": isSegment ? "" : undefined,
     baseClassName: "navi_radio",
     pseudoStateSelector: ".navi_control_input",
     basePseudoState: basePseudoState,
@@ -78036,7 +78674,11 @@ const InputRadioFieldInterface = props => {
       inset: -1,
       color: "var(--loader-color)"
     }), visualVNode, jsx(RealInputRadio, {
-      ...radioHostProps
+      ...radioHostProps,
+      ...(isSegment ? {
+        "children": undefined,
+        "aria-labelledby": radioHostProps["aria-label"] === undefined ? radioHostProps["aria-labelledby"] ?? wordsId : radioHostProps["aria-labelledby"]
+      } : undefined)
     })]
   });
 };
@@ -80172,7 +80814,8 @@ const InputPseudoElements = ["::-navi-loader"];
  *   drawn. `"button"` is a button that stays pressed (a mode, show/hide, a
  *   setting), its children being its words and its accessible name; without
  *   children it is a square around its checkmark, or its `icon`, which takes an
- *   `[off, on]` pair.
+ *   `[off, on]` pair. A radio inside a `<RadioGroup segmented>` is drawn as one
+ *   of its positions, its children being its words and its accessible name.
  * @param {"discrete"} [buttonVariant] A checkbox drawn as that variant of
  *   `Button`, no box at rest and a wash on hover. Implies `variant="button"`.
  * @param {"GET"|"POST"|"PUT"|"PATCH"|"DELETE"} [actionVerb] What a plain
@@ -81569,12 +82212,12 @@ const useRequestSubmitThroughGates = ref => {
 
 installImportMetaCssBuild(import.meta);
 const css$M = /* css */`@layer navi {
-  .navi_group:not([data-vertical]) > :not([navi-out-of-flow]) ~ :not([navi-out-of-flow]) {
+  .navi_group:not([data-vertical]) > :nth-child(n+2 of :not([navi-out-of-flow])) {
     box-shadow: calc(var(--group-seam-width, 0px) * -1) 0 0 0
         var(--group-seam-color, transparent);
   }
 
-  .navi_group[data-vertical] > :not([navi-out-of-flow]) ~ :not([navi-out-of-flow]) {
+  .navi_group[data-vertical] > :nth-child(n+2 of :not([navi-out-of-flow])) {
     box-shadow: 0 calc(var(--group-seam-width, 0px) * -1) 0 0
         var(--group-seam-color, transparent);
   }
@@ -81602,15 +82245,15 @@ const css$M = /* css */`@layer navi {
   }
 
   &:not([data-vertical]) {
-    & > :not([navi-out-of-flow]) ~ :not([navi-out-of-flow]) {
-      margin-left: calc(var(--group-seam-width, 0px) - var(--border-width, var(--group-border-width)));
+    & > :nth-child(n+2 of :not([navi-out-of-flow])) {
+      margin-left: var(--group-seam-width, calc(-1 * var(--border-width, var(--group-border-width))));
       --x-corner-top-left-radius: 0;
       --x-corner-bottom-left-radius: 0;
       border-top-left-radius: 0 !important;
       border-bottom-left-radius: 0 !important;
     }
 
-    & > :not([navi-out-of-flow]):has( ~ :not([navi-out-of-flow])) {
+    & > :nth-last-child(n+2 of :not([navi-out-of-flow])) {
       --x-corner-top-right-radius: 0;
       --x-corner-bottom-right-radius: 0;
       border-top-right-radius: 0 !important;
@@ -81619,15 +82262,15 @@ const css$M = /* css */`@layer navi {
   }
 
   &[data-vertical] {
-    & > :not([navi-out-of-flow]) ~ :not([navi-out-of-flow]) {
-      margin-top: calc(var(--group-seam-width, 0px) - var(--border-width, var(--group-border-width)));
+    & > :nth-child(n+2 of :not([navi-out-of-flow])) {
+      margin-top: var(--group-seam-width, calc(-1 * var(--border-width, var(--group-border-width))));
       --x-corner-top-left-radius: 0;
       --x-corner-top-right-radius: 0;
       border-top-left-radius: 0 !important;
       border-top-right-radius: 0 !important;
     }
 
-    & > :not([navi-out-of-flow]):has( ~ :not([navi-out-of-flow])) {
+    & > :nth-last-child(n+2 of :not([navi-out-of-flow])) {
       --x-corner-bottom-right-radius: 0;
       --x-corner-bottom-left-radius: 0;
       border-bottom-right-radius: 0 !important;
@@ -81813,13 +82456,7 @@ const unfreezeSize = (el) => {
 const SlideOffScreenContext = createContext(null);
 
 installImportMetaCssBuild(import.meta);
-const css$L = /* css */`@property --slide-travel-progress {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-
-.navi_slide_container {
+const css$L = /* css */`.navi_slide_container {
   border-radius: inherit;
   overflow-anchor: none;
   scroll-snap-type: both mandatory;
@@ -86107,37 +86744,7 @@ const closePopupGroupsInside = (popupElement, closeEvent) => {
     }
   }
 };
-const css$K = /* css */`@property --x-popup-group-top {
-  syntax: "*";
-  inherits: false
-}
-
-@property --x-popup-group-left {
-  syntax: "*";
-  inherits: false
-}
-
-@property --x-popup-group-width {
-  syntax: "*";
-  inherits: false
-}
-
-@property --x-popup-group-height {
-  syntax: "*";
-  inherits: false
-}
-
-@property --x-popup-group-padding {
-  syntax: "*";
-  inherits: false
-}
-
-@property --x-popup-group-clip {
-  syntax: "*";
-  inherits: false
-}
-
-@layer navi {
+const css$K = /* css */`@layer navi {
   .navi_popup_group {
     --backdrop-background: var(--navi-backdrop-close-background);
     --backdrop-filter: var(--navi-backdrop-close-backdrop-filter);
@@ -88084,70 +88691,6 @@ const needsPopupFromMount = (props) => {
  */
 
 const popupCss = /* css */ `
-  /* Not inherited: what the placement writes on a popup (applyNewPosition in
-     @jsenv/dom) and what the popup derives from it are read by the popup
-     alone, for its own size and cut. Inherited, every element of its content
-     carries a copy, and each placement restyles all of them before the first
-     frame. A popup nested in another also stops reading the outer one's values
-     where its own are unset. "*" keeps them untyped: var() substitutes them as
-     it does an unregistered property. */
-  @property --container-position-room-top {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --container-position-room-right {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --container-position-room-bottom {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --container-position-room-left {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --container-position-remaining-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --container-position-remaining-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-cut-top-at-area {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-cut-right-at-area {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-cut-bottom-at-area {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-cut-left-at-area {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-cut-top {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-cut-right {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-cut-bottom {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-cut-left {
-    syntax: "*";
-    inherits: false;
-  }
-
   @layer navi {
     .navi_popover,
     .navi_dialog {
@@ -89215,61 +89758,6 @@ let openLocalDialogCount = 0;
 const css$F = /* css */`
   /* jsenv-css-opaque: popupCss overlaps these rules, own sheet = cascade
      order depending on which popup renders first. */
-
-  /* Not inherited: each is written on the dialog or derived there — by its
-     placement (see popup_css.js for what inheriting would cost), by its
-     opening (the anchor box under sizeFromAnchor, the stack order) or from the
-     minWidth/maxWidth/minHeight/maxHeight props — and read by the dialog
-     alone. Inherited, a dialog nested in this one would also open at this
-     one's size. */
-  @property --dialog-stack-order {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-min-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-max-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-min-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-max-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-dialog-container-spacing {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-maxmax-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-maxmax-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-dialog-max-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-dialog-max-height {
-    syntax: "*";
-    inherits: false;
-  }
 
   @layer navi {
     .navi_dialog {
@@ -91389,61 +91877,6 @@ let openLocalPopoverCount = 0;
 const css$E = /* css */`
   /* jsenv-css-opaque: popupCss overlaps these rules, own sheet = cascade
      order depending on which popup renders first. */
-
-  /* Not inherited: each is written on the popover or derived there — by its
-     placement (the anchor box included; see popup_css.js for what inheriting
-     would cost), by its opening (the stack order, which the backdrop gets a
-     copy of) or from the minWidth/maxWidth/minHeight/maxHeight props — and
-     read by the popover alone. Inherited, a popover nested in another popup
-     would also open at the outer one's size. */
-  @property --popover-stack-order {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-inner-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-inner-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-min-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-max-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-min-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-max-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-maxmax-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popover-max-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popover-max-height {
-    syntax: "*";
-    inherits: false;
-  }
 
   @layer navi {
     .navi_popover {
@@ -98233,6 +98666,24 @@ const css$w = /* css */`@layer navi {
     --list-item-color-disabled: light-dark(#aaa, #555);
     --list-item-background-color-disabled: var(--list-item-background-color);
   }
+
+  .navi_list_container[navi-selectable][navi-state-paint], .navi_list_item[navi-selectable][navi-state-paint] {
+    --list-item-color-selected: initial;
+    --list-item-background-color-selected: initial;
+    --list-item-border-color-selected: initial;
+    --list-item-color-placeholder: initial;
+    --list-item-background-color-placeholder: initial;
+    --list-item-border-color-placeholder: initial;
+  }
+
+  .navi_list_container[navi-selectable][navi-state-paint="none"], .navi_list_item[navi-selectable][navi-state-paint="none"] {
+    --list-item-color-mouse-pointed: initial;
+    --list-item-background-color-mouse-pointed: initial;
+    --list-item-color-keyboard-pointed: initial;
+    --list-item-background-color-keyboard-pointed: initial;
+    --list-item-color-pointed: initial;
+    --list-item-background-color-pointed: initial;
+  }
 }
 
 .navi_list_container[navi-selectable] {
@@ -98307,37 +98758,42 @@ const css$w = /* css */`@layer navi {
   }
 
   &[data-hover] {
-    --x-list-item-color: var(--list-item-color-mouse-pointed);
-    --x-list-item-background-color: var(--list-item-background-color-mouse-pointed);
+    --x-list-item-color: var(--list-item-color-mouse-pointed, var(--list-item-color));
+    --x-list-item-background-color: var(--list-item-background-color-mouse-pointed, var(--list-item-background-color));
   }
 
   &[data-pointed] {
-    --x-list-item-color: var(--list-item-color-pointed);
-    --x-list-item-background-color: var(--list-item-background-color-pointed);
+    --x-list-item-color: var(--list-item-color-pointed, var(--list-item-color));
+    --x-list-item-background-color: var(--list-item-background-color-pointed, var(--list-item-background-color));
   }
 
   &:not(:has(input[navi-control-proxy-for])) {
     &:has([navi-selectable-real-input][data-focus-visible]) {
-      --x-list-item-color: var(--list-item-color-keyboard-pointed);
-      --x-list-item-background-color: var(--list-item-background-color-keyboard-pointed);
+      --x-list-item-color: var(--list-item-color-keyboard-pointed, var(--list-item-color));
+      --x-list-item-background-color: var(--list-item-background-color-keyboard-pointed, var(--list-item-background-color));
       --x-list-item-border-color: transparent;
       background-clip: padding-box;
       outline-style: solid;
 
       &[data-selected] {
-        --x-list-item-background-color: var(--list-item-background-color-selected, var(--list-item-background-color-keyboard-pointed));
-        --x-list-item-color: var(--list-item-color-selected, var(--list-item-color-keyboard-pointed));
+        --x-list-item-background-color: var(--list-item-background-color-selected, var(--list-item-background-color-keyboard-pointed, var(--list-item-background-color)));
+        --x-list-item-color: var(--list-item-color-selected, var(--list-item-color-keyboard-pointed, var(--list-item-color)));
       }
     }
 
     &[data-selected] {
-      --x-list-item-border-color: var(--list-item-border-color-selected);
-      --x-list-item-background-color: var(--list-item-background-color-selected);
-      --x-list-item-color: var(--list-item-color-selected);
+      --x-list-item-border-color: var(--list-item-border-color-selected, var(--list-item-border-color));
+      --x-list-item-background-color: var(--list-item-background-color-selected, var(--list-item-background-color));
+      --x-list-item-color: var(--list-item-color-selected, var(--list-item-color));
+
+      &[data-pointed] {
+        --x-list-item-color: var(--list-item-color-selected, var(--list-item-color-pointed, var(--list-item-color)));
+        --x-list-item-background-color: var(--list-item-background-color-selected, var(--list-item-background-color-pointed, var(--list-item-background-color)));
+      }
 
       &[data-hover] {
-        --x-list-item-color: var(--list-item-color-selected-hover, var(--list-item-color-selected)) !important;
-        --x-list-item-background-color: var(--list-item-background-color-selected-hover, var(--list-item-background-color-selected)) !important;
+        --x-list-item-color: var(--list-item-color-selected-hover, var(--list-item-color-selected, var(--list-item-color-mouse-pointed, var(--list-item-color)))) !important;
+        --x-list-item-background-color: var(--list-item-background-color-selected-hover, var(--list-item-background-color-selected, var(--list-item-background-color-mouse-pointed, var(--list-item-background-color)))) !important;
       }
 
       & input, & .navi_picker_content {
@@ -98347,9 +98803,9 @@ const css$w = /* css */`@layer navi {
   }
 
   &[data-placeholder] {
-    --x-list-item-border-color: var(--list-item-border-color-placeholder);
-    --x-list-item-background-color: var(--list-item-background-color-placeholder);
-    --x-list-item-color: var(--list-item-color-placeholder);
+    --x-list-item-border-color: var(--list-item-border-color-placeholder, var(--list-item-border-color));
+    --x-list-item-background-color: var(--list-item-background-color-placeholder, var(--list-item-background-color));
+    --x-list-item-color: var(--list-item-color-placeholder, var(--list-item-color));
   }
 
   &[data-disabled] {
@@ -98421,9 +98877,18 @@ const ListSelectableResolver = props => {
   return jsx(ListSelectableContext.Provider, {
     value: false,
     children: jsx(Next, {
-      ...props
+      ...props,
+      statePaint: undefined
     })
   });
+};
+// The attribute the css reads (see statePaint in it). None when navi paints
+// every state.
+const statePaintAttribute = statePaint => {
+  if (statePaint === undefined || statePaint === true) {
+    return undefined;
+  }
+  return statePaint === false ? "none" : statePaint;
 };
 const ListSelectable = props => {
   const Next = useNextResolver();
@@ -98438,7 +98903,8 @@ const ListSelectable = props => {
     deselectable,
     focusGroupDirection,
     focusGroupWrap,
-    placeholder
+    placeholder,
+    statePaint
   } = props;
   const [listControlRootProps, listControlProps, childrenWrapperProps] = useControlgroupProps({
     // The defaults of the group this IS (see CheckboxGroup / RadioGroup):
@@ -98808,6 +99274,7 @@ const ListSelectable = props => {
     ...childrenWrapperProps,
     children: jsx(Next, {
       "navi-selectable": "",
+      "navi-state-paint": statePaintAttribute(statePaint),
       ...listControlRootProps,
       ...listControlProps,
       // "loading" is a control prop, so useControlgroupProps consumes it (into
@@ -98822,6 +99289,7 @@ const ListSelectable = props => {
       multiple: undefined,
       deselectable: undefined,
       placeholder: undefined,
+      statePaint: undefined,
       focusGroupDirection: undefined,
       focusGroupWrap: undefined
       // Track focus inside the list: whichever item gets focus becomes current.
@@ -98972,7 +99440,8 @@ const ListItemSelectableResolver = props => {
     });
   }
   return jsx(Next, {
-    ...props
+    ...props,
+    statePaint: undefined
   });
 };
 const ListItemSelectable = props => {
@@ -98994,6 +99463,7 @@ const ListItemSelectable = props => {
     selected,
     pointed,
     selectableArea = "all",
+    statePaint,
     // True of the ROW as much as of the control it carries, so both are told.
     // Left in `rest` they would reach the hidden input alone — the control
     // system claims them (they are control props) and the row would never see
@@ -99105,6 +99575,7 @@ const ListItemSelectable = props => {
     hidden: hidden,
     selected: checked,
     "navi-selectable": "",
+    "navi-state-paint": statePaintAttribute(statePaint),
     spacing: "s",
     flex: true,
     alignY: "center",
@@ -99412,13 +99883,7 @@ const ListRunItemContext = createContext(null);
 // item takes its place in the collection by slot: the place is then the list's
 // to move, and the item's to follow — see list_items.js.
 const ListSlotContext = createContext(null);
-const css$v = /* css */`@property --list-group-label-height {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0;
-}
-
-@layer navi {
+const css$v = /* css */`@layer navi {
   .navi_list_container {
     --list-outline-width: 1px;
     --list-border-radius: 4px;
@@ -99483,10 +99948,19 @@ const css$v = /* css */`@property --list-group-label-height {
   --x-list-border-width: var(--list-border-width, var(--list-border-width-default));
   --x-list-border-color: var(--list-border-color);
   --x-list-background-color: var(--list-background-color);
-  --x-list-scroll-spacing-top: calc(var(--list-header-height, 0px) + var(--list-scroll-padding-top, 0px));
-  --x-list-scroll-spacing-bottom: calc(var(--list-footer-height, 0px) + var(--list-scroll-padding-bottom, 0px));
-  --x-list-scroll-spacing-left: calc(var(--list-header-width, 0px) + var(--list-scroll-padding-left, 0px));
-  --x-list-scroll-spacing-right: calc(var(--list-footer-width, 0px) + var(--list-scroll-padding-right, 0px));
+  --x-list-edge-fade-block: 0px;
+  --x-list-edge-fade-inline: 0px;
+  --x-list-scroll-spacing-top: calc(var(--list-header-height, 0px) +
+        max(var(--list-scroll-padding-top, 0px), var(--x-list-edge-fade-block)));
+  --x-list-scroll-spacing-bottom: calc(var(--list-footer-height, 0px) +
+        max(var(--list-scroll-padding-bottom, 0px),
+          var(--x-list-edge-fade-block)));
+  --x-list-scroll-spacing-left: calc(var(--list-header-width, 0px) +
+        max(var(--list-scroll-padding-left, 0px),
+          var(--x-list-edge-fade-inline)));
+  --x-list-scroll-spacing-right: calc(var(--list-footer-width, 0px) +
+        max(var(--list-scroll-padding-right, 0px),
+          var(--x-list-edge-fade-inline)));
   --x-list-snap-align: none;
   min-width: 0;
   max-width: var(--list-max-width, 100%);
@@ -99501,8 +99975,12 @@ const css$v = /* css */`@property --list-group-label-height {
   display: flex;
 
   &:dir(rtl) {
-    --x-list-scroll-spacing-left: calc(var(--list-footer-width, 0px) + var(--list-scroll-padding-left, 0px));
-    --x-list-scroll-spacing-right: calc(var(--list-header-width, 0px) + var(--list-scroll-padding-right, 0px));
+    --x-list-scroll-spacing-left: calc(var(--list-footer-width, 0px) +
+          max(var(--list-scroll-padding-left, 0px),
+            var(--x-list-edge-fade-inline)));
+    --x-list-scroll-spacing-right: calc(var(--list-header-width, 0px) +
+          max(var(--list-scroll-padding-right, 0px),
+            var(--x-list-edge-fade-inline)));
   }
 
   &:not([data-overflow-visible], [data-scroller]) {
@@ -99530,6 +100008,8 @@ const css$v = /* css */`@property --list-group-label-height {
     --x-list-padding-right: 0px;
     --x-list-padding-bottom: 0px;
     --x-list-padding-left: 0px;
+    --x-edge-fade-inset-top: var(--list-header-height, 0px);
+    --x-edge-fade-inset-bottom: var(--list-footer-height, 0px);
     box-sizing: border-box;
     width: inherit;
     min-width: inherit;
@@ -99543,6 +100023,18 @@ const css$v = /* css */`@property --list-group-label-height {
     overscroll-behavior: inherit;
     scrollbar-width: inherit;
     overflow: auto;
+  }
+
+  &[data-horizontal] > .navi_list_scroll_container {
+    --x-edge-fade-inset-top: 0px;
+    --x-edge-fade-inset-bottom: 0px;
+    --x-edge-fade-inset-left: var(--list-header-width, 0px);
+    --x-edge-fade-inset-right: var(--list-footer-width, 0px);
+
+    &:dir(rtl) {
+      --x-edge-fade-inset-left: var(--list-footer-width, 0px);
+      --x-edge-fade-inset-right: var(--list-header-width, 0px);
+    }
   }
 
   &[data-horizontal]:not([data-scroller], [data-flex-wrap], [data-grid]) {
@@ -99563,20 +100055,30 @@ const css$v = /* css */`@property --list-group-label-height {
 
   &[data-snap]:not([data-scroller]) {
     & > .navi_list_scroll_container {
-      --x-list-scroll-spacing-top: calc(var(--list-header-height, 0px) + var(--x-list-padding-top) +
-            var(--list-scroll-padding-top, 0px));
-      --x-list-scroll-spacing-bottom: calc(var(--list-footer-height, 0px) + var(--x-list-padding-bottom) +
-            var(--list-scroll-padding-bottom, 0px));
-      --x-list-scroll-spacing-left: calc(var(--list-header-width, 0px) + var(--x-list-padding-left) +
-            var(--list-scroll-padding-left, 0px));
-      --x-list-scroll-spacing-right: calc(var(--list-footer-width, 0px) + var(--x-list-padding-right) +
-            var(--list-scroll-padding-right, 0px));
+      --x-list-scroll-spacing-top: calc(var(--list-header-height, 0px) +
+            max(var(--x-list-padding-top) + var(--list-scroll-padding-top, 0px),
+              var(--x-list-edge-fade-block)));
+      --x-list-scroll-spacing-bottom: calc(var(--list-footer-height, 0px) +
+            max(var(--x-list-padding-bottom) +
+                var(--list-scroll-padding-bottom, 0px),
+              var(--x-list-edge-fade-block)));
+      --x-list-scroll-spacing-left: calc(var(--list-header-width, 0px) +
+            max(var(--x-list-padding-left) + var(--list-scroll-padding-left, 0px),
+              var(--x-list-edge-fade-inline)));
+      --x-list-scroll-spacing-right: calc(var(--list-footer-width, 0px) +
+            max(var(--x-list-padding-right) +
+                var(--list-scroll-padding-right, 0px),
+              var(--x-list-edge-fade-inline)));
 
       &:dir(rtl) {
-        --x-list-scroll-spacing-left: calc(var(--list-footer-width, 0px) + var(--x-list-padding-left) +
-              var(--list-scroll-padding-left, 0px));
-        --x-list-scroll-spacing-right: calc(var(--list-header-width, 0px) + var(--x-list-padding-right) +
-              var(--list-scroll-padding-right, 0px));
+        --x-list-scroll-spacing-left: calc(var(--list-footer-width, 0px) +
+              max(var(--x-list-padding-left) +
+                  var(--list-scroll-padding-left, 0px),
+                var(--x-list-edge-fade-inline)));
+        --x-list-scroll-spacing-right: calc(var(--list-header-width, 0px) +
+              max(var(--x-list-padding-right) +
+                  var(--list-scroll-padding-right, 0px),
+                var(--x-list-edge-fade-inline)));
       }
 
       &:not([navi-list-gliding]) {
@@ -100119,7 +100621,8 @@ const LIST_SCROLL_BOX_CSS_VARS = {
   paddingTop: "--x-list-padding-top",
   paddingRight: "--x-list-padding-right",
   paddingBottom: "--x-list-padding-bottom",
-  paddingLeft: "--x-list-padding-left"
+  paddingLeft: "--x-list-padding-left",
+  edgeFadeSize: ["--navi-edge-fade-size", "width"]
 };
 
 // "100item", "300px", "150%", or a number of items. A bare numeric string
@@ -100204,6 +100707,7 @@ const ListUI = props => {
     error,
     horizontal,
     snap,
+    edgeFade: edgeFadeProp,
     spacing,
     overflow,
     overflowX,
@@ -100211,6 +100715,7 @@ const ListUI = props => {
     listItems,
     ...rest
   } = props;
+  const edgeFade = scroller === "self" ? resolveEdgeFade(edgeFadeProp, horizontal ? "x" : "y") : null;
   // Remembered by name, and a name made up at render (see ListFirstResolver)
   // names no list a later mount would recognize.
   const listId = rest.id;
@@ -100532,6 +101037,8 @@ const ListUI = props => {
     "navi-refreshing": listItems.refreshingSignal.value ? "" : undefined,
     "navi-error": error ? "" : undefined,
     styleCSSVars: LIST_STYLE_CSS_VARS,
+    edgeFadeBlock: horizontal ? undefined : edgeFade?.size,
+    edgeFadeInline: horizontal ? edgeFade?.size : undefined,
     pseudoClasses: LIST_PSEUDO_CLASSES,
     hasChildUsingForwardedProps: true,
     childPropSet: LIST_TRACK_PROP_SET
@@ -100591,6 +101098,7 @@ const ListUI = props => {
       overflow: overflow,
       overflowX: scrollBoxOverflowX,
       overflowY: scrollBoxOverflowY,
+      edgeFade: edgeFade,
       scrollBoxPaddingProps: scrollBoxPaddingProps,
       children: content
     }), jsx(LeaveWatcher, {
@@ -100684,6 +101192,7 @@ const ListContent = ({
   overflow,
   overflowX,
   overflowY,
+  edgeFade,
   scrollBoxPaddingProps,
   children
 }) => {
@@ -100702,6 +101211,8 @@ const ListContent = ({
         overflowX: overflowX,
         overflowY: overflowY,
         styleCSSVars: LIST_SCROLL_BOX_CSS_VARS,
+        "data-edge-fade": edgeFade?.attribute,
+        edgeFadeSize: edgeFade?.size,
         ...scrollBoxPaddingProps,
         children: jsx(UnorderedList, {
           role: role,
@@ -100745,7 +101256,9 @@ const LIST_STYLE_CSS_VARS = {
   borderColor: "--list-border-color",
   borderRadius: "--list-border-radius",
   borderWidth: "--list-border-width",
-  backgroundColor: "--list-background-color"
+  backgroundColor: "--list-background-color",
+  edgeFadeBlock: ["--x-list-edge-fade-block", "width"],
+  edgeFadeInline: ["--x-list-edge-fade-inline", "width"]
 };
 const LIST_PSEUDO_CLASSES = [":hover", ":focus", ":focus-visible", ":focus-within", ":read-only", ":disabled", ":-navi-void", ":-navi-expanded"];
 const useListScrollSync = ({
@@ -105936,6 +106449,7 @@ const LIST_ITEM_STYLE_CSS_VARS = {
  *   defaultSelected?: boolean,
  *   pointed?: boolean,
  *   selectableArea?: "all" | "manual",
+ *   statePaint?: boolean | "pointed",
  *   header?: boolean,
  *   footer?: boolean,
  *   skeleton?: boolean,
@@ -105971,6 +106485,8 @@ const LIST_ITEM_STYLE_CSS_VARS = {
  *   Where a press selects the item. `"all"`: anywhere, except on what answers a
  *   press for itself (a link, a button, a control). `"manual"`: only on the
  *   <SelectableInput /> it draws.
+ * @param {boolean|"pointed"} [props.statePaint=true]
+ *   As on `<List>`, for this item alone.
  * @param {boolean} [props.header]
  *   A title before every item, stuck to the top of the list. One per list: a title
  *   over some items is a `<List.Group>`. `footer` is the same at the bottom.
@@ -108228,6 +108744,7 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   selectable?: boolean,
  *   multiple?: boolean,
  *   deselectable?: boolean,
+ *   statePaint?: boolean | "pointed",
  *   placeholder?: any[],
  *   maxLength?: number,
  *   maxLengthGuard?: number,
@@ -108301,6 +108818,11 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  *   that no card rests cut in half (`<List horizontal snap="start">`). Only with
  *   `scroller="self"`. Costs one element per item left out of the render window:
  *   for tens or hundreds of items, not a long feed (see docs/scroll.md).
+ * @param {boolean|number|string} [props.edgeFade]
+ *   Each edge of the list's own scroll box fades while it hides items, and is
+ *   sharp once the end is reached; a number (px) or a length sets how far
+ *   (1.5rem). A sticky header or footer stays sharp, a sticky group label fades
+ *   with the items. Only with `scroller="self"` (see docs/scroll.md).
  * @param {string} [props.overflow]
  *   `"visible"` lets the items paint outside the list (a badge crossing the
  *   edge), and gives up scrolling. A horizontal list scrolls along x only and
@@ -108428,6 +108950,12 @@ const ListResolved = /*#__PURE__*/createComponentResolver([ListFirstResolver, Li
  * @param {boolean} [props.deselectable]
  *   Lets the selected item of a single-select list go when pressed again.
  *   Without it the choice only moves to another item.
+ * @param {boolean|"pointed"} [props.statePaint=true]
+ *   Which states of a `selectable` list's items navi paints. `"pointed"`: the item
+ *   under the pointer or the keys, not the selected one, whose own content says it
+ *   (a check at its end, a button turning to "Cancel"). `false`: none but the focus
+ *   ring, each item drawing its states itself (the disc of a calendar day). One
+ *   state is painted again by its variable: `--list-item-background-color-selected`.
  * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
  *   For a `selectable` list: a choice made in it plays as a view transition. navi
  *   names nothing: name what moves in CSS under
@@ -108540,13 +109068,7 @@ const generateTimeSlots = (min, max, stepSeconds) => {
 const PICKER_PRESET_RESOLVER_MAP = new Map([["navi_time", PickerNaviTime], ["navi_minute", PickerNaviMinute]]);
 
 installImportMetaCssBuild(import.meta);
-const css$u = /* css */`@property --navi-picker-container-font-size {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 16px;
-}
-
-@layer navi {
+const css$u = /* css */`@layer navi {
   :where(:has( > .navi_picker)) {
     --navi-picker-container-font-size: 1em;
   }
@@ -112013,9 +112535,16 @@ const TimeRangeSpin = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$s = /* css */`.navi_checkbox_group {
-  border-style: solid;
+const css$s = /* css */`@layer navi {
+  .navi_checkbox_group {
+    border: 0 solid;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+}
 
+.navi_checkbox_group {
   &[data-callout] {
     border-color: var(--callout-color);
   }
@@ -112040,6 +112569,9 @@ const css$s = /* css */`.navi_checkbox_group {
  *   <Field as="label"><Input type="checkbox" value="games.list" /> Lister les parties</Field>
  * </CheckboxGroup>
  * ```
+ *
+ * It draws no frame and takes no room of its own: `border`, `padding` and
+ * `margin` give it some.
  *
  * See `<RadioGroup>` for the same shape holding a single value.
  *
@@ -112827,11 +113359,135 @@ const InputDurationPart = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$q = /* css */`.navi_radio_group {
-  border-style: solid;
+const css$q = /* css */`@layer navi {
+  .navi_radio_group[data-segmented] {
+    --segmented-background-color: light-dark(#eef0f3, #2c2c2e);
+    --segmented-border-radius: 10px;
+    --segmented-padding: 3px;
+    --segmented-duration: .22s;
+    --segment-padding-x: .75em;
+    --segment-padding-y: .375em;
+    --segment-color: currentColor;
+    --segment-background-color-hover: color-mix(in srgb,
+        currentColor 7%,
+        transparent);
+    --segment-color-checked: var(--segment-color);
+    --segment-background-color-checked: light-dark(#fff, #636366);
+    --segment-box-shadow-checked: 0 1px 2px #0000001f;
+    --segment-color-disabled: color-mix(in srgb,
+        currentColor 35%,
+        transparent);
+    --segment-color-checked-disabled: var(--segment-color-disabled);
+    --segment-background-color-checked-disabled: var(--segment-background-color-checked);
+  }
 
+  .navi_radio_group {
+    border: 0 solid;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.navi_radio_group {
   &[data-callout] {
     border-color: var(--callout-color);
+  }
+}
+
+.navi_radio_group[data-segmented] {
+  --x-segment-border-radius: calc(var(--segmented-border-radius) - var(--segmented-padding));
+  anchor-scope: --navi-segment-checked;
+  padding: var(--segmented-padding);
+  background-color: var(--segmented-background-color);
+  border-radius: var(--segmented-border-radius);
+  isolation: isolate;
+  position: relative;
+
+  &[data-callout] {
+    box-shadow: 0 0 0 1px var(--callout-color);
+  }
+}
+
+[navi-segment] {
+  box-sizing: border-box;
+  padding: var(--segment-padding-y) var(--segment-padding-x);
+  color: var(--segment-color);
+  text-align: center;
+  white-space: nowrap;
+  border-radius: var(--x-segment-border-radius);
+  transition: color var(--segmented-duration) ease;
+  justify-content: center;
+  align-items: center;
+  gap: .375em;
+  display: inline-flex;
+
+  &[data-checked] {
+    anchor-name: --navi-segment-checked;
+    color: var(--segment-color-checked);
+    font-weight: var(--segment-font-weight-checked, inherit);
+  }
+
+  &[data-hover]:not([data-checked], [data-disabled], [data-readonly]) {
+    background-color: var(--segment-background-color-hover);
+  }
+
+  &[data-disabled] {
+    color: var(--segment-color-disabled);
+
+    &[data-checked] {
+      color: var(--segment-color-checked-disabled);
+    }
+  }
+}
+
+[data-segmented="expand"] [navi-segment] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+[data-segmented="content"] [navi-segment] {
+  flex: 1 0 auto;
+}
+
+.navi_radio_group[data-segmented]:before {
+  position-anchor: --navi-segment-checked;
+  top: anchor(top, -9999px);
+  right: anchor(right);
+  bottom: anchor(bottom, 9999px);
+  left: anchor(left);
+  z-index: -1;
+  background-color: var(--segment-background-color-checked);
+  border-radius: var(--x-segment-border-radius);
+  box-shadow: var(--segment-box-shadow-checked);
+  transition-property: left, right;
+  transition-duration: var(--segmented-duration);
+  content: "";
+  position: absolute;
+}
+
+.navi_radio_group[data-segmented]:has([navi-segment][data-checked][data-disabled]):before {
+  background-color: var(--segment-background-color-checked-disabled);
+}
+
+@supports not (anchor-scope: --navi-segment-checked) {
+  .navi_radio_group[data-segmented]:before {
+    content: none;
+  }
+
+  [navi-segment][data-checked] {
+    background-color: var(--segment-background-color-checked);
+    box-shadow: var(--segment-box-shadow-checked);
+
+    &[data-disabled] {
+      background-color: var(--segment-background-color-checked-disabled);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navi_radio_group[data-segmented] {
+    --segmented-duration: 0s;
   }
 }
 `;
@@ -112854,12 +113510,37 @@ const css$q = /* css */`.navi_radio_group {
  * </RadioGroup>
  * ```
  *
+ * It draws no frame and takes no room of its own: `border`, `padding` and
+ * `margin` give it some.
+ *
  * See `<CheckboxGroup>` for the same shape holding an array.
  *
+ * `segmented` draws it as one control of several positions, the checked one on
+ * a surface that glides to the next. What a radio wraps is its words and its
+ * accessible name, its `icon` stands before them:
+ *
+ * ```jsx
+ * <RadioGroup segmented signal={coverSignal} aria-label="Terrains">
+ *   <Input type="radio" value="all">Partout</Input>
+ *   <Input type="radio" value="covered" icon={<Icon><RoofSvg /></Icon>}>Couvert</Input>
+ * </RadioGroup>
+ * ```
+ *
  * @type {import("preact").FunctionComponent<{
+ *   segmented?: boolean,
  *   viewTransition?: boolean | string | ((viewTransition: ViewTransition) => void),
  *   [key: string]: any,
  * }>}
+ * @param {boolean} [props.segmented]
+ *   As wide as its words; under `expandX`, as wide as its room, in equal parts
+ *   (`expandX="content"`: each from the width of its words).
+ *   `backgroundColor`, `borderRadius`, `padding` and `spacing` are the frame's.
+ *   The segments are set by CSS variables on the group: `--segment-padding-x`,
+ *   `--segment-padding-y`, `--segment-color`, `--segment-color-checked`,
+ *   `--segment-background-color-checked`, `--segment-box-shadow-checked`,
+ *   `--segment-font-weight-checked`… and the glide by `--segmented-duration`.
+ *   A position that is not a radio (a picker's `ui`) wears `navi-segment`, and
+ *   `data-checked` while it is the one.
  * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
  *   A radio checked in the group plays as a view transition of the document:
  *   what reads the group's `signal`, or what its `uiAction` wrote, is seen
@@ -112884,8 +113565,11 @@ const RadioGroup = props => {
 const RadioGroupInterface = props => {
   import.meta.css = [css$q, "@jsenv/navi/src/control/input/radio_group.jsx"];
   const {
-    ref
+    ref,
+    segmented,
+    expandX
   } = props;
+  const segmentedLook = !segmented ? undefined : !expandX ? "fit" : expandX === "content" ? "content" : "expand";
   const [radioGroupProps, remainingProps, childrenWrapperProps] = useControlgroupProps({
     resetOnCancel: true,
     resetOnAbort: true,
@@ -112899,16 +113583,33 @@ const RadioGroupInterface = props => {
   });
   return jsx(Box, {
     as: "fieldset",
+    ...(segmented ? SEGMENTED_BOX_PROPS : undefined),
+    inline: segmentedLook === "fit" ? true : undefined,
     ...radioGroupProps,
     ...remainingProps,
     name: undefined,
+    segmented: undefined,
+    "data-segmented": segmentedLook,
+    styleCSSVars: segmented ? SegmentedStyleCSSVars : undefined,
     baseClassName: "navi_radio_group",
     "data-callout-point-to-border-box": "",
     children: jsx(ControlgroupChildrenWrapper, {
       ...childrenWrapperProps,
-      children: props.children
+      children: jsx(RadioGroupSegmentedContext.Provider, {
+        value: Boolean(segmented),
+        children: props.children
+      })
     })
   });
+};
+const SEGMENTED_BOX_PROPS = {
+  flex: true,
+  spacing: "2px"
+};
+const SegmentedStyleCSSVars = {
+  backgroundColor: "--segmented-background-color",
+  borderRadius: "--segmented-border-radius",
+  padding: "--segmented-padding"
 };
 
 installImportMetaCssBuild(import.meta);
@@ -123327,13 +124028,7 @@ const parseQuantityValue = children => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$8 = /* css */`@property --x-meter-fill-end {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 0;
-}
-
-@layer navi {
+const css$8 = /* css */`@layer navi {
   .navi_meter {
     --loader-color: var(--navi-loader-color);
     --track-color: #efefef;
@@ -123767,10 +124462,12 @@ const css$6 = /* css */`@keyframes navi_image_shimmer {
 `;
 const DEFAULT_PLACEHOLDER_LIGHT = "#d4d8dd";
 const DEFAULT_PLACEHOLDER_DARK = "#374151";
-// On an <img>, width/height describe the image: they stay HTML attributes.
-// Box would write them as inline styles, which beat every stylesheet rule, so
-// an image given its file's size (3840×2160) would overflow the box sizing it.
+// On an <img>, a width/height in pixels describes the image: it stays an HTML
+// attribute. Box would write it as an inline style, which beats every stylesheet
+// rule, so an image given its file's size (3840×2160) would overflow the box
+// sizing it. A CSS length is no valid attribute: it sizes the element.
 const IMAGE_ATTRIBUTE_PROP_SET = new Set(["width", "height"]);
+const isPixelCount = value => typeof value === "number" || /^\d+$/.test(value);
 
 /**
  * The props may come in any order: `src` and `srcset` reach the element after
@@ -123779,12 +124476,13 @@ const IMAGE_ATTRIBUTE_PROP_SET = new Set(["width", "height"]);
  * decides whether to load when `src` is set, and an image whose `src` came
  * first loads, lazy or not.
  *
- * @param {number} [props.width] - The image's width in pixels, written as the
- *   `<img>` attribute, like `height`. Given both, the browser reserves the
- *   aspect ratio before the bytes arrive. They size the element only while no
- *   stylesheet rule does: a box that holds the image sizes it with CSS (or
- *   `style`) and keeps the ratio.
- * @param {number} [props.height] - The image's height in pixels, see `width`.
+ * @param {number|string} [props.width] - A number is the image's width in
+ *   pixels, written as the `<img>` attribute, like `height`. Given both, the
+ *   browser reserves the aspect ratio before the bytes arrive. They size the
+ *   element only while no stylesheet rule does: a box that holds the image sizes
+ *   it with CSS and keeps the ratio. A CSS length (`"100%"`,
+ *   `"min(70vw, 256px)"`) is the element's own width, as on any Box.
+ * @param {number|string} [props.height] - The height, see `width`.
  * @param {string|false} [props.placeholderColor] - Background color shown while the image loads.
  *   Defaults to a light gray. Pass `false` to disable.
  * @param {boolean} [props.placeholderDark] - Use a dark default placeholder color,
@@ -123798,6 +124496,8 @@ const Image = ({
   srcset,
   srcSet,
   src,
+  width,
+  height,
   ...rest
 }) => {
   import.meta.css = [css$6, "@jsenv/navi/src/graphic/image.jsx"];
@@ -123830,7 +124530,9 @@ const Image = ({
     ref: imageRef,
     as: "img",
     baseClassName: "navi_image",
-    childPropSet: IMAGE_ATTRIBUTE_PROP_SET
+    childPropSet: IMAGE_ATTRIBUTE_PROP_SET,
+    width: isPixelCount(width) ? width : undefined,
+    height: isPixelCount(height) ? height : undefined
     // Always "": a prop that never changes is left alone by later renders,
     // so what liftPlaceholder does to the element stays.
     ,
@@ -123838,6 +124540,8 @@ const Image = ({
     style: {
       "--placeholder-color": resolvedPlaceholder || undefined,
       "--placeholder-shimmer-color": placeholderDark ? "black" : "white",
+      "width": isPixelCount(width) ? undefined : width,
+      "height": isPixelCount(height) ? undefined : height,
       ...rest.style
     },
     onLoad: e => {
@@ -124095,13 +124799,7 @@ const CardLayout = ({
 };
 
 installImportMetaCssBuild(import.meta);
-const css$3 = /* css */`@property --x-step-list-fill-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0;
-}
-
-.navi_step_list {
+const css$3 = /* css */`.navi_step_list {
   --x-step-list-accent: var(--step-list-accent, #4f8ef7);
   --x-step-list-on-accent: var(--step-list-on-accent, white);
   --x-step-list-muted: var(--step-list-muted, light-dark(#8a93a8, #8b99b8));
@@ -124823,27 +125521,7 @@ const ViewportLayout = props => {
 };
 
 installImportMetaCssBuild(import.meta);
-const css$1 = /* css */`@property --x-bottom-sheet-height {
-  syntax: "*";
-  inherits: false
-}
-
-@property --x-bottom-sheet-max-height {
-  syntax: "*";
-  inherits: false
-}
-
-@property --x-bottom-sheet-collapsed-height {
-  syntax: "*";
-  inherits: false
-}
-
-@property --x-bottom-sheet-body-grab-height {
-  syntax: "*";
-  inherits: false
-}
-
-.navi_bottom_sheet {
+const css$1 = /* css */`.navi_bottom_sheet {
   --bottom-sheet-border-radius: 16px;
   --bottom-sheet-box-shadow: 0 -2px 12px #00000024;
   box-sizing: border-box;
@@ -126131,6 +126809,8 @@ const enableVirtualKeyboardOverlay = () => {
   if (!setVirtualKeyboardOverlaysContent(true)) {
     return () => {};
   }
+  // Read by safe_area.js, for the room at the end of the document.
+  document.documentElement.setAttribute("data-navi-keyboard-overlay", "");
   // The keyboard rising, or changing height (suggestion strip, emoji panel).
   const unsubscribeGeometryChange =
     subscribeVirtualKeyboardGeometryChange(revealFocusedField);
@@ -126142,6 +126822,7 @@ const enableVirtualKeyboardOverlay = () => {
     document.removeEventListener("focusin", revealFocusedField, {
       capture: true,
     });
+    document.documentElement.removeAttribute("data-navi-keyboard-overlay");
     setVirtualKeyboardOverlaysContent(false);
   };
 };
@@ -126314,5 +126995,5 @@ const UserSvg = () => jsx("svg", {
   })
 });
 
-export { ActionRenderer, ActiveKeyboardShortcuts, Address, Badge, BadgeCount, BadgeList, Binder, BottomSheet, Box, Button, ButtonCopyToClipboard, CalloutStatusIcon, Caption, CardLayout, CheckSvg, CheckboxGroup, CloseSvg, Code, Col, Colgroup, Color, ConstructionSvg, ControlGroup, ControlSwap, DaySpin, Details, Dialog, Editable, ErrorBoundary, ErrorBoundaryContext, ExclamationSvg, Expandable, EyeClosedSvg, EyeSvg, Field, FixedBar, Form, Group, Head, HeartSvg, HomeSvg, Icon, Image, InfoSvg, Input, InputDuration, Interpolate, Label, Link, LinkAnchorSvg, LinkBlankTargetSvg, LinkCurrentSvg, List, ListItem, ListItemGroup, ListItems, Loading, LoadingDotsSvg, LoadingIndicator, LoadingIndicatorFluid, LoadingOutline, MessageBox, Meter, Nav, NaviDebug, NetworkPolicyError, NumberSpin, Paragraph, Picker, Popover, Popup, PopupGroup, Quantity, RadioGroup, Route, RouteTransitionArea, RouteTravel, RowNumberCol, RowNumberTableCell, SLIDE_STATE_EVENT, SVGMaskOverlay, SearchSvg, Select, SelectableInput, SelectionContext, Separator, SettingsSvg, SidePanel, Slide, SlideContainer, SortHeader, Spin, SpinGroup, SplitButton, StarSvg, Step, StepList, SummaryMarker, Svg, Table, TableCell, Tbody, Text, TextBox, Textarea, TextareaCharCount, Thead, Time, TimeRange, TimeRangeSpin, TimeRangeWheel, TimeSpin, TimeWheel, Title, Tr, UITransition, Unit, UserSvg, ViewportLayout, Wheel, WheelGroup, WheelItem, actionRunEffect, activeRouteActionsSignal, activeRouteReadsSignal, animateViewTransitionClip, anyMatchingRouteSignal, applySearch, askPopup, canNavBackSignal, canNavForwardSignal, compareTwoJsValues, constraintFromValidityRule, createAction, createAvailableConstraint, createSearch, createSelectionKeyboardShortcuts, createSlot, defineInteractionDetector, defineRouteDefaultTransition, defineRouteTransition, detectHorizontalOverflow, dispatchRequestSetUIState, enableDebugActions, enableDebugOnDocumentLoading, enableNavigationApi, enableVirtualKeyboardOverlay, ensureDocumentStartViewTransition, errorIsDisplayed, filterTableSelection, forgetOwner, getNowHours, getNowHoursRoundedToStep, hourTickSignal, isCellSelected, isColumnSelected, isNetworkPolicyError, isPressOnControl, isRowSelected, isScrolling, isToday, keepPageOnScreen, languagesSignal, localStorageSignal, markAsOutsideTextFlow, markErrorAsDisplayedBy, minuteTickSignal, moveArrayItemByIndex, moveFocusTo, navBack, navBackTo, navForward, navIntegratedVia, navTo, navToHeld, naviI18n, openCallout, preloadUrl, rawUrlPart, readSlideContainerState, registerGlobalConstraint, reload, renderedPageSignal, rerunActions, resource, route, routeAction, routeFallback, routeTravelSettledPageSignal, scrollActivitySignal, scrolledAt, secondTickSignal, setBaseUrl, setNetworkPolicy, setPreferredLanguage, setSupportedLanguages, setUrlTargetOptions, setupRoutes, smallTouchScreenSignal, stateSignal, stateSignalGroup, stopLoad, stringifyTableSelectionValue, swapArrayItemByIndex, syncOwnedResourceToSignals, todaySignal, touchScreenSignal, triggerNaviCommand, useActionStatus, useArraySignalMembership, useAsyncData, useCalloutElement, useCalloutRequestClose, useCanNavBack, useCanNavForward, useConstraintValidityState, useCopyToClipboard, useDependenciesDiff, useDisplayedLayoutEffect, useDocumentResource, useDocumentState, useDocumentUrl, useEditionController, useFocusGroup, useHoldScrollRestoration, useInputGroup, useKeyboardShortcuts, useListItemState, useNavState, useNetworkPolicyReason, useOrderedColumns, usePickerState, usePopupMode, usePopupValue, useRouteStatus, useSearchText, useSelectableElement, useSelectionController, useSignalSync, useSlideContainer, useSlideValue, useTitleLevel, useTransitionCover, useUrlSearchParam, useUrlTargetId, whenPageAtRest, windowWidthSignal };
+export { ActionRenderer, ActiveKeyboardShortcuts, Address, Badge, BadgeCount, BadgeList, Binder, BottomSheet, Box, Button, ButtonCopyToClipboard, CalloutStatusIcon, Caption, CardLayout, CheckSvg, CheckboxGroup, CloseSvg, Code, Col, Colgroup, Color, ConstructionSvg, ControlGroup, ControlSwap, DaySpin, Details, Dialog, Editable, ErrorBoundary, ErrorBoundaryContext, ExclamationSvg, Expandable, EyeClosedSvg, EyeSvg, Field, FixedBar, Form, Group, Head, HeartSvg, HomeSvg, Icon, Image, InfoSvg, Input, InputDuration, Interpolate, Label, Link, LinkAnchorSvg, LinkBlankTargetSvg, LinkCurrentSvg, List, ListItem, ListItemGroup, ListItems, Loading, LoadingDotsSvg, LoadingIndicator, LoadingIndicatorFluid, LoadingOutline, MessageBox, Meter, Nav, NaviDebug, NetworkPolicyError, NumberSpin, Paragraph, Picker, Popover, Popup, PopupGroup, Quantity, RadioGroup, Route, RouteTransitionArea, RouteTravel, RowNumberCol, RowNumberTableCell, SLIDE_STATE_EVENT, SVGMaskOverlay, SearchSvg, Select, SelectableInput, SelectionContext, Separator, SettingsSvg, SidePanel, Slide, SlideContainer, SortHeader, Spin, SpinGroup, SplitButton, StarSvg, Step, StepList, SummaryMarker, Svg, Table, TableCell, Tbody, Text, TextBox, Textarea, TextareaCharCount, Thead, Time, TimeRange, TimeRangeSpin, TimeRangeWheel, TimeSpin, TimeWheel, Title, Tr, UITransition, Unit, UserSvg, ViewportLayout, VisuallyHidden, Wheel, WheelGroup, WheelItem, actionRunEffect, activeRouteActionsSignal, activeRouteReadsSignal, animateViewTransitionClip, anyMatchingRouteSignal, applySearch, askPopup, canNavBackSignal, canNavForwardSignal, compareTwoJsValues, constraintFromValidityRule, createAction, createAvailableConstraint, createSearch, createSelectionKeyboardShortcuts, createSlot, defineInteractionDetector, defineRouteDefaultTransition, defineRouteTransition, detectHorizontalOverflow, dispatchRequestSetUIState, enableDebugActions, enableDebugOnDocumentLoading, enableNavigationApi, enableVirtualKeyboardOverlay, ensureDocumentStartViewTransition, errorIsDisplayed, filterTableSelection, forgetOwner, getNowHours, getNowHoursRoundedToStep, hourTickSignal, isCellSelected, isColumnSelected, isNetworkPolicyError, isPressOnControl, isRowSelected, isScrolling, isToday, keepPageOnScreen, languagesSignal, localStorageSignal, markAsOutsideTextFlow, markErrorAsDisplayedBy, minuteTickSignal, moveArrayItemByIndex, moveFocusTo, navBack, navBackTo, navForward, navIntegratedVia, navTo, navToHeld, naviI18n, openCallout, preloadUrl, rawUrlPart, readSlideContainerState, registerGlobalConstraint, reload, renderedPageSignal, rerunActions, resource, route, routeAction, routeFallback, routeTravelSettledPageSignal, scrollActivitySignal, scrolledAt, secondTickSignal, setBaseUrl, setNetworkPolicy, setPreferredLanguage, setSupportedLanguages, setUrlTargetOptions, setupRoutes, smallTouchScreenSignal, stateSignal, stateSignalGroup, stopLoad, stringifyTableSelectionValue, swapArrayItemByIndex, syncOwnedResourceToSignals, todaySignal, touchScreenSignal, triggerNaviCommand, useActionStatus, useArraySignalMembership, useAsyncData, useCalloutElement, useCalloutRequestClose, useCanNavBack, useCanNavForward, useConstraintValidityState, useCopyToClipboard, useDependenciesDiff, useDisplayedLayoutEffect, useDocumentResource, useDocumentState, useDocumentUrl, useEditionController, useFocusGroup, useHoldScrollRestoration, useInputGroup, useKeyboardShortcuts, useListItemState, useNavState, useNetworkPolicyReason, useOrderedColumns, usePickerState, usePopupMode, usePopupValue, useRouteStatus, useSearchText, useSelectableElement, useSelectionController, useSignalSync, useSlideContainer, useSlideValue, useTitleLevel, useTransitionCover, useUrlSearchParam, useUrlTargetId, whenPageAtRest, windowWidthSignal };
 //# sourceMappingURL=jsenv_navi.js.map

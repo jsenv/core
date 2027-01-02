@@ -109,34 +109,6 @@ export const closePopupGroupsInside = (popupElement, closeEvent) => {
 };
 
 const css = /* css */ `
-  /* Not inherited: written on the group by its engagement (writePlacement)
-     and read by the group alone — inherited, every write would restyle all it
-     holds, on every scroll it follows. */
-  @property --x-popup-group-top {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-group-left {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-group-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-group-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-group-padding {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popup-group-clip {
-    syntax: "*";
-    inherits: false;
-  }
-
   @layer navi {
     /* The UA box of a <dialog> put back to a box of the page. Offered back:
        the app's own rules on the group — its display, padding, border,

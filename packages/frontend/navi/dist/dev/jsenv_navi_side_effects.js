@@ -360,6 +360,12 @@ const SAFE_AREA_CSS = /* css */ `@property --navi-app-inset-top {
   initial-value: 0;
 }
 
+@property --navi-free-band-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
 @layer navi {
   :root {
     --navi-fixed-bar-space-top: 0px;
@@ -383,6 +389,8 @@ const SAFE_AREA_CSS = /* css */ `@property --navi-app-inset-top {
           max(env(safe-area-inset-bottom), var(--navi-fixed-bar-space-bottom)));
     --navi-safe-area-inset-left: calc(var(--navi-app-inset-left) +
           max(env(safe-area-inset-left), var(--navi-fixed-bar-space-left)));
+    --navi-free-band-height: calc(100dvh - var(--navi-safe-area-inset-top) - max(var(--navi-safe-area-inset-bottom),
+            100dvh - var(--navi-vvh)) - var(--navi-transition-cover-top, 0px) - var(--navi-transition-cover-bottom, 0px));
     scroll-padding-top: var(--navi-safe-area-inset-top);
     scroll-padding-right: var(--navi-safe-area-inset-right);
     scroll-padding-bottom: calc(var(--navi-safe-area-inset-bottom) +
@@ -408,9 +416,11 @@ const SAFE_AREA_CSS = /* css */ `@property --navi-app-inset-top {
     --navi-safe-area-inset-right: calc(var(--navi-app-inset-right) + env(safe-area-inset-right, 0px));
     --navi-safe-area-inset-bottom: calc(var(--navi-app-inset-bottom) + env(safe-area-inset-bottom, 0px));
     --navi-safe-area-inset-left: calc(var(--navi-app-inset-left) + env(safe-area-inset-left, 0px));
+    --navi-free-band-height: calc(100dvh - var(--navi-safe-area-inset-top) - max(var(--navi-safe-area-inset-bottom),
+            100dvh - var(--navi-vvh)));
   }
 
-  :root:not(:has([data-navi-safe-area])):after {
+  :root[data-navi-keyboard-overlay]:not(:has([data-navi-safe-area])):after {
     height: calc(var(--navi-keyboard-inset-bottom) + var(--navi-keyboard-strip-allowance));
     content: "";
     display: block;

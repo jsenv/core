@@ -112,27 +112,6 @@ import {
 } from "./transition_values.js";
 
 const TRANSITION_WINDOW_CSS = /* css */ `
-  @property --navi-transition-cover-top {
-    syntax: "<length>";
-    inherits: true;
-    initial-value: 0px;
-  }
-  @property --navi-transition-cover-right {
-    syntax: "<length>";
-    inherits: true;
-    initial-value: 0px;
-  }
-  @property --navi-transition-cover-bottom {
-    syntax: "<length>";
-    inherits: true;
-    initial-value: 0px;
-  }
-  @property --navi-transition-cover-left {
-    syntax: "<length>";
-    inherits: true;
-    initial-value: 0px;
-  }
-
   @layer navi {
     :root {
       --navi-transition-cover-top: 0px;

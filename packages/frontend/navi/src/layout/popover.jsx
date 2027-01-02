@@ -160,61 +160,6 @@ const css = /* css */ `
   /* jsenv-css-opaque: popupCss overlaps these rules, own sheet = cascade
      order depending on which popup renders first. */
 
-  /* Not inherited: each is written on the popover or derived there — by its
-     placement (the anchor box included; see popup_css.js for what inheriting
-     would cost), by its opening (the stack order, which the backdrop gets a
-     copy of) or from the minWidth/maxWidth/minHeight/maxHeight props — and
-     read by the popover alone. Inherited, a popover nested in another popup
-     would also open at the outer one's size. */
-  @property --popover-stack-order {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-inner-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-inner-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-min-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-max-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-min-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-max-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --popover-maxmax-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popover-max-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-popover-max-height {
-    syntax: "*";
-    inherits: false;
-  }
-
   @layer navi {
     .navi_popover {
       /* soft: user-configurable preferred max-height. Kept as a *default*

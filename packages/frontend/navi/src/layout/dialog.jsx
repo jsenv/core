@@ -177,61 +177,6 @@ const css = /* css */ `
   /* jsenv-css-opaque: popupCss overlaps these rules, own sheet = cascade
      order depending on which popup renders first. */
 
-  /* Not inherited: each is written on the dialog or derived there — by its
-     placement (see popup_css.js for what inheriting would cost), by its
-     opening (the anchor box under sizeFromAnchor, the stack order) or from the
-     minWidth/maxWidth/minHeight/maxHeight props — and read by the dialog
-     alone. Inherited, a dialog nested in this one would also open at this
-     one's size. */
-  @property --dialog-stack-order {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --anchor-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-min-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-max-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-min-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-max-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-dialog-container-spacing {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-maxmax-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --dialog-maxmax-height {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-dialog-max-width {
-    syntax: "*";
-    inherits: false;
-  }
-  @property --x-dialog-max-height {
-    syntax: "*";
-    inherits: false;
-  }
-
   @layer navi {
     .navi_dialog {
       /* Min gap between the dialog and the edges of its container. Written

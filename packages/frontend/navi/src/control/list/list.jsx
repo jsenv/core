@@ -177,17 +177,6 @@ const ListRunItemContext = createContext(null);
 const ListSlotContext = createContext(null);
 
 const css = /* css */ `
-  /* The height of a group's sticky label, written on the group once it is
-     measured — as the group mounts — and read by the group's items alone (their
-     scroll-margin, below). Inherited, it would be taken by every element in
-     the group, and writing it would restyle all of them: a list's worth of items
-     and everything inside each. Handed down the two levels that lead to the
-     items instead. */
-  @property --list-group-label-height {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
   @layer navi {
     .navi_list_container {
       --list-outline-width: 1px;
