@@ -11,9 +11,18 @@ import {
 import { useGeneratedId } from "../../utils/use_generated_id.js";
 
 const css = /* css */ `
-  .navi_checkbox_group {
-    border-style: solid;
+  @layer navi {
+    /* A fieldset comes with a frame, margins and the width of its content for
+       a minimum: the group draws nothing until its props say so. */
+    .navi_checkbox_group {
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0 solid;
+    }
+  }
 
+  .navi_checkbox_group {
     &[data-callout] {
       border-color: var(--callout-color);
     }
@@ -38,6 +47,9 @@ const css = /* css */ `
  *   <Field as="label"><Input type="checkbox" value="games.list" /> Lister les parties</Field>
  * </CheckboxGroup>
  * ```
+ *
+ * It draws no frame and takes no room of its own: `border`, `padding` and
+ * `margin` give it some.
  *
  * See `<RadioGroup>` for the same shape holding a single value.
  *

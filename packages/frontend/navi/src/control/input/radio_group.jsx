@@ -38,11 +38,18 @@ const css = /* css */ `
         --segment-background-color-checked
       );
     }
+
+    /* A fieldset comes with a frame, margins and the width of its content for
+       a minimum: the group draws nothing until its props say so. */
+    .navi_radio_group {
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0 solid;
+    }
   }
 
   .navi_radio_group {
-    border-style: solid;
-
     &[data-callout] {
       border-color: var(--callout-color);
     }
@@ -56,11 +63,8 @@ const css = /* css */ `
 
     position: relative;
     anchor-scope: --navi-segment-checked;
-    min-width: 0;
-    margin: 0;
     padding: var(--segmented-padding);
     background-color: var(--segmented-background-color);
-    border-width: 0;
     border-radius: var(--segmented-border-radius);
     isolation: isolate;
 
@@ -171,6 +175,9 @@ const css = /* css */ `
  *   <Field as="label"><Input type="radio" value="admin" /> Administrateur</Field>
  * </RadioGroup>
  * ```
+ *
+ * It draws no frame and takes no room of its own: `border`, `padding` and
+ * `margin` give it some.
  *
  * See `<CheckboxGroup>` for the same shape holding an array.
  *
