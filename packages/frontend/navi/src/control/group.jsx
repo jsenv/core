@@ -23,6 +23,15 @@ const css = /* css */ `
       box-shadow: 0 calc(var(--group-seam-width, 0px) * -1) 0 0
         var(--group-seam-color, transparent);
     }
+
+    /* The seam is asked of the members, not of what they hold: a group of
+       bordered controls inside a member, or in the popup it opens, would take
+       it for its own and stand its members apart. A member that is a group
+       reads it on itself, and hands its own down. */
+    .navi_group > :not(.navi_group) > * {
+      --group-seam-width: initial;
+      --group-seam-color: initial;
+    }
   }
 
   .navi_group {
