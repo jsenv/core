@@ -21,7 +21,7 @@
 import { useRef, useState } from "preact/hooks";
 
 import { Box } from "@jsenv/navi/src/box/box.jsx";
-import { isTypoProp } from "@jsenv/navi/src/box/box_style_util.js";
+import { isTypoProp, splitSides } from "@jsenv/navi/src/box/box_style_util.js";
 import { ChevronDownSvg } from "@jsenv/navi/src/graphic/icons/chevron_updown_svg.jsx";
 import { LoadingOutline } from "@jsenv/navi/src/graphic/loading/loading_outline.jsx";
 import { Icon } from "@jsenv/navi/src/text/text.jsx";
@@ -99,6 +99,7 @@ const css = /* css */ `
  *   borderWidth?: number | string,
  *   borderRadius?: number | string,
  *   pressEffect?: "none" | string,
+ *   hitArea?: number | string,
  *   mode?: "popover" | "dialog",
  *   popoverMode?: "nearby" | "overlay",
  *   positionArea?: string,
@@ -164,6 +165,9 @@ const css = /* css */ `
  *   otherwise.
  * @param {string} [positionArea="bottom-end"] Where the menu goes, relative to
  *   the whole split button. The default only applies to a popover.
+ * @param {number|string} [hitArea] How far around the split button a press still
+ *   counts, as on a Button. Each half takes the sides it stands on, and neither
+ *   reaches over the other.
  * @param {string} [seamColor] The line folding the two halves when they draw no
  *   border (Group's `seamColor`); `seamWidth` its thickness, 1px by default.
  *
@@ -211,6 +215,7 @@ export const SplitButton = (props) => {
     // A split button is a frame the user's eye reads as one box; the left half
     // shrinking under the finger while the right half stays put breaks it.
     pressEffect = "none",
+    hitArea,
     id,
     ...rest
   } = props;
@@ -295,6 +300,7 @@ export const SplitButton = (props) => {
     // The outline belongs around the pair, drawn below.
     loadingOutline: "custom",
   };
+  const [mainHitArea, menuHitArea] = shareHitArea(hitArea);
 
   return (
     <Box
@@ -320,6 +326,7 @@ export const SplitButton = (props) => {
           {...buttonAriaProps}
           {...mainPaddingProps}
           {...halfProps}
+          hitArea={mainHitArea}
         >
           {label === undefined ? optionShown?.label : label}
         </Button>
@@ -333,6 +340,7 @@ export const SplitButton = (props) => {
             command="--navi-open"
             commandFor={menuId}
             {...halfProps}
+            hitArea={menuHitArea}
           >
             <Icon size={menuIconSize} lineOverflow="allow">
               {menuIcon}
@@ -464,4 +472,15 @@ const sortRestProps = (props) => {
     mainPaddingProps,
     boxProps,
   ];
+};
+
+// The halves touch: an area reaching over the seam would open the menu from the
+// label, or run the action from the chevron.
+const shareHitArea = (hitArea) => {
+  if (!hitArea) {
+    return [undefined, undefined];
+  }
+  const [top, right = top, bottom = top, left = right] =
+    typeof hitArea === "number" ? [`${hitArea}px`] : splitSides(hitArea);
+  return [`${top} 0 ${bottom} ${left}`, `${top} ${right} ${bottom} 0`];
 };

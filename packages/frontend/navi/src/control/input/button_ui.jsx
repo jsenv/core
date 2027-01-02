@@ -782,7 +782,7 @@ export const ButtonUI = (props) => {
         <span
           className="navi_button_hit_area"
           style={{ inset: insetFromHitArea(hitArea) }}
-        ></span>
+        />
       ) : null}
       <ControlChildrenWrapper {...controlChildrenWrapperProps}>
         <ButtonContent
@@ -805,13 +805,14 @@ export const ButtonUI = (props) => {
     </Box>
   );
 };
-// The sides are negated one by one: css cannot negate a shorthand.
+// The sides are negated one by one: css cannot negate a shorthand. A bare 0 is
+// a number to calc(), not a length, and would void the whole inset.
 const insetFromHitArea = (hitArea) => {
   if (typeof hitArea === "number") {
     return `${-hitArea}px`;
   }
   return splitSides(hitArea)
-    .map((side) => `calc(-1 * ${side})`)
+    .map((side) => (side === "0" ? "0" : `calc(-1 * ${side})`))
     .join(" ");
 };
 // The frame the button draws around its children. Its display is written

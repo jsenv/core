@@ -57,7 +57,6 @@ const css = /* css */ `
     --x-color: var(--color, white);
 
     position: relative;
-    display: inline;
     max-width: 200px;
     padding-top: var(--x-badge-padding-top);
     padding-right: var(--x-badge-padding-right);
@@ -76,6 +75,12 @@ const css = /* css */ `
        shorthand's own color. */
     background: var(--x-background);
     border-radius: 1em;
+
+    /* The flow a caller asked for (flex, grid) stays its own. :where(), for the
+       weight to stay that of the class alone. */
+    &:not(:where([navi-box-flow*="flex"], [navi-box-flow*="grid"])) {
+      display: inline;
+    }
 
     /* Light colored background needs dark text */
     &[data-accent-needs-dark-fg] {

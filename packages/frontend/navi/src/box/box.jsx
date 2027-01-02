@@ -1604,6 +1604,7 @@ const NAVI_PROP_FOR_CSS_PROPERTY = {
   textDecoration: "underline",
   textDecorationStyle: "underlineStyle",
   textDecorationColor: "underlineColor",
+  textUnderlineOffset: "underlineOffset",
   whiteSpace: "noWrap, pre, preWrap or preLine",
   textTransform: "capitalize, uppercase or lowercase",
   textOverflow: "overflowEllipsis",

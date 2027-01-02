@@ -523,6 +523,7 @@ const TYPO_PROPS = {
   underline: applyToCssPropWhenTruthy("textDecoration", "underline", "none"),
   underlineStyle: applyOnCSSProp("textDecorationStyle"),
   underlineColor: applyOnCSSProp("textDecorationColor"),
+  underlineOffset: applyOnCSSProp("textUnderlineOffset"),
   textShadow: PASS_THROUGH,
   lineHeight: PASS_THROUGH,
   color: (value) => {
