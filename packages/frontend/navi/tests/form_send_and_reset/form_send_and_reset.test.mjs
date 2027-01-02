@@ -22,9 +22,14 @@ import {
 
 const devServer = await startNaviDevServer();
 const pageUrl = `${devServer.origin}/tests/form_send_and_reset/client/form_send_and_reset.html`;
+// The step messages name dates, with their year only when it is not the
+// current one: on the real date, they change every January.
+const NOW = "2026-06-15T12:00:00";
 
 const openPage = async (browser) => {
-  const { page, errors, warnings } = await openHarnessPage(browser, pageUrl);
+  const { page, errors, warnings } = await openHarnessPage(browser, pageUrl, {
+    now: NOW,
+  });
   await page.waitForSelector("#named_submit_publish", { timeout: 5000 });
   await waitFrames(page);
   return { page, errors, warnings };

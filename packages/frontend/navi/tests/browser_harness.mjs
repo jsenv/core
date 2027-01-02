@@ -97,10 +97,29 @@ export const createEngineTests = () => {
  * A page that keeps what went wrong in it: uncaught errors, unhandled
  * rejections (which only an init script hears), and the console's errors and
  * warnings.
+ *
+ * `now`: the date the page opens at, for a suite reading texts that depend on
+ * it (navi leaves the year out of a date of the current year). `Date` alone is
+ * moved, and goes on from there. Not Playwright's `page.clock`: it replaces the
+ * timers too, and an error thrown from one is then reported differently.
  */
 export const openPage = async (browser, url, pageOptions = {}) => {
-  const { gotoOptions, ...contextOptions } = pageOptions;
+  const { gotoOptions, now, ...contextOptions } = pageOptions;
   const page = await browser.newPage(contextOptions);
+  if (now) {
+    await page.addInitScript((nowString) => {
+      const RealDate = Date;
+      const offset = new RealDate(nowString).getTime() - RealDate.now();
+      globalThis.Date = class Date extends RealDate {
+        constructor(...args) {
+          super(...(args.length === 0 ? [RealDate.now() + offset] : args));
+        }
+        static now() {
+          return RealDate.now() + offset;
+        }
+      };
+    }, now);
+  }
   const errors = [];
   const warnings = [];
   page.on("pageerror", (error) => errors.push(error.message));
