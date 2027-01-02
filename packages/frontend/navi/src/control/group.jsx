@@ -15,14 +15,11 @@ const css = /* css */ `
      A rule offered back: a member painting a shadow of its own wins over it. */
   @layer navi {
     .navi_group:not([data-vertical])
-      > *:not([navi-out-of-flow])
-      ~ *:not([navi-out-of-flow]) {
+      > :nth-child(n + 2 of :not([navi-out-of-flow])) {
       box-shadow: calc(var(--group-seam-width, 0px) * -1) 0 0 0
         var(--group-seam-color, transparent);
     }
-    .navi_group[data-vertical]
-      > *:not([navi-out-of-flow])
-      ~ *:not([navi-out-of-flow]) {
+    .navi_group[data-vertical] > :nth-child(n + 2 of :not([navi-out-of-flow])) {
       box-shadow: 0 calc(var(--group-seam-width, 0px) * -1) 0 0
         var(--group-seam-color, transparent);
     }
@@ -54,7 +51,7 @@ const css = /* css */ `
        reaching it. */
 
     /* What the group counts as a member — a child on its line, spelled
-       *:not([navi-out-of-flow]) here and at every seam below. Not every child
+       :not([navi-out-of-flow]) here and at every seam below. Not every child
        is one. A popup renders inside its opener's own subtree — a Dialog
        written next to the Button that opens it lands as a child of the group
        itself, and brings its backdrop (and, for layer="local", its clip
@@ -124,11 +121,13 @@ const css = /* css */ `
       }
     }
 
-    /* Where two members meet, stated as the relationship itself rather than as
-       positions in the child list: the corner a member loses is the one facing
-       a member, and the child list holds more than members (see above).
-       A group of one — or of one member and the popup it opens — matches
-       neither rule and keeps the radius it has on its own. */
+    /* Where two members meet: every member but the first has one before it,
+       every member but the last one after it, counted among members only (the
+       child list holds more, see above). A group of one — or of one member and
+       the popup it opens — matches neither rule and keeps its own radius.
+       Counted and never spelled "a member ~ a member": a sibling rule universal
+       on both sides makes Chrome restyle everything under the group at each
+       element inserted there, an open popup's whole content included. */
 
     /* Horizontal (default) */
     &:not([data-vertical]) {
@@ -137,7 +136,7 @@ const css = /* css */ `
          line — same relationship, so the same rule. A seam width says the
          members draw no border: there is nothing to cover, they stand that
          far apart and the line fills the gap. */
-      > *:not([navi-out-of-flow]) ~ *:not([navi-out-of-flow]) {
+      > :nth-child(n + 2 of :not([navi-out-of-flow])) {
         margin-left: var(
           --group-seam-width,
           calc(-1 * var(--border-width, var(--group-border-width)))
@@ -151,7 +150,7 @@ const css = /* css */ `
       }
 
       /* A member with a member after it: its right corners are on that seam. */
-      > *:not([navi-out-of-flow]):has(~ *:not([navi-out-of-flow])) {
+      > :nth-last-child(n + 2 of :not([navi-out-of-flow])) {
         --x-corner-top-right-radius: 0;
         --x-corner-bottom-right-radius: 0;
 
@@ -164,7 +163,7 @@ const css = /* css */ `
     &[data-vertical] {
       /* A member with a member above it — see the horizontal block's own
          comments, this is the same thing turned a quarter. */
-      > *:not([navi-out-of-flow]) ~ *:not([navi-out-of-flow]) {
+      > :nth-child(n + 2 of :not([navi-out-of-flow])) {
         margin-top: var(
           --group-seam-width,
           calc(-1 * var(--border-width, var(--group-border-width)))
@@ -178,7 +177,7 @@ const css = /* css */ `
       }
 
       /* A member with a member below it. */
-      > *:not([navi-out-of-flow]):has(~ *:not([navi-out-of-flow])) {
+      > :nth-last-child(n + 2 of :not([navi-out-of-flow])) {
         --x-corner-bottom-right-radius: 0;
         --x-corner-bottom-left-radius: 0;
 

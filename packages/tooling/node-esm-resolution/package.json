@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/node-esm-resolution",
-  "version": "1.3.25",
+  "version": "1.3.26",
   "type": "module",
   "repository": {
     "type": "git",
@@ -21,7 +21,7 @@
     "/src/"
   ],
   "dependencies": {
-    "@jsenv/filesystem": "4.15.38"
+    "@jsenv/filesystem": "4.15.39"
   },
   "devDependencies": {
     "@jsenv/assert": "../assert",

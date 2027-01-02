@@ -59,10 +59,13 @@ const css = /* css */ `
 
 const DEFAULT_PLACEHOLDER_LIGHT = "#d4d8dd";
 const DEFAULT_PLACEHOLDER_DARK = "#374151";
-// On an <img>, width/height describe the image: they stay HTML attributes.
-// Box would write them as inline styles, which beat every stylesheet rule, so
-// an image given its file's size (3840×2160) would overflow the box sizing it.
+// On an <img>, a width/height in pixels describes the image: it stays an HTML
+// attribute. Box would write it as an inline style, which beats every stylesheet
+// rule, so an image given its file's size (3840×2160) would overflow the box
+// sizing it. A CSS length is no valid attribute: it sizes the element.
 const IMAGE_ATTRIBUTE_PROP_SET = new Set(["width", "height"]);
+const isPixelCount = (value) =>
+  typeof value === "number" || /^\d+$/.test(value);
 
 /**
  * The props may come in any order: `src` and `srcset` reach the element after
@@ -71,12 +74,13 @@ const IMAGE_ATTRIBUTE_PROP_SET = new Set(["width", "height"]);
  * decides whether to load when `src` is set, and an image whose `src` came
  * first loads, lazy or not.
  *
- * @param {number} [props.width] - The image's width in pixels, written as the
- *   `<img>` attribute, like `height`. Given both, the browser reserves the
- *   aspect ratio before the bytes arrive. They size the element only while no
- *   stylesheet rule does: a box that holds the image sizes it with CSS (or
- *   `style`) and keeps the ratio.
- * @param {number} [props.height] - The image's height in pixels, see `width`.
+ * @param {number|string} [props.width] - A number is the image's width in
+ *   pixels, written as the `<img>` attribute, like `height`. Given both, the
+ *   browser reserves the aspect ratio before the bytes arrive. They size the
+ *   element only while no stylesheet rule does: a box that holds the image sizes
+ *   it with CSS and keeps the ratio. A CSS length (`"100%"`,
+ *   `"min(70vw, 256px)"`) is the element's own width, as on any Box.
+ * @param {number|string} [props.height] - The height, see `width`.
  * @param {string|false} [props.placeholderColor] - Background color shown while the image loads.
  *   Defaults to a light gray. Pass `false` to disable.
  * @param {boolean} [props.placeholderDark] - Use a dark default placeholder color,
@@ -90,6 +94,8 @@ export const Image = ({
   srcset,
   srcSet,
   src,
+  width,
+  height,
   ...rest
 }) => {
   import.meta.css = css;
@@ -128,12 +134,16 @@ export const Image = ({
       as="img"
       baseClassName="navi_image"
       childPropSet={IMAGE_ATTRIBUTE_PROP_SET}
+      width={isPixelCount(width) ? width : undefined}
+      height={isPixelCount(height) ? height : undefined}
       // Always "": a prop that never changes is left alone by later renders,
       // so what liftPlaceholder does to the element stays.
       navi-placeholder=""
       style={{
         "--placeholder-color": resolvedPlaceholder || undefined,
         "--placeholder-shimmer-color": placeholderDark ? "black" : "white",
+        "width": isPixelCount(width) ? undefined : width,
+        "height": isPixelCount(height) ? undefined : height,
         ...rest.style,
       }}
       onLoad={(e) => {

@@ -1491,13 +1491,6 @@
       // ── Button as the interaction surface ──────────────────────────────────────
 
       const BUTTON_PEOPLE = ["Marie", "Damien", "Paul", "Sophie", "Jacques"];
-      // The button IS the mark: a row shows what it holds the way a checkbox
-      // does, so the background stays out of it.
-      const BUTTON_LIST_STYLE = {
-        "--list-item-background-color-selected": "transparent",
-        "--list-item-color-selected": "inherit",
-      };
-
       const PersonRow = ({
         name,
         index,
@@ -1558,7 +1551,7 @@
                 selectable
                 deselectable
                 expandX
-                style={BUTTON_LIST_STYLE}
+                statePaint="pointed"
                 uiAction={(v) => setSelected(v ?? null)}
               >
                 {BUTTON_PEOPLE.map((name, index) => (
@@ -1604,7 +1597,7 @@
                 multiple
                 expandX
                 parallelGuard={2}
-                style={BUTTON_LIST_STYLE}
+                statePaint="pointed"
                 uiAction={(v) => setSelected(v || [])}
               >
                 {BUTTON_PEOPLE.map((name, index) => (

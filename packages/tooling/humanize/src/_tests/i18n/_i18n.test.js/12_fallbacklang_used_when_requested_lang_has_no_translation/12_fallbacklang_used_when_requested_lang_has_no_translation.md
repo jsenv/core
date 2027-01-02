@@ -21,7 +21,7 @@ return {
 
 ```js
 {
-  "greetingFr": "Bonjour !",
+  "greetingFr": "Bonjour !",
   "farewellFr": "Goodbye!",
   "greetingEn": "Hello!",
   "unknownKey": "unknown_key"

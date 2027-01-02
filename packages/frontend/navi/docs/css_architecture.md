@@ -492,14 +492,16 @@ out-of-flow element of navi carries (`navi-out-of-flow`):
   grid-column: 1 / -1;
 }
 
-.stack > *:not([navi-out-of-flow]) ~ *:not([navi-out-of-flow]) {
+.stack > :nth-child(n + 2 of :not([navi-out-of-flow])) {
   margin-block-start: 8px;
 }
 ```
 
-`:last-child` takes no such argument: spell it `:nth-last-child(1 of S)`. And
-`~`, not `+`: a `Dialog` written between two rows is the element right before
-the second one, closed or open.
+`:last-child` takes no such argument: spell it `:nth-last-child(1 of S)`. "Every
+child but the first" is not spelled with `+`: a `Dialog` written between two rows
+is the element right before the second one, closed or open. Nor with `~`: a
+sibling rule universal on both sides (`> * ~ *`, `> * + *`) makes Chrome restyle
+everything under the container at each element inserted there.
 
 ---
 

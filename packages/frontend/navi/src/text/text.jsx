@@ -205,7 +205,7 @@ const css = /* css */ `
             positioned ancestor for the absolutely placed skeleton bar.
             border-radius:inherit chains the radius further down.
 
-         3. navi_text_skeleton — the visible gradient bar. position:absolute
+         3. navi_text_skeleton — the visible bar. position:absolute
             inset:0 fills the inset box precisely. border-radius:inherit
             finally applies the radius at this level, which is now correctly
             sized to the content area. */
@@ -242,18 +242,34 @@ const css = /* css */ `
         );
         position: absolute;
         inset: 0;
-        background: linear-gradient(
-          90deg,
-          var(--x-skeleton-color) 25%,
-          var(--x-skeleton-shimmer-color) 50%,
-          var(--x-skeleton-color) 75%
-        );
-        background-size: 200% 100%;
         border-radius: inherit;
+        overflow: clip;
+
+        /* The paint is on a strip that slides behind the bar: a translate
+           plays on the compositor, where a moving background-position would
+           restyle and repaint every bar at each frame, while the page is busy
+           loading. One pattern is two bars wide, and the strip holds two and a
+           half of them: the two it travels by, and the bar it must still
+           cover. */
+        &::before {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 0;
+          width: 500%;
+          background: linear-gradient(
+            90deg,
+            var(--x-skeleton-color) 25%,
+            var(--x-skeleton-shimmer-color) 50%,
+            var(--x-skeleton-color) 75%
+          );
+          background-size: 40% 100%;
+          content: "";
+        }
       }
 
       &[data-loading] {
-        .navi_text_skeleton {
+        .navi_text_skeleton::before {
           animation: navi_text_skeleton_shimmer 1.5s infinite;
         }
       }
@@ -262,10 +278,10 @@ const css = /* css */ `
 
   @keyframes navi_text_skeleton_shimmer {
     0% {
-      background-position: 200% 0;
+      translate: -80% 0;
     }
     100% {
-      background-position: -200% 0;
+      translate: 0 0;
     }
   }
 

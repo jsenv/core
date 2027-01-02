@@ -88,6 +88,28 @@ const css = /* css */ `
       --list-item-color-disabled: light-dark(#aaa, #555);
       --list-item-background-color-disabled: var(--list-item-background-color);
     }
+
+    /* statePaint. A state color left to initial is a state that paints
+       nothing: the rules reading it fall back to what is painted without the
+       state. In the layer, so a class of the app says one of them again. */
+    .navi_list_container[navi-selectable][navi-state-paint],
+    .navi_list_item[navi-selectable][navi-state-paint] {
+      --list-item-color-selected: initial;
+      --list-item-background-color-selected: initial;
+      --list-item-border-color-selected: initial;
+      --list-item-color-placeholder: initial;
+      --list-item-background-color-placeholder: initial;
+      --list-item-border-color-placeholder: initial;
+    }
+    .navi_list_container[navi-selectable][navi-state-paint="none"],
+    .navi_list_item[navi-selectable][navi-state-paint="none"] {
+      --list-item-color-mouse-pointed: initial;
+      --list-item-background-color-mouse-pointed: initial;
+      --list-item-color-keyboard-pointed: initial;
+      --list-item-background-color-keyboard-pointed: initial;
+      --list-item-color-pointed: initial;
+      --list-item-background-color-pointed: initial;
+    }
   }
 
   .navi_list_container[navi-selectable] {
@@ -202,22 +224,37 @@ const css = /* css */ `
       cursor: pointer;
       user-select: none;
     }
+    /* Each state falls back to what is painted without it (see statePaint). */
     &[data-hover] {
-      --x-list-item-color: var(--list-item-color-mouse-pointed);
+      --x-list-item-color: var(
+        --list-item-color-mouse-pointed,
+        var(--list-item-color)
+      );
       --x-list-item-background-color: var(
-        --list-item-background-color-mouse-pointed
+        --list-item-background-color-mouse-pointed,
+        var(--list-item-background-color)
       );
     }
     &[data-pointed] {
-      --x-list-item-color: var(--list-item-color-pointed);
-      --x-list-item-background-color: var(--list-item-background-color-pointed);
+      --x-list-item-color: var(
+        --list-item-color-pointed,
+        var(--list-item-color)
+      );
+      --x-list-item-background-color: var(
+        --list-item-background-color-pointed,
+        var(--list-item-background-color)
+      );
     }
     /* No input proxy: focused,selected */
     &:not(:has(input[navi-control-proxy-for])) {
       &:has([navi-selectable-real-input][data-focus-visible]) {
-        --x-list-item-color: var(--list-item-color-keyboard-pointed);
+        --x-list-item-color: var(
+          --list-item-color-keyboard-pointed,
+          var(--list-item-color)
+        );
         --x-list-item-background-color: var(
-          --list-item-background-color-keyboard-pointed
+          --list-item-background-color-keyboard-pointed,
+          var(--list-item-background-color)
         );
         outline-style: solid;
         /* When outline displayed + border radius behind the outline we can see some pixels of borders + background */
@@ -231,30 +268,62 @@ const css = /* css */ `
         &[data-selected] {
           --x-list-item-background-color: var(
             --list-item-background-color-selected,
-            var(--list-item-background-color-keyboard-pointed)
+            var(
+              --list-item-background-color-keyboard-pointed,
+              var(--list-item-background-color)
+            )
           );
           --x-list-item-color: var(
             --list-item-color-selected,
-            var(--list-item-color-keyboard-pointed)
+            var(--list-item-color-keyboard-pointed, var(--list-item-color))
           );
         }
       }
 
       &[data-selected] {
-        --x-list-item-border-color: var(--list-item-border-color-selected);
-        --x-list-item-background-color: var(
-          --list-item-background-color-selected
+        --x-list-item-border-color: var(
+          --list-item-border-color-selected,
+          var(--list-item-border-color)
         );
-        --x-list-item-color: var(--list-item-color-selected);
+        --x-list-item-background-color: var(
+          --list-item-background-color-selected,
+          var(--list-item-background-color)
+        );
+        --x-list-item-color: var(
+          --list-item-color-selected,
+          var(--list-item-color)
+        );
 
+        &[data-pointed] {
+          --x-list-item-color: var(
+            --list-item-color-selected,
+            var(--list-item-color-pointed, var(--list-item-color))
+          );
+          --x-list-item-background-color: var(
+            --list-item-background-color-selected,
+            var(
+              --list-item-background-color-pointed,
+              var(--list-item-background-color)
+            )
+          );
+        }
         &[data-hover] {
           --x-list-item-color: var(
             --list-item-color-selected-hover,
-            var(--list-item-color-selected)
+            var(
+              --list-item-color-selected,
+              var(--list-item-color-mouse-pointed, var(--list-item-color))
+            )
           ) !important;
           --x-list-item-background-color: var(
             --list-item-background-color-selected-hover,
-            var(--list-item-background-color-selected)
+            var(
+              --list-item-background-color-selected,
+              var(
+                --list-item-background-color-mouse-pointed,
+                var(--list-item-background-color)
+              )
+            )
           ) !important;
         }
 
@@ -268,11 +337,18 @@ const css = /* css */ `
     /* After hover/pointed: what the empty list means stays drawn under the
        pointer, as a selection does. */
     &[data-placeholder] {
-      --x-list-item-border-color: var(--list-item-border-color-placeholder);
-      --x-list-item-background-color: var(
-        --list-item-background-color-placeholder
+      --x-list-item-border-color: var(
+        --list-item-border-color-placeholder,
+        var(--list-item-border-color)
       );
-      --x-list-item-color: var(--list-item-color-placeholder);
+      --x-list-item-background-color: var(
+        --list-item-background-color-placeholder,
+        var(--list-item-background-color)
+      );
+      --x-list-item-color: var(
+        --list-item-color-placeholder,
+        var(--list-item-color)
+      );
     }
 
     &[data-disabled] {
@@ -352,9 +428,17 @@ export const ListSelectableResolver = (props) => {
   }
   return (
     <ListSelectableContext.Provider value={false}>
-      <Next {...props} />
+      <Next {...props} statePaint={undefined} />
     </ListSelectableContext.Provider>
   );
+};
+// The attribute the css reads (see statePaint in it). None when navi paints
+// every state.
+const statePaintAttribute = (statePaint) => {
+  if (statePaint === undefined || statePaint === true) {
+    return undefined;
+  }
+  return statePaint === false ? "none" : statePaint;
 };
 const ListSelectable = (props) => {
   const Next = useNextResolver();
@@ -370,6 +454,7 @@ const ListSelectable = (props) => {
     focusGroupDirection,
     focusGroupWrap,
     placeholder,
+    statePaint,
   } = props;
   const [listControlRootProps, listControlProps, childrenWrapperProps] =
     useControlgroupProps(
@@ -734,6 +819,7 @@ const ListSelectable = (props) => {
     <ControlgroupChildrenWrapper {...childrenWrapperProps}>
       <Next
         navi-selectable=""
+        navi-state-paint={statePaintAttribute(statePaint)}
         {...listControlRootProps}
         {...listControlProps}
         // "loading" is a control prop, so useControlgroupProps consumes it (into
@@ -748,6 +834,7 @@ const ListSelectable = (props) => {
         multiple={undefined}
         deselectable={undefined}
         placeholder={undefined}
+        statePaint={undefined}
         focusGroupDirection={undefined}
         focusGroupWrap={undefined}
         // Track focus inside the list: whichever item gets focus becomes current.
@@ -894,7 +981,7 @@ export const ListItemSelectableResolver = (props) => {
   if (selectable && !props.filtered) {
     return renderResolver(ListItemSelectable, { ...props, selectable: true });
   }
-  return <Next {...props} />;
+  return <Next {...props} statePaint={undefined} />;
 };
 const ListItemSelectable = (props) => {
   const Next = useNextResolver();
@@ -915,6 +1002,7 @@ const ListItemSelectable = (props) => {
     selected,
     pointed,
     selectableArea = "all",
+    statePaint,
     // True of the ROW as much as of the control it carries, so both are told.
     // Left in `rest` they would reach the hidden input alone — the control
     // system claims them (they are control props) and the row would never see
@@ -1051,6 +1139,7 @@ const ListItemSelectable = (props) => {
       hidden={hidden}
       selected={checked}
       navi-selectable=""
+      navi-state-paint={statePaintAttribute(statePaint)}
       spacing="s"
       flex
       alignY="center"

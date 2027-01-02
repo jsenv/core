@@ -274,9 +274,13 @@ const SAFE_AREA_CSS = /* css */ `
        take it away. A marked element already gives that room in its
        padding-bottom, hence the :has().
 
+       Only while the overlay is on (the attribute is written by
+       enableVirtualKeyboardOverlay): the room is zero otherwise, and a :has()
+       on :root is answered again each time anything in the document changes.
+
        A pseudo-element rather than a padding on :root, which the common reset
        zeroing html's padding would take away. */
-    :root:not(:has([data-navi-safe-area]))::after {
+    :root[data-navi-keyboard-overlay]:not(:has([data-navi-safe-area]))::after {
       display: block;
       height: calc(
         var(--navi-keyboard-inset-bottom) + var(--navi-keyboard-strip-allowance)

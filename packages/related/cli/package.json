@@ -1,6 +1,6 @@
 {
   "name": "@jsenv/cli",
-  "version": "0.3.251",
+  "version": "0.3.253",
   "type": "module",
   "description": "Command Line Interface for jsenv",
   "repository": {
@@ -24,8 +24,8 @@
     "./template-*/**"
   ],
   "dependencies": {
-    "@jsenv/humanize": "1.8.13",
-    "@jsenv/urls": "2.9.24",
+    "@jsenv/humanize": "1.8.14",
+    "@jsenv/urls": "2.9.25",
     "prompts": "2.4.2"
   },
   "publishConfig": {

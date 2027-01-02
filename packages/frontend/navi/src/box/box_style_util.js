@@ -504,6 +504,7 @@ const TYPO_PROPS = {
   lowercase: applyToCssPropWhenTruthy("textTransform", "lowercase", "none"),
   letterSpacing: PASS_THROUGH,
   textWrap: PASS_THROUGH,
+  overflowWrap: PASS_THROUGH,
   // How many lines before truncation, for anything that is not a `Text`.
   // On a `Text`, `maxLines` is the prop to use and it does more than this
   // mapping (block display, min-width, white-space per tag) — see

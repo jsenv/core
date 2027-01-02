@@ -5,7 +5,7 @@
   "private": true,
   "main": "./index.js",
   "dependencies": {
-    "@jsenv/urls": "2.9.24",
+    "@jsenv/urls": "2.9.25",
     "@jsenv/utils": "2.3.3"
   },
   "devDependencies": {

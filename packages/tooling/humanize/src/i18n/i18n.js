@@ -98,6 +98,10 @@ import { getRuntimeLang } from "./runtime_lang.js";
  * one of the languages above, i.e. how to tell "no translation" apart from
  * "translation equal to the key".
  *
+ * In a French text, the spaces a line must not break at come back non-breaking
+ * (inside « », before `? ! : ; % €`): keys are typed with regular spaces. The
+ * values are left as given.
+ *
  * ---
  *
  * ## A sentence that depends on a number
@@ -241,7 +245,9 @@ export const createI18n = ({ keyLang, fallbackLang, runtimeLang } = {}) => {
     const text = isPluralForms(template)
       ? selectPluralForm(template, values?.count, templateLang)
       : template;
-    return interpolateText(text, values);
+    // Before the values go in: a sentence is the app's wording, a value may be
+    // what someone typed, shown as typed.
+    return interpolateText(glueSpaces(text, templateLang), values);
   };
 
   const has = (keyOrForms, { lang = getDefaultLang() } = {}) => {
@@ -264,6 +270,22 @@ export const createI18n = ({ keyLang, fallbackLang, runtimeLang } = {}) => {
   i18n.languageMap = languageMap;
 
   return i18n;
+};
+
+// French writes a space inside its quotes and before its high punctuation, and
+// a line must not break there. Typed in a key, that space is a regular one: the
+// non-breaking one cannot be told from it when reading the code. Same width, so
+// only the line breaks change. A narrow one (U+202F) written by hand is kept,
+// and a space that was not written is not added.
+const FRENCH_LANG_REGEX = /^fr(?:-|$)/i;
+const FRENCH_GLUED_SPACE_REGEX = /« | (?=[»?!:;%€])/g;
+const glueSpaces = (text, lang) => {
+  if (typeof text !== "string" || !FRENCH_LANG_REGEX.test(lang)) {
+    return text;
+  }
+  return text.replace(FRENCH_GLUED_SPACE_REGEX, (match) =>
+    match === " " ? "\u00a0" : "«\u00a0",
+  );
 };
 
 // Walk "fr-CA-variant" → "fr-CA" → "fr" until a registered lang is found

@@ -7807,6 +7807,7 @@ const LIST_ITEM_STYLE_CSS_VARS = {
  *   defaultSelected?: boolean,
  *   pointed?: boolean,
  *   selectableArea?: "all" | "manual",
+ *   statePaint?: boolean | "pointed",
  *   header?: boolean,
  *   footer?: boolean,
  *   skeleton?: boolean,
@@ -7842,6 +7843,8 @@ const LIST_ITEM_STYLE_CSS_VARS = {
  *   Where a press selects the item. `"all"`: anywhere, except on what answers a
  *   press for itself (a link, a button, a control). `"manual"`: only on the
  *   <SelectableInput /> it draws.
+ * @param {boolean|"pointed"} [props.statePaint=true]
+ *   As on `<List>`, for this item alone.
  * @param {boolean} [props.header]
  *   A title before every item, stuck to the top of the list. One per list: a title
  *   over some items is a `<List.Group>`. `footer` is the same at the bottom.
@@ -10409,6 +10412,7 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  *   selectable?: boolean,
  *   multiple?: boolean,
  *   deselectable?: boolean,
+ *   statePaint?: boolean | "pointed",
  *   placeholder?: any[],
  *   maxLength?: number,
  *   maxLengthGuard?: number,
@@ -10614,6 +10618,12 @@ const ListResolved = /*#__PURE__*/ createComponentResolver([
  * @param {boolean} [props.deselectable]
  *   Lets the selected item of a single-select list go when pressed again.
  *   Without it the choice only moves to another item.
+ * @param {boolean|"pointed"} [props.statePaint=true]
+ *   Which states of a `selectable` list's items navi paints. `"pointed"`: the item
+ *   under the pointer or the keys, not the selected one, whose own content says it
+ *   (a check at its end, a button turning to "Cancel"). `false`: none but the focus
+ *   ring, each item drawing its states itself (the disc of a calendar day). One
+ *   state is painted again by its variable: `--list-item-background-color-selected`.
  * @param {boolean|string|((viewTransition: ViewTransition) => void)} [props.viewTransition]
  *   For a `selectable` list: a choice made in it plays as a view transition. navi
  *   names nothing: name what moves in CSS under

@@ -153,6 +153,9 @@ an icon, which ends up alone under the label, and no character can prevent it.
 `anchorIcon`, the external-target one). Write `attachLastChild` yourself when
 you build such a pair outside `Link`.
 
+Punctuation left alone on a line (French « ? » or « » ») is the text's own, not
+`Text`'s: [i18n.md](./i18n.md#spaces-a-line-must-not-break-at).
+
 ## Spacing between children
 
 `Text` injects a space between its children whenever one side is an element, so

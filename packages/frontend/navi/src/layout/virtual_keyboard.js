@@ -55,6 +55,8 @@ export const enableVirtualKeyboardOverlay = () => {
   if (!setVirtualKeyboardOverlaysContent(true)) {
     return () => {};
   }
+  // Read by safe_area.js, for the room at the end of the document.
+  document.documentElement.setAttribute("data-navi-keyboard-overlay", "");
   // The keyboard rising, or changing height (suggestion strip, emoji panel).
   const unsubscribeGeometryChange =
     subscribeVirtualKeyboardGeometryChange(revealFocusedField);
@@ -66,6 +68,7 @@ export const enableVirtualKeyboardOverlay = () => {
     document.removeEventListener("focusin", revealFocusedField, {
       capture: true,
     });
+    document.documentElement.removeAttribute("data-navi-keyboard-overlay");
     setVirtualKeyboardOverlaysContent(false);
   };
 };

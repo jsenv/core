@@ -12,7 +12,7 @@ return {
 ```js
 {
   "en": "Hello Alice!",
-  "fr": "Bonjour Alice !"
+  "fr": "Bonjour Alice !"
 }
 ```
 
