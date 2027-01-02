@@ -451,7 +451,8 @@ const PSEUDO_STATE_CHILD_PROP_SET = new Set(["tabIndex", "tabindex"]);
  * @param {string|number} [spacing] The gap between children in a flex or grid
  *   box (`spacingX`/`spacingY` per axis) — there is no `gap` prop. Spacing
  *   props (`spacing`, `margin*`, `padding*`) take the scale `"xxs"`…`"xxl"`
- *   (`--navi-xxs`…), `"-s"` for a negative, or any CSS value.
+ *   (`--navi-xxs`…), `"-s"` for a negative, or any CSS value. `margin` and
+ *   `padding` take up to four, in the order of CSS (`padding="s m"`).
  * @param {object|string} [style] CSS properties, plus pseudo keys holding
  *   their own: `style={{ color: "blue", ":hover": { color: "red" } }}`
  *   (`":-navi-pressed"`, `"::before"`…). A pseudo class used there is tracked

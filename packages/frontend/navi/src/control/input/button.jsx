@@ -149,6 +149,7 @@ const COMMAND_DEFAULT_PROPS_FACTORIES = {
  *   variant?: "discrete" | "bare" | "border" | "discrete-border",
  *   pressEffect?: "scale" | "none",
  *   icon?: boolean,
+ *   hitArea?: number | string,
  *   cta?: boolean,
  *   action?: Function | object,
  *   uiAction?: (value: any, event: Event) => void,
@@ -178,6 +179,11 @@ const COMMAND_DEFAULT_PROPS_FACTORIES = {
  * @param {boolean} [icon] The content is an icon: no padding, laid out as a box
  *   centred in the button (which `alignX`/`alignY` move). An `<svg>` given no
  *   `width`/`height` is drawn 1em, as navi's `Icon` draws one.
+ * @param {number|string} [hitArea] How far around the button a press still
+ *   counts, for one drawn too small for a thumb: a number of pixels, a length,
+ *   or up to four of them in the order of `margin` (`"8px 28px 8px 7px"`).
+ *   Nothing moves: the layout, the drawing and the focus ring keep the
+ *   button's own box. An ancestor that hides its overflow cuts it.
  * @param {boolean} [cta] A call to action: filled with the accent
  *   (`--button-cta-background-color`), its label white.
  * @param {boolean|import("preact").ComponentChildren} [badge] A mark on the

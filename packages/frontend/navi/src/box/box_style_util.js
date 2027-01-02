@@ -25,6 +25,15 @@ const applyOnTwoCSSProps = (cssStyleA, cssStyleB) => {
 };
 const applyOnFourCSSProps = (cssStyleA, cssStyleB, cssStyleC, cssStyleD) => {
   return (value) => {
+    if (typeof value === "string" && value.includes(" ")) {
+      const [a, b = a, c = a, d = b] = splitSides(value);
+      return {
+        [cssStyleA]: a,
+        [cssStyleB]: b,
+        [cssStyleC]: c,
+        [cssStyleD]: d,
+      };
+    }
     return {
       [cssStyleA]: value,
       [cssStyleB]: value,
@@ -32,6 +41,31 @@ const applyOnFourCSSProps = (cssStyleA, cssStyleB, cssStyleC, cssStyleD) => {
       [cssStyleD]: value,
     };
   };
+};
+// "0 6px" -> ["0", "6px"], a calc() or a var() kept whole.
+export const splitSides = (value) => {
+  const sides = [];
+  let side = "";
+  let depth = 0;
+  for (const char of value) {
+    if (char === " " && depth === 0) {
+      if (side) {
+        sides.push(side);
+      }
+      side = "";
+      continue;
+    }
+    if (char === "(") {
+      depth++;
+    } else if (char === ")") {
+      depth--;
+    }
+    side += char;
+  }
+  if (side) {
+    sides.push(side);
+  }
+  return sides;
 };
 const applyToCssPropWhenTruthy = (
   cssProp,

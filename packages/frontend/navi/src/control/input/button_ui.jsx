@@ -1,6 +1,7 @@
 import { useContext } from "preact/hooks";
 
 import { Box, BoxForwardedPropsContext } from "../../box/box.jsx";
+import { splitSides } from "../../box/box_style_util.js";
 import { BadgeMark, resolveBadgeLabel } from "../../graphic/badge_mark.jsx";
 import { LoadingOutline } from "../../graphic/loading/loading_outline.jsx";
 import {
@@ -343,6 +344,10 @@ const css = /* css */ `
     cursor: var(--x-button-cursor);
     user-select: none;
 
+    .navi_button_hit_area {
+      position: absolute;
+    }
+
     .navi_button_content {
       /* The ask stops here: this element is the button's frame, so what is
          inside it (a popover the button opens, a button of its own) is no
@@ -608,6 +613,7 @@ export const ButtonUI = (props) => {
     variant,
     pressEffect,
     icon,
+    hitArea,
     cta,
     spacing,
     contentDisplay,
@@ -695,6 +701,7 @@ export const ButtonUI = (props) => {
       type="button"
       spacing={undefined}
       contentDisplay={undefined}
+      hitArea={undefined}
       cta={undefined}
       pressEffect={undefined}
       loadingOutline={undefined}
@@ -769,6 +776,14 @@ export const ButtonUI = (props) => {
         inset={-1}
         color="var(--button-loader-color)"
       />
+      {hitArea ? (
+        // Before the frame, which is positioned too: what the button holds
+        // stays above it.
+        <span
+          className="navi_button_hit_area"
+          style={{ inset: insetFromHitArea(hitArea) }}
+        ></span>
+      ) : null}
       <ControlChildrenWrapper {...controlChildrenWrapperProps}>
         <ButtonContent
           spacing={spacing}
@@ -789,6 +804,15 @@ export const ButtonUI = (props) => {
       </ControlChildrenWrapper>
     </Box>
   );
+};
+// The sides are negated one by one: css cannot negate a shorthand.
+const insetFromHitArea = (hitArea) => {
+  if (typeof hitArea === "number") {
+    return `${-hitArea}px`;
+  }
+  return splitSides(hitArea)
+    .map((side) => `calc(-1 * ${side})`)
+    .join(" ");
 };
 // The frame the button draws around its children. Its display is written
 // inline because it is the one thing about this element that must not be

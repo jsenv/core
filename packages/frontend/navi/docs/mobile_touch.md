@@ -21,6 +21,7 @@ again before trusting one on a newer engine.
 - [The click is the browser's call as much as ours](#the-click-is-the-browsers-call-as-much-as-ours)
 - [A tap dropped after a touch drag](#a-tap-dropped-after-a-touch-drag)
 - [A tap that stops a fling](#a-tap-that-stops-a-fling)
+- [A button smaller than a thumb](#a-button-smaller-than-a-thumb)
 - [A finger is captured to what it touched, inside shadow trees too](#a-finger-is-captured-to-what-it-touched-inside-shadow-trees-too)
 - [A finger never makes a wheel event](#a-finger-never-makes-a-wheel-event)
 - [A snap keeps running after the finger](#a-snap-keeps-running-after-the-finger)
@@ -138,6 +139,14 @@ gets nothing.** A row scrolling inside the bar is left to the browser.
 
 The dropped click was measured on a phone. Chrome's emulator never drops it, so a
 desktop shows none of this.
+
+## A button smaller than a thumb
+
+A glyph of 14px sitting in a text or on a card is a target a thumb misses, and a
+padding would move what is around it. `hitArea` on a `Button` extends where the
+press counts and nothing else: `hitArea="8px"`, or a length per side in the order
+of `margin`, to cover the count drawn beside it or to stop short of a neighbour.
+Two areas that overlap go to the last one drawn.
 
 ## A finger is captured to what it touched, inside shadow trees too
 
